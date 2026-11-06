@@ -1,6 +1,6 @@
 # ADR-0009 — Object storage: Garage instead of MinIO
 
-**Status:** accepted (2026-11-06, Phase 0) · **Deciders:** owner (pending confirmation at the Phase 0 gate), Claude
+**Status:** accepted (2026-11-06, Phase 0; confirmed by the owner the same day) · **Deciders:** owner, Claude
 
 ## Context
 The brief fixes MinIO as the S3-compatible store for contracts, invoices, reports, photos, signatures and backups. When the dev stack was first started on the server (2026-11-06) the pulls failed: `minio/minio` and `minio/mc` no longer exist on Docker Hub ("pull access denied … repository does not exist") and `quay.io/minio/minio` answers 401. MinIO stopped publishing community images in 2025; there is no supported image to pin. Per brief §2 ("si algo es inviable, explícalo y propón alternativa") this ADR records the replacement.

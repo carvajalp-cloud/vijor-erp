@@ -31,4 +31,25 @@ export const VisitaRechazada = defineEvent({
   }),
 });
 
-export const mesaEvents = { VisitaConfirmada, VisitaRechazada } as const;
+/** A free pre-sale slot as the public site may offer it. */
+export const agendaSlotSchema = z.object({
+  startAt: z.string().datetime({ offset: true }),
+  durationMin: z.number().int().positive(),
+  technicianId: z.string().uuid(),
+});
+
+export const AgendaCupos = defineEvent({
+  type: "mesa.agenda.cupos",
+  version: 1,
+  description:
+    "Snapshot of the free pre-sale visit slots for the booking horizon. Published after every change and periodically; ventas keeps it as its SLOT_RM read model.",
+  payload: z.object({
+    kind: z.literal("preventa"),
+    from: z.string().datetime({ offset: true }),
+    to: z.string().datetime({ offset: true }),
+    generatedAt: z.string().datetime({ offset: true }),
+    slots: z.array(agendaSlotSchema),
+  }),
+});
+
+export const mesaEvents = { VisitaConfirmada, VisitaRechazada, AgendaCupos } as const;

@@ -9,8 +9,13 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc ./
 COPY packages/config/package.json packages/config/
 COPY packages/events/package.json packages/events/
 COPY packages/service-kit/package.json packages/service-kit/
-COPY services/catalogo/package.json services/catalogo/
 # every workspace importer in pnpm-lock.yaml must exist for --frozen-lockfile
+COPY packages/sdk/package.json packages/sdk/
+COPY packages/ui/package.json packages/ui/
+COPY services/catalogo/package.json services/catalogo/
+COPY services/ventas/package.json services/ventas/
+COPY services/mesa/package.json services/mesa/
+COPY apps/web/package.json apps/web/
 COPY tools/demo/package.json tools/demo/
 RUN pnpm install --frozen-lockfile --filter @vijor/catalogo...
 COPY packages ./packages

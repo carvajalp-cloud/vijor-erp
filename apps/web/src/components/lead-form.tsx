@@ -1,0 +1,193 @@
+"use client";
+
+import { Button, Checkbox, Field, Input, Select, Textarea } from "@vijor/ui";
+import { type FormEvent, useEffect, useState } from "react";
+
+import { Turnstile } from "@/components/turnstile";
+import { t } from "@/lib/t";
+
+export type LeadKind = "cobertura" | "planes" | "cotizacion" | "contacto";
+
+export interface LeadFormProps {
+  kind: LeadKind;
+  /** Pre-filled hidden context: plan code, product slug, zone… */
+  context?: { planCode?: string; productSlug?: string } | undefined;
+  showNeed?: boolean | undefined;
+  showUsers?: boolean | undefined;
+  showZone?: boolean | undefined;
+  showMessage?: boolean | undefined;
+  successText: string;
+  submitLabel?: string | undefined;
+  planOptions?: { code: string; name: string }[] | undefined;
+}
+
+type Errors = Partial<Record<"name" | "phone" | "email" | "consent" | "captcha" | "form", string>>;
+
+function attribution() {
+  if (typeof window === "undefined") return undefined;
+  const q = new URLSearchParams(window.location.search);
+  const pick = (k: string) => q.get(k) ?? undefined;
+  return {
+    source: pick("utm_source"),
+    medium: pick("utm_medium"),
+    campaign: pick("utm_campaign"),
+    content: pick("utm_content"),
+    term: pick("utm_term"),
+    referrer: document.referrer || undefined,
+    landingPath: window.location.pathname,
+  };
+}
+
+/** One form for the four public enquiries; posts to the site's own /api/leads, which talks to ventas server-side. */
+export function LeadForm(props: LeadFormProps) {
+  const [status, setStatus] = useState<"idle" | "sending" | "done">("idle");
+  const [errors, setErrors] = useState<Errors>({});
+  const [token, setToken] = useState<string | null>(null);
+  const [planCode, setPlanCode] = useState(props.context?.planCode ?? props.planOptions?.[0]?.code ?? "");
+  const f = t.forms;
+
+  // "?plan=negocio" from a plan card preselects the plan without making the page dynamic
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("plan");
+    if (wanted && props.planOptions?.some((p) => p.code === wanted)) setPlanCode(wanted);
+  }, [props.planOptions]);
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    const field = (k: string) => {
+      const v = data.get(k);
+      return typeof v === "string" ? v.trim() : "";
+    };
+    const next: Errors = {};
+    const name = field("name");
+    const phone = field("phone");
+    const email = field("email");
+    if (name.length < 2) next.name = f.contactRequired;
+    if (!phone && !email) next.phone = f.contactRequired;
+    if (!data.get("consent")) next.consent = f.consentRequired;
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+
+    setStatus("sending");
+    const users = Number(field("users"));
+    const body = {
+      kind: props.kind,
+      name,
+      company: field("company") || undefined,
+      phone: phone || undefined,
+      email: email || undefined,
+      message: field("message") || undefined,
+      need: field("need") || undefined,
+      users: Number.isInteger(users) && users > 0 ? users : undefined,
+      zone: field("zone") || undefined,
+      planCode: planCode || props.context?.planCode || undefined,
+      productSlug: props.context?.productSlug,
+      attribution: attribution(),
+      consent: true,
+      website: field("website"),
+      turnstileToken: token ?? undefined,
+    };
+    const res = await fetch("/api/leads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (res.ok) {
+      setStatus("done");
+      return;
+    }
+    const problem = (await res.json().catch(() => ({}))) as { errors?: { path: string; message: string }[]; detail?: string };
+    const mapped: Errors = {};
+    for (const err of problem.errors ?? []) {
+      if (err.path === "phone") mapped.phone = f.phoneInvalid;
+      else if (err.path === "email") mapped.email = f.emailInvalid;
+      else if (err.path === "turnstileToken") mapped.captcha = f.captcha;
+    }
+    if (Object.keys(mapped).length === 0) mapped.form = t.common.errorGeneric;
+    setErrors(mapped);
+    setStatus("idle");
+  }
+
+  if (status === "done") {
+    return (
+      <p role="status" className="rounded-xl border border-green-200 bg-green-50 p-5 text-green-900" data-testid="lead-success">
+        {props.successText}
+      </p>
+    );
+  }
+
+  return (
+    <form onSubmit={(e) => void onSubmit(e)} noValidate className="space-y-5" data-testid={`lead-form-${props.kind}`}>
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Field label={f.name} htmlFor="name" required error={errors.name}>
+          <Input id="name" name="name" autoComplete="name" required aria-invalid={!!errors.name} />
+        </Field>
+        <Field label={f.company} htmlFor="company">
+          <Input id="company" name="company" autoComplete="organization" />
+        </Field>
+        <Field label={f.phone} htmlFor="phone" required error={errors.phone}>
+          <Input id="phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder={f.phonePlaceholder} aria-invalid={!!errors.phone} />
+        </Field>
+        <Field label={f.email} htmlFor="email" error={errors.email}>
+          <Input id="email" name="email" type="email" autoComplete="email" aria-invalid={!!errors.email} />
+        </Field>
+        {props.showNeed ? (
+          <Field label={f.need} htmlFor="need">
+            <Select id="need" name="need" defaultValue="">
+              <option value="">—</option>
+              {Object.entries(f.needOptions).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
+        {props.planOptions && props.planOptions.length > 0 ? (
+          <Field label={t.support.interest.plan} htmlFor="planCode">
+            <Select id="planCode" name="planCode" value={planCode} onChange={(e) => setPlanCode(e.target.value)}>
+              {props.planOptions.map((p) => (
+                <option key={p.code} value={p.code}>
+                  {p.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
+        {props.showUsers ? (
+          <Field label={t.support.interest.users} htmlFor="users">
+            <Input id="users" name="users" type="number" inputMode="numeric" min={1} max={500} />
+          </Field>
+        ) : null}
+        {props.showZone ? (
+          <Field label={t.internet.coverage.zone} htmlFor="zone">
+            <Input id="zone" name="zone" placeholder={t.internet.coverage.zonePlaceholder} autoComplete="street-address" />
+          </Field>
+        ) : null}
+      </div>
+      {props.showMessage ? (
+        <Field label={f.message} htmlFor="message">
+          <Textarea id="message" name="message" maxLength={2000} />
+        </Field>
+      ) : null}
+      {/* honeypot: hidden from people, filled by bots */}
+      <div className="hidden" aria-hidden="true">
+        <label htmlFor="website">Sitio web</label>
+        <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+      </div>
+      <div className="flex items-start gap-3">
+        <Checkbox id="consent" name="consent" aria-invalid={!!errors.consent} />
+        <label htmlFor="consent" className="text-sm text-muted">
+          {f.consent}{" "}
+          <a href="/privacidad" className="text-brand underline">
+            ({f.privacyLink})
+          </a>
+        </label>
+      </div>
+      {errors.consent ? <p className="text-sm text-red-600" role="alert">{errors.consent}</p> : null}
+      <Turnstile onToken={setToken} />
+      {errors.captcha ? <p className="text-sm text-red-600" role="alert">{errors.captcha}</p> : null}
+      {errors.form ? <p className="text-sm text-red-600" role="alert">{errors.form}</p> : null}
+      <Button type="submit" size="lg" disabled={status === "sending"}>
+        {status === "sending" ? t.common.sending : (props.submitLabel ?? t.common.send)}
+      </Button>
+    </form>
+  );
+}

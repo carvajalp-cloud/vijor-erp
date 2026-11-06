@@ -1,0 +1,24 @@
+{
+  "name": "@vijor/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Typed clients for each module's REST API, generated from the services' OpenAPI documents (ADR-0006)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "node generate.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.14.0"
+  },
+  "devDependencies": {
+    "@vijor/config": "workspace:*",
+    "eslint": "^9.26.0",
+    "openapi-typescript": "^7.8.0",
+    "typescript": "^5.8.3"
+  }
+}

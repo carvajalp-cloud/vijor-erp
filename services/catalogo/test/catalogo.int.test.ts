@@ -5,7 +5,7 @@ import { desc, like } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { plans } from "../src/infrastructure/db/schema.js";
+import { plans, products } from "../src/infrastructure/db/schema.js";
 
 /**
  * Integration test against the dev stack (Postgres + NATS from docker compose).
@@ -73,6 +73,22 @@ describe("catalogo API", () => {
     await request(app.getHttpServer()).put(`/api/v1/plans/${code}`).send(body).expect(200);
     const again = await request(app.getHttpServer()).get(`/api/v1/plans/${code}`).expect(200);
     expect(again.body.price).toBe("123.45");
+  });
+
+  it("equipment catalogue: public list without prices, admin upsert emits catalogo.producto.actualizado", async () => {
+    const slug = `test-${Date.now().toString(36)}`;
+    const res = await request(app.getHttpServer())
+      .put(`/api/v1/products/${slug}`)
+      .send({ category: "redes", name: "Producto de prueba", summary: "Solo para el test", specs: { puertos: "24" }, active: true })
+      .expect(200);
+    expect(res.body).toMatchObject({ slug, category: "redes" });
+    expect(res.body).not.toHaveProperty("price");
+    const list = await request(app.getHttpServer()).get("/api/v1/products?category=redes").expect(200);
+    expect(list.body.some((p: { slug: string }) => p.slug === slug)).toBe(true);
+    const db = app.get<Database<Record<string, unknown>>>(DB);
+    const [row] = await db.select().from(outbox).orderBy(desc(outbox.occurredAt)).limit(1);
+    expect(row?.subject).toBe("catalogo.producto.actualizado.v1");
+    await db.delete(products).where(like(products.slug, "test-%"));
   });
 
   it("OpenAPI is served for the SDK generator", async () => {

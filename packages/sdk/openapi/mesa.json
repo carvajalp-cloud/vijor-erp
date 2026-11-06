@@ -1,0 +1,186 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/agenda/slots": {
+      "get": {
+        "operationId": "AgendaController_freeSlots_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Free pre-sale visit slots for the booking horizon (the public site gets the same list through ventas)",
+        "tags": [
+          "mesa · agenda"
+        ]
+      }
+    },
+    "/api/v1/visits": {
+      "get": {
+        "operationId": "AgendaController_visits_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Visits with their slot, in a date range (default: next 30 days)",
+        "tags": [
+          "mesa · agenda"
+        ]
+      }
+    },
+    "/api/v1/agenda/blocks": {
+      "post": {
+        "operationId": "AgendaController_block_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Block every slot starting inside [from, to) (vacation, training, long job)",
+        "tags": [
+          "mesa · agenda"
+        ]
+      }
+    },
+    "/api/v1/agenda/unblock": {
+      "post": {
+        "operationId": "AgendaController_unblock_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "mesa · agenda"
+        ]
+      }
+    },
+    "/api/v1/calendar": {
+      "get": {
+        "operationId": "AgendaController_calendar_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "mesa · agenda"
+        ]
+      },
+      "put": {
+        "operationId": "AgendaController_updateCalendar_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Opening hours, visit slot starts, notice and horizon",
+        "tags": [
+          "mesa · agenda"
+        ]
+      }
+    },
+    "/api/v1/technicians": {
+      "get": {
+        "operationId": "AgendaController_technicians_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "mesa · agenda"
+        ]
+      }
+    },
+    "/health/live": {
+      "get": {
+        "operationId": "HealthController_live",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "HealthController_ready",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Vijor — mesa",
+    "description": "Help desk: single ticket queue, SLA clock, technician agenda and visits. Phase 1: agenda.",
+    "version": "1",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {}
+  }
+}

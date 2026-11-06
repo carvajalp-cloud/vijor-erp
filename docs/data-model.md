@@ -51,6 +51,8 @@ erDiagram
 
 Notes: `PLAN_RM`/`PROMO_RM` are read models from `catalogo.*`. The visit saga: `VISIT_REQUEST.status` moves on `mesa.visita.confirmada|rechazada`. On signature the service publishes `ventas.contrato.firmado` with everything `clientes` needs (`account_draft`).
 
+Phase 1 additions: `LEAD.details` (jsonb: users, zone, planCode, productSlug, ip, userAgent), `VISIT_REQUEST.token` (capability token for the public status/cancel endpoints), `VISIT_REQUEST.technician_name`, `reject_reason`, `next_available_at`, and `SLOT_RM { uuid id PK  timestamptz start_at UK  int duration_min  uuid technician_id  timestamptz snapshot_at }` — the free pre-sale slots as last published by `mesa.agenda.cupos`, served to the public booking calendar.
+
 ## clientes
 
 ```mermaid
@@ -91,6 +93,8 @@ erDiagram
   EQUIPMENT { uuid id PK  uuid account_id FK  text asset_id "rmm agent id"  text type  text hostname  text serial  text status  timestamptz last_seen_at }
   ACCOUNT_RM { uuid account_id PK  text company  jsonb contacts  jsonb sla_policy  int visits_included  text status }
 ```
+
+Phase 1 (agenda slice) refinements: `TECH_SLOT` rows exist only for occupied capacity (`reservado|hecho|bloqueado`; kind `bloqueo` for admin blocks) and free slots are computed from `BUSINESS_CALENDAR.weekly` (opening hours, `visitStarts`, duration, notice, horizon) minus `HOLIDAY`; `VISIT.slot_id` is nullable with `ON DELETE SET NULL` and `VISIT.scheduled_at` keeps the date after a cancellation frees the slot; `VISIT.visit_request_id` (unique) links the ventas saga; status gains `cancelada`.
 
 Notes: the SLA clock is pure code (`domain/sla`) over `BUSINESS_CALENDAR` + `HOLIDAY`, paused in `esperando_cliente`; escalations are BullMQ delayed jobs re-planned on every state change; breach writes `TICKET.sla_state.breached` and publishes `mesa.sla.incumplido`. WhatsApp threads map to tickets via `external_ref`.
 

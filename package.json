@@ -22,7 +22,10 @@
     "stack:obs": "docker compose --profile obs up -d",
     "stack:down": "docker compose --profile core --profile auth --profile pdf --profile obs down",
     "stack:ps": "docker compose --profile core --profile auth --profile pdf --profile obs ps",
-    "demo:phase0": "node tools/demo/phase0.mjs"
+    "demo:phase0": "node tools/demo/phase0.mjs",
+    "demo:phase1": "node tools/demo/phase1.mjs",
+    "e2e": "bash tools/e2e/run-e2e.sh",
+    "lighthouse": "bash tools/e2e/run-e2e.sh lighthouse"
   },
   "devDependencies": {
     "@vijor/config": "workspace:*",

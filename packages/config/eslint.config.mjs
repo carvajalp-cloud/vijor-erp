@@ -8,8 +8,15 @@ export default tseslint.config(
   { ignores: ["**/dist/**", "**/.next/**", "**/coverage/**", "**/node_modules/**", "**/drizzle/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
-  // Plain JS (config files, tools) is linted without type information.
-  { files: ["**/*.js", "**/*.mjs", "**/*.cjs"], ...tseslint.configs.disableTypeChecked },
+  // Plain JS (config files, tools) is linted without type information, as Node scripts.
+  {
+    files: ["**/*.js", "**/*.mjs", "**/*.cjs"],
+    ...tseslint.configs.disableTypeChecked,
+    languageOptions: {
+      ...tseslint.configs.disableTypeChecked.languageOptions,
+      globals: { process: "readonly", console: "readonly", fetch: "readonly", URL: "readonly", URLSearchParams: "readonly", setTimeout: "readonly", clearTimeout: "readonly", AbortSignal: "readonly" },
+    },
+  },
   {
     files: ["**/*.ts", "**/*.tsx"],
     languageOptions: { parserOptions: { projectService: true } },
@@ -40,6 +47,7 @@ export default tseslint.config(
     rules: {
       "@typescript-eslint/no-unsafe-argument": "off",
       "@typescript-eslint/no-unsafe-assignment": "off",
+      "@typescript-eslint/no-unsafe-call": "off",
       "@typescript-eslint/no-unsafe-member-access": "off",
     },
   },

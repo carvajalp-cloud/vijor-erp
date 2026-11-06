@@ -1,0 +1,29 @@
+@import "tailwindcss";
+@import "@vijor/ui/styles.css";
+@source "../../../../packages/ui/src";
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  @apply bg-white text-ink antialiased;
+}
+
+/* Markdown guides (/internet/<slug>, /wifi/<slug>) */
+.prose-guide h2 {
+  @apply mt-8 text-2xl font-bold text-brand-dark;
+}
+.prose-guide h3 {
+  @apply mt-6 text-xl font-semibold;
+}
+.prose-guide p,
+.prose-guide li {
+  @apply mt-3 leading-7 text-muted;
+}
+.prose-guide ul {
+  @apply list-disc pl-6;
+}
+.prose-guide a {
+  @apply text-brand underline;
+}

@@ -1,0 +1,42 @@
+import type { Metadata, Viewport } from "next";
+import type { ReactNode } from "react";
+
+import { Footer } from "@/components/footer";
+import { Header } from "@/components/header";
+import { JsonLd } from "@/components/json-ld";
+import { WhatsAppButton } from "@/components/whatsapp-button";
+import { publicEnv } from "@/lib/env";
+import { SITE_NAME, organizationJsonLd } from "@/lib/seo";
+import { t } from "@/lib/t";
+
+import "./globals.css";
+
+export const metadata: Metadata = {
+  metadataBase: new URL(publicEnv.siteUrl),
+  title: { default: t.home.metaTitle, template: `%s | ${SITE_NAME}` },
+  description: t.home.metaDescription,
+  applicationName: SITE_NAME,
+  robots: { index: true, follow: true },
+  openGraph: { siteName: SITE_NAME, locale: "es_PA", type: "website" },
+};
+
+export const viewport: Viewport = { themeColor: "#2E5BFF", width: "device-width", initialScale: 1 };
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="es-PA">
+      <body className="flex min-h-screen flex-col">
+        <a href="#contenido" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2">
+          Ir al contenido
+        </a>
+        <Header />
+        <main id="contenido" className="flex-1">
+          {children}
+        </main>
+        <Footer />
+        <WhatsAppButton />
+        <JsonLd data={organizationJsonLd()} />
+      </body>
+    </html>
+  );
+}

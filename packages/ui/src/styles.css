@@ -1,0 +1,11 @@
+/* Brand tokens (brief §6): azul #2E5BFF, morado #30098B, fondo blanco. Imported by every app's globals.css. */
+@theme {
+  --color-brand: #2e5bff;
+  --color-brand-dark: #30098b;
+  --color-brand-soft: #eef2ff;
+  --color-ink: #0f172a;
+  --color-muted: #475569;
+  --color-line: #e2e8f0;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --radius-xl: 1rem;
+}

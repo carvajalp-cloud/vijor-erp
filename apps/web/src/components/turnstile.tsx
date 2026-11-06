@@ -1,0 +1,56 @@
+"use client";
+
+import Script from "next/script";
+import { useEffect, useRef } from "react";
+
+import { publicEnv } from "@/lib/env";
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (
+        el: HTMLElement,
+        opts: { sitekey: string; callback: (token: string) => void; "expired-callback"?: () => void; "error-callback"?: () => void; theme?: string; size?: string },
+      ) => string;
+      remove: (id: string) => void;
+    };
+  }
+}
+
+/**
+ * Cloudflare Turnstile widget (brief §3). Hands the token to the form, which
+ * submits it as `turnstileToken`; ventas verifies it. The dev/test site key always passes.
+ */
+export function Turnstile({ onToken }: { onToken: (token: string | null) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const widget = useRef<string | null>(null);
+  const callback = useRef(onToken);
+  callback.current = onToken;
+
+  const render = () => {
+    if (!ref.current || !window.turnstile || widget.current) return;
+    widget.current = window.turnstile.render(ref.current, {
+      sitekey: publicEnv.turnstileSiteKey,
+      callback: (token) => callback.current(token),
+      "expired-callback": () => callback.current(null),
+      "error-callback": () => callback.current(null),
+      theme: "light",
+      size: "flexible",
+    });
+  };
+
+  useEffect(() => {
+    render();
+    return () => {
+      if (widget.current && window.turnstile) window.turnstile.remove(widget.current);
+      widget.current = null;
+    };
+  });
+
+  return (
+    <>
+      <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="lazyOnload" onLoad={render} />
+      <div ref={ref} data-testid="turnstile" className="min-h-[65px]" />
+    </>
+  );
+}

@@ -86,6 +86,18 @@ export const FlagCambiado = defineEvent({
   }),
 });
 
+export const ProductoActualizado = defineEvent({
+  type: "catalogo.producto.actualizado",
+  version: 1,
+  description: "An equipment catalogue item (no public price) was saved; the web revalidates /catalogo.",
+  payload: z.object({
+    slug: z.string().min(1),
+    category: z.string().min(1),
+    name: z.string().min(1),
+    active: z.boolean(),
+  }),
+});
+
 export const catalogoEvents = {
   PlanActualizado,
   AddonActualizado,
@@ -93,4 +105,5 @@ export const catalogoEvents = {
   PromocionAgotada,
   ReglaDescuentoActualizada,
   FlagCambiado,
+  ProductoActualizado,
 } as const;

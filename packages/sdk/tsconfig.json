@@ -1,0 +1,5 @@
+{
+  "extends": "@vijor/config/tsconfig.base.json",
+  "compilerOptions": { "noEmit": true, "module": "ESNext", "moduleResolution": "Bundler", "types": [] },
+  "include": ["src/**/*.ts"]
+}

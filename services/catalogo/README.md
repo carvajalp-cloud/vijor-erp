@@ -10,6 +10,8 @@ The single source of plans, prices, add-ons, promotions, discount rules and **co
 | GET | `/promotions` | public | active promotions (cap, used, fallback price) |
 | GET | `/flags` | public | content flags (promise → implemented?) |
 | PUT | `/flags/:key` | admin | toggle a flag |
+| GET | `/products`, `/products/:slug` | public | equipment catalogue (`?category=`), never with a price |
+| PUT | `/products/:slug` | admin | create/update an item; emits `catalogo.producto.actualizado` |
 | GET | `/openapi.json`, `/docs` | public | OpenAPI for `packages/sdk` |
 
 Health: `GET /health/live`, `GET /health/ready` (outside `/api`).

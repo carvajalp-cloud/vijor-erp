@@ -1,15 +1,64 @@
-import { Body, Controller, Get, Inject, Param, Put } from "@nestjs/common";
+import { Body, Controller, Get, Inject, Param, Put, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { type AuthUser, CurrentUser, Public, Roles, ZodValidationPipe } from "@vijor/service-kit";
 
 import { PlansService } from "../application/plans.service.js";
+import { ProductsService } from "../application/products.service.js";
 
-import { flagKeyParam, planCodeParam, setFlagBody, upsertPlanBody, type UpsertPlanBody } from "./dto.js";
+import {
+  flagKeyParam,
+  planCodeParam,
+  productCategoryQuery,
+  productSlugParam,
+  setFlagBody,
+  upsertPlanBody,
+  type UpsertPlanBody,
+  upsertProductBody,
+  type UpsertProductBody,
+} from "./dto.js";
 
 @ApiTags("catalogo")
 @Controller()
 export class CatalogoController {
-  constructor(@Inject(PlansService) private readonly plans: PlansService) {}
+  constructor(
+    @Inject(PlansService) private readonly plans: PlansService,
+    @Inject(ProductsService) private readonly products: ProductsService,
+  ) {}
+
+  @Public()
+  @Get("products")
+  @ApiOperation({ summary: "Equipment catalogue for /catalogo — no public prices, every item is 'Solicitar cotización'" })
+  listProducts(@Query("category", new ZodValidationPipe(productCategoryQuery)) category: string | undefined) {
+    return this.products.list(category);
+  }
+
+  @Public()
+  @Get("products/:slug")
+  getProduct(@Param("slug", new ZodValidationPipe(productSlugParam)) slug: string) {
+    return this.products.get(slug);
+  }
+
+  @ApiBearerAuth()
+  @Roles("admin")
+  @Put("products/:slug")
+  upsertProduct(
+    @Param("slug", new ZodValidationPipe(productSlugParam)) slug: string,
+    @Body(new ZodValidationPipe(upsertProductBody)) body: UpsertProductBody,
+    @CurrentUser() user: AuthUser | undefined,
+  ) {
+    const { description, specs, imageKey, sortOrder, ...rest } = body;
+    return this.products.upsert(
+      slug,
+      {
+        ...rest,
+        ...(description !== undefined ? { description } : {}),
+        ...(specs !== undefined ? { specs } : {}),
+        ...(imageKey !== undefined ? { imageKey } : {}),
+        ...(sortOrder !== undefined ? { sortOrder } : {}),
+      },
+      user,
+    );
+  }
 
   @Public()
   @Get("plans")

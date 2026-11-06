@@ -1,0 +1,399 @@
+{
+  "company": {
+    "name": "Vijor Networks",
+    "legalName": "Vijor Networks, S.A.",
+    "ruc": "RUC 155586305-2-2014 DV26",
+    "address": "San Francisco, Ciudad de Panamá",
+    "phoneDisplay": "+507 6112-4242",
+    "phoneIntl": "+50761124242",
+    "email": "ventas@vijornetworks.com",
+    "slogan": "Connecting Latin America",
+    "since": "Empresa panameña, desde 2009",
+    "whatsappText": "Hola, quiero información sobre internet y soporte de TI para mi empresa."
+  },
+  "nav": {
+    "home": "Inicio",
+    "internet": "Internet",
+    "support": "Soporte TI",
+    "other": "Otros servicios",
+    "about": "Nosotros",
+    "contact": "Contacto",
+    "cta": "Cotizar",
+    "menu": "Menú",
+    "whatsapp": "Escríbenos por WhatsApp",
+    "otherItems": {
+      "microsoft-365": "Microsoft 365",
+      "equipos": "Equipos",
+      "camaras": "Cámaras",
+      "impresion": "Impresión"
+    }
+  },
+  "footer": {
+    "tagline": "Internet empresarial y soporte de TI para pequeñas empresas en Panamá, por una mensualidad fija.",
+    "services": "Servicios",
+    "company": "Empresa",
+    "legal": "Legal",
+    "terms": "Términos del servicio",
+    "privacy": "Privacidad",
+    "cookies": "Cookies",
+    "catalog": "Catálogo de equipos",
+    "rights": "Todos los derechos reservados."
+  },
+  "common": {
+    "perMonth": "/mes",
+    "upTo": "Hasta {n} usuarios",
+    "perSite": "por sede",
+    "from": "desde",
+    "recommended": "Recomendado",
+    "requestQuote": "Solicitar cotización",
+    "learnMore": "Ver más",
+    "back": "Volver",
+    "sending": "Enviando…",
+    "send": "Enviar",
+    "required": "Campo obligatorio",
+    "optional": "opcional",
+    "errorGeneric": "No pudimos enviar tu solicitud. Intenta de nuevo o escríbenos por WhatsApp.",
+    "legalNote": "Pendiente de revisión legal.",
+    "notFoundTitle": "Esta página no existe",
+    "notFoundText": "Es posible que el enlace haya cambiado. Vuelve al inicio o escríbenos por WhatsApp.",
+    "goHome": "Ir al inicio"
+  },
+  "promises": {
+    "visita_gratis_2h": "Visita sin costo de 2 horas para conocer tu empresa y tu red.",
+    "instalacion_gratis": "Instalación gratis para los primeros clientes con contrato de 12 meses; después, $200.",
+    "combo_10": "10 % de descuento en el plan de soporte mientras tu contrato de internet esté activo.",
+    "respuesta_remota_2h": "Respuesta remota en 2 horas hábiles.",
+    "en_sitio_siguiente_dia": "Atención en sitio al siguiente día hábil.",
+    "visitas_incluidas": "Visitas en sitio incluidas cada mes.",
+    "soporte_whatsapp_ilimitado": "Soporte ilimitado por WhatsApp: cada mensaje abre o actualiza tu ticket.",
+    "monitoreo_antivirus": "Monitoreo y antivirus gestionado en cada equipo.",
+    "respaldo_nube": "Respaldo en la nube de la información de tu empresa.",
+    "m365_administrado": "Microsoft 365 administrado: altas y bajas de usuarios desde tu portal.",
+    "internet_lo_resolvemos": "Si se cae el internet, lo resolvemos nosotros: lo detectamos, te avisamos y reclamamos al operador.",
+    "reporte_mensual": "Reporte mensual al dueño con tickets, respaldos, equipos y visitas.",
+    "contrato_12_meses": "Contrato de 12 meses con firma digital; te avisamos 60 días antes del vencimiento.",
+    "garantia_primer_mes": "Garantía: si el primer mes no estás satisfecho, no lo pagas.",
+    "cobro_automatico": "Cobro automático por tarjeta, ACH o Yappy, con factura electrónica.",
+    "confidencialidad": "Acuerdo de confidencialidad y bitácora de accesos visible en tu portal.",
+    "un_solo_responsable": "Un solo responsable: toda solicitud termina en la misma cola, con un único número."
+  },
+  "home": {
+    "metaTitle": "Internet empresarial y soporte de TI en Panamá | Vijor Networks",
+    "metaDescription": "Conexión estable y un equipo técnico que resuelve, por una mensualidad fija. Internet empresarial y soporte de TI administrado para pequeñas empresas en Panamá.",
+    "hero": {
+      "title": "Internet empresarial y soporte de TI para tu empresa",
+      "subtitle": "Conexión estable y un equipo técnico que resuelve, por una mensualidad fija. Tú te dedicas a tu negocio; nosotros a que todo funcione.",
+      "ctaInternet": "Cotizar internet",
+      "ctaSupport": "Ver planes de soporte"
+    },
+    "pillars": {
+      "title": "Dos servicios, un solo proveedor",
+      "internet": {
+        "title": "Internet",
+        "text": "Fibra, enlace dedicado o satelital según tu zona, con respaldo móvil y wifi administrado. Vendemos el enlace o administramos el que ya tienes.",
+        "cta": "Conocer el internet"
+      },
+      "support": {
+        "title": "Soporte TI",
+        "text": "Un equipo técnico que cuida tus computadoras, tu correo, tu red y tus respaldos por una mensualidad fija según la cantidad de usuarios.",
+        "cta": "Ver planes"
+      },
+      "combo": {
+        "title": "Combo internet + soporte",
+        "text": "Si contratas los dos servicios, el plan de soporte tiene 10 % de descuento mientras el contrato de internet esté activo."
+      }
+    },
+    "pains": {
+      "title": "¿Te pasa esto?",
+      "items": [
+        "Se cae el internet y nadie se hace responsable.",
+        "Nadie hace respaldo de la información de la empresa.",
+        "Cada falla es una visita de emergencia que pagas aparte.",
+        "No sabes si tus equipos y tu correo están protegidos."
+      ]
+    },
+    "steps": {
+      "title": "Así empezamos",
+      "visit": { "title": "Visita sin costo de 2 horas", "text": "Conocemos tu oficina, tu red y tus equipos, y te decimos qué necesitas de verdad." },
+      "visitFallback": { "title": "Conversamos sobre tu empresa", "text": "Nos cuentas cómo trabajan hoy y te decimos qué necesitas de verdad." },
+      "install": { "title": "Instalación en 1 a 2 días", "text": "Conectamos el internet, configuramos la red y dejamos cada equipo listo." },
+      "whatsapp": { "title": "Un solo WhatsApp resuelve todo", "text": "Cualquier problema se reporta por WhatsApp y se atiende con un número de ticket." },
+      "whatsappFallback": { "title": "Un solo contacto para todo", "text": "Nos escribes por WhatsApp o nos llamas; nosotros nos encargamos del resto." }
+    },
+    "also": {
+      "title": "También te ayudamos con",
+      "items": ["Microsoft 365", "Equipos", "Cámaras", "Impresoras"]
+    },
+    "faq": {
+      "title": "Preguntas frecuentes",
+      "items": [
+        { "q": "¿Trabajan con empresas pequeñas?", "a": "Sí. Nuestros clientes tienen entre 1 y 25 usuarios; la mayoría entre 10 y 25. Los planes están pensados para ese tamaño." },
+        { "q": "¿Venden el internet o administran el que ya tengo?", "a": "Las dos cosas. Podemos cotizarte un enlace nuevo o administrar el que ya tienes, con respaldo móvil y wifi para toda la oficina." },
+        { "q": "¿Atienden fuera de Ciudad de Panamá?", "a": "El soporte remoto llega a todo Panamá. Las visitas en sitio las hacemos en Ciudad de Panamá y alrededores." },
+        { "q": "¿Cómo empiezo?", "a": "Escríbenos por WhatsApp o llena el formulario de contacto. Te respondemos lo antes posible en horario hábil." }
+      ]
+    },
+    "cta": { "title": "Hablemos de tu empresa", "text": "Cuéntanos qué necesitas y te decimos cómo lo resolvemos.", "button": "Agenda tu visita sin costo", "buttonFallback": "Escríbenos" }
+  },
+  "internet": {
+    "metaTitle": "Internet empresarial en Panamá: fibra, enlace dedicado y respaldo 4G/5G | Vijor Networks",
+    "metaDescription": "Internet gestionado para empresas en Panamá: fibra, satelital o enlace dedicado según disponibilidad, respaldo 4G/5G con cambio automático, enlaces punto a punto y wifi administrado.",
+    "title": "Internet empresarial",
+    "intro": "Conexión estable para tu oficina, con alguien que responde cuando algo falla.",
+    "offerings": {
+      "title": "Lo que ofrecemos",
+      "items": [
+        { "title": "Fibra, satelital o enlace dedicado", "text": "Según la disponibilidad en tu zona, te recomendamos la opción que mejor se adapta a tu empresa." },
+        { "title": "Respaldo 4G/5G con cambio automático", "text": "Si el enlace principal falla, la conexión móvil entra sola para que sigas trabajando." },
+        { "title": "Enlaces punto a punto", "text": "Conectamos dos sedes o edificios cercanos con un enlace propio." },
+        { "title": "Wifi administrado", "text": "Cobertura en toda la oficina, red separada para visitantes y equipos que nosotros cuidamos." },
+        { "title": "Tu enlace o el nuestro", "text": "Vendemos el enlace o administramos el que ya tienes con otro operador." }
+      ]
+    },
+    "plan": {
+      "title": "Plan Conecta",
+      "text": "Internet gestionado por sede. El enlace se cotiza aparte según la tecnología disponible en tu zona.",
+      "priceNote": "por sede + enlace cotizado",
+      "cta": "Consultar cobertura"
+    },
+    "coverage": {
+      "title": "Consultar cobertura",
+      "text": "Dinos dónde está tu oficina y te decimos qué opciones hay en tu zona.",
+      "zone": "Dirección o zona de la oficina",
+      "zonePlaceholder": "Ej.: Calle 50, San Francisco",
+      "sites": "Cantidad de sedes",
+      "success": "Recibimos tu consulta. Te contactamos para confirmar la cobertura en tu zona."
+    },
+    "guides": { "title": "Guías", "text": "Artículos sobre internet y wifi para empresas." }
+  },
+  "support": {
+    "metaTitle": "Soporte de TI administrado para empresas en Panamá: planes desde $150/mes | Vijor Networks",
+    "metaDescription": "Planes de soporte de TI por mensualidad fija para empresas de 1 a 25 usuarios en Panamá: Básico, Negocio y Empresa. Un equipo técnico que cuida tus computadoras, correo, red y respaldos.",
+    "title": "Soporte de TI administrado",
+    "intro": "Un equipo técnico para tu empresa por una mensualidad fija, según la cantidad de usuarios.",
+    "plansTitle": "Planes",
+    "planNames": { "basico": "Básico", "negocio": "Negocio", "empresa": "Empresa" },
+    "extraUser": "Usuario adicional: {price}/mes",
+    "visitsIncluded": "{n} visita(s) en sitio al mes incluida(s)",
+    "chooseCta": "Me interesa este plan",
+    "conditionsTitle": "Condiciones",
+    "conditions": {
+      "installationFree": "Instalación gratis para los primeros clientes con contrato de 12 meses; después, $200.",
+      "installationPaid": "Instalación: {price}.",
+      "contract": "Contrato de 12 meses.",
+      "billing": "Cobro automático por tarjeta, ACH o Yappy.",
+      "excludes": "No incluye equipos, licencias ni cableado.",
+      "sla": "Respuesta remota en 2 horas hábiles; atención en sitio al siguiente día hábil.",
+      "hours": "Horario: lunes a viernes de 8:00 a. m. a 6:00 p. m.; sábados de 8:00 a. m. a 12:00 m. (solo remoto).",
+      "guarantee": "Garantía: si el primer mes no estás satisfecho, no lo pagas.",
+      "coverage": "Soporte remoto en todo Panamá; en sitio en Ciudad de Panamá y alrededores.",
+      "nda": "Acuerdo de confidencialidad incluido."
+    },
+    "faq": {
+      "title": "Preguntas frecuentes",
+      "items": {
+        "computers": { "q": "¿Tengo que cambiar mis computadoras?", "a": "No. Trabajamos con los equipos que ya tienes. Si alguno conviene reemplazarlo, te lo decimos con una cotización aparte y sin presión." },
+        "internetDown": { "q": "¿Qué pasa si se cae el internet?", "a": "Lo detectamos nosotros, te avisamos y nos encargamos del reclamo con el operador. Si tienes respaldo móvil, la conexión cambia sola mientras tanto." },
+        "cancel": { "q": "¿Puedo cancelar?", "a": "El contrato es de 12 meses, con una garantía: si el primer mes no estás satisfecho, no lo pagas. Te avisamos 60 días antes del vencimiento para que decidas." },
+        "outside": { "q": "¿Atienden fuera de la ciudad?", "a": "El soporte remoto llega a todo Panamá. Las visitas en sitio las hacemos en Ciudad de Panamá y alrededores." },
+        "security": { "q": "¿Mi información está segura?", "a": "Firmamos un acuerdo de confidencialidad y cada acceso de nuestro equipo a tus sistemas queda registrado en una bitácora que puedes ver." }
+      }
+    },
+    "interest": {
+      "title": "Me interesa un plan",
+      "text": "Déjanos tus datos y te contactamos para confirmar el plan que te conviene.",
+      "plan": "Plan de interés",
+      "users": "Cantidad de usuarios",
+      "success": "Recibimos tu solicitud. Te contactamos para confirmar el plan y los siguientes pasos."
+    },
+    "bookingCta": { "title": "Agenda tu visita sin costo", "text": "Dos horas en tu oficina para conocer tu red y tus equipos. Sin compromiso.", "button": "Elegir fecha y hora" }
+  },
+  "other": {
+    "metaTitle": "Microsoft 365, equipos, cámaras e impresión para empresas | Vijor Networks",
+    "metaDescription": "Servicios adicionales para tu empresa en Panamá: Microsoft 365, equipos de cómputo y red, cámaras de seguridad e impresión. Todo con cotización a tu medida.",
+    "title": "Otros servicios",
+    "intro": "Complementos para tu empresa, sin protagonismo: los cotizamos cuando los necesitas.",
+    "items": {
+      "microsoft-365": {
+        "title": "Microsoft 365",
+        "summary": "Correo profesional, Office y Teams con licencias a tu medida.",
+        "metaDescription": "Microsoft 365 para empresas en Panamá: correo profesional con tu dominio, Office, Teams y OneDrive, con licencias y configuración a tu medida.",
+        "body": [
+          "Configuramos el correo con el dominio de tu empresa, instalamos Office en cada equipo y dejamos Teams y OneDrive listos para trabajar en equipo.",
+          "Las licencias se cotizan según la cantidad de usuarios y el tipo de plan de Microsoft que te convenga."
+        ]
+      },
+      "equipos": {
+        "title": "Equipos",
+        "summary": "Computadoras, laptops, routers, switches y accesorios para la oficina.",
+        "metaDescription": "Equipos de cómputo y red para empresas en Panamá: computadoras, laptops, routers, switches y accesorios, con cotización a tu medida.",
+        "body": [
+          "Te ayudamos a elegir equipos que duren y que se puedan administrar: computadoras, laptops, routers, switches, puntos de acceso y respaldo de energía.",
+          "Sin precios públicos: cada cotización se arma según lo que tu empresa necesita."
+        ]
+      },
+      "camaras": {
+        "title": "Cámaras",
+        "summary": "Cámaras IP y grabación en red con acceso desde tu celular.",
+        "metaDescription": "Cámaras de seguridad IP para empresas en Panamá, con grabador en red y acceso desde el celular. Cotización a tu medida.",
+        "body": [
+          "Cámaras para interior y exterior, un grabador en red para guardar las grabaciones y acceso desde el celular para ver tu local donde estés.",
+          "Diseñamos la cobertura según el tamaño del local y cotizamos equipos e instalación."
+        ]
+      },
+      "impresion": {
+        "title": "Impresión",
+        "summary": "Impresoras multifuncionales y de etiquetas para el equipo de trabajo.",
+        "metaDescription": "Impresoras multifuncionales y de etiquetas para empresas en Panamá, instaladas y compartidas en la red de la oficina.",
+        "body": [
+          "Impresoras multifuncionales láser y de etiquetas, instaladas y compartidas en la red para que todos impriman sin complicaciones.",
+          "Cotizamos el equipo según el volumen de impresión de tu empresa."
+        ]
+      }
+    },
+    "catalogCta": "Ver catálogo de equipos",
+    "quoteCta": "Solicitar cotización"
+  },
+  "catalog": {
+    "metaTitle": "Catálogo de equipos para empresas | Vijor Networks",
+    "metaDescription": "Computadoras, equipos de red, cámaras, impresoras y accesorios para empresas en Panamá. Sin precios públicos: cada cotización se arma a tu medida.",
+    "title": "Catálogo de equipos",
+    "intro": "Equipos que instalamos y administramos. Los precios se cotizan según tu empresa.",
+    "categories": {
+      "computadoras": "Computadoras",
+      "redes": "Redes",
+      "camaras": "Cámaras",
+      "impresion": "Impresión",
+      "accesorios": "Accesorios",
+      "otros": "Otros"
+    },
+    "empty": "Estamos completando el catálogo. Escríbenos y te cotizamos lo que necesitas.",
+    "specs": "Características",
+    "quote": { "title": "Solicitar cotización", "text": "Déjanos tus datos y te enviamos una cotización a tu medida.", "product": "Equipo", "success": "Recibimos tu solicitud. Te enviamos la cotización lo antes posible." }
+  },
+  "about": {
+    "metaTitle": "Nosotros: tu proveedor de internet y tu departamento de TI | Vijor Networks",
+    "metaDescription": "Desde 2009 conectamos empresas en Panamá. Hoy somos su proveedor de internet y su departamento de TI: un solo responsable para la conexión, la red, los equipos y el soporte.",
+    "title": "Nosotros",
+    "intro": "Desde 2009 conectamos empresas en Panamá. Hoy somos su proveedor de internet y su departamento de TI: un solo responsable para la conexión, la red, los equipos y el soporte.",
+    "founder": {
+      "title": "Quién está detrás",
+      "name": "Pablo Carvajal",
+      "role": "Fundador",
+      "bio": "17 años en redes, telecomunicaciones, ciberseguridad y desarrollo de sistemas.",
+      "photoAlt": "Pablo Carvajal, fundador de Vijor Networks"
+    },
+    "values": {
+      "title": "Cómo trabajamos",
+      "items": [
+        { "title": "Un solo responsable", "text": "Conexión, red, equipos y soporte con el mismo equipo. Nadie te manda con otro proveedor." },
+        { "title": "Sin letra pequeña", "text": "Lo que decimos en el sitio es lo que el sistema puede cumplir y medir." },
+        { "title": "Cercanos", "text": "Hablamos claro, sin siglas, y respondemos por los canales que ya usas." }
+      ]
+    }
+  },
+  "contact": {
+    "metaTitle": "Contacto | Vijor Networks",
+    "metaDescription": "Escríbenos por WhatsApp, llámanos o déjanos un mensaje. Vijor Networks, San Francisco, Ciudad de Panamá.",
+    "title": "Contacto",
+    "intro": "Escríbenos por WhatsApp, llámanos o déjanos un mensaje y te respondemos en horario hábil.",
+    "whatsapp": "WhatsApp y teléfono",
+    "email": "Correo",
+    "address": "Dirección",
+    "hours": "Horario",
+    "hoursText": "Lunes a viernes de 8:00 a. m. a 6:00 p. m. · Sábados de 8:00 a. m. a 12:00 m.",
+    "form": { "title": "Déjanos un mensaje", "success": "Gracias. Recibimos tu mensaje y te respondemos lo antes posible." }
+  },
+  "forms": {
+    "name": "Nombre",
+    "company": "Empresa",
+    "phone": "WhatsApp o teléfono",
+    "phonePlaceholder": "6112-4242",
+    "email": "Correo",
+    "message": "Mensaje",
+    "need": "¿Qué te interesa?",
+    "needOptions": { "internet": "Internet", "soporte": "Soporte TI", "combo": "Internet y soporte", "otros": "Otro" },
+    "consent": "Acepto que Vijor Networks use mis datos para responder esta solicitud, según la política de privacidad.",
+    "contactRequired": "Indica un WhatsApp, teléfono o correo para responderte.",
+    "phoneInvalid": "Revisa el número: por ejemplo 6112-4242 o +507 6112-4242.",
+    "emailInvalid": "Revisa el correo.",
+    "consentRequired": "Necesitamos tu autorización para contactarte.",
+    "captcha": "No pudimos verificar que eres una persona. Recarga la página e intenta de nuevo.",
+    "privacyLink": "política de privacidad"
+  },
+  "booking": {
+    "metaTitle": "Agenda tu visita sin costo | Vijor Networks",
+    "metaDescription": "Elige fecha y hora para una visita sin costo de 2 horas en tu oficina en Ciudad de Panamá. Conocemos tu red y tus equipos y te decimos qué necesitas.",
+    "title": "Agenda tu visita sin costo",
+    "intro": "Dos horas en tu oficina para conocer tu red y tus equipos. Elige el día y la hora que te convengan; te confirmamos al instante.",
+    "scope": "Visitas en Ciudad de Panamá y alrededores, de lunes a viernes.",
+    "pickDay": "Elige el día",
+    "pickTime": "Elige la hora",
+    "noSlots": "Por ahora no tenemos horarios disponibles. Escríbenos por WhatsApp y coordinamos.",
+    "loading": "Buscando horarios disponibles…",
+    "selected": "Visita el {day}, de {range}.",
+    "address": "Dirección de la oficina",
+    "addressPlaceholder": "Calle, edificio y oficina",
+    "users": "Cantidad de usuarios (aprox.)",
+    "notes": "Algo que debamos saber",
+    "submit": "Confirmar visita",
+    "slotTaken": "Ese horario se acaba de ocupar. Elige otro, por favor.",
+    "unavailable": "Esa visita ya no está disponible. Agenda de nuevo o escríbenos por WhatsApp.",
+    "status": {
+      "title": "Tu visita",
+      "solicitada": "Estamos reservando tu horario…",
+      "confirmada": "Listo. Tu visita quedó agendada.",
+      "confirmadaText": "{technician} te visitará el {day}, de {range}, en {address}.",
+      "rechazada": "Ese horario se ocupó justo antes que tú.",
+      "rechazadaText": "Elige otro horario; el más cercano disponible es el {day} a las {time}.",
+      "cancelada": "Esta visita fue cancelada.",
+      "pendingLong": "Está tardando más de lo normal. Guarda este enlace: aquí verás la confirmación.",
+      "cancel": "Cancelar la visita",
+      "cancelConfirm": "¿Seguro que quieres cancelar la visita?",
+      "rebook": "Elegir otro horario",
+      "keepLink": "Guarda este enlace para ver o cancelar tu visita."
+    },
+    "disabled": "La agenda en línea estará disponible pronto. Mientras tanto, escríbenos por WhatsApp para coordinar una visita."
+  },
+  "legal": {
+    "terms": {
+      "metaTitle": "Términos del servicio | Vijor Networks",
+      "title": "Términos del servicio",
+      "updated": "Última actualización: noviembre de 2026",
+      "sections": [
+        { "h": "1. Quiénes somos", "p": "Vijor Networks, S.A. (RUC 155586305-2-2014 DV26), con sede en San Francisco, Ciudad de Panamá, presta servicios de internet empresarial y soporte de tecnología a empresas en la República de Panamá." },
+        { "h": "2. Servicios por suscripción", "p": "Los planes de soporte y el plan de internet se contratan por mensualidad. El detalle del plan, la cantidad de usuarios o sedes y el precio vigente se indican en el contrato que firmas digitalmente antes de iniciar el servicio." },
+        { "h": "3. Cobro recurrente", "p": "La mensualidad se cobra de forma automática por el medio de pago que elijas (tarjeta, ACH o Yappy). Recibirás la factura electrónica correspondiente en cada cobro. Si un cobro falla, te avisaremos para regularizarlo antes de suspender el servicio." },
+        { "h": "4. Alcance del soporte", "p": "El soporte se presta en horario hábil: lunes a viernes de 8:00 a. m. a 6:00 p. m. y sábados de 8:00 a. m. a 12:00 m. (solo remoto). No incluye equipos, licencias ni cableado, que se cotizan aparte." },
+        { "h": "5. Canales de atención", "p": "Las solicitudes se atienden por WhatsApp, correo y teléfono. Cada solicitud recibe un número de seguimiento." },
+        { "h": "6. Cambios y cancelación", "p": "Las condiciones de duración, renovación y cancelación del servicio se detallan en el contrato. Puedes solicitar cambios de plan en cualquier momento; aplican desde el siguiente período de facturación." },
+        { "h": "7. Formularios del sitio", "p": "Los formularios de este sitio usan un sistema de verificación (Cloudflare Turnstile) para evitar envíos automatizados. Al enviarlos, aceptas que usemos tus datos para responder tu solicitud según nuestra política de privacidad." },
+        { "h": "8. Contacto", "p": "Para cualquier consulta sobre estos términos escríbenos a ventas@vijornetworks.com o al +507 6112-4242." }
+      ]
+    },
+    "privacy": {
+      "metaTitle": "Política de privacidad | Vijor Networks",
+      "title": "Política de privacidad",
+      "updated": "Última actualización: noviembre de 2026",
+      "sections": [
+        { "h": "1. Responsable", "p": "Vijor Networks, S.A. es responsable del tratamiento de los datos personales que nos entregas a través de este sitio, de WhatsApp, del correo y de los servicios contratados, conforme a la Ley 81 de 2019 de protección de datos personales de Panamá." },
+        { "h": "2. Qué datos recogemos", "p": "Nombre, empresa, teléfono o WhatsApp, correo, dirección de la oficina y la información que incluyas en tus mensajes. En los formularios registramos también la fecha, la página desde la que escribes y datos técnicos básicos para prevenir abusos." },
+        { "h": "3. Para qué los usamos", "p": "Para responder tu solicitud, coordinar visitas, preparar cotizaciones, prestar y facturar el servicio contratado y enviarte comunicaciones relacionadas con él. Solo te enviamos información comercial si lo autorizas." },
+        { "h": "4. WhatsApp", "p": "Si nos escribes por WhatsApp, tu número y tus mensajes se registran para dar seguimiento a tu solicitud o ticket. Puedes pedir en cualquier momento que dejemos de contactarte por ese medio." },
+        { "h": "5. Con quién los compartimos", "p": "Con los proveedores que necesitamos para operar (por ejemplo, la plataforma de mensajería, la pasarela de cobros y el proveedor de factura electrónica), bajo acuerdos de confidencialidad. No vendemos tus datos." },
+        { "h": "6. Tus derechos", "p": "Puedes pedir acceso, corrección, eliminación o portabilidad de tus datos, y oponerte a su uso, escribiendo a ventas@vijornetworks.com. Respondemos en los plazos que fija la ley." },
+        { "h": "7. Conservación", "p": "Guardamos los datos de contacto mientras exista una relación comercial o una solicitud abierta, y los de facturación durante el tiempo que exige la ley panameña." }
+      ]
+    },
+    "cookies": {
+      "metaTitle": "Política de cookies | Vijor Networks",
+      "title": "Política de cookies",
+      "updated": "Última actualización: noviembre de 2026",
+      "sections": [
+        { "h": "1. Qué usamos", "p": "Este sitio usa únicamente cookies y almacenamiento técnico necesarios para funcionar: recordar tus preferencias en los formularios y verificar que eres una persona (Cloudflare Turnstile)." },
+        { "h": "2. Sin rastreo publicitario", "p": "No usamos cookies de publicidad ni compartimos tu navegación con redes publicitarias." },
+        { "h": "3. Cómo controlarlas", "p": "Puedes borrar o bloquear las cookies desde la configuración de tu navegador. Si bloqueas las técnicas, es posible que los formularios no funcionen." }
+      ]
+    }
+  }
+}

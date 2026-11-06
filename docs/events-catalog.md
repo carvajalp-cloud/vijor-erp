@@ -31,6 +31,7 @@ Money is `{ amount: string (decimal, 2 dp), currency: "USD" }`. Dates are ISO st
 | `catalogo.promocion.agotada` | promoCode, exhaustedAt | web, ventas | used ≥ cap or endsAt passed |
 | `catalogo.regla_descuento.actualizada` | ruleCode (combo_internet, sla_credit), kind, percent, conditions | facturacion | rule saved |
 | `catalogo.flag.cambiado` | flagKey, implemented, module | web (revalidate) | content flag toggled |
+| `catalogo.producto.actualizado` | slug, category, name, active | web (revalidate /catalogo) | equipment catalogue item saved (Phase 1) |
 
 ## ventas
 
@@ -63,6 +64,7 @@ Money is `{ amount: string (decimal, 2 dp), currency: "USD" }`. Dates are ISO st
 |---|---|---|---|
 | `mesa.visita.confirmada` | visitId, visitRequestId?, ticketId?, accountId?, leadId?, at, durationMin, technicianId, address | ventas, notificaciones, reportes | slot reserved |
 | `mesa.visita.rechazada` | visitRequestId, reason (sin_cupo) | ventas, notificaciones | no slot available |
+| `mesa.agenda.cupos` | kind (preventa), from, to, generatedAt, slots[{startAt, durationMin, technicianId}] | ventas (SLOT_RM for the public booking calendar) | free pre-sale slots changed or periodic snapshot (Phase 1) |
 | `mesa.visita.checkin` / `checkout` | visitId, technicianId, at, geo | reportes, facturacion (billable extras) | PWA action |
 | `mesa.visita.sin_checkin` | visitId, expectedAt | notificaciones | 15 min after start, no check-in |
 | `mesa.visita_extra.requerida` | accountId, contractId, period, visitsUsed, visitsIncluded, ticketId | ventas | quota exceeded |

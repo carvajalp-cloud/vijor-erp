@@ -1,0 +1,31 @@
+#!/usr/bin/env node
+// pnpm --filter @vijor/sdk generate — fetches each running service's OpenAPI document and
+// writes src/generated/<module>.d.ts (openapi-typescript) + openapi/<module>.json (committed).
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import openapiTS, { astToString } from "openapi-typescript";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const services = {
+  catalogo: process.env.CATALOGO_URL ?? "http://localhost:3010",
+  ventas: process.env.VENTAS_URL ?? "http://localhost:3011",
+  mesa: process.env.MESA_URL ?? "http://localhost:3013",
+};
+mkdirSync(join(here, "src", "generated"), { recursive: true });
+mkdirSync(join(here, "openapi"), { recursive: true });
+
+for (const [name, url] of Object.entries(services)) {
+  const res = await fetch(`${url}/api/v1/openapi.json`);
+  if (!res.ok) {
+    console.error(`${name}: ${url} answered ${res.status} — is the service running?`);
+    process.exitCode = 1;
+    continue;
+  }
+  const doc = await res.json();
+  writeFileSync(join(here, "openapi", `${name}.json`), JSON.stringify(doc, null, 2) + "\n");
+  const ast = await openapiTS(doc, { exportType: true });
+  writeFileSync(join(here, "src", "generated", `${name}.d.ts`), astToString(ast));
+  console.log(`${name}: ${Object.keys(doc.paths ?? {}).length} paths → src/generated/${name}.d.ts`);
+}

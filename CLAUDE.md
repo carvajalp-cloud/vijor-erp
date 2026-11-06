@@ -27,6 +27,12 @@ Read `docs/phase-0-proposal.md` and the ADRs in `docs/adr/` first; they are the 
 - Reach dev ports through VS Code port forwarding: Postgres 5432, NATS 4222/8222, Redis 6379, Garage S3 3900 / admin 3903, Keycloak 8080, Gotenberg 3005, apps 3100–3103, Grafana 3200 (obs profile, on demand only — RAM).
 - Secrets only in `.env` files (ignored, mode 600) — each service documents its variables in `.env.example`. Line endings LF (`.gitattributes`).
 
+## Phase 1 specifics (apps/web)
+- Public copy only in `apps/web/messages/es-PA.json`; promise blocks only through `components/promise.tsx` (`IfFlag` / `flagOn`) — never hard-code a promise.
+- The site talks to `catalogo` and `ventas` server-side only (`src/lib/*.ts`, route handlers under `src/app/api`); responses are validated with Zod.
+- Booking = saga: web → ventas `POST /visit-requests` → `ventas.visita.solicitada` → mesa reserves → `mesa.visita.confirmada` → ventas; availability comes from ventas' `slot_rm` fed by `mesa.agenda.cupos`.
+- Services: catalogo 3010 · ventas 3011 · mesa 3013 · web 3100. e2e + Lighthouse run in the Playwright container (`pnpm e2e`, `pnpm lighthouse`).
+
 ## Testing
 - `pnpm test` (Vitest unit + Supertest API) must be green before any commit on a phase branch; `pnpm test:e2e` (Playwright) before a phase is declared done.
 - Business rules (SLA, prices, discounts, proration, guarantee, visits) live in `domain/` with ≥ 90 % line coverage.

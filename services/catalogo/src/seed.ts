@@ -87,5 +87,32 @@ await db
   .values(FLAGS.map(([key, module]) => ({ key, module, implemented: false, createdBy: "seed", updatedBy: "seed" })))
   .onConflictDoNothing();
 
-log.info({ plans: PLANS.length, flags: FLAGS.length }, "catalogue seeded");
+// Phase 1 — a flag per promise that later phases implement; keep the list in sync with docs/phase-1-plan.md §3.
+await db
+  .insert(schema.contentFlags)
+  .values([{ key: "usuario_adicional_automatico", module: "facturacion", implemented: false, createdBy: "seed", updatedBy: "seed" }])
+  .onConflictDoNothing();
+
+// Equipment catalogue (brief §2: visible for SEO, no public prices). Generic item types, no brands or figures;
+// the owner completes them from the ERP. Idempotent: existing slugs are left untouched.
+const PRODUCTS: { slug: string; category: (typeof schema.PRODUCT_CATEGORIES)[number]; name: string; summary: string; sortOrder: number }[] = [
+  { slug: "computadora-de-escritorio-oficina", category: "computadoras", name: "Computadora de escritorio para oficina", summary: "Equipo de trabajo para tareas administrativas, correo y sistemas en la nube.", sortOrder: 1 },
+  { slug: "laptop-empresarial", category: "computadoras", name: "Laptop empresarial", summary: "Portátil para trabajo en oficina y remoto, con cifrado y administración incluida.", sortOrder: 2 },
+  { slug: "monitor-oficina", category: "computadoras", name: "Monitor para oficina", summary: "Pantalla adicional para trabajar con dos ventanas a la vez.", sortOrder: 3 },
+  { slug: "router-empresarial-respaldo-4g", category: "redes", name: "Router empresarial con respaldo 4G/5G", summary: "Conexión principal y respaldo móvil con cambio automático cuando falla el enlace.", sortOrder: 1 },
+  { slug: "switch-administrable-24-puertos", category: "redes", name: "Switch administrable de 24 puertos", summary: "Para conectar computadoras, teléfonos y cámaras de forma ordenada y segura.", sortOrder: 2 },
+  { slug: "punto-de-acceso-wifi", category: "redes", name: "Punto de acceso wifi para oficina", summary: "Wifi estable para todo el local, con red separada para visitantes.", sortOrder: 3 },
+  { slug: "camara-ip-interior", category: "camaras", name: "Cámara IP para interior", summary: "Vigilancia de oficinas, recepción y bodegas con acceso desde el celular.", sortOrder: 1 },
+  { slug: "camara-ip-exterior", category: "camaras", name: "Cámara IP para exterior", summary: "Resistente a lluvia y sol, para entradas y estacionamientos.", sortOrder: 2 },
+  { slug: "grabador-nvr", category: "camaras", name: "Grabador de video en red (NVR)", summary: "Guarda las grabaciones de las cámaras y permite revisarlas por fecha.", sortOrder: 3 },
+  { slug: "impresora-multifuncional-laser", category: "impresion", name: "Impresora multifuncional láser", summary: "Imprime, copia y escanea para equipos de trabajo pequeños y medianos.", sortOrder: 1 },
+  { slug: "ups-respaldo-energia", category: "accesorios", name: "UPS (respaldo de energía)", summary: "Mantiene encendidos router, switch y servidor durante cortes breves de luz.", sortOrder: 1 },
+  { slug: "telefono-ip-escritorio", category: "accesorios", name: "Teléfono IP de escritorio", summary: "Telefonía por internet para la oficina, integrada con la central virtual.", sortOrder: 2 },
+];
+await db
+  .insert(schema.products)
+  .values(PRODUCTS.map((p) => ({ ...p, createdBy: "seed", updatedBy: "seed" })))
+  .onConflictDoNothing();
+
+log.info({ plans: PLANS.length, flags: FLAGS.length + 1, products: PRODUCTS.length }, "catalogue seeded");
 await handle.pool.end();
