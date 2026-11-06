@@ -1,0 +1,67 @@
+# Dev edge (ADR-0006). Hosts resolve to 127.0.0.1 via the OS hosts file (see docs/runbooks/dev.md):
+#   web.vijor.test erp.vijor.test portal.vijor.test tecnico.vijor.test id.vijor.test grafana.vijor.test
+# Internal (local) TLS so the apps run on https like staging/prod. Nothing here is reachable from the internet.
+{
+	local_certs
+	admin off
+}
+
+(api_route) {
+	# usage: import api_route <module> <upstream>
+	handle_path /api/{args[0]}/* {
+		reverse_proxy {args[1]} {
+			header_up X-Forwarded-Prefix /api/{args[0]}
+		}
+	}
+}
+
+web.vijor.test {
+	encode zstd gzip
+	import api_route catalogo catalogo:3000
+	import api_route ventas ventas:3000
+	reverse_proxy host.docker.internal:3100
+}
+
+erp.vijor.test {
+	encode zstd gzip
+	import api_route catalogo catalogo:3000
+	import api_route ventas ventas:3000
+	import api_route clientes clientes:3000
+	import api_route mesa mesa:3000
+	import api_route monitoreo monitoreo:3000
+	import api_route notificaciones notificaciones:3000
+	import api_route facturacion facturacion:3000
+	import api_route contabilidad contabilidad:3000
+	import api_route mercadeo mercadeo:3000
+	import api_route reportes reportes:3000
+	reverse_proxy host.docker.internal:3101
+}
+
+portal.vijor.test {
+	encode zstd gzip
+	import api_route clientes clientes:3000
+	import api_route mesa mesa:3000
+	import api_route facturacion facturacion:3000
+	import api_route reportes reportes:3000
+	import api_route notificaciones notificaciones:3000
+	reverse_proxy host.docker.internal:3102
+}
+
+tecnico.vijor.test {
+	encode zstd gzip
+	import api_route mesa mesa:3000
+	import api_route clientes clientes:3000
+	reverse_proxy host.docker.internal:3103
+}
+
+id.vijor.test {
+	reverse_proxy keycloak:8080
+}
+
+grafana.vijor.test {
+	reverse_proxy grafana:3000
+}
+
+s3.vijor.test {
+	reverse_proxy minio:9001
+}

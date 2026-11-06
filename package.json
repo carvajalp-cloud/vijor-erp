@@ -1,0 +1,33 @@
+{
+  "name": "vijor-erp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vijor Networks — modular ERP and public site (Panamá)",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22",
+    "pnpm": ">=10"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --parallel",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "turbo run test:e2e",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md,yml,yaml}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,md,yml,yaml}\"",
+    "gen:service": "node tools/gen-service/index.mjs",
+    "stack:up": "docker compose --profile core --profile auth --profile pdf up -d",
+    "stack:obs": "docker compose --profile obs up -d",
+    "stack:down": "docker compose --profile core --profile auth --profile pdf --profile obs down",
+    "stack:ps": "docker compose --profile core --profile auth --profile pdf --profile obs ps",
+    "demo:phase0": "node tools/demo/phase0.mjs"
+  },
+  "devDependencies": {
+    "@vijor/config": "workspace:*",
+    "prettier": "^3.5.3",
+    "turbo": "^2.5.0",
+    "typescript": "^5.8.3"
+  }
+}

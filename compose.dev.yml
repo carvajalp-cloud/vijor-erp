@@ -1,0 +1,27 @@
+# Dev overlay: publishes infrastructure ports on 127.0.0.1 so services run from the host
+# (pnpm dev) against the stack, and keeps resource limits small for a laptop.
+services:
+  postgres:
+    ports: ["127.0.0.1:5432:5432"]
+    deploy: { resources: { limits: { memory: 512M } } }
+  nats:
+    ports: ["127.0.0.1:4222:4222", "127.0.0.1:8222:8222"]
+    deploy: { resources: { limits: { memory: 256M } } }
+  redis:
+    ports: ["127.0.0.1:6379:6379"]
+    deploy: { resources: { limits: { memory: 128M } } }
+  minio:
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+    deploy: { resources: { limits: { memory: 256M } } }
+  keycloak:
+    ports: ["127.0.0.1:8080:8080"]
+    deploy: { resources: { limits: { memory: 1G } } }
+  gotenberg:
+    ports: ["127.0.0.1:3005:3000"]
+    deploy: { resources: { limits: { memory: 512M } } }
+  otel-collector:
+    ports: ["127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
+  grafana:
+    ports: ["127.0.0.1:3200:3000"]
+  uptime-kuma:
+    ports: ["127.0.0.1:3201:3001"]

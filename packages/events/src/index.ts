@@ -1,0 +1,24 @@
+export * from "./envelope.js";
+export * from "./catalogo.js";
+export * from "./ventas.js";
+export * from "./mesa.js";
+export * from "./notificaciones.js";
+
+import { catalogoEvents } from "./catalogo.js";
+import type { EventDefinition } from "./envelope.js";
+import { mesaEvents } from "./mesa.js";
+import { notificacionesEvents } from "./notificaciones.js";
+import { ventasEvents } from "./ventas.js";
+
+/** Every event known to the system, keyed by subject. Phase 0/1 set; later phases append. */
+export const ALL_EVENTS: readonly EventDefinition[] = [
+  ...Object.values(catalogoEvents),
+  ...Object.values(ventasEvents),
+  ...Object.values(mesaEvents),
+  ...Object.values(notificacionesEvents),
+];
+
+export const EVENTS_BY_SUBJECT: ReadonlyMap<string, EventDefinition> = new Map(ALL_EVENTS.map((e) => [e.subject, e]));
+
+/** JetStream stream name for a module (ADR-0003): VIJOR_<MODULE>, capturing `<module>.>` */
+export const streamNameFor = (module: string): string => `VIJOR_${module.toUpperCase()}`;

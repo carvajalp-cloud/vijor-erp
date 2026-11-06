@@ -1,0 +1,17 @@
+{
+  "$comment": "ADR-0003: one JetStream stream per publishing module, capturing <module>.> ; 30 days / 2 GB per stream, file storage. service-kit declares these idempotently at start-up; infra/nats/init.sh creates them on `compose up` so the stack is complete before any service runs.",
+  "defaults": { "retention": "limits", "maxAge": "720h", "maxBytes": 2147483648, "storage": "file", "replicas": 1, "duplicateWindow": "2m" },
+  "streams": [
+    { "name": "VIJOR_CATALOGO", "subjects": ["catalogo.>"] },
+    { "name": "VIJOR_VENTAS", "subjects": ["ventas.>"] },
+    { "name": "VIJOR_CLIENTES", "subjects": ["clientes.>"] },
+    { "name": "VIJOR_MESA", "subjects": ["mesa.>"] },
+    { "name": "VIJOR_MONITOREO", "subjects": ["monitoreo.>"] },
+    { "name": "VIJOR_NOTIFICACIONES", "subjects": ["notificaciones.>"] },
+    { "name": "VIJOR_FACTURACION", "subjects": ["facturacion.>"] },
+    { "name": "VIJOR_CONTABILIDAD", "subjects": ["contabilidad.>"] },
+    { "name": "VIJOR_MERCADEO", "subjects": ["mercadeo.>"] },
+    { "name": "VIJOR_REPORTES", "subjects": ["reportes.>"] },
+    { "name": "VIJOR_DLQ", "subjects": ["dlq.>"], "maxAge": "2160h" }
+  ]
+}

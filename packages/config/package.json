@@ -1,0 +1,22 @@
+{
+  "name": "@vijor/config",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared tsconfig, eslint and vitest presets",
+  "type": "module",
+  "exports": {
+    "./tsconfig.base.json": "./tsconfig.base.json",
+    "./tsconfig.node.json": "./tsconfig.node.json",
+    "./eslint": "./eslint.config.mjs",
+    "./vitest": "./vitest.base.mjs"
+  },
+  "files": ["tsconfig.base.json", "tsconfig.node.json", "eslint.config.mjs", "vitest.base.mjs"],
+  "devDependencies": {
+    "@eslint/js": "^9.26.0",
+    "eslint": "^9.26.0",
+    "eslint-config-prettier": "^10.1.2",
+    "eslint-plugin-import": "^2.31.0",
+    "typescript-eslint": "^8.32.0",
+    "vitest": "^3.1.3"
+  }
+}

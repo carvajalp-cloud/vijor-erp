@@ -1,0 +1,141 @@
+{
+  "realm": "vijor",
+  "displayName": "Vijor Networks",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "rememberMe": true,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 8,
+  "ssoSessionIdleTimeout": 28800,
+  "ssoSessionMaxLifespan": 36000,
+  "accessTokenLifespan": 300,
+  "internationalizationEnabled": true,
+  "supportedLocales": ["es", "en"],
+  "defaultLocale": "es",
+  "roles": {
+    "realm": [
+      { "name": "admin", "description": "Administra todo el ERP" },
+      { "name": "ventas", "description": "Leads, cotizaciones y contratos" },
+      { "name": "tecnico", "description": "Atiende tickets y visitas (app tecnico)" },
+      { "name": "coordinador", "description": "Coordina la mesa de ayuda y las agendas" },
+      { "name": "contador", "description": "Facturacion y contabilidad" },
+      { "name": "cliente", "description": "Cliente: portal" }
+    ]
+  },
+  "defaultRoles": [],
+  "clients": [
+    {
+      "clientId": "erp",
+      "name": "ERP interno",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "${ERP_URL}",
+      "baseUrl": "/",
+      "redirectUris": ["${ERP_URL}/*"],
+      "webOrigins": ["${ERP_URL}"],
+      "attributes": { "pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "${ERP_URL}/*" },
+      "defaultClientScopes": ["openid", "profile", "email", "roles", "web-origins", "vijor-account"],
+      "fullScopeAllowed": true
+    },
+    {
+      "clientId": "portal",
+      "name": "Portal del cliente",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "rootUrl": "${PORTAL_URL}",
+      "baseUrl": "/",
+      "redirectUris": ["${PORTAL_URL}/*"],
+      "webOrigins": ["${PORTAL_URL}"],
+      "attributes": { "pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "${PORTAL_URL}/*" },
+      "defaultClientScopes": ["openid", "profile", "email", "roles", "web-origins", "vijor-account"],
+      "fullScopeAllowed": true
+    },
+    {
+      "clientId": "tecnico",
+      "name": "App de tecnicos",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "rootUrl": "${TECNICO_URL}",
+      "baseUrl": "/",
+      "redirectUris": ["${TECNICO_URL}/*"],
+      "webOrigins": ["${TECNICO_URL}"],
+      "attributes": { "pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "${TECNICO_URL}/*" },
+      "defaultClientScopes": ["openid", "profile", "email", "roles", "web-origins", "vijor-account"],
+      "fullScopeAllowed": true
+    },
+    {
+      "clientId": "clientes-service",
+      "name": "Servicio clientes (provisiona usuarios del portal)",
+      "enabled": true,
+      "publicClient": false,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "secret": "${CLIENTES_SERVICE_SECRET}",
+      "defaultClientScopes": ["roles"],
+      "fullScopeAllowed": false
+    }
+  ],
+  "clientScopes": [
+    {
+      "name": "vijor-account",
+      "description": "Vijor: accountId del cliente y roles del realm en el token",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" },
+      "protocolMappers": [
+        {
+          "name": "accountId",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "accountId",
+            "claim.name": "accountId",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "realm roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "multivalued": "true",
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "requiredActions": [
+    { "alias": "CONFIGURE_TOTP", "name": "Configure OTP", "providerId": "CONFIGURE_TOTP", "enabled": true, "defaultAction": false, "priority": 10 },
+    { "alias": "UPDATE_PASSWORD", "name": "Update Password", "providerId": "UPDATE_PASSWORD", "enabled": true, "defaultAction": false, "priority": 30 },
+    { "alias": "VERIFY_EMAIL", "name": "Verify Email", "providerId": "VERIFY_EMAIL", "enabled": true, "defaultAction": false, "priority": 50 }
+  ],
+  "attributes": { "frontendUrl": "${KEYCLOAK_URL}" }
+}

@@ -1,0 +1,30 @@
+# dependencies / build
+node_modules/
+.pnpm-store/
+dist/
+.next/
+out/
+coverage/
+.turbo/
+*.tsbuildinfo
+
+# env & secrets — only *.example files are committed
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# local tooling (portable node/git if used) and editor state
+.tools/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+
+# docker / data
+infra/**/data/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
