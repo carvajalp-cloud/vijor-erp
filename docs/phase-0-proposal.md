@@ -110,7 +110,7 @@ Each promise ships behind a **content flag** in `catalogo` (`ContentFlag.impleme
 
 | | dev (server 20.1.179.127, VS Code Remote-SSH) | staging | prod |
 |---|---|---|---|
-| Compose | `docker-compose.yml` + `compose.dev.yml`, **profiles**: `core` (Postgres, NATS, Redis, MinIO, Caddy), `auth` (Keycloak), `pdf` (Gotenberg), `obs` (Grafana stack) — run only what you work on | `compose.staging.yml`, images from GHCR by commit tag, project `vijor-staging` | `compose.prod.yml`, images pinned by tag, project `vijor` |
+| Compose | `docker-compose.yml` + `compose.dev.yml`, **profiles**: `core` (Postgres, NATS, Redis, Garage), `edge` (Caddy, never on the server), `auth` (Keycloak), `pdf` (Gotenberg), `obs` (Grafana stack) — run only what you work on | `compose.staging.yml`, images from GHCR by commit tag, project `vijor-staging` | `compose.prod.yml`, images pinned by tag, project `vijor` |
 | Data | seeded | anonymised copy of prod (restore drill doubles as staging refresh) | real |
 | Deploy | — | automatic on `main` | manual approval, one service at a time, health gate, rollback to previous tag |
 
@@ -160,5 +160,11 @@ Until this is decided, Phases 0–2 run **on the server itself** (owner's decisi
 5. CI: lint + test + build one image for `catalogo` → GHCR, on every push.
 6. `CLAUDE.md`, ADRs 0001–0008 accepted, `docs/runbooks/dev.md` (how to run and test every module).
 7. Guided demo: `pnpm demo:phase0` boots the stack, publishes a `catalogo.plan.actualizado` event and shows it consumed by a probe, and opens Grafana with the trace.
+
+### Amendments made during Phase 0 (after the 2026-11-06 approval)
+
+- **Object storage: Garage instead of MinIO** (ADR-0009). On the first `docker compose up` the pulls failed: `minio/minio` and `minio/mc` no longer exist on Docker Hub and `quay.io/minio/minio` answers 401 — MinIO stopped publishing community images in 2025. Garage (`dxflrs/garage:v2.1.0`) is S3-compatible, lighter (~50 MB RAM) and pinned; application code only uses the S3 API, so a later swap is a compose change. Read `MinIO` as `Garage` wherever this document and the diagrams say it. **Please confirm or veto at the Phase 0 gate.**
+- **Keycloak on Postgres in dev too** (database `keycloak` from `infra/postgres/init`), instead of the dev-mode H2 file: one less difference between dev and staging/prod.
+- **Repository and toolchain on the server** `20.1.179.127` (`/data/vijor-erp`), not on the PC (ADR-0008 amended).
 
 Rough effort (one engineer, your approvals in between): Phase 0 ≈ 1 week · Phase 1 ≈ 2–3 weeks · Phase 2 ≈ 3–4 weeks · Phase 3 ≈ 4–5 weeks · Phase 4 ≈ 3–4 weeks · Phase 5 ≈ 2–3 weeks · Phase 6 ≈ 2–3 weeks · Phase 7 ≈ 1–2 weeks. This is a multi-month programme; the first visible result is the public site at the end of Phase 1.

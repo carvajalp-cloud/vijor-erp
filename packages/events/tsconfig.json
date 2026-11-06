@@ -2,9 +2,7 @@
   "extends": "@vijor/config/tsconfig.base.json",
   "compilerOptions": {
     "types": ["node"],
-    "rootDir": "src",
-    "outDir": "dist"
+    "noEmit": true
   },
-  "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts", "dist"]
+  "include": ["src/**/*.ts"]
 }

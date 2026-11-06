@@ -8,7 +8,10 @@ export default tseslint.config(
   { ignores: ["**/dist/**", "**/.next/**", "**/coverage/**", "**/node_modules/**", "**/drizzle/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
+  // Plain JS (config files, tools) is linted without type information.
+  { files: ["**/*.js", "**/*.mjs", "**/*.cjs"], ...tseslint.configs.disableTypeChecked },
   {
+    files: ["**/*.ts", "**/*.tsx"],
     languageOptions: { parserOptions: { projectService: true } },
     plugins: { import: importPlugin },
     rules: {
@@ -29,6 +32,15 @@ export default tseslint.config(
           ],
         },
       ],
+    },
+  },
+  // Tests drive HTTP with Supertest, whose responses are `any` by design.
+  {
+    files: ["**/*.test.ts", "**/test/**/*.ts"],
+    rules: {
+      "@typescript-eslint/no-unsafe-argument": "off",
+      "@typescript-eslint/no-unsafe-assignment": "off",
+      "@typescript-eslint/no-unsafe-member-access": "off",
     },
   },
   prettier,

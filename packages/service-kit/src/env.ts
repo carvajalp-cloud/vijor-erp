@@ -1,0 +1,53 @@
+import { z } from "zod";
+
+const bool = z
+  .enum(["true", "false"])
+  .default("false")
+  .transform((v) => v === "true");
+
+/** Variables every service has. Fails fast at boot; never logs values. */
+export const baseEnvSchema = z.object({
+  SERVICE_NAME: z.string().min(1),
+  ENV_NAME: z.enum(["dev", "test", "staging", "prod"]).default("dev"),
+  TENANT_ID: z.string().min(1).default("vijor"),
+  PORT: z.coerce.number().int().positive().default(3000),
+  DATABASE_URL: z.string().startsWith("postgres"),
+  NATS_URL: z.string().min(1).default("nats://localhost:4222"),
+  REDIS_URL: z.string().min(1).optional(),
+  KEYCLOAK_ISSUER: z.string().url().optional(),
+  KEYCLOAK_JWKS_URL: z.string().url().optional(),
+  /** Only honoured when ENV_NAME is dev or test: every request is an `admin` dev user. */
+  AUTH_DISABLED: bool,
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url().optional(),
+  LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error"]).default("info"),
+});
+export type BaseEnv = z.infer<typeof baseEnvSchema>;
+
+let cached: BaseEnv | undefined;
+
+/**
+ * Parses `process.env` once. A service passes its own extra shape:
+ *   const env = loadEnv({ SOME_KEY: z.string() })
+ */
+export function loadEnv<T extends z.ZodRawShape = Record<string, never>>(extra?: T): BaseEnv & z.infer<z.ZodObject<T>> {
+  const schema = extra ? baseEnvSchema.extend(extra) : baseEnvSchema;
+  const parsed = schema.safeParse(process.env);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+    throw new Error(`Environment validation failed — ${issues}`);
+  }
+  const env = parsed.data as BaseEnv & z.infer<z.ZodObject<T>>;
+  if (env.AUTH_DISABLED && env.ENV_NAME !== "dev" && env.ENV_NAME !== "test") {
+    throw new Error("AUTH_DISABLED is only allowed in dev or test");
+  }
+  if (!env.AUTH_DISABLED && (!env.KEYCLOAK_ISSUER || !env.KEYCLOAK_JWKS_URL)) {
+    throw new Error("KEYCLOAK_ISSUER and KEYCLOAK_JWKS_URL are required unless AUTH_DISABLED=true (dev/test only)");
+  }
+  cached = env;
+  return env;
+}
+
+export function currentEnv(): BaseEnv {
+  if (!cached) return loadEnv();
+  return cached;
+}

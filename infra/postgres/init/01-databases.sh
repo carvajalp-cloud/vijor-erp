@@ -22,7 +22,7 @@ for m in $MODULES; do
 SQL
 done
 
-# Keycloak's own database (staging/prod run Keycloak on Postgres; dev uses start-dev with H2).
+# Keycloak's own database (every environment runs Keycloak on Postgres, dev included).
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres <<SQL
   DO \$\$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'keycloak') THEN

@@ -63,5 +63,5 @@ grafana.vijor.test {
 }
 
 s3.vijor.test {
-	reverse_proxy minio:9001
+	reverse_proxy garage:3900
 }

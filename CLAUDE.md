@@ -24,7 +24,7 @@ Read `docs/phase-0-proposal.md` and the ADRs in `docs/adr/` first; they are the 
 - **Everything runs on the server `20.1.179.127`** (ADR-0008): repo at `/data/vijor-erp` (symlink `~/vijor-erp`), VS Code Remote-SSH, user `vilmai`. The PC is a thin client.
 - Toolchain on the server (nothing global beyond what was there): Node 22 via nvm (`.nvmrc`), `corepack pnpm` (aliased as `pnpm` below), Docker 29 + Compose. Over non-interactive SSH, prefix `export PATH="$HOME/.nvm/versions/node/v22.23.1/bin:$PATH"`.
 - `pnpm install` → `pnpm stack:up` (profiles core+auth+pdf; **never `edge` on the server** — the host Caddy serves the holding page and is the only edge) → `pnpm --filter @vijor/<svc> dev`.
-- Reach dev ports through VS Code port forwarding: Postgres 5432, NATS 4222/8222, Redis 6379, MinIO 9000/9001, Keycloak 8080, Gotenberg 3005, apps 3100–3103, Grafana 3200 (obs profile, on demand only — RAM).
+- Reach dev ports through VS Code port forwarding: Postgres 5432, NATS 4222/8222, Redis 6379, Garage S3 3900 / admin 3903, Keycloak 8080, Gotenberg 3005, apps 3100–3103, Grafana 3200 (obs profile, on demand only — RAM).
 - Secrets only in `.env` files (ignored, mode 600) — each service documents its variables in `.env.example`. Line endings LF (`.gitattributes`).
 
 ## Testing

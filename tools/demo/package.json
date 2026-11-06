@@ -1,0 +1,12 @@
+{
+  "name": "@vijor/demo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "phase0": "node phase0.mjs"
+  },
+  "dependencies": {
+    "nats": "^2.29.3"
+  }
+}

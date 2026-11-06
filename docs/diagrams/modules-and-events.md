@@ -37,7 +37,7 @@ flowchart LR
     nats[("NATS JetStream — one stream per module")]
     pg[("Postgres 16 — 10 databases, 10 roles")]
     redis[("Redis — BullMQ queues and schedules")]
-    minio[("MinIO — S3 buckets")]
+    minio[("Garage — S3 buckets")]
     goten["Gotenberg — HTML to PDF"]
     otel["OTel collector → Grafana / Loki / Prometheus / Tempo"]
   end

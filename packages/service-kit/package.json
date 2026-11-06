@@ -1,0 +1,51 @@
+{
+  "name": "@vijor/service-kit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared NestJS bootstrap for every module: env, Drizzle, outbox/inbox events on JetStream, Keycloak JWT, health, audit, telemetry (ADR-0007)",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js", "default": "./dist/index.js" },
+    "./schema": { "types": "./dist/db/schema.d.ts", "import": "./dist/db/schema.js", "default": "./dist/db/schema.js" }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/platform-express": "^11.1.0",
+    "@nestjs/swagger": "^11.2.0",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/auto-instrumentations-node": "^0.83.0",
+    "@opentelemetry/exporter-trace-otlp-grpc": "^0.301.0",
+    "@opentelemetry/resources": "^3.1.0",
+    "@opentelemetry/sdk-node": "^0.301.0",
+    "@opentelemetry/semantic-conventions": "^1.45.0",
+    "@vijor/events": "workspace:*",
+    "drizzle-orm": "^0.44.2",
+    "jose": "^6.0.11",
+    "nats": "^2.29.3",
+    "pg": "^8.16.0",
+    "pino": "^9.7.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "uuid": "^11.1.0",
+    "zod": "^3.24.4"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.1",
+    "@types/node": "^22.15.3",
+    "@types/pg": "^8.15.1",
+    "@vijor/config": "workspace:*",
+    "eslint": "^9.26.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}
