@@ -4,6 +4,8 @@ import Link from "next/link";
 
 import { Faq } from "@/components/faq";
 import { flagOn } from "@/components/promise";
+import { getFlags } from "@/lib/catalogo";
+import { securityItems } from "@/lib/security";
 import { pageMetadata } from "@/lib/seo";
 import { t } from "@/lib/t";
 
@@ -12,8 +14,10 @@ export const revalidate = 300;
 
 export default async function HomePage() {
   const h = t.home;
-  const [visit, whatsapp, combo] = await Promise.all([flagOn("visita_gratis_2h"), flagOn("soporte_whatsapp_ilimitado"), flagOn("combo_10")]);
+  const [visit, whatsapp, combo, flags] = await Promise.all([flagOn("visita_gratis_2h"), flagOn("soporte_whatsapp_ilimitado"), flagOn("combo_10"), getFlags()]);
   const steps = [visit ? h.steps.visit : h.steps.visitFallback, h.steps.install, whatsapp ? h.steps.whatsapp : h.steps.whatsappFallback];
+  // A1 (D32): the sourced figure always; each concrete point only behind its own flag; the title only when one is ON.
+  const securityKeys = securityItems(flags);
 
   return (
     <>
@@ -33,6 +37,37 @@ export default async function HomePage() {
           </div>
         </Container>
       </div>
+
+      <Section data-testid="home-security">
+        <Container>
+          <figure className="max-w-3xl rounded-2xl border border-line bg-white p-6 sm:p-8">
+            <blockquote className="text-xl font-semibold leading-8 text-ink sm:text-2xl" data-testid="security-stat">
+              {h.security.stat}
+            </blockquote>
+            <figcaption className="mt-3 text-sm text-muted" data-testid="security-source">
+              {h.security.source}
+            </figcaption>
+          </figure>
+          {securityKeys.length > 0 ? (
+            <div className="mt-10">
+              <h2 className="text-2xl font-bold text-ink sm:text-3xl">{h.security.title}</h2>
+              <ul className="mt-6 grid gap-4 sm:grid-cols-2" data-testid="security-items">
+                {securityKeys.map((k) => (
+                  <li key={k} className="flex gap-3 rounded-xl border border-line bg-white p-5 text-ink" data-testid={`security-${k}`}>
+                    <span aria-hidden="true" className="text-brand">
+                      ✓
+                    </span>
+                    {h.security.items[k]}
+                  </li>
+                ))}
+              </ul>
+              <Link href="/soporte-ti" className="mt-6 inline-block font-semibold text-brand hover:underline">
+                {h.security.cta} →
+              </Link>
+            </div>
+          ) : null}
+        </Container>
+      </Section>
 
       <Section>
         <Container>

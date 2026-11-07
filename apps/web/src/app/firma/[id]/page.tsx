@@ -44,6 +44,11 @@ export default async function SigningPage({ params, searchParams }: { params: Pr
           <a href={pdfHref} target="_blank" rel="noopener" className={buttonClasses("secondary", "md", "mt-6")} data-testid="contract-pdf">
             {c.status === "firmado" ? s.signedPdf : s.pdf}
           </a>
+          {c.status !== "firmado" && c.documentSha256 ? (
+            <p className="mt-3 break-all text-xs text-muted" data-testid="document-hash">
+              {s.documentHash.replace("{{hash}}", c.documentSha256)}
+            </p>
+          ) : null}
         </Container>
       </Section>
       <Section className="bg-slate-50">
@@ -54,7 +59,17 @@ export default async function SigningPage({ params, searchParams }: { params: Pr
               <p className="mt-2 leading-7 text-muted">{s.signedText.replace("{{number}}", c.number).replace("{{date}}", c.signedAt ? formatDay(c.signedAt) : "")}</p>
             </div>
           ) : (
-            <ContractSign id={id} token={token} number={c.number} channels={c.channels} maskedWhatsapp={c.maskedWhatsapp} maskedEmail={c.maskedEmail} />
+            <ContractSign
+              id={id}
+              token={token}
+              number={c.number}
+              company={c.company}
+              channels={c.channels}
+              maskedWhatsapp={c.maskedWhatsapp}
+              maskedEmail={c.maskedEmail}
+              declarations={c.declarations}
+              documentSha256={c.documentSha256}
+            />
           )}
         </Container>
       </Section>

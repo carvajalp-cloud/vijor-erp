@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { fetchPdf, ventas } from "@/lib/ventas";
+import { clientCtx, fetchPdf, ventas } from "@/lib/ventas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,19 +28,23 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   return NextResponse.json(result.data, { headers: { "cache-control": "no-store" } });
 }
 
-/** POST ?accion=codigo { channel } → one-time code · POST ?accion=firmar { code, signerName, accepted } → signature */
+/**
+ * POST ?accion=codigo { channel } → one-time code.
+ * POST ?accion=firmar { code, signerName, signerIdType, signerIdNumber, signerRole, accepted, authorityDeclared, remoteAccessAuthorized } → signature.
+ * The visitor's IP and user agent travel to ventas as evidence (A1, D35); ventas validates the body.
+ */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const p = params(req, id);
   if (!p) return NextResponse.json({ status: 404, detail: "not found" }, { status: 404 });
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return NextResponse.json({ status: 400, detail: "invalid json" }, { status: 400 });
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? undefined;
+  const c = clientCtx(req);
   const result =
     p.action === "codigo"
-      ? await ventas.requestOtp(p.id, p.token, body["channel"] === "email" ? "email" : "whatsapp", ip)
+      ? await ventas.requestOtp(p.id, p.token, body["channel"] === "email" ? "email" : "whatsapp", c)
       : p.action === "firmar"
-        ? await ventas.sign(p.id, p.token, body, ip)
+        ? await ventas.sign(p.id, p.token, body, c)
         : null;
   if (!result) return NextResponse.json({ status: 404, detail: "not found" }, { status: 404 });
   if (!result.ok) return NextResponse.json({ status: result.status, detail: result.message, errors: result.errors ?? [] }, { status: result.status });

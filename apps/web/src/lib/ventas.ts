@@ -7,11 +7,29 @@ const problem = z.object({ status: z.number(), detail: z.string().optional(), er
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; message: string; errors?: { path: string; message: string }[] };
 
-async function call<T>(method: string, path: string, body: unknown, ip: string | undefined): Promise<ApiResult<T>> {
+/** The visitor's IP and browser user agent, forwarded to ventas as signature and acceptance evidence (A1, D35). */
+export interface ClientCtx {
+  ip?: string | undefined;
+  userAgent?: string | undefined;
+}
+
+/** Builds the ctx of a route handler: the first `x-forwarded-for` hop (set by Caddy) and the browser's `user-agent`. */
+export function clientCtx(req: Request): ClientCtx {
+  return {
+    ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || undefined,
+    userAgent: req.headers.get("user-agent") ?? undefined,
+  };
+}
+
+async function call<T>(method: string, path: string, body: unknown, ctx?: ClientCtx): Promise<ApiResult<T>> {
   try {
     const res = await fetch(`${serverEnv.ventasUrl}/api/v1${path}`, {
       method,
-      headers: { "content-type": "application/json", ...(ip ? { "x-forwarded-for": ip } : {}) },
+      headers: {
+        "content-type": "application/json",
+        ...(ctx?.ip ? { "x-forwarded-for": ctx.ip } : {}),
+        ...(ctx?.userAgent ? { "user-agent": ctx.userAgent.slice(0, 300) } : {}),
+      },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       cache: "no-store",
       signal: AbortSignal.timeout(20_000),
@@ -23,7 +41,7 @@ async function call<T>(method: string, path: string, body: unknown, ip: string |
     }
     return { ok: true, data: json as T };
   } catch (err) {
-    console.error(`[ventas] ${method} ${path}:`, err instanceof Error ? err.message : err);
+    console.error(`[ventas] ${method} ${path.replace(/\?.*$/, "")}:`, err instanceof Error ? err.message : err);
     return { ok: false, status: 503, message: "servicio no disponible" };
   }
 }
@@ -66,7 +84,9 @@ const lineSchema = z.object({ code: z.string(), description: z.string(), qty: z.
 export const quotePublicSchema = z.object({
   id: z.string(),
   number: z.string(),
-  status: z.enum(["enviada", "aceptada", "vencida", "rechazada"]),
+  /** A1: "visita_extra" = the automatic quote of a billable extra visit (accepted or rejected, no legal data). */
+  kind: z.enum(["plan", "visita_extra"]).default("plan"),
+  status: z.enum(["enviada", "aceptada", "vencida", "rechazada", "anulada"]),
   company: z.string().nullable(),
   contactName: z.string(),
   lines: z.array(lineSchema),
@@ -79,6 +99,10 @@ export const quotePublicSchema = z.object({
   validUntil: z.string(),
   hasPdf: z.boolean(),
   contract: z.object({ id: z.string(), token: z.string(), status: z.string() }).nullable(),
+  extraVisit: z
+    .object({ ticketNumber: z.string().nullable(), scheduledAt: z.string(), visitsIncluded: z.number(), acceptBy: z.string() })
+    .nullable()
+    .default(null),
 });
 export type QuotePublic = z.infer<typeof quotePublicSchema>;
 
@@ -99,19 +123,37 @@ export const contractPublicSchema = z.object({
   channels: z.object({ whatsapp: z.boolean(), email: z.boolean() }),
   maskedWhatsapp: z.string().nullable(),
   maskedEmail: z.string().nullable(),
+  /** A1 (D23): the three declarations the signer accepts, served by ventas and stored verbatim. */
+  declarations: z.object({ version: z.string(), items: z.array(z.object({ key: z.string(), text: z.string() })).length(3) }),
+  templateVersion: z.string().nullable(),
+  /** SHA-256 of the document presented for signature (null for contracts issued before A1). */
+  documentSha256: z.string().nullable().default(null),
 });
 export type ContractPublic = z.infer<typeof contractPublicSchema>;
 
+/** Validates a ventas answer with its schema (a drifted service shows "not found" instead of a broken page). */
+function parsed<T>(r: ApiResult<unknown>, schema: z.ZodType<T, z.ZodTypeDef, unknown>, label: string): ApiResult<T> {
+  if (!r.ok) return r;
+  const p = schema.safeParse(r.data);
+  if (p.success) return { ok: true, data: p.data };
+  console.error(`[ventas] ${label}: unexpected response`, p.error.issues.slice(0, 3));
+  return { ok: false, status: 502, message: "respuesta inesperada" };
+}
+
+export type ExtraVisitAnswer = { status: "aceptada" | "rechazada"; alreadyAnswered: boolean };
+
 export const ventas = {
-  createLead: (body: unknown, ip?: string) => call<{ id: string }>("POST", "/leads", body, ip),
-  availability: () => call<Availability>("GET", "/visit-requests/availability", undefined, undefined),
-  requestVisit: (body: unknown, ip?: string) => call<{ visitRequestId: string; leadId: string; token: string; status: string }>("POST", "/visit-requests", body, ip),
-  visitStatus: (id: string, token: string) => call<VisitStatus>("GET", `/visit-requests/${id}?token=${token}`, undefined, undefined),
-  cancelVisit: (id: string, token: string, reason?: string) => call<{ status: string }>("DELETE", `/visit-requests/${id}?token=${token}`, reason ? { reason } : {}, undefined),
-  // Phase 2
-  quotePublic: (id: string, token: string) => call<QuotePublic>("GET", `/quotes/${id}/public?token=${token}`, undefined, undefined),
-  acceptQuote: (id: string, token: string, body: unknown, ip?: string) => call<{ contractId: string; contractToken: string; alreadyAccepted: boolean }>("POST", `/quotes/${id}/public/accept?token=${token}`, body, ip),
-  contractPublic: (id: string, token: string) => call<ContractPublic>("GET", `/contracts/${id}/public?token=${token}`, undefined, undefined),
-  requestOtp: (id: string, token: string, channel: "whatsapp" | "email", ip?: string) => call<{ channel: string; to: string; expiresAt: string }>("POST", `/contracts/${id}/public/otp?token=${token}`, { channel }, ip),
-  sign: (id: string, token: string, body: unknown, ip?: string) => call<{ status: string; signedAt: string | null }>("POST", `/contracts/${id}/public/sign?token=${token}`, body, ip),
+  createLead: (body: unknown, ctx?: ClientCtx) => call<{ id: string }>("POST", "/leads", body, ctx),
+  availability: () => call<Availability>("GET", "/visit-requests/availability", undefined),
+  requestVisit: (body: unknown, ctx?: ClientCtx) => call<{ visitRequestId: string; leadId: string; token: string; status: string }>("POST", "/visit-requests", body, ctx),
+  visitStatus: (id: string, token: string) => call<VisitStatus>("GET", `/visit-requests/${id}?token=${token}`, undefined),
+  cancelVisit: (id: string, token: string, reason?: string, ctx?: ClientCtx) => call<{ status: string }>("DELETE", `/visit-requests/${id}?token=${token}`, reason ? { reason } : {}, ctx),
+  // Phase 2 (+ A1)
+  quotePublic: async (id: string, token: string) => parsed(await call<unknown>("GET", `/quotes/${id}/public?token=${token}`, undefined), quotePublicSchema, "quotePublic"),
+  acceptQuote: (id: string, token: string, body: unknown, ctx?: ClientCtx) => call<{ contractId: string; contractToken: string; alreadyAccepted: boolean }>("POST", `/quotes/${id}/public/accept?token=${token}`, body, ctx),
+  acceptExtraVisit: (id: string, token: string, body: unknown, ctx?: ClientCtx) => call<ExtraVisitAnswer>("POST", `/quotes/${id}/public/accept-extra-visit?token=${token}`, body, ctx),
+  rejectExtraVisit: (id: string, token: string, body: unknown, ctx?: ClientCtx) => call<ExtraVisitAnswer>("POST", `/quotes/${id}/public/reject-extra-visit?token=${token}`, body, ctx),
+  contractPublic: async (id: string, token: string) => parsed(await call<unknown>("GET", `/contracts/${id}/public?token=${token}`, undefined), contractPublicSchema, "contractPublic"),
+  requestOtp: (id: string, token: string, channel: "whatsapp" | "email", ctx?: ClientCtx) => call<{ channel: string; to: string; expiresAt: string }>("POST", `/contracts/${id}/public/otp?token=${token}`, { channel }, ctx),
+  sign: (id: string, token: string, body: unknown, ctx?: ClientCtx) => call<{ status: string; signedAt: string | null }>("POST", `/contracts/${id}/public/sign?token=${token}`, body, ctx),
 };

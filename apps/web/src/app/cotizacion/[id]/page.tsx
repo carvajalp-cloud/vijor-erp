@@ -3,14 +3,107 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { ExtraVisitAnswer } from "@/components/extra-visit-answer";
 import { PageIntro } from "@/components/page-intro";
 import { QuoteAccept } from "@/components/quote-accept";
-import { formatDay, money } from "@/lib/format";
+import { formatDateTime, formatDay, money } from "@/lib/format";
 import { t } from "@/lib/t";
-import { ventas } from "@/lib/ventas";
+import { type QuotePublic, ventas } from "@/lib/ventas";
 
 export const metadata: Metadata = { title: t.quote.metaTitle, robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
+
+function Lines({ quote }: { quote: QuotePublic }) {
+  const q = t.quote;
+  return (
+    <table className="w-full text-sm" data-testid="quote-lines">
+      <thead>
+        <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+          <th className="py-2">{q.line}</th>
+          <th className="py-2 text-right">{q.qty}</th>
+          <th className="py-2 text-right">{q.total}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {quote.lines.map((l, i) => (
+          <tr key={i} className="border-b border-line">
+            <td className="py-3">
+              {l.description}
+              <span className="block text-xs text-muted">{l.recurring ? q.monthly : q.oneTime}</span>
+            </td>
+            <td className="py-3 text-right">{l.qty}</td>
+            <td className="py-3 text-right">{money(l.lineTotal)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** A1 (D10): the automatic quote of an extra on-site visit — price, deadline and accept / "No la necesito". */
+function ExtraVisitQuote({ id, token, quote, pdfHref }: { id: string; token: string; quote: QuotePublic; pdfHref: string }) {
+  const q = t.quote;
+  const x = q.extraVisit;
+  const ev = quote.extraVisit;
+  const day = ev ? formatDateTime(ev.scheduledAt) : "";
+  return (
+    <>
+      <PageIntro title={x.title.replace("{{number}}", quote.number)} text={`${q.for}: ${quote.company ?? quote.contactName}`}>
+        {ev ? (
+          <>
+            <p className="mt-4 leading-7 text-ink" data-testid="extra-visit-intro">
+              {x.intro
+                .replace("{{ticket}}", ev.ticketNumber ?? x.ticketFallback)
+                .replace("{{day}}", day)
+                .replace("{{included}}", String(ev.visitsIncluded))}
+            </p>
+            {quote.status === "enviada" ? (
+              <p className="mt-2 font-semibold text-brand-dark" data-testid="extra-visit-deadline">
+                {x.deadline.replace("{{deadline}}", formatDateTime(ev.acceptBy))}
+              </p>
+            ) : null}
+          </>
+        ) : null}
+      </PageIntro>
+      <Section>
+        <Container className="max-w-3xl">
+          <Lines quote={quote} />
+          <dl className="mt-6 ml-auto max-w-sm space-y-1 text-sm">
+            <div className="flex justify-between"><dt className="text-muted">{q.subtotal}</dt><dd>{money(quote.subtotal)}</dd></div>
+            <div className="flex justify-between"><dt className="text-muted">{q.itbms}</dt><dd>{money(quote.itbms)}</dd></div>
+            <div className="flex justify-between border-t border-line pt-2 text-base font-bold text-brand-dark"><dt>{x.total}</dt><dd data-testid="quote-total">{money(quote.total)}</dd></div>
+          </dl>
+          {quote.hasPdf ? (
+            <a href={pdfHref} target="_blank" rel="noopener" className={buttonClasses("secondary", "md", "mt-6")}>
+              {q.pdf}
+            </a>
+          ) : null}
+        </Container>
+      </Section>
+      <Section className="bg-slate-50" id="aceptar">
+        <Container className="max-w-3xl">
+          {quote.status === "enviada" ? (
+            <>
+              <h2 className="text-2xl font-bold text-ink sm:text-3xl">{x.acceptTitle}</h2>
+              <p className="mt-2 leading-7 text-muted">{x.acceptText}</p>
+              <div className="mt-8">
+                <ExtraVisitAnswer id={id} token={token} />
+              </div>
+            </>
+          ) : quote.status === "aceptada" ? (
+            <p className="text-lg text-ink" data-testid="extra-visit-accepted">{x.accepted.replace("{{day}}", day)}</p>
+          ) : quote.status === "rechazada" ? (
+            <p className="text-lg text-ink" data-testid="extra-visit-rejected">{x.rejected}</p>
+          ) : quote.status === "anulada" ? (
+            <p className="text-muted" data-testid="extra-visit-voided">{x.voided}</p>
+          ) : (
+            <p className="text-muted" data-testid="extra-visit-expired">{x.expired}</p>
+          )}
+        </Container>
+      </Section>
+    </>
+  );
+}
 
 export default async function QuotePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ token?: string }> }) {
   const { id } = await params;
@@ -27,6 +120,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   }
   const quote = result.data;
   const pdfHref = `/api/cotizaciones/${id}?token=${token}&accion=pdf`;
+  if (quote.kind === "visita_extra") return <ExtraVisitQuote id={id} token={token} quote={quote} pdfHref={pdfHref} />;
 
   return (
     <>
@@ -35,27 +129,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
       </PageIntro>
       <Section>
         <Container className="max-w-3xl">
-          <table className="w-full text-sm" data-testid="quote-lines">
-            <thead>
-              <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
-                <th className="py-2">{q.line}</th>
-                <th className="py-2 text-right">{q.qty}</th>
-                <th className="py-2 text-right">{q.total}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {quote.lines.map((l, i) => (
-                <tr key={i} className="border-b border-line">
-                  <td className="py-3">
-                    {l.description}
-                    <span className="block text-xs text-muted">{l.recurring ? q.monthly : q.oneTime}</span>
-                  </td>
-                  <td className="py-3 text-right">{l.qty}</td>
-                  <td className="py-3 text-right">{money(l.lineTotal)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <Lines quote={quote} />
           <dl className="mt-6 ml-auto max-w-sm space-y-1 text-sm">
             <div className="flex justify-between"><dt className="text-muted">{q.subtotal}</dt><dd>{money(quote.subtotal)}</dd></div>
             {Number(quote.discount) > 0 ? <div className="flex justify-between"><dt className="text-muted">{q.discount}</dt><dd>−{money(quote.discount)}</dd></div> : null}

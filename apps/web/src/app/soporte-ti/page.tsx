@@ -6,7 +6,7 @@ import { Faq } from "@/components/faq";
 import { LeadForm } from "@/components/lead-form";
 import { PageIntro } from "@/components/page-intro";
 import { PlanCards } from "@/components/plan-cards";
-import { getFlags, getPlans, getPromotions, promotionAvailable, supportPlans } from "@/lib/catalogo";
+import { addonPrice, getAddons, getFlags, getPlans, getPromotions, promotionAvailable, supportPlans } from "@/lib/catalogo";
 import { money } from "@/lib/format";
 import { pageMetadata } from "@/lib/seo";
 import { t } from "@/lib/t";
@@ -16,17 +16,25 @@ export const revalidate = 300;
 
 export default async function SupportPage() {
   const s = t.support;
-  const [plans, promotions, flags] = await Promise.all([getPlans(), getPromotions(), getFlags()]);
+  const [plans, promotions, flags, addons] = await Promise.all([getPlans(), getPromotions(), getFlags(), getAddons()]);
   const support = supportPlans(plans);
   const promo = promotions.find((p) => p.code === "instalacion_gratis");
   const on = (k: string) => flags.has(k);
+  // A1: every price comes from catalogo (/plans, /promotions, /addons); none is written in the copy.
+  const extraUserPrice = on("precios_planes") ? addonPrice(addons, "usuario_adicional") : null;
+  const extraVisitPrice = on("precios_planes") && on("visita_adicional_cotizada") ? addonPrice(addons, "visita_adicional") : null;
 
   // Conditions: factual lines always; promise lines only behind their flag (golden rule).
   const conditions: string[] = [];
   if (on("instalacion_gratis") && promo) {
-    conditions.push(promotionAvailable(promo) ? s.conditions.installationFree : s.conditions.installationPaid.replace("{price}", money(promo.fallbackPrice)));
+    conditions.push(
+      promotionAvailable(promo) ? s.conditions.installationFree.replace("{price}", money(promo.fallbackPrice)) : s.conditions.installationPaid.replace("{price}", money(promo.fallbackPrice)),
+    );
   }
   if (on("contrato_12_meses")) conditions.push(s.conditions.contract);
+  if (on("visitas_incluidas")) conditions.push(s.conditions.visitsNote);
+  if (on("precio_congelado_12m")) conditions.push(s.conditions.priceFrozen);
+  if (on("salida_por_sla")) conditions.push(s.conditions.slaExit);
   if (on("cobro_automatico")) conditions.push(s.conditions.billing);
   conditions.push(s.conditions.excludes);
   if (on("respuesta_remota_2h") && on("en_sitio_siguiente_dia")) conditions.push(s.conditions.sla);
@@ -50,7 +58,7 @@ export default async function SupportPage() {
         <Container>
           <h2 className="text-2xl font-bold text-ink sm:text-3xl">{s.plansTitle}</h2>
           <div className="mt-10">
-            <PlanCards plans={support} extraUserPrice={on("precios_planes") ? "15.00" : null} />
+            <PlanCards plans={support} extraUserPrice={extraUserPrice} extraVisitPrice={extraVisitPrice} />
           </div>
         </Container>
       </Section>

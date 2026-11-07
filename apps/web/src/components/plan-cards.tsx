@@ -2,13 +2,17 @@ import { Badge, buttonClasses, Card } from "@vijor/ui";
 import Link from "next/link";
 
 import { type Plan, getFlags } from "@/lib/catalogo";
-import { money } from "@/lib/format";
+import { money, ratePercent } from "@/lib/format";
 import { t } from "@/lib/t";
 
-/** Prices come from catalogo only (flag precios_planes); promise lines (visits, SLA…) appear as their phases ship. */
-export async function PlanCards({ plans, extraUserPrice }: { plans: Plan[]; extraUserPrice: string | null }) {
+/**
+ * Prices come from catalogo only (flag precios_planes): the plans, the extra-user and the extra-visit add-on
+ * (A1: `/addons`); promise lines (visits, SLA…) appear as their phases ship. Prices are shown "más ITBMS".
+ */
+export async function PlanCards({ plans, extraUserPrice, extraVisitPrice }: { plans: Plan[]; extraUserPrice: string | null; extraVisitPrice: string | null }) {
   const flags = await getFlags();
   if (!flags.has("precios_planes") || plans.length === 0) return null;
+  const rate = ratePercent(plans[0]!.itbmsRate);
   return (
     <div>
       <div className="grid gap-6 md:grid-cols-3">
@@ -32,7 +36,11 @@ export async function PlanCards({ plans, extraUserPrice }: { plans: Plan[]; extr
           </Card>
         ))}
       </div>
-      {extraUserPrice ? <p className="mt-4 text-sm text-muted">{t.support.extraUser.replace("{price}", money(extraUserPrice))}</p> : null}
+      <div className="mt-4 space-y-1 text-sm text-muted">
+        {extraUserPrice ? <p data-testid="extra-user-price">{t.support.extraUser.replace("{price}", money(extraUserPrice))}</p> : null}
+        {extraVisitPrice ? <p data-testid="extra-visit-price">{t.support.extraVisit.replace("{price}", money(extraVisitPrice))}</p> : null}
+        {rate ? <p data-testid="prices-note">{t.support.pricesNote.replace("{rate}", rate)}</p> : null}
+      </div>
     </div>
   );
 }

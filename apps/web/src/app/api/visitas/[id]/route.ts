@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { ventas } from "@/lib/ventas";
+import { clientCtx, ventas } from "@/lib/ventas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,7 +27,7 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
   const p = params(req, id);
   if (!p) return NextResponse.json({ status: 404, detail: "not found" }, { status: 404 });
   const body = (await req.json().catch(() => ({}))) as { reason?: string };
-  const result = await ventas.cancelVisit(p.id, p.token, body.reason);
+  const result = await ventas.cancelVisit(p.id, p.token, body.reason, clientCtx(req));
   if (!result.ok) return NextResponse.json({ status: result.status, detail: result.message }, { status: result.status });
   return NextResponse.json(result.data);
 }

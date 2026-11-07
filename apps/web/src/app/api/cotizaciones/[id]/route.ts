@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { fetchPdf, ventas } from "@/lib/ventas";
+import { clientCtx, fetchPdf, ventas } from "@/lib/ventas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,15 +28,25 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   return NextResponse.json(result.data, { headers: { "cache-control": "no-store" } });
 }
 
-/** POST ?accion=aceptar — the customer accepts and provides the legal data. */
+/**
+ * POST ?accion=aceptar — a plan quote: the customer accepts and provides the legal data (→ 201 contract).
+ * POST ?accion=aceptar_visita | rechazar_visita — the answer to an extra-visit quote (A1, → 200 { status, alreadyAnswered }).
+ */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const p = params(req, id);
-  if (!p || p.action !== "aceptar") return NextResponse.json({ status: 404, detail: "not found" }, { status: 404 });
+  if (!p || (p.action !== "aceptar" && p.action !== "aceptar_visita" && p.action !== "rechazar_visita")) {
+    return NextResponse.json({ status: 404, detail: "not found" }, { status: 404 });
+  }
   const body: unknown = await req.json().catch(() => null);
   if (!body || typeof body !== "object") return NextResponse.json({ status: 400, detail: "invalid json" }, { status: 400 });
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? undefined;
-  const result = await ventas.acceptQuote(p.id, p.token, body, ip);
+  const c = clientCtx(req);
+  if (p.action === "aceptar") {
+    const result = await ventas.acceptQuote(p.id, p.token, body, c);
+    if (!result.ok) return NextResponse.json({ status: result.status, detail: result.message, errors: result.errors ?? [] }, { status: result.status });
+    return NextResponse.json(result.data, { status: 201 });
+  }
+  const result = p.action === "aceptar_visita" ? await ventas.acceptExtraVisit(p.id, p.token, body, c) : await ventas.rejectExtraVisit(p.id, p.token, body, c);
   if (!result.ok) return NextResponse.json({ status: result.status, detail: result.message, errors: result.errors ?? [] }, { status: result.status });
-  return NextResponse.json(result.data, { status: 201 });
+  return NextResponse.json(result.data, { status: 200, headers: { "cache-control": "no-store" } });
 }

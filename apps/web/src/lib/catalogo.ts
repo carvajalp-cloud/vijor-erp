@@ -34,6 +34,17 @@ const promotionSchema = z.object({
 });
 export type Promotion = z.infer<typeof promotionSchema>;
 
+/** A1: add-ons with their current price (versioned in catalogo); `billing` "unico" = a one-time charge. */
+const addonSchema = z.object({
+  code: z.string(),
+  name: z.string(),
+  price: z.string().nullable(),
+  currency: z.literal("USD"),
+  billing: z.enum(["mensual", "unico"]),
+  active: z.boolean(),
+});
+export type Addon = z.infer<typeof addonSchema>;
+
 const flagSchema = z.object({ key: z.string(), module: z.string(), implemented: z.boolean() });
 
 const productSchema = z.object({
@@ -61,6 +72,7 @@ async function read<T>(path: string, schema: z.ZodType<T>, fallback: T): Promise
 
 export const getPlans = cache(() => read("/plans", z.array(planSchema), []));
 export const getPromotions = cache(() => read("/promotions", z.array(promotionSchema), []));
+export const getAddons = cache(() => read("/addons", z.array(addonSchema), []));
 export const getProducts = cache(() => read("/products", z.array(productSchema), []));
 export const getProduct = cache((slug: string) => read(`/products/${slug}`, productSchema.nullable(), null));
 
@@ -85,3 +97,11 @@ export function supportPlans(plans: Plan[]): Plan[] {
 export function internetPlan(plans: Plan[]): Plan | undefined {
   return plans.find((p) => p.type === "internet" && p.price !== null);
 }
+
+/** The current price of an active add-on, or null (unknown, inactive or without a price: the line is not shown). */
+export function addonPrice(addons: Addon[], code: string): string | null {
+  return addons.find((a) => a.code === code && a.active)?.price ?? null;
+}
+
+/** Pure helper kept in format.ts (unit-tested without React); re-exported here as the contract names it. */
+export { ratePercent } from "./format";

@@ -1,19 +1,23 @@
 import { expect, test } from "@playwright/test";
 
-/** Brief §5 (Phase 1 done criteria): the public form end to end — site → ventas → lead stored. */
+/** Brief §5 (Phase 1 done criteria): the public form end to end — site → ventas → lead stored. A1: the new main message. */
 test.describe("public forms", () => {
-  test("home renders the hero, the plans link and the WhatsApp button", async ({ page }) => {
+  test("home renders the hero, the sourced security figure, the plans link and the WhatsApp button", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Internet empresarial y soporte de TI");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Seguridad y continuidad");
+    await expect(page.getByTestId("security-stat")).toBeVisible();
+    await expect(page.getByTestId("security-source")).toBeVisible();
+    await expect(page.getByTestId("security-source")).toContainText("Mastercard");
     await expect(page.getByRole("link", { name: "Ver planes de soporte" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Escríbenos por WhatsApp" })).toBeVisible();
   });
 
-  test("the plans page shows the catalogue prices", async ({ page }) => {
+  test("the plans page shows the catalogue prices plus ITBMS", async ({ page }) => {
     await page.goto("/soporte-ti");
-    await expect(page.getByTestId("plan-negocio")).toContainText("$300");
+    await expect(page.getByTestId("plan-negocio")).toContainText("$375");
     await expect(page.getByTestId("plan-negocio")).toContainText("Recomendado");
     await expect(page.getByTestId("plan-basico")).toContainText("Hasta 5 usuarios");
+    await expect(page.getByTestId("prices-note")).toContainText("más ITBMS (7 %)");
   });
 
   test("the contact form creates a lead", async ({ page }) => {

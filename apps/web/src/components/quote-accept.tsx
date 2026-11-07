@@ -7,7 +7,9 @@ import { type FormEvent, useState } from "react";
 import { Turnstile } from "@/components/turnstile";
 import { t } from "@/lib/t";
 
-type Errors = Partial<Record<"company" | "ruc" | "dv" | "legalRepresentative" | "billingEmail" | "whatsapp" | "sites" | "consent" | "captcha" | "form", string>>;
+type Errors = Partial<Record<"company" | "ruc" | "dv" | "legalRepresentative" | "billingEmail" | "whatsapp" | "securityContactEmail" | "sites" | "consent" | "captcha" | "form", string>>;
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** Legal data + acceptance → the contract is generated and the customer is sent to sign it. */
 export function QuoteAccept({ id, token, defaultCompany }: { id: string; token: string; defaultCompany: string }) {
@@ -31,8 +33,10 @@ export function QuoteAccept({ id, token, defaultCompany }: { id: string; token: 
     if (field("ruc").length < 3) next.ruc = t.common.required;
     if (field("dv").length < 1) next.dv = t.common.required;
     if (field("legalRepresentative").length < 2) next.legalRepresentative = t.common.required;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(field("billingEmail"))) next.billingEmail = f.emailInvalid;
+    if (!EMAIL.test(field("billingEmail"))) next.billingEmail = f.emailInvalid;
     if (field("whatsapp").length < 6) next.whatsapp = f.phoneInvalid;
+    const securityContactEmail = field("securityContactEmail");
+    if (securityContactEmail && !EMAIL.test(securityContactEmail)) next.securityContactEmail = f.emailInvalid;
     if (sites.some((s) => s.name.trim().length < 1 || s.address.trim().length < 6)) next.sites = t.common.required;
     if (!data.get("consent")) next.consent = f.consentRequired;
     setErrors(next);
@@ -48,6 +52,8 @@ export function QuoteAccept({ id, token, defaultCompany }: { id: string; token: 
         legalRepresentative: field("legalRepresentative"),
         billingEmail: field("billingEmail"),
         whatsapp: field("whatsapp"),
+        // A1 (D29): optional; sent only when filled
+        ...(securityContactEmail ? { securityContactEmail } : {}),
         sites: sites.map((s) => ({ name: s.name.trim(), address: s.address.trim() })),
         consent: true,
         website: field("website"),
@@ -63,7 +69,8 @@ export function QuoteAccept({ id, token, defaultCompany }: { id: string; token: 
     const mapped: Errors = {};
     for (const err of problem.errors ?? []) {
       if (err.path === "turnstileToken") mapped.captcha = f.captcha;
-      else if (err.path in ({ company: 1, ruc: 1, dv: 1, legalRepresentative: 1, billingEmail: 1, whatsapp: 1, sites: 1 } as Record<string, number>)) mapped[err.path as keyof Errors] = err.message;
+      else if (err.path in ({ company: 1, ruc: 1, dv: 1, legalRepresentative: 1, billingEmail: 1, whatsapp: 1, securityContactEmail: 1, sites: 1 } as Record<string, number>)) mapped[err.path as keyof Errors] = err.message;
+      else if (err.path === "quote") mapped.form = err.message;
     }
     if (Object.keys(mapped).length === 0) mapped.form = t.common.errorGeneric;
     setErrors(mapped);
@@ -93,6 +100,11 @@ export function QuoteAccept({ id, token, defaultCompany }: { id: string; token: 
         <div className="sm:col-span-2">
           <Field label={q.billingEmail} htmlFor="billingEmail" required error={errors.billingEmail}>
             <Input id="billingEmail" name="billingEmail" type="email" autoComplete="email" required />
+          </Field>
+        </div>
+        <div className="sm:col-span-2">
+          <Field label={q.securityEmail} htmlFor="securityContactEmail" hint={q.securityEmailHint} error={errors.securityContactEmail}>
+            <Input id="securityContactEmail" name="securityContactEmail" type="email" autoComplete="email" />
           </Field>
         </div>
       </div>

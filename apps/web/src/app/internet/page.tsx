@@ -60,7 +60,6 @@ export default async function InternetPage() {
                 <p className="mt-2 max-w-2xl leading-7 text-muted">{i.plan.text}</p>
               </div>
               <p className="mt-6 flex items-baseline gap-2 md:mt-0">
-                <span className="text-muted">{t.common.from}</span>
                 <span className="text-4xl font-extrabold text-brand-dark">{money(conecta.price)}</span>
                 <span className="text-muted">
                   {t.common.perMonth} {i.plan.priceNote}

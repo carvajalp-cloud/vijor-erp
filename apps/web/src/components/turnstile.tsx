@@ -1,7 +1,7 @@
 "use client";
 
 import Script from "next/script";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import { publicEnv } from "@/lib/env";
 
@@ -27,7 +27,9 @@ export function Turnstile({ onToken }: { onToken: (token: string | null) => void
   const callback = useRef(onToken);
   callback.current = onToken;
 
-  const render = () => {
+  // Stable: the widget is created once per mount. A re-render of the form (busy, error, the token itself)
+  // must never remove and recreate it, or the pending challenge restarts and the token arrives late.
+  const render = useCallback(() => {
     if (!ref.current || !window.turnstile || widget.current) return;
     widget.current = window.turnstile.render(ref.current, {
       sitekey: publicEnv.turnstileSiteKey,
@@ -37,7 +39,7 @@ export function Turnstile({ onToken }: { onToken: (token: string | null) => void
       theme: "light",
       size: "flexible",
     });
-  };
+  }, []);
 
   useEffect(() => {
     render();
@@ -45,7 +47,7 @@ export function Turnstile({ onToken }: { onToken: (token: string | null) => void
       if (widget.current && window.turnstile) window.turnstile.remove(widget.current);
       widget.current = null;
     };
-  });
+  }, [render]);
 
   return (
     <>
