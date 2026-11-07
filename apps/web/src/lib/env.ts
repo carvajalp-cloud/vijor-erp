@@ -2,6 +2,8 @@
 export const serverEnv = {
   catalogoUrl: process.env["CATALOGO_URL"] ?? "http://localhost:3010",
   ventasUrl: process.env["VENTAS_URL"] ?? "http://localhost:3011",
+  /** Phase 4: the tokenized invoice and payment-method pages (`/factura/<id>`, `/cobro-automatico/<id>`). */
+  facturacionUrl: process.env["FACTURACION_URL"] ?? "http://localhost:3016",
   revalidateSeconds: Number(process.env["REVALIDATE_SECONDS"] ?? 300),
 };
 
