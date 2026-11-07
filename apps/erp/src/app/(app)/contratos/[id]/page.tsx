@@ -5,9 +5,10 @@ import type { ReactNode } from "react";
 
 import { auth } from "@/auth";
 import { ActionForm } from "@/components/action-form";
+import { ContractCancelForm } from "@/components/contract-cancel-form";
 import { PageHeader, Pill } from "@/components/ui";
 import { allowEmailOtpAction, resendContractAction } from "@/lib/actions";
-import { ApiError, api } from "@/lib/api";
+import { ApiError, api, apiResult } from "@/lib/api";
 import { CONTRACT_STATUS, SIGNER_ID_TYPE, dateTime, money } from "@/lib/format";
 
 interface Declaration { key: string; text: string }
@@ -33,6 +34,11 @@ interface Contract {
 }
 
 const DASH = "—";
+
+/** A clientes contract (GET /contracts): the service rows a signed ventas contract became (Phase 4 cancellation form). */
+interface ServiceContract {
+  id: string; accountId: string; salesContractId: string; number: string; kind: string; planName: string; status: string; endAt: string; effectiveEndAt: string | null;
+}
 
 function Item({ label, children, wide = false }: { label: string; children: ReactNode; wide?: boolean }) {
   return (
@@ -104,6 +110,9 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
   }
   const session = await auth();
   const isAdmin = (session?.roles ?? []).includes("admin");
+  // Phase 4 (§10.1): the cancellation acts on the clientes contracts (soporte / Conecta) this signed contract became
+  const services = isAdmin && !["borrador", "enviado", "anulado"].includes(c.status) ? await apiResult<ServiceContract[]>("clientes", "/contracts") : null;
+  const mine = services?.ok ? services.data.filter((s) => s.salesContractId === c.id) : [];
   const site = process.env["PUBLIC_SITE_URL"] ?? "http://localhost:3100";
   const link = `${site}/firma/${c.id}?token=${c.token}`;
   const a = c.accountDraft;
@@ -182,6 +191,33 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
                   </Field>
                 </ActionForm>
               </details>
+            </div>
+          ) : null}
+          {services ? (
+            <div className="rounded-xl border border-line bg-white p-5 text-sm" data-testid="contract-cancellation">
+              <p className="font-semibold">Cancelación</p>
+              {!services.ok ? (
+                <p className="mt-1 text-muted">Clientes no responde: no se puede registrar la cancelación ahora.</p>
+              ) : mine.length === 0 ? (
+                <p className="mt-1 text-muted">Este contrato todavía no tiene servicios activos en Clientes.</p>
+              ) : (
+                mine.map((s) => (
+                  <div key={s.id} className="mt-3">
+                    <p>
+                      {s.kind === "soporte" ? "Soporte" : "Conecta"} · {s.planName} · {s.number}{" "}
+                      <Pill value={s.status} label={CONTRACT_STATUS[s.status] ?? s.status} />
+                    </p>
+                    {s.status === "cancelado" ? (
+                      <p className="text-xs text-muted">Termina {dateTime(s.effectiveEndAt)}</p>
+                    ) : (
+                      <details className="mt-1">
+                        <summary className="cursor-pointer font-medium text-brand">Registrar cancelación</summary>
+                        <ContractCancelForm contractId={s.id} accountId={s.accountId} isAdmin={isAdmin} />
+                      </details>
+                    )}
+                  </div>
+                ))
+              )}
             </div>
           ) : null}
         </aside>

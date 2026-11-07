@@ -58,6 +58,8 @@ export interface TicketListItem {
   sla: SlaSummary;
   /** A1: present on tickets with a confirmed security incident (the queue pill "72 h: quedan N h"). */
   security?: { display: SecurityDisplayState; deadlineAt: Iso; hoursLeft: number | null } | undefined;
+  /** Phase 4 (§7.3): the account's status in mesa's read model; "suspendido" shows the pill "Cuenta suspendida". */
+  accountStatus?: "activo" | "suspendido" | "cancelado" | null | undefined;
 }
 /** A1 (§5.2.6): the security incident record of a ticket (72-hour clock and register). */
 export interface SecurityIncidentView {
@@ -429,4 +431,266 @@ export interface DevAlertResult {
   alertId: string;
   duplicate: boolean;
   ticketId?: string | undefined;
+}
+
+// ── Phase 4: facturacion (CONTRACT §7.1) ────────────────────────────────────
+/** Money as the billing views send it: a decimal string (2 dp); `{ amount }` is accepted for display only. */
+export type Money = string;
+
+/** GET /status (public). */
+export interface FacturacionStatus {
+  envName: string;
+  billingEnabled: boolean;
+  paymentsMode: string; // "simulated" | "real"
+  pacMode: string; // "simulated" | "real"
+  gateways: string[];
+  pullGateways: string[];
+  countedUsersBilling: boolean;
+  eventsSince: Iso | null;
+  lastSweepAt: Iso | null;
+  comboRule: { percent: string; active: boolean } | null;
+}
+
+/** One row of `GET /invoices` (facturacion `ViewsService.invoiceItem`). */
+export interface InvoiceListItem {
+  id: string;
+  number: string;
+  fiscalNumber?: string | null | undefined;
+  accountId: string;
+  company: string | null;
+  kind: string;
+  period: string | null;
+  status: string;
+  subtotal?: Money | undefined;
+  discount?: Money | undefined;
+  itbms?: Money | undefined;
+  total: Money;
+  balance: Money;
+  issuedAt?: Iso | undefined;
+  dueAt: Iso;
+  /** §17 H8: Panamá due date (YYYY-MM-DD); derived from `dueAt` when absent. */
+  dueDate?: string | null | undefined;
+  overdueDays: number;
+  pacSimulated: boolean | null;
+  pacStatus?: string | undefined;
+  cufe?: string | null | undefined;
+  firstInvoice?: boolean | undefined;
+  dunningPaused?: boolean | undefined;
+  /** Cobranza (`overdue=true`) only. */
+  dunning?: { steps: string[]; nextStep: { step: string; at: Iso } | null; noticeSentAt: Iso | null; noticeChannels: NoticeChannels } | undefined;
+  accountSuspended?: boolean | undefined;
+}
+
+export interface InvoiceLineView {
+  id: string;
+  code: string;
+  description: string;
+  qty: string;
+  unitPrice: Money;
+  amount: Money;
+  source: string;
+  period: string | null;
+  creditedAmount?: Money | undefined;
+}
+
+export interface PaymentView {
+  id: string;
+  channel: string;
+  kind: string;
+  attempt: number;
+  status: string;
+  amount: Money;
+  feeEstimated?: Money | null | undefined;
+  itbmsWithheld?: Money | null | undefined;
+  reference?: string | null | undefined;
+  errorCode?: string | null | undefined;
+  errorMessage?: string | null | undefined;
+  requestedAt: Iso;
+  settledAt?: Iso | null | undefined;
+}
+
+export interface CreditNoteView {
+  id: string;
+  number: string;
+  invoiceId: string;
+  invoiceNumber?: string | null | undefined;
+  accountId: string;
+  company?: string | null | undefined;
+  reason: string;
+  status: string;
+  subtotal?: Money | undefined;
+  itbms?: Money | undefined;
+  total: Money;
+  issuedAt: Iso;
+  cufe?: string | null | undefined;
+  pacSimulated?: boolean | null | undefined;
+}
+
+export interface NoticeChannel {
+  at: Iso;
+  source: string; // "enviado" | "constancia"
+  note?: string | undefined;
+}
+export interface NoticeChannels {
+  whatsapp?: NoticeChannel | undefined;
+  email?: NoticeChannel | undefined;
+}
+
+export interface DunningStepView {
+  step: string;
+  dueAt: Iso;
+  doneAt: Iso;
+  noticeChannels: NoticeChannels;
+  noticeSentAt: Iso | null;
+}
+
+/** `GET /invoices/:id` (facturacion `ViewsService.invoiceDetail`). */
+export interface InvoiceDetail extends InvoiceListItem {
+  itbmsRate: string;
+  subtotal: Money;
+  discount: Money;
+  taxable: Money;
+  itbms: Money;
+  issuedAt: Iso;
+  guaranteeUntil: Iso | null;
+  pac: {
+    status: string;
+    cufe: string | null;
+    fiscalNumber: string | null;
+    protocol: string | null;
+    qrUrl: string | null;
+    simulated: boolean | null;
+    error: { code?: string | undefined; message?: string | undefined } | null;
+    attempts: { attempt: number; outcome: string; code: string | null; message: string | null; at: Iso }[];
+  };
+  charge: { attempts: number; firstChargeAt: Iso | null; nextChargeAt: Iso | null };
+  dunningPauseReason: string | null;
+  publicUrl: string;
+  pdfReady?: boolean | undefined;
+  /** §17 M15: the most ITBMS the customer may still withhold (optional: shown when the service sends it). */
+  maxWithholding?: Money | undefined;
+  lines: InvoiceLineView[];
+  payments: PaymentView[];
+  creditNotes: CreditNoteView[];
+  dunningSteps: DunningStepView[];
+}
+
+/** The signed snapshot (`PriceTerms` of `@vijor/events`), read only for display. */
+export interface PriceTermsView {
+  pricedAt: Iso;
+  currency: string;
+  itbmsRate: string;
+  supportPlan?: { code: string; name: string; price: Money; maxUsers: number; visitsIncluded: number } | undefined;
+  internetPlan?: { code: string; name: string; pricePerSite: Money } | undefined;
+  extraUserPrice?: Money | undefined;
+  extraVisitPrice?: Money | undefined;
+  installationValue?: Money | undefined;
+  installationWaived?: boolean | undefined;
+  comboPercent?: string | undefined;
+  slaCreditPercent?: string | undefined;
+  slaCreditCapPercent?: string | undefined;
+}
+
+export interface SubscriptionComponentView {
+  id: string;
+  contractId: string;
+  kind: string; // "soporte" | "internet"
+  planCode?: string | undefined;
+  planName: string;
+  contractUsers: number;
+  sites: string[];
+  startAt: Iso;
+  effectiveEndAt: Iso | null;
+  status: string;
+  exit: string | null;
+}
+
+export interface TerminationView {
+  exit: string;
+  effectiveAt: Iso;
+  charge: Money;
+  monthsLeft: number;
+  reason: string;
+  warning?: string | undefined;
+  slaCreditUnapplied?: Money | undefined;
+}
+
+export interface SubscriptionView {
+  id: string;
+  salesContractId: string;
+  contractNumber: string | null;
+  templateVersion: string | null;
+  priceTerms: PriceTermsView | null;
+  status: string;
+  warning: string | null;
+  termMonths: number;
+  startAt: Iso;
+  endAt: Iso;
+  renewedCount: number;
+  components: SubscriptionComponentView[];
+  termination: TerminationView | null;
+}
+
+export interface PaymentMethodView {
+  id: string;
+  gateway: string;
+  label: string;
+  status: string;
+  isDefault: boolean;
+  simulated: boolean;
+  createdAt?: Iso | undefined;
+}
+
+export interface PaymentSetupView {
+  id: string;
+  reason: string;
+  /** Not sent by facturacion (only open setups are listed). */
+  status?: string | undefined;
+  expiresAt: Iso;
+  url?: string | undefined;
+}
+
+export interface SlaExitView {
+  eligible: boolean;
+  count90: number;
+  until: Iso | null;
+}
+
+/** GET /accounts/:accountId/billing */
+export interface AccountBilling {
+  account: { accountId: string; company: string; status: string; billingEmail?: string | undefined; whatsapp?: string | undefined } | null;
+  suspension: { id: string; suspendedAt: Iso } | null;
+  balance: Money;
+  subscriptions: SubscriptionView[];
+  methods: PaymentMethodView[];
+  openSetups: PaymentSetupView[];
+  slaExit: SlaExitView;
+}
+
+/** GET /sla-breaches?accountId */
+export interface BillingBreachView {
+  ticketId: string;
+  number: string;
+  period: string;
+  kinds: string[];
+  breachedAt?: Iso | undefined;
+  ignoredReason: string | null;
+  creditAmount: Money | null;
+  creditApplied: Money;
+}
+
+/** GET /contracts/:contractId/termination-preview */
+export interface TerminationPreview {
+  /** The exit that applies: `garantia` inside the first-month guarantee, whatever was chosen. */
+  exit: string;
+  effectiveAt: Iso;
+  charge: Money;
+  monthsLeft: number;
+  reason: string;
+  installationValue: Money | null;
+  installationWaived: boolean;
+  renewedCount: number;
+  slaExit: SlaExitView;
+  unservedCredit: Money;
+  lastComponent: boolean;
 }

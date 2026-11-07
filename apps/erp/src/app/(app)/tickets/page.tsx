@@ -146,7 +146,12 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
                     <td>{TICKET_CHANNEL[t.channel] ?? t.channel}</td>
                     <td>{TICKET_KIND[t.kind] ?? t.kind}</td>
                     <td><Pill value={t.priority} label={PRIORITY[t.priority]} /></td>
-                    <td><Pill value={t.status} label={TICKET_STATUS[t.status]} /></td>
+                    <td>
+                      <span className="flex flex-wrap gap-1">
+                        <Pill value={t.status} label={TICKET_STATUS[t.status]} />
+                        {t.accountStatus === "suspendido" ? <Pill value="vencida" label="Cuenta suspendida" /> : null}
+                      </span>
+                    </td>
                     <td>{t.assignee?.name ?? <span className="text-muted">Sin asignar</span>}</td>
                     <td className="min-w-40"><SlaCell sla={t.sla} security={t.security} /></td>
                   </tr>

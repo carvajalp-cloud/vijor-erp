@@ -175,6 +175,7 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
             <Pill value={t.priority} label={`Prioridad ${PRIORITY[t.priority] ?? t.priority}`} />
             <Pill value={t.kind} label={TICKET_KIND[t.kind] ?? t.kind} />
             <Pill value={t.channel} label={TICKET_CHANNEL[t.channel] ?? t.channel} />
+            {t.accountStatus === "suspendido" ? <Pill value="vencida" label="Cuenta suspendida" /> : null}
           </>
         }
       />

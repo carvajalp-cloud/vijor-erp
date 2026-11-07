@@ -18,13 +18,60 @@ export const RMM_REQUIRED = "Requiere Tactical RMM conectado";
 
 /**
  * Promise flags with no control implemented yet (A1 §0.4): their switch stays disabled whatever the environment, until
- * the phase that builds the control (Phase 4 billing, Phase 5 portal) removes them from this list. Switching OFF
- * stays possible (same pattern as N35).
+ * the phase that builds the control removes them from this list. Phase 4 built the billing controls of
+ * `precio_congelado_12m` and `salida_por_sla` (they now follow `billingLock`); `mfa_cuentas` waits for Phase 5.
+ * Switching OFF stays possible (same pattern as N35).
  */
-export const NO_CONTROL_FLAGS: readonly string[] = ["precio_congelado_12m", "salida_por_sla", "mfa_cuentas"];
+export const NO_CONTROL_FLAGS: readonly string[] = ["mfa_cuentas"];
 
 export function isNoControlFlag(key: string): boolean {
   return NO_CONTROL_FLAGS.includes(key);
 }
 
 export const NO_CONTROL = "Sin control implementado: no se puede publicar todavía";
+
+/** The part of facturacion's `GET /status` the billing lock reads (Phase 4 CONTRACT §7.1). */
+export interface BillingLockStatus {
+  envName: string;
+  billingEnabled: boolean;
+  paymentsMode: string;
+  pacMode: string;
+  gateways: readonly string[];
+}
+
+/** Flags whose control lives in facturacion (Phase 4 §10.1, §17 B5). `usuario_adicional_automatico` stays RMM-dependent. */
+export const BILLING_FLAGS: readonly string[] = ["cobro_automatico", "garantia_primer_mes", "combo_10", "precio_congelado_12m", "salida_por_sla"];
+
+export function isBillingFlag(key: string): boolean {
+  return BILLING_FLAGS.includes(key);
+}
+
+export const BILLING_UNAVAILABLE = "Facturación no disponible";
+export const LOCK_COBRO = "Requiere cobro real por tarjeta y ACH y facturación electrónica real";
+export const LOCK_GARANTIA = "Requiere cobros y facturación electrónica reales";
+export const LOCK_PAC = "Requiere facturación electrónica real";
+
+const DEV_ENVS: readonly string[] = ["dev", "test"];
+
+/**
+ * Why a billing flag cannot be switched ON with this facturacion status, or null when it can (§10.1 table, §17 B5).
+ * In dev/test (facturacion `/status.envName`) the billing flags are unlocked: demo:phase4 proves their control there.
+ * Outside dev/test the switch to ON needs the real modes of the table. `status` null = `/status` failed → locked.
+ * Flags outside `BILLING_FLAGS` → null (other locks apply to them). The lock is UI-only (owner item O13).
+ */
+export function billingLock(flag: string, status: BillingLockStatus | null): string | null {
+  if (!isBillingFlag(flag)) return null;
+  if (!status) return BILLING_UNAVAILABLE;
+  if (DEV_ENVS.includes(status.envName)) return null;
+  const pacReal = status.billingEnabled && status.pacMode === "real";
+  const payReal = pacReal && status.paymentsMode === "real";
+  switch (flag) {
+    case "cobro_automatico":
+      return payReal && status.gateways.includes("tarjeta") && status.gateways.includes("ach") ? null : LOCK_COBRO;
+    case "garantia_primer_mes":
+      return payReal && status.gateways.length > 0 ? null : LOCK_GARANTIA;
+    default:
+      // combo_10, precio_congelado_12m, salida_por_sla
+      return pacReal ? null : LOCK_PAC;
+  }
+}

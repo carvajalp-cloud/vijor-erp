@@ -5,9 +5,11 @@ const hm = new Intl.DateTimeFormat("es-PA", { timeZone: TZ, hour: "2-digit", min
 const dayHm = new Intl.DateTimeFormat("es-PA", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
 
-export function money(amount: string | number | null | undefined): string {
-  if (amount === null || amount === undefined || amount === "") return "—";
-  return `$${Number(amount).toLocaleString("es-PA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** Display only (no arithmetic): a decimal string, a number or an event-style `{ amount, currency }` (Phase 4 §17 B2). */
+export function money(amount: string | number | { amount: string } | null | undefined): string {
+  const v = typeof amount === "object" && amount !== null ? amount.amount : amount;
+  if (v === null || v === undefined || v === "") return "—";
+  return `$${Number(v).toLocaleString("es-PA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 export function dateTime(iso: string | Date | null | undefined): string {
   return iso ? dt.format(new Date(iso)) : "—";
@@ -162,3 +164,63 @@ export function panamaDayStart(at: Date = new Date()): Date {
 export const ALERT_KIND: Record<string, string> = { availability: "Sin conexión", check: "Chequeo fallido", task: "Tarea fallida", custom: "Otra" };
 export const EQUIPMENT_SOURCE: Record<string, string> = { manual: "Registro manual", rmm: "Monitoreo (RMM)" };
 export const MONITORING_TYPE: Record<string, string> = { server: "Servidor", workstation: "Estación de trabajo" };
+
+// ── Phase 4: billing (CONTRACT §10.1) ───────────────────────────────────────
+/** §17 H8: the due date a person reads = Panamá date of (dueAt − 1 ms); `dueAt` is 00:00 Panamá of the day after. */
+export function dueDateOf(dueAt: string | Date | null | undefined): string | null {
+  if (!dueAt) return null;
+  const at = new Date(dueAt);
+  if (Number.isNaN(at.getTime())) return null;
+  return dayKey.format(new Date(at.getTime() - 1));
+}
+/** "Vence" of an invoice: the service's Panamá `dueDate` when present, else derived from `dueAt` (never a day later). */
+export function dueLabel(x: { dueDate?: string | null | undefined; dueAt?: string | null | undefined }): string {
+  return dayLabel(x.dueDate ?? dueDateOf(x.dueAt));
+}
+export const INVOICE_STATUS: Record<string, string> = { borrador: "Borrador", rechazada: "Rechazada", emitida: "Emitida", pagada: "Pagada", acreditada: "Acreditada" };
+/** Pill tone keys of `components/ui.tsx` for the billing states (the tone table is shared, the labels are ours). */
+export const INVOICE_TONE: Record<string, string> = { borrador: "borrador", rechazada: "rechazada", emitida: "enviada", pagada: "aceptada", acreditada: "anulada" };
+export const INVOICE_KIND: Record<string, string> = { mensual: "Mensual", alta: "Alta", cierre: "Cierre" };
+export const CREDIT_NOTE_REASON: Record<string, string> = { garantia: "Garantía del primer mes", terminacion: "Terminación", ajuste: "Ajuste", credito_sla: "Crédito por tiempo de atención" };
+export const CREDIT_NOTE_STATUS: Record<string, string> = { borrador: "Borrador", rechazada: "Rechazada", emitida: "Emitida" };
+export const PAC_STATUS: Record<string, string> = { pendiente: "Pendiente", autorizada: "Autorizada", rechazada: "Rechazada" };
+export const PAYMENT_CHANNEL: Record<string, string> = { tarjeta: "Tarjeta", ach: "ACH", yappy: "Yappy", manual: "Manual" };
+export const PAYMENT_KIND: Record<string, string> = { automatico: "Cobro automático", pagina: "Pago en línea", manual: "Pago manual", retencion: "Retención de ITBMS" };
+export const PAYMENT_STATUS: Record<string, string> = { pendiente: "Pendiente", aprobado: "Aprobado", rechazado: "Rechazado" };
+export const PAYMENT_TONE: Record<string, string> = { pendiente: "pendiente", aprobado: "aceptada", rechazado: "rechazada" };
+export const MANUAL_CHANNEL: Record<string, string> = { transferencia: "Transferencia", efectivo: "Efectivo", otro: "Otro" };
+export const DUNNING_STEP: Record<string, string> = { recordatorio_3: "Recordatorio (día 3)", recordatorio_7: "Recordatorio (día 7)", aviso_15: "Aviso de suspensión (día 15)", suspension: "Suspensión" };
+export const GATEWAY: Record<string, string> = { tarjeta: "Tarjeta", ach: "ACH", yappy: "Yappy" };
+export const METHOD_STATUS: Record<string, string> = { activo: "Activo", inactivo: "Inactivo", fallido: "Falló" };
+export const SUBSCRIPTION_STATUS: Record<string, string> = { activa: "Activa", sin_terminos: "Sin términos", terminada: "Terminada" };
+export const COMPONENT_STATUS: Record<string, string> = { activo: "Activo", terminado: "Terminado" };
+/** §17 M1/M16 texts of the account tab. */
+export const SUBSCRIPTION_WARNING: Record<string, string> = {
+  terminos_incompletos: "Términos incompletos: este contrato se factura a mano.",
+  tasa_itbms_distinta: "Tasa de ITBMS distinta: este contrato se factura a mano.",
+};
+export const CONTRACT_EXIT: Record<string, string> = {
+  garantia: "Garantía del primer mes",
+  no_renovacion: "No renovar al vencimiento",
+  anticipada: "Terminación anticipada",
+  salida_sla: "Salida por incumplimiento del SLA",
+  incumplimiento_proveedor: "Incumplimiento de Vijor",
+};
+/** §10.1: why the termination preview has no charge. */
+export const TERMINATION_REASON: Record<string, string> = {
+  garantia: "dentro de la garantía del primer mes",
+  vencimiento: "vencimiento",
+  renovado: "período renovado",
+  instalacion_cobrada: "la instalación se cobró",
+  salida_sla: "salida por incumplimiento del SLA",
+  incumplimiento_proveedor: "incumplimiento de Vijor",
+  parcial: "el contrato sigue con otro servicio",
+  plantilla: "contrato sin esta cláusula",
+};
+export const BREACH_IGNORED: Record<string, string> = { conecta: "Conecta (sin crédito)", sin_credito: "Contrato sin crédito", suspendida: "Cuenta suspendida", sin_contrato: "Sin contrato" };
+/** The status pill of an invoice: "Vencida (N días)" while an emitted invoice is overdue with a balance. */
+export function invoiceStatusLabel(x: { status: string; overdueDays?: number | null | undefined; balance?: string | null | undefined }): { tone: string; label: string } {
+  const days = x.overdueDays ?? 0;
+  if (x.status === "emitida" && days > 0 && Number(x.balance ?? "0") > 0) return { tone: "vencida", label: `Vencida (${days} ${days === 1 ? "día" : "días"})` };
+  return { tone: INVOICE_TONE[x.status] ?? x.status, label: INVOICE_STATUS[x.status] ?? x.status };
+}

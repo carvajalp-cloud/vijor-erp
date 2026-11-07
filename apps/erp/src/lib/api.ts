@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 
 /** Server-side calls to the modules with the user's Keycloak token (ADR-0006). Never used from the browser. */
-export type Service = "catalogo" | "ventas" | "clientes" | "mesa" | "monitoreo" | "notificaciones";
+export type Service = "catalogo" | "ventas" | "clientes" | "mesa" | "monitoreo" | "notificaciones" | "facturacion";
 
 const urls: Record<Service, string> = {
   catalogo: process.env["CATALOGO_URL"] ?? "http://localhost:3010",
@@ -10,6 +10,7 @@ const urls: Record<Service, string> = {
   mesa: process.env["MESA_URL"] ?? "http://localhost:3013",
   monitoreo: process.env["MONITOREO_URL"] ?? "http://localhost:3014",
   notificaciones: process.env["NOTIFICACIONES_URL"] ?? "http://localhost:3015",
+  facturacion: process.env["FACTURACION_URL"] ?? "http://localhost:3016",
 };
 
 /** One entry of a problem+json `errors` list: Zod issues (English) or a domain code with a Spanish message (CONTRACT §4.0). */
@@ -76,5 +77,35 @@ export async function apiResult<T>(service: Service, path: string): Promise<ApiR
     console.error(`[erp] ${service} ${path}:`, err instanceof Error ? err.message : err);
     if (err instanceof ApiError) return { ok: false, status: err.status, message: err.message };
     return { ok: false, status: null, message: err instanceof Error ? err.message : "error" };
+  }
+}
+
+/**
+ * A binary document (an invoice or credit-note PDF) proxied to the browser with the user's token (route handlers of
+ * /facturacion): the browser never talks to a service. 404 stays 404; any other failure is a short Spanish text.
+ */
+export async function proxyDocument(service: Service, path: string, filename: string): Promise<Response> {
+  const session = await auth();
+  try {
+    const res = await fetch(`${urls[service]}/api/v1${path}`, {
+      headers: session?.accessToken ? { authorization: `Bearer ${session.accessToken}` } : {},
+      cache: "no-store",
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok || !res.body) {
+      const text = res.status === 404 ? "Documento no encontrado." : res.status === 403 ? "Tu usuario no tiene acceso a este documento." : "El documento no está disponible en este momento.";
+      return new Response(text, { status: res.status === 404 || res.status === 403 ? res.status : 502, headers: { "content-type": "text/plain; charset=utf-8" } });
+    }
+    return new Response(res.body, {
+      status: 200,
+      headers: {
+        "content-type": res.headers.get("content-type") ?? "application/pdf",
+        "content-disposition": `inline; filename="${filename.replace(/[^A-Za-z0-9._-]/g, "_")}"`,
+        "cache-control": "no-store",
+      },
+    });
+  } catch (err) {
+    console.error(`[erp] ${service} ${path}:`, err instanceof Error ? err.message : err);
+    return new Response("El documento no está disponible en este momento.", { status: 502, headers: { "content-type": "text/plain; charset=utf-8" } });
   }
 }

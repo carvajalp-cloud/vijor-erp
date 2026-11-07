@@ -6,12 +6,13 @@ import { Pill } from "@/components/ui";
 import { PRIORITY, TICKET_CHANNEL, TICKET_KIND, TICKET_STATUS, VISIT_KIND, VISIT_STATUS, dateTime, periodLabel } from "@/lib/format";
 import type { QuotaView, TicketListItem, VisitView } from "@/lib/types";
 
-/** Tabs of /clientes/[id] (decision 15): `?tab=resumen|tickets|equipos|visitas`, resumen by default. */
+/** Tabs of /clientes/[id] (decision 15; Phase 4 adds facturacion): `?tab=resumen|tickets|equipos|visitas|facturacion`, resumen by default. */
 export const ACCOUNT_TABS = [
   { key: "resumen", label: "Resumen" },
   { key: "tickets", label: "Tickets" },
   { key: "equipos", label: "Equipos" },
   { key: "visitas", label: "Visitas" },
+  { key: "facturacion", label: "Facturación" },
 ] as const;
 export type AccountTab = (typeof ACCOUNT_TABS)[number]["key"];
 

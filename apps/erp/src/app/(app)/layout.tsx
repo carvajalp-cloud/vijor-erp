@@ -7,13 +7,15 @@ import { auth, signOut } from "@/auth";
 /** Every ERP page reads the session and live service data: never pre-render at build time. */
 export const dynamic = "force-dynamic";
 
-const nav = [
+/** `roles`: shown only to those roles (Phase 4 §10.1: Facturación for admin, contador and coordinador). */
+const nav: { href: string; label: string; roles?: readonly string[] }[] = [
   { href: "/", label: "Inicio" },
   { href: "/leads", label: "Leads" },
   { href: "/cotizaciones", label: "Cotizaciones" },
   { href: "/contratos", label: "Contratos" },
   { href: "/clientes", label: "Clientes" },
   { href: "/tickets", label: "Mesa de ayuda" },
+  { href: "/facturacion", label: "Facturación", roles: ["admin", "contador", "coordinador"] },
   { href: "/agenda", label: "Agenda" },
   { href: "/monitoreo", label: "Monitoreo" },
   { href: "/inventario", label: "Inventario" },
@@ -24,6 +26,8 @@ const nav = [
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const session = await auth();
   if (!session?.roles.length) redirect("/login");
+  const roles = session.roles;
+  const items = nav.filter((n) => !n.roles || n.roles.some((r) => roles.includes(r)));
   return (
     <div className="flex min-h-screen">
       <aside className="hidden w-60 shrink-0 flex-col border-r border-line bg-white md:flex">
@@ -31,7 +35,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <span className="text-brand">Vijor</span> <span className="text-brand-dark">ERP</span>
         </div>
         <nav className="flex-1 space-y-1 px-3">
-          {nav.map((n) => (
+          {items.map((n) => (
             <Link key={n.href} href={n.href} className="block rounded-md px-3 py-2 text-sm font-medium text-ink hover:bg-brand-soft">
               {n.label}
             </Link>
@@ -58,7 +62,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <details className="relative">
             <summary className="cursor-pointer list-none rounded-md px-3 py-1 text-sm font-medium hover:bg-slate-100">Menú</summary>
             <nav className="absolute right-0 mt-2 w-48 rounded-xl border border-line bg-white p-2 shadow-lg">
-              {nav.map((n) => (
+              {items.map((n) => (
                 <Link key={n.href} href={n.href} className="block rounded-md px-3 py-2 text-sm hover:bg-brand-soft">
                   {n.label}
                 </Link>

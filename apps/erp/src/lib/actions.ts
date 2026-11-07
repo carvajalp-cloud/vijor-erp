@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { ApiError, api, apiResult } from "@/lib/api";
-import { NO_CONTROL, RMM_REQUIRED, isNoControlFlag, isRmmDependentFlag } from "@/lib/flags";
-import { LINK_STATE, dateTime, extraQuoteLabel, periodLabel } from "@/lib/format";
-import { isUuid } from "@/lib/params";
+import { BILLING_UNAVAILABLE, NO_CONTROL, RMM_REQUIRED, billingLock, isBillingFlag, isNoControlFlag, isRmmDependentFlag } from "@/lib/flags";
+import { CONTRACT_EXIT, LINK_STATE, dateTime, dayLabel, dueDateOf, extraQuoteLabel, periodLabel } from "@/lib/format";
+import { isUuid, qs } from "@/lib/params";
 import type {
   AgentView,
   BackupCheckResult,
@@ -18,6 +18,8 @@ import type {
   ProbeRunResult,
   ScheduleVisitResult,
   SweepResult,
+  FacturacionStatus,
+  TerminationPreview,
   TicketDetail,
 } from "@/lib/types";
 
@@ -32,6 +34,10 @@ const DOMAIN_CODES: ReadonlySet<string> = new Set([
   "unsupported_media_type", "storage_unavailable", "session_expired",
   // A1 (§5.9)
   "security_exists", "security_unknown", "security_open", "security_closed", "use_security_endpoint", "known_at_invalid", "incident_unknown",
+  // Phase 4: facturacion (§7.1) and the clientes cancellation (§7.2.2)
+  "sin_medio_pago", "factura_sin_saldo", "cobro_en_curso", "monto_invalido", "no_rechazada", "sin_suspension", "pasarela_no_disponible",
+  "consentimiento_requerido", "enlace_vencido", "modo_real", "sin_terminos", "retencion_invalida", "sin_aviso", "facturacion_desactivada",
+  "fecha_no_aplica", "fecha_requerida", "fecha_invalida", "fecha_pasada", "fecha_posterior_vencimiento", "solo_admin", "motivo_requerido",
 ]);
 
 /**
@@ -195,13 +201,203 @@ export async function resendContractAction(_prev: ActionResult | null, fd: FormD
   }
 }
 
+const EXITS: readonly string[] = ["no_renovacion", "anticipada", "salida_sla", "incumplimiento_proveedor"];
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The body of clientes `POST /contracts/:id/cancel` (Phase 4 §7.2.2) from the cancellation form. */
+function cancelBody(fd: FormData): { reason?: string | undefined; exit?: string | undefined; effectiveDate?: string | undefined } {
+  const exit = str(fd, "exit");
+  const effectiveDate = str(fd, "effectiveDate");
+  return {
+    reason: opt(str(fd, "reason")),
+    exit: EXITS.includes(exit) ? exit : undefined,
+    // "No renovar" never carries a date (clientes answers fecha_no_aplica otherwise)
+    effectiveDate: exit && exit !== "no_renovacion" && effectiveDate ? effectiveDate : undefined,
+  };
+}
+
+/** The last day of service a person reads: `effectiveAt` is 00:00 Panamá of the day after it. */
+function lastServiceDay(effectiveAt: string): string {
+  return dayLabel(dueDateOf(effectiveAt));
+}
+
 export async function cancelContractAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
   const id = str(fd, "id");
   const accountId = str(fd, "accountId");
+  if (!isUuid(id)) return BAD_ID;
+  const body = cancelBody(fd);
+  if (body.exit && body.exit !== "no_renovacion" && (!body.effectiveDate || !ISO_DAY.test(body.effectiveDate))) return { ok: false, message: "Indica la fecha de término." };
   try {
-    const r = await api<{ withinGuarantee: boolean }>("clientes", `/contracts/${id}/cancel`, { method: "POST", body: { reason: opt(str(fd, "reason")) } });
+    const r = await api<{ withinGuarantee: boolean; effectiveAt: string; exit: string; inputIgnored?: boolean | undefined }>("clientes", `/contracts/${id}/cancel`, { method: "POST", body });
+    if (isUuid(accountId)) revalidatePath(`/clientes/${accountId}`);
+    revalidatePath("/contratos");
+    if (r.withinGuarantee) {
+      return {
+        ok: true,
+        message: `Cancelado dentro de la garantía del primer mes: se emite la nota de crédito y se devuelve lo pagado.${r.inputIgnored ? " El tipo de salida y la fecha no aplican dentro de la garantía." : ""}`,
+      };
+    }
+    if (r.exit === "no_renovacion") return { ok: true, message: `Cancelación registrada: el contrato termina al vencimiento (${lastServiceDay(r.effectiveAt)}).` };
+    return { ok: true, message: `Cancelación registrada (${(CONTRACT_EXIT[r.exit] ?? r.exit).toLowerCase()}): el último día de servicio es el ${lastServiceDay(r.effectiveAt)}.` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** The termination preview of the cancellation form ("Calcular", §10.1): read-only, from facturacion. */
+export async function terminationPreviewAction(
+  contractId: string,
+  exit: string,
+  effectiveDate: string,
+): Promise<{ ok: true; preview: TerminationPreview } | { ok: false; message: string }> {
+  if (!isUuid(contractId)) return { ok: false, message: "Referencia inválida: recarga la página e intenta de nuevo." };
+  if (!EXITS.includes(exit)) return { ok: false, message: "Elige el tipo de salida." };
+  if (exit !== "no_renovacion" && !ISO_DAY.test(effectiveDate)) return { ok: false, message: "Indica la fecha de término." };
+  try {
+    // "No renovar" sends no date: facturacion uses the current term end (subscriptions.end_at)
+    const preview = await api<TerminationPreview>("facturacion", `/contracts/${contractId}/termination-preview${qs({ exit, effectiveDate: exit === "no_renovacion" ? undefined : effectiveDate })}`);
+    return { ok: true, preview };
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return { ok: false, message: "Facturación todavía no tiene este contrato: no se puede calcular el cargo." };
+    return fail(err) as { ok: false; message: string };
+  }
+}
+
+// ── billing (facturacion, Phase 4 §7.1) ─────────────────────────────────────
+const MONEY_RE = /^\d+(\.\d{1,2})?$/;
+function revalidateInvoice(id: string, accountId: string): void {
+  revalidatePath(`/facturacion/${id}`);
+  revalidatePath("/facturacion");
+  if (isUuid(accountId)) revalidatePath(`/clientes/${accountId}`);
+}
+
+export async function chargeInvoiceAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_ID;
+  try {
+    await api("facturacion", `/invoices/${id}/charge`, { method: "POST" });
+    revalidateInvoice(id, str(fd, "accountId"));
+    return { ok: true, message: "Cobro en cola: se intenta con el medio de pago registrado en unos segundos." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function manualPaymentAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_ID;
+  const amount = str(fd, "amount");
+  const paidDay = str(fd, "paidAt");
+  const reference = str(fd, "reference");
+  const channel = str(fd, "channel");
+  const withholdingAmount = str(fd, "withholdingAmount");
+  const withholdingCertificate = str(fd, "withholdingCertificate");
+  if (!MONEY_RE.test(amount)) return { ok: false, message: "Escribe el monto con punto decimal, por ejemplo 401.25." };
+  if (!ISO_DAY.test(paidDay)) return { ok: false, message: "Indica la fecha del pago." };
+  if (reference.length < 1 || reference.length > 80) return { ok: false, message: "Escribe la referencia del pago (hasta 80 caracteres)." };
+  if (!["transferencia", "efectivo", "otro"].includes(channel)) return { ok: false, message: "Elige el canal del pago." };
+  if (withholdingAmount && !MONEY_RE.test(withholdingAmount)) return { ok: false, message: "Escribe la retención con punto decimal, por ejemplo 12.50." };
+  if (withholdingAmount && Number(withholdingAmount) > 0 && (withholdingCertificate.length < 1 || withholdingCertificate.length > 80)) {
+    return { ok: false, message: "Con retención de ITBMS, escribe el número de certificado." };
+  }
+  const withheld = withholdingAmount && Number(withholdingAmount) > 0;
+  try {
+    await api("facturacion", `/invoices/${id}/manual-payments`, {
+      method: "POST",
+      body: {
+        amount,
+        // a calendar day typed in Panamá: noon Panamá keeps it on that day whatever the server's time zone
+        paidAt: new Date(`${paidDay}T12:00:00-05:00`).toISOString(),
+        reference,
+        channel,
+        ...(withheld ? { withholdingAmount, withholdingCertificate } : {}),
+      },
+    });
+    revalidateInvoice(id, str(fd, "accountId"));
+    return { ok: true, message: withheld ? "Pago y retención registrados." : "Pago registrado." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function noticeEvidenceAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  const channel = str(fd, "channel");
+  const note = str(fd, "note");
+  if (!isUuid(id)) return BAD_ID;
+  if (channel !== "whatsapp" && channel !== "email") return { ok: false, message: "Elige el canal del aviso." };
+  if (note.length < 5 || note.length > 300) return { ok: false, message: "Escribe la nota (entre 5 y 300 caracteres)." };
+  try {
+    await api("facturacion", `/invoices/${id}/dunning/notice-evidence`, { method: "POST", body: { channel, note } });
+    revalidateInvoice(id, str(fd, "accountId"));
+    return { ok: true, message: "Constancia de aviso registrada." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function pacRetryAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_ID;
+  try {
+    await api("facturacion", `/invoices/${id}/pac/retry`, { method: "POST" });
+    revalidateInvoice(id, str(fd, "accountId"));
+    return { ok: true, message: "Factura reenviada a la DGI: el resultado aparece en unos segundos." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function dunningPauseAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  const paused = str(fd, "paused") === "true";
+  const reason = str(fd, "reason");
+  if (!isUuid(id)) return BAD_ID;
+  if (paused && (reason.length < 5 || reason.length > 300)) return { ok: false, message: "Escribe el motivo (entre 5 y 300 caracteres)." };
+  try {
+    await api("facturacion", `/invoices/${id}/dunning`, { method: "PUT", body: paused ? { paused, reason } : { paused } });
+    revalidateInvoice(id, str(fd, "accountId"));
+    return { ok: true, message: paused ? "Cobranza pausada." : "Cobranza reanudada." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function paymentSetupAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const accountId = str(fd, "accountId");
+  if (!isUuid(accountId)) return BAD_ID;
+  try {
+    const r = await api<{ setupId: string; url: string }>("facturacion", `/accounts/${accountId}/payment-setups`, { method: "POST", body: {} });
     revalidatePath(`/clientes/${accountId}`);
-    return { ok: true, message: r.withinGuarantee ? "Cancelado dentro de la garantía: se acreditará el primer mes" : "Cancelación registrada al fin del período" };
+    return { ok: true, message: `Enlace enviado al cliente por WhatsApp y correo: ${r.url}` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function deactivateMethodAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  const accountId = str(fd, "accountId");
+  if (!isUuid(id)) return BAD_ID;
+  try {
+    await api("facturacion", `/payment-methods/${id}`, { method: "DELETE" });
+    if (isUuid(accountId)) revalidatePath(`/clientes/${accountId}`);
+    return { ok: true, message: "Medio de pago desactivado." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function reactivateAccountAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const accountId = str(fd, "accountId");
+  const reason = str(fd, "reason");
+  if (!isUuid(accountId)) return BAD_ID;
+  if (reason.length < 5 || reason.length > 300) return { ok: false, message: "Escribe el motivo (entre 5 y 300 caracteres)." };
+  try {
+    await api("facturacion", `/accounts/${accountId}/reactivate`, { method: "POST", body: { reason } });
+    revalidatePath(`/clientes/${accountId}`);
+    revalidatePath("/facturacion");
+    return { ok: true, message: "Cuenta reactivada: la mesa de ayuda y el monitoreo vuelven a atenderla." };
   } catch (err) {
     return fail(err);
   }
@@ -233,6 +429,12 @@ export async function setFlagAction(_prev: ActionResult | null, fd: FormData): P
       const status = await apiResult<MonitoreoStatus>("monitoreo", "/status");
       if (!status.ok) return { ok: false, message: `${RMM_REQUIRED}: no pudimos confirmar el modo del monitoreo.` };
       if (status.data.mode !== "real") return { ok: false, message: `${RMM_REQUIRED}: el monitoreo sigue en modo simulado.` };
+    }
+    // Phase 4 (§10.1, §17 B5): a billing promise is switched ON outside dev/test only with the real modes behind it
+    if (implemented && isBillingFlag(key)) {
+      const status = await apiResult<FacturacionStatus>("facturacion", "/status");
+      const locked = billingLock(key, status.ok ? status.data : null);
+      if (locked) return { ok: false, message: locked === BILLING_UNAVAILABLE ? `${BILLING_UNAVAILABLE}: no pudimos confirmar el modo de la facturación.` : `${locked}.` };
     }
     await api("catalogo", `/flags/${encodeURIComponent(key)}`, { method: "PUT", body: { implemented } });
     revalidatePath("/catalogo");

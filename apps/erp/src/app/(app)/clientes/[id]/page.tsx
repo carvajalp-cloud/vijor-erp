@@ -1,13 +1,13 @@
-import { Input, buttonClasses } from "@vijor/ui";
+import { buttonClasses } from "@vijor/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { auth } from "@/auth";
 import { EquipmentTable, NewEquipmentForm, checkinsOf } from "@/components/account-equipment";
 import { type AccountTab, AccountTabs, AccountTicketsTable, AccountVisitsTable, QuotaSummary, accountTab } from "@/components/account-tabs";
-import { ActionForm } from "@/components/action-form";
+import { AccountBillingTab } from "@/components/billing-account";
+import { ContractCancelForm } from "@/components/contract-cancel-form";
 import { PageHeader, Panel, Pill, ServiceProblem } from "@/components/ui";
-import { cancelContractAction } from "@/lib/actions";
 import { ApiError, type ApiResult, api, apiResult, isNextControlFlow } from "@/lib/api";
 import { BREACH_KIND, CONTRACT_STATUS, dateTime, money, panamaPeriod, panamaPeriodStart, periodLabel } from "@/lib/format";
 import { type SearchParams, isUuid, one, qs } from "@/lib/params";
@@ -69,11 +69,10 @@ function Summary({ a, isAdmin, counts }: { a: Account; isAdmin: boolean; counts:
               {c.cancelledAt ? <div className="sm:col-span-2"><dt className="text-muted">Cancelado</dt><dd>{dateTime(c.cancelledAt)}{c.withinGuarantee ? " · dentro de la garantía del primer mes" : ""}</dd></div> : null}
             </dl>
             {isAdmin && c.status !== "cancelado" ? (
-              <ActionForm action={cancelContractAction} submitLabel="Registrar cancelación" variant="ghost" className="mt-3" confirm="¿Registrar la cancelación de este contrato?">
-                <input type="hidden" name="id" value={c.id} />
-                <input type="hidden" name="accountId" value={a.id} />
-                <Input name="reason" placeholder="Motivo (opcional)" />
-              </ActionForm>
+              <details className="mt-3">
+                <summary className="cursor-pointer font-medium text-brand">Registrar cancelación</summary>
+                <ContractCancelForm contractId={c.id} accountId={a.id} isAdmin={isAdmin} />
+              </details>
             ) : null}
           </div>
         ))}
@@ -198,6 +197,8 @@ function TabContent({ tab, a, roles, counts }: { tab: AccountTab; a: Account; ro
       return <TicketsTab a={a} />;
     case "equipos":
       return <EquipmentTab a={a} canEdit={hasRole(roles, R1)} />;
+    case "facturacion":
+      return <AccountBillingTab accountId={a.id} roles={roles} />;
     case "visitas":
       return <VisitsTab a={a} />;
     default:
@@ -215,6 +216,15 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
     a = await api<Account>("clientes", `/accounts/${id}`);
   } catch (err) {
     if (isNextControlFlow(err)) throw err;
+    // an account billing knows but clientes does not (a dev billing fixture, §17 M13): only its billing tab exists
+    if (err instanceof ApiError && err.status === 404 && tab === "facturacion") {
+      return (
+        <div className="space-y-6">
+          <PageHeader title="Cliente" subtitle="Esta cuenta existe solo en facturación." />
+          <AccountBillingTab accountId={id} roles={session?.roles ?? []} />
+        </div>
+      );
+    }
     if (err instanceof ApiError && (err.status === 404 || err.status === 400)) notFound();
     console.error(`[erp] clientes /accounts/${id}:`, err instanceof Error ? err.message : err);
     return (
@@ -227,7 +237,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   const counts = tab === "resumen" ? await apiResult<UserCountView[]>("clientes", `/accounts/${id}/user-counts`) : null;
   return (
     <div className="space-y-6">
-      <PageHeader title={a.company} subtitle={`RUC ${a.ruc} DV ${a.dv} · ${a.legalRepresentative ?? ""}`} actions={<Pill value={a.status} label={CONTRACT_STATUS[a.status] ?? a.status} />} />
+      <PageHeader title={a.company} subtitle={`RUC ${a.ruc} DV ${a.dv} · ${a.legalRepresentative ?? ""}`} actions={<Pill value={a.status === "suspendido" ? "vencida" : a.status} label={a.status === "suspendido" ? "Suspendido por mora" : (CONTRACT_STATUS[a.status] ?? a.status)} />} />
       <AccountTabs accountId={a.id} active={tab} />
       <TabContent tab={tab} a={a} roles={session?.roles ?? []} counts={counts} />
     </div>
