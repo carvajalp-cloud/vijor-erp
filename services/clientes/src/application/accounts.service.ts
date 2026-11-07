@@ -1,4 +1,4 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import {
   type ConteoEquiposMensual,
   ContratoActivado,
@@ -26,7 +26,21 @@ import {
 import { and, asc, desc, eq, gt, inArray, lte, ne } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
-import { DEFAULT_SLA, addMonths, daysLeft, effectiveEnd, noticeDue, renew, renewalDue, serviceEnded, withinGuarantee } from "../domain/lifecycle.js";
+import {
+  type AccountStatus,
+  type CancelExit,
+  type CancellationError,
+  type ContractExitKind,
+  DEFAULT_SLA,
+  addMonths,
+  billingStatusChange,
+  cancellationPlan,
+  daysLeft,
+  noticeDue,
+  renew,
+  renewalDue,
+  serviceEnded,
+} from "../domain/lifecycle.js";
 import { billingContractAt, shouldPublishUserCount, userCountOutcome } from "../domain/user-count.js";
 import * as schema from "../infrastructure/db/index.js";
 
@@ -56,6 +70,29 @@ export interface UserCountView {
   approved: boolean;
   createdAt: string;
 }
+
+/** `POST /contracts/:id/cancel` body (Phase 4, CONTRACT §7.2.2). */
+export interface CancelInput {
+  reason?: string | undefined;
+  exit?: CancelExit | undefined;
+  effectiveDate?: string | undefined;
+}
+
+/** `POST /contracts/:id/cancel` response; `inputIgnored` = inside the guarantee the exit and the date of the body do not apply. */
+export interface CancelResult {
+  contractId: string;
+  withinGuarantee: boolean;
+  effectiveAt: string;
+  exit: ContractExitKind;
+  inputIgnored: boolean;
+}
+
+export type BillingStatusResult =
+  | { changed: true; status: AccountStatus }
+  | { changed: false; reason: "cuenta_desconocida" }
+  | { changed: false; reason: "cuenta_cancelada" | "sin_cambio"; status: string };
+
+const errorPath = (code: CancellationError): string => (code === "motivo_requerido" ? "reason" : "effectiveDate");
 
 /** `GET /dev/outbox` row (CONTRACT §4.1 `DevOutboxRow`). */
 export interface DevOutboxRow {
@@ -223,6 +260,12 @@ export class AccountsService {
           number: p.number,
           planName: k.planName,
           sites: k.sites,
+          // Phase 4 (CONTRACT §7.2.1): pass-through of the signed snapshot, so billing never reads today's catalogue;
+          // signedMonthlyTotal is the whole signed contract's monthly total, the same on every row (§17 M1). Not stored.
+          ...(p.priceTerms ? { priceTerms: p.priceTerms } : {}),
+          termMonths: p.termMonths,
+          ...(p.templateVersion ? { templateVersion: p.templateVersion } : {}),
+          signedMonthlyTotal: p.monthlyTotal,
         },
         causedBy,
       );
@@ -349,21 +392,31 @@ export class AccountsService {
   }
 
   /**
-   * Records a cancellation. Inside the 30-day guarantee it is effective now; otherwise the term is served to its end.
-   * When no contract of the account is in force any more the account becomes `cancelado` and
-   * `cuenta.actualizada {reason "estado"}` tells mesa, monitoreo and notificaciones (trap #45, F13.5); an account
-   * that still has service (a cancellation outside the guarantee) stays `activo` until closeEndedAccounts() closes it
-   * at the effective end.
+   * Records a cancellation (Phase 4: with the exit kind and the last day of service, CONTRACT §7.2.2 and F12; the rules
+   * are `cancellationPlan`). Inside the 30-day guarantee it is effective now (exit `garantia`); `no_renovacion` serves
+   * the term to its end; an early exit (`anticipada`, `salida_sla`, `incumplimiento_proveedor`) ends the service at
+   * 00:00 Panamá after the date given. When no contract of the account is in force any more the account becomes
+   * `cancelado` and `cuenta.actualizada {reason "estado"}` tells mesa, monitoreo and notificaciones (trap #45, F13.5);
+   * an account that still has service stays as it is until closeEndedAccounts() closes it at the effective end.
+   * `input` may be a bare reason (Phase-2/3 callers). An actor without the admin role cannot record a breach by Vijor;
+   * no actor (system, dev run) counts as admin.
    */
-  async cancel(contractId: string, reason: string | undefined, actor: AuthUser | undefined, now = new Date()) {
+  async cancel(contractId: string, input: string | CancelInput | undefined, actor: AuthUser | undefined, now = new Date()): Promise<CancelResult> {
+    const body: CancelInput = typeof input === "string" ? { reason: input } : (input ?? {});
+    const reason = body.reason;
     return this.db.transaction(async (tx) => {
       const [c] = await tx.select().from(schema.contracts).where(eq(schema.contracts.id, contractId)).for("update");
       if (!c) throw new NotFoundException(`contract ${contractId} not found`);
       if (c.status === "cancelado") throw new ConflictException("already cancelled");
+      const plan = cancellationPlan(c, { ...body, byAdmin: !actor || actor.roles.includes("admin") }, now);
+      if (!plan.ok) {
+        const err = { message: plan.message, errors: [{ path: plan.status === 403 ? "exit" : errorPath(plan.code), code: plan.code, message: plan.message }] };
+        throw plan.status === 403 ? new ForbiddenException(err) : new BadRequestException(err);
+      }
       // the account row serializes cancellations of the same account, so "no contract in force left" is seen exactly once
       const [account] = await tx.select({ status: schema.accounts.status }).from(schema.accounts).where(eq(schema.accounts.id, c.accountId)).for("update");
-      const guarantee = withinGuarantee(c.startAt, now);
-      const effectiveAt = effectiveEnd(c, now);
+      const guarantee = plan.withinGuarantee;
+      const effectiveAt = plan.effectiveAt;
       const by = actor?.sub ?? "system";
       await tx
         .update(schema.contracts)
@@ -381,12 +434,46 @@ export class AccountsService {
       await this.outbox.enqueue(
         tx,
         ContratoCancelado,
-        { accountId: c.accountId, contractId, kind: c.kind, cancelledAt: now.toISOString(), effectiveAt: effectiveAt.toISOString(), withinGuarantee: guarantee, ...(reason ? { reason } : {}) },
+        {
+          accountId: c.accountId,
+          contractId,
+          kind: c.kind,
+          cancelledAt: now.toISOString(),
+          effectiveAt: effectiveAt.toISOString(),
+          withinGuarantee: guarantee,
+          ...(reason ? { reason } : {}),
+          // Phase 4 (CONTRACT §7.2.2): billing computes the termination charge from these
+          exit: plan.exit,
+          renewedCount: c.renewedCount,
+          number: c.number,
+        },
         opts,
       );
       if (statusChanged) await this.publishSnapshot(tx, c.accountId, "estado", opts);
-      return { contractId, withinGuarantee: guarantee, effectiveAt: effectiveAt.toISOString() };
+      return { contractId, withinGuarantee: guarantee, effectiveAt: effectiveAt.toISOString(), exit: plan.exit, inputIgnored: plan.inputIgnored };
     });
+  }
+
+  /**
+   * `facturacion.cuenta.suspendida` / `reactivada` → the account status (P16, CONTRACT §7.2.4). clientes owns the
+   * status; mesa, monitoreo and notificaciones honour it from `clientes.cuenta.actualizada {reason "estado"}`, published
+   * once per change. Lock order of every snapshot writer: the account's contract rows (share), then the account row
+   * (update), and the rule (`billingStatusChange`) is decided under the locks: a `cancelado` account never changes and
+   * the same status (a redelivery, a replay) is a no-op.
+   */
+  async applyBillingStatus(tx: ClientesTx, accountId: string, target: "suspendido" | "activo", meta: EventMeta, now = new Date()): Promise<BillingStatusResult> {
+    await tx.select({ id: schema.contracts.id }).from(schema.contracts).where(eq(schema.contracts.accountId, accountId)).for("share");
+    const [account] = await tx.select({ status: schema.accounts.status }).from(schema.accounts).where(eq(schema.accounts.id, accountId)).for("update");
+    if (!account) {
+      this.log.warn({ accountId, target }, "billing status for an unknown account; nothing changed");
+      return { changed: false, reason: "cuenta_desconocida" };
+    }
+    const next = billingStatusChange(account.status, target);
+    if (next === null) return { changed: false, reason: account.status === "cancelado" ? "cuenta_cancelada" : "sin_cambio", status: account.status };
+    await tx.update(schema.accounts).set({ status: next, updatedAt: now, updatedBy: "facturacion" }).where(eq(schema.accounts.id, accountId));
+    await this.publishSnapshot(tx, accountId, "estado", { correlationId: meta.correlationId, causationId: meta.causationId, actor: { kind: "system" } });
+    this.log.info({ accountId, from: account.status, to: next }, "account status set by billing");
+    return { changed: true, status: next };
   }
 
   /**
@@ -429,8 +516,9 @@ export class AccountsService {
   /**
    * `monitoreo.conteo_equipos.mensual` → `contract_user_counts` (F12.3, REQ-14). The newest support contract active
    * at `now` carries the count; billed = max(contracted users, counted). `clientes.usuarios.actualizados` leaves only
-   * when the count exceeds the contract and is new or changed for the period, so a redelivery, a replay of the durable
-   * or a recount with the same number publishes nothing (C5).
+   * when the count is new or changed for the period and the new or the previous count exceeds the contract (Phase 4:
+   * a recount back to the plan publishes, so billing drops a stale higher count), so a redelivery, a replay of the
+   * durable or a recount with the same number publishes nothing (C5).
    */
   async applyDeviceCount(tx: ClientesTx, p: PayloadOf<typeof ConteoEquiposMensual>, meta: EventMeta, now = new Date()): Promise<DeviceCountResult> {
     const candidates = await tx

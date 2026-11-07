@@ -87,3 +87,112 @@ export function inForceAt(c: ContractTerm, at: Date): boolean {
 export function serviceEnded(contracts: readonly ContractTerm[], at: Date): boolean {
   return contracts.length > 0 && !contracts.some((c) => inForceAt(c, at));
 }
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * Phase 4 (CONTRACT §7.2.2, template 2026-11-A1): how a cancellation recorded by staff ends the contract.
+ * ---------------------------------------------------------------------------------------------------------------- */
+
+/** Panamá is UTC−5 all year (no DST): local midnight is 05:00 UTC. Never `Date` local-time methods. */
+const PANAMA_OFFSET_MS = 5 * 60 * 60 * 1000;
+
+/** The Panamá calendar date of an instant, "YYYY-MM-DD". */
+export function isoDatePa(at: Date): string {
+  return new Date(at.getTime() - PANAMA_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** A real calendar date written "YYYY-MM-DD" (2027-02-30 is not one). */
+export function isIsoDate(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.toISOString().slice(0, 10) === s;
+}
+
+/** 00:00 Panamá of the day after the Panamá date `date` ("YYYY-MM-DD"): the instant the service stops. */
+export function dayAfterPa(date: string): Date {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + 1) + PANAMA_OFFSET_MS);
+}
+
+/** Exit kinds staff can record; `garantia` is never asked for, it follows from the date of the cancellation. */
+export type CancelExit = "no_renovacion" | "anticipada" | "salida_sla" | "incumplimiento_proveedor";
+export type ContractExitKind = CancelExit | "garantia";
+
+export interface CancellationInput {
+  reason?: string | undefined;
+  exit?: CancelExit | undefined;
+  /** Last day of service (Panamá date, "YYYY-MM-DD"). */
+  effectiveDate?: string | undefined;
+  /** The actor is an admin (or the system): only admins record a breach by Vijor. */
+  byAdmin: boolean;
+}
+
+export type CancellationError =
+  | "fecha_no_aplica"
+  | "fecha_requerida"
+  | "fecha_invalida"
+  | "fecha_pasada"
+  | "fecha_posterior_vencimiento"
+  | "solo_admin"
+  | "motivo_requerido";
+
+export type CancellationPlan =
+  | { ok: true; exit: ContractExitKind; effectiveAt: Date; withinGuarantee: boolean; inputIgnored: boolean }
+  | { ok: false; status: 400 | 403; code: CancellationError; message: string };
+
+/** Spanish of Panamá, "tú" (CONTRACT §7.2.2; the texts the contract does not give are listed in the package report). */
+export const CANCELLATION_MESSAGES: Readonly<Record<CancellationError, string>> = {
+  fecha_no_aplica: "La no renovación termina al vencimiento; no lleva fecha.",
+  fecha_requerida: "Indica la fecha de término.",
+  fecha_invalida: "La fecha de término no es válida.",
+  fecha_pasada: "La fecha de término no puede ser anterior al aviso.",
+  fecha_posterior_vencimiento: "La fecha es posterior al vencimiento: usa «No renovar».",
+  solo_admin: "Solo un administrador puede registrar un incumplimiento de Vijor.",
+  motivo_requerido: "Indica el motivo del incumplimiento.",
+};
+
+const refuse = (status: 400 | 403, code: CancellationError): CancellationPlan => ({ ok: false, status, code, message: CANCELLATION_MESSAGES[code] });
+
+/**
+ * When and how a cancellation ends the contract (CONTRACT §7.2.2, F12). Pure; `now` is the instant of the notice.
+ * - inside the 30-day guarantee → effective now, exit `garantia`, whatever the body says (`inputIgnored`);
+ * - no exit and no date → `no_renovacion` at the end of the term (Phase-2 behaviour); no exit with a date → `anticipada`
+ *   (the same reading billing applies to an absent exit);
+ * - `no_renovacion` never takes a date;
+ * - `anticipada`, `salida_sla` and `incumplimiento_proveedor` need the last day of service: the service stops at
+ *   00:00 Panamá of the next day, the date is not before today's Panamá date and not past the end of the term;
+ * - `incumplimiento_proveedor` is for admins only and needs a reason.
+ */
+export function cancellationPlan(c: { startAt: Date; endAt: Date }, input: CancellationInput, now: Date): CancellationPlan {
+  if (withinGuarantee(c.startAt, now)) {
+    return { ok: true, exit: "garantia", effectiveAt: now, withinGuarantee: true, inputIgnored: input.exit !== undefined || input.effectiveDate !== undefined };
+  }
+  const exit: CancelExit = input.exit ?? (input.effectiveDate === undefined ? "no_renovacion" : "anticipada");
+  if (exit === "no_renovacion") {
+    if (input.effectiveDate !== undefined) return refuse(400, "fecha_no_aplica");
+    return { ok: true, exit, effectiveAt: c.endAt, withinGuarantee: false, inputIgnored: false };
+  }
+  if (exit === "incumplimiento_proveedor") {
+    if (!input.byAdmin) return refuse(403, "solo_admin");
+    if (!input.reason || input.reason.trim() === "") return refuse(400, "motivo_requerido");
+  }
+  if (input.effectiveDate === undefined) return refuse(400, "fecha_requerida");
+  if (!isIsoDate(input.effectiveDate)) return refuse(400, "fecha_invalida");
+  if (input.effectiveDate < isoDatePa(now)) return refuse(400, "fecha_pasada");
+  const effectiveAt = dayAfterPa(input.effectiveDate);
+  if (effectiveAt.getTime() > c.endAt.getTime()) return refuse(400, "fecha_posterior_vencimiento");
+  return { ok: true, exit, effectiveAt, withinGuarantee: false, inputIgnored: false };
+}
+
+/* Phase 4 (P16, CONTRACT §7.2.4): the account status billing drives. */
+export type AccountStatus = "activo" | "suspendido" | "cancelado";
+
+/**
+ * `facturacion.cuenta.suspendida` / `reactivada` → the new account status, or `null` when nothing changes:
+ * `activo → suspendido` and `suspendido → activo` change; a `cancelado` account never changes; the same status is a no-op.
+ */
+export function billingStatusChange(current: string, target: "suspendido" | "activo"): AccountStatus | null {
+  if (current === "activo" && target === "suspendido") return "suspendido";
+  if (current === "suspendido" && target === "activo") return "activo";
+  return null;
+}

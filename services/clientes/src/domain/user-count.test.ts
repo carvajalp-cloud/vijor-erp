@@ -20,11 +20,23 @@ describe("shouldPublishUserCount (idempotent per period)", () => {
     expect(shouldPublishUserCount(15, 15, null)).toBe(false);
   });
 
-  it("a later record publishes only when the counted value changed and still exceeds", () => {
+  it("a later record publishes only when the counted value changed and the new or the previous count exceeds", () => {
     expect(shouldPublishUserCount(15, 20, 3)).toBe(true);
     expect(shouldPublishUserCount(15, 20, 20)).toBe(false);
     expect(shouldPublishUserCount(15, 21, 20)).toBe(true);
-    expect(shouldPublishUserCount(15, 12, 20)).toBe(false); // back under the contract: the floor applies, nothing extra
+    expect(shouldPublishUserCount(15, 12, 20)).toBe(true); // Phase 4: back under the contract publishes, billing drops the stale count
+    expect(shouldPublishUserCount(15, 12, 13)).toBe(false); // both under the contract: nothing to bill either way
+  });
+
+  it.each([
+    { users: 17, counted: 20, previous: null, publish: true },
+    { users: 17, counted: 16, previous: null, publish: false },
+    { users: 17, counted: 16, previous: 20, publish: true },
+    { users: 17, counted: 20, previous: 20, publish: false },
+    { users: 17, counted: 15, previous: 16, publish: false },
+    { users: 17, counted: 17, previous: 20, publish: true },
+  ])("CONTRACT §7.2.5: ($users, $counted, $previous) → $publish", ({ users, counted, previous, publish }) => {
+    expect(shouldPublishUserCount(users, counted, previous)).toBe(publish);
   });
 });
 

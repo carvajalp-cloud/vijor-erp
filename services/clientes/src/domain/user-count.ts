@@ -9,11 +9,12 @@ export function userCountOutcome(contractUsers: number, counted: number): { bill
 }
 
 /**
- * `clientes.usuarios.actualizados` leaves only when the count exceeds the contract AND it is the first record of the
- * period or the counted value changed: the same count delivered twice (or recounted unchanged) publishes once.
+ * `clientes.usuarios.actualizados` leaves when the counted value of the period changed (a redelivery or an unchanged
+ * recount publishes nothing) AND either the new count exceeds the contract, or the previous one did (Phase 4,
+ * CONTRACT §7.2.5): a recount that falls back to the plan also publishes, so billing never keeps a stale higher count.
  */
 export function shouldPublishUserCount(contractUsers: number, counted: number, previousCounted: number | null): boolean {
-  return userCountOutcome(contractUsers, counted).exceeds && previousCounted !== counted;
+  return previousCounted !== counted && (counted > contractUsers || (previousCounted !== null && previousCounted > contractUsers));
 }
 
 /** The contract that carries the user count: the newest support contract active at `at` (none → nothing is recorded). */

@@ -1,6 +1,6 @@
 import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, Param, Post, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { UsuariosActualizados } from "@vijor/events";
+import { CuentaActualizada, UsuariosActualizados } from "@vijor/events";
 import { type AuthUser, type BaseEnv, CurrentUser, ENV, Public, Roles, ZodValidationPipe } from "@vijor/service-kit";
 import { z } from "zod";
 
@@ -9,14 +9,34 @@ import { AccountsService } from "../application/accounts.service.js";
 const uuid = z.string().uuid();
 const accountStatus = z.enum(["activo", "suspendido", "cancelado"]).optional();
 const contractStatus = z.enum(["activo", "por_vencer", "renovado", "cancelado"]).optional();
-const cancelBody = z.object({ reason: z.string().trim().max(500).optional() }).strict();
+/** Phase 4 (CONTRACT §7.2.2): exit kind and last day of service; the rules live in `cancellationPlan`. */
+const cancelFields = {
+  reason: z.string().trim().max(500).optional(),
+  exit: z.enum(["no_renovacion", "anticipada", "salida_sla", "incumplimiento_proveedor"]).optional(),
+  effectiveDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+};
+const cancelBody = z.object(cancelFields).strict();
+/** Phase 4 (§7.2.3): the same body + the instant the cancellation is recorded at. */
+const devCancelBody = z.object({ ...cancelFields, at: z.coerce.date() }).strict();
 const devOutboxQuery = z
   .object({ subject: z.string().min(3).max(120).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) })
   .strict();
 /** A1 (§5.7): the dev lifecycle run for one contract at a chosen instant. */
 const devLifecycleBody = z.object({ at: z.coerce.date(), contractId: z.string().uuid() }).strict();
-/** N23: the only subject clientes shows in dev — account events carry contacts (and `cuenta.creada` one-time passwords). */
-const DEV_OUTBOX_SUBJECTS: readonly string[] = [UsuariosActualizados.subject];
+/**
+ * N23: the subjects clientes shows in dev — account events carry contacts (and `cuenta.creada` one-time passwords).
+ * `clientes.cuenta.actualizada` (Phase 4, demo step 8 §17 M4) only on explicit request and reduced to
+ * `{ accountId, status, reason }`: the envelope instant is what the demo needs, never the contacts.
+ */
+const DEV_OUTBOX_SUBJECTS: readonly string[] = [UsuariosActualizados.subject, CuentaActualizada.subject];
+/** Without `subject` the endpoint keeps listing only the user counts. */
+const DEV_OUTBOX_DEFAULT: readonly string[] = [UsuariosActualizados.subject];
+const DEV_OUTBOX_REDACTED: Readonly<Record<string, readonly string[]>> = { [CuentaActualizada.subject]: ["accountId", "status", "reason"] };
+const redactDevRow = <R extends { subject: string; payload: Record<string, unknown> }>(row: R): R => {
+  const keep = DEV_OUTBOX_REDACTED[row.subject];
+  if (keep === undefined) return row;
+  return { ...row, payload: Object.fromEntries(keep.filter((k) => k in row.payload).map((k) => [k, row.payload[k]])) };
+};
 
 @ApiTags("clientes")
 @ApiBearerAuth()
@@ -54,9 +74,21 @@ export class AccountsController {
 
   @Roles("admin")
   @Post("contracts/:id/cancel")
-  @ApiOperation({ summary: "Record a cancellation; within 30 days of the start it is a guarantee cancellation (credit in billing)" })
-  cancel(@Param("id", new ZodValidationPipe(uuid)) id: string, @Body(new ZodValidationPipe(cancelBody)) body: { reason?: string }, @CurrentUser() user: AuthUser | undefined) {
-    return this.accounts.cancel(id, body.reason, user);
+  @ApiOperation({
+    summary:
+      "Record a cancellation with its exit kind (no_renovacion | anticipada | salida_sla | incumplimiento_proveedor) and the last day of service; within 30 days of the start it is a guarantee cancellation (exit garantia, effective now, credit in billing)",
+  })
+  cancel(@Param("id", new ZodValidationPipe(uuid)) id: string, @Body(new ZodValidationPipe(cancelBody)) body: z.infer<typeof cancelBody>, @CurrentUser() user: AuthUser | undefined) {
+    return this.accounts.cancel(id, body, user);
+  }
+
+  @Public()
+  @Post("dev/contracts/:id/cancel")
+  @ApiOperation({ summary: "Dev/test only: record a cancellation as if it were `at` (same body as POST /contracts/:id/cancel; demo:phase4)" })
+  devCancel(@Param("id", new ZodValidationPipe(uuid)) id: string, @Body(new ZodValidationPipe(devCancelBody)) body: z.infer<typeof devCancelBody>, @CurrentUser() user: AuthUser | undefined) {
+    this.devOnly();
+    const { at, ...input } = body;
+    return this.accounts.cancel(id, input, user, at);
   }
 
   @Roles("admin")
@@ -84,14 +116,15 @@ export class AccountsController {
 
   @Roles("admin")
   @Get("dev/outbox")
-  @ApiOperation({ summary: "Dev/test only: recent clientes.usuarios.actualizados outbox rows, newest first (demo and test checks)" })
-  devOutbox(@Query(new ZodValidationPipe(devOutboxQuery)) q: z.infer<typeof devOutboxQuery>) {
+  @ApiOperation({ summary: "Dev/test only: recent clientes.usuarios.actualizados (default) or clientes.cuenta.actualizada (accountId/status/reason only) outbox rows, newest first (demo and test checks)" })
+  async devOutbox(@Query(new ZodValidationPipe(devOutboxQuery)) q: z.infer<typeof devOutboxQuery>) {
     this.devOnly();
     if (q.subject !== undefined && !DEV_OUTBOX_SUBJECTS.includes(q.subject)) {
       const message = `aquí solo se consulta ${DEV_OUTBOX_SUBJECTS.join(", ")}`;
       throw new ForbiddenException({ message, errors: [{ path: "subject", code: "forbidden_field", message }] });
     }
-    return this.accounts.devOutbox(q.subject !== undefined ? [q.subject] : [...DEV_OUTBOX_SUBJECTS], q.limit);
+    const rows = await this.accounts.devOutbox(q.subject !== undefined ? [q.subject] : [...DEV_OUTBOX_DEFAULT], q.limit);
+    return rows.map(redactDevRow);
   }
 
   /** C8: dev simulators answer 403 dev_only unless ENV_NAME is dev|test. */

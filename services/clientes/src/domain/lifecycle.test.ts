@@ -1,6 +1,23 @@
 import { describe, expect, it } from "vitest";
 
-import { activeAt, addMonths, daysLeft, effectiveEnd, inForceAt, noticeDue, renew, renewalDue, serviceEnded, withinGuarantee } from "./lifecycle.js";
+import {
+  CANCELLATION_MESSAGES,
+  activeAt,
+  addMonths,
+  billingStatusChange,
+  cancellationPlan,
+  dayAfterPa,
+  daysLeft,
+  effectiveEnd,
+  inForceAt,
+  isIsoDate,
+  isoDatePa,
+  noticeDue,
+  renew,
+  renewalDue,
+  serviceEnded,
+  withinGuarantee,
+} from "./lifecycle.js";
 
 const d = (s: string) => new Date(s);
 
@@ -80,5 +97,136 @@ describe("contract lifecycle", () => {
     expect(serviceEnded([late, early], end)).toBe(true);
     expect(serviceEnded([early, { status: "renovado", effectiveEndAt: null, withinGuarantee: null }], d("2028-01-01T00:00:00Z"))).toBe(false);
     expect(serviceEnded([], start)).toBe(false); // an account without contracts is never closed by this rule
+  });
+});
+
+describe("Panamá dates (UTC−5 all year)", () => {
+  it("isoDatePa reads the Panamá calendar day", () => {
+    expect(isoDatePa(d("2027-01-07T04:59:59Z"))).toBe("2027-01-06");
+    expect(isoDatePa(d("2027-01-07T05:00:00Z"))).toBe("2027-01-07");
+    expect(isoDatePa(d("2027-07-01T03:00:00Z"))).toBe("2027-06-30"); // no DST
+  });
+
+  it("dayAfterPa is 00:00 Panamá (05:00 UTC) of the next day, across month and year ends", () => {
+    expect(dayAfterPa("2027-03-15").toISOString()).toBe("2027-03-16T05:00:00.000Z");
+    expect(dayAfterPa("2027-02-28").toISOString()).toBe("2027-03-01T05:00:00.000Z");
+    expect(dayAfterPa("2027-12-31").toISOString()).toBe("2028-01-01T05:00:00.000Z");
+  });
+
+  it("isIsoDate accepts only real calendar dates", () => {
+    expect(isIsoDate("2027-02-28")).toBe(true);
+    expect(isIsoDate("2028-02-29")).toBe(true);
+    expect(isIsoDate("2027-02-29")).toBe(false);
+    expect(isIsoDate("2027-13-01")).toBe(false);
+    expect(isIsoDate("2027-1-01")).toBe(false);
+    expect(isIsoDate("hoy")).toBe(false);
+  });
+});
+
+describe("cancellationPlan (CONTRACT §7.2.2, template 2026-11-A1)", () => {
+  const start = d("2026-11-06T15:00:00Z");
+  const end = addMonths(start, 12); // 2027-11-06T15:00Z
+  const c = { startAt: start, endAt: end };
+  const later = d("2027-03-01T15:00:00Z"); // Panamá 2027-03-01, outside the guarantee
+  const admin = { byAdmin: true };
+
+  it("inside the guarantee: effective now, exit garantia, body exit and date ignored (and said so)", () => {
+    const at = d("2026-11-20T12:00:00Z");
+    expect(cancellationPlan(c, admin, at)).toEqual({ ok: true, exit: "garantia", effectiveAt: at, withinGuarantee: true, inputIgnored: false });
+    expect(cancellationPlan(c, { ...admin, exit: "anticipada", effectiveDate: "2027-01-31" }, at)).toEqual({ ok: true, exit: "garantia", effectiveAt: at, withinGuarantee: true, inputIgnored: true });
+    expect(cancellationPlan(c, { byAdmin: false, exit: "incumplimiento_proveedor" }, at)).toMatchObject({ ok: true, exit: "garantia", inputIgnored: true });
+    expect(cancellationPlan(c, { ...admin, effectiveDate: "2026-12-01" }, at)).toMatchObject({ ok: true, exit: "garantia", inputIgnored: true });
+    // the 30 x 24 h edge
+    expect(cancellationPlan(c, admin, d("2026-12-06T15:00:00Z"))).toMatchObject({ exit: "garantia" });
+    expect(cancellationPlan(c, admin, d("2026-12-06T15:00:01Z"))).toMatchObject({ exit: "no_renovacion" });
+  });
+
+  it("no exit and no date → no_renovacion at the end of the term (Phase-2 behaviour)", () => {
+    expect(cancellationPlan(c, { ...admin, reason: "cierra la oficina" }, later)).toEqual({ ok: true, exit: "no_renovacion", effectiveAt: end, withinGuarantee: false, inputIgnored: false });
+    expect(cancellationPlan(c, { ...admin, exit: "no_renovacion" }, later)).toMatchObject({ ok: true, exit: "no_renovacion", effectiveAt: end });
+  });
+
+  it("no_renovacion with a date → 400 fecha_no_aplica", () => {
+    expect(cancellationPlan(c, { ...admin, exit: "no_renovacion", effectiveDate: "2027-05-31" }, later)).toEqual({
+      ok: false,
+      status: 400,
+      code: "fecha_no_aplica",
+      message: "La no renovación termina al vencimiento; no lleva fecha.",
+    });
+  });
+
+  it.each(["anticipada", "salida_sla", "incumplimiento_proveedor"] as const)("%s: effective 00:00 Panamá of the day after the date", (exit) => {
+    const r = cancellationPlan(c, { ...admin, exit, effectiveDate: "2027-05-31", reason: "TEST motivo" }, later);
+    expect(r).toEqual({ ok: true, exit, effectiveAt: d("2027-06-01T05:00:00Z"), withinGuarantee: false, inputIgnored: false });
+  });
+
+  it.each(["anticipada", "salida_sla", "incumplimiento_proveedor"] as const)("%s without a date → 400 fecha_requerida", (exit) => {
+    expect(cancellationPlan(c, { ...admin, exit, reason: "TEST motivo" }, later)).toMatchObject({ ok: false, status: 400, code: "fecha_requerida" });
+  });
+
+  it("no exit with a date reads as anticipada (billing's reading of an absent exit)", () => {
+    expect(cancellationPlan(c, { ...admin, effectiveDate: "2027-04-30" }, later)).toMatchObject({ ok: true, exit: "anticipada", effectiveAt: d("2027-05-01T05:00:00Z") });
+  });
+
+  it("the date may be today's Panamá date, never the day before (Panamá date edges)", () => {
+    // 2027-03-02T03:00Z is still 2027-03-01 in Panamá
+    const lateNight = d("2027-03-02T03:00:00Z");
+    expect(cancellationPlan(c, { ...admin, exit: "anticipada", effectiveDate: "2027-03-01" }, lateNight)).toMatchObject({ ok: true, effectiveAt: d("2027-03-02T05:00:00Z") });
+    expect(cancellationPlan(c, { ...admin, exit: "anticipada", effectiveDate: "2027-02-28" }, lateNight)).toEqual({
+      ok: false,
+      status: 400,
+      code: "fecha_pasada",
+      message: "La fecha de término no puede ser anterior al aviso.",
+    });
+    // 05:00Z is already the next Panamá day
+    expect(cancellationPlan(c, { ...admin, exit: "anticipada", effectiveDate: "2027-03-01" }, d("2027-03-02T05:00:00Z"))).toMatchObject({ ok: false, code: "fecha_pasada" });
+  });
+
+  it("the effective instant may reach the end of the term, never pass it → 400 fecha_posterior_vencimiento", () => {
+    // end = 2027-11-06T15:00Z; the day after 2027-11-05 starts at 2027-11-06T05:00Z, before the end
+    expect(cancellationPlan(c, { ...admin, exit: "anticipada", effectiveDate: "2027-11-05" }, later)).toMatchObject({ ok: true, effectiveAt: d("2027-11-06T05:00:00Z") });
+    expect(cancellationPlan(c, { ...admin, exit: "anticipada", effectiveDate: "2027-11-06" }, later)).toEqual({
+      ok: false,
+      status: 400,
+      code: "fecha_posterior_vencimiento",
+      message: "La fecha es posterior al vencimiento: usa «No renovar».",
+    });
+    // a term that ends exactly at 00:00 Panamá: the last day before it is allowed
+    const midnightEnd = { startAt: start, endAt: d("2027-11-07T05:00:00Z") };
+    expect(cancellationPlan(midnightEnd, { ...admin, exit: "salida_sla", effectiveDate: "2027-11-06" }, later)).toMatchObject({ ok: true, effectiveAt: d("2027-11-07T05:00:00Z") });
+  });
+
+  it("an impossible date → 400 fecha_invalida", () => {
+    expect(cancellationPlan(c, { ...admin, exit: "anticipada", effectiveDate: "2027-02-30" }, later)).toMatchObject({ ok: false, status: 400, code: "fecha_invalida" });
+  });
+
+  it("incumplimiento_proveedor: admin only (403) and a reason (400 motivo_requerido)", () => {
+    expect(cancellationPlan(c, { byAdmin: false, exit: "incumplimiento_proveedor", effectiveDate: "2027-05-31", reason: "TEST" }, later)).toMatchObject({ ok: false, status: 403, code: "solo_admin" });
+    expect(cancellationPlan(c, { ...admin, exit: "incumplimiento_proveedor", effectiveDate: "2027-05-31" }, later)).toMatchObject({ ok: false, status: 400, code: "motivo_requerido" });
+    expect(cancellationPlan(c, { ...admin, exit: "incumplimiento_proveedor", effectiveDate: "2027-05-31", reason: "   " }, later)).toMatchObject({ ok: false, code: "motivo_requerido" });
+    // the other exits need neither
+    expect(cancellationPlan(c, { byAdmin: false, exit: "salida_sla", effectiveDate: "2027-05-31" }, later)).toMatchObject({ ok: true, exit: "salida_sla" });
+  });
+
+  it("a renewed contract: an early exit up to the renewed end", () => {
+    const renewed = { startAt: start, endAt: addMonths(end, 12) };
+    expect(cancellationPlan(renewed, { ...admin, exit: "anticipada", effectiveDate: "2028-01-31" }, d("2027-12-01T15:00:00Z"))).toMatchObject({ ok: true, effectiveAt: d("2028-02-01T05:00:00Z") });
+  });
+
+  it("every refusal carries its Spanish message", () => {
+    for (const [code, message] of Object.entries(CANCELLATION_MESSAGES)) expect(message.length, code).toBeGreaterThan(10);
+  });
+});
+
+describe("billingStatusChange (P16, CONTRACT §7.2.4)", () => {
+  it.each([
+    { current: "activo", target: "suspendido", next: "suspendido" },
+    { current: "suspendido", target: "activo", next: "activo" },
+    { current: "suspendido", target: "suspendido", next: null },
+    { current: "activo", target: "activo", next: null },
+    { current: "cancelado", target: "suspendido", next: null },
+    { current: "cancelado", target: "activo", next: null },
+  ] as const)("$current + $target → $next", ({ current, target, next }) => {
+    expect(billingStatusChange(current, target)).toBe(next);
   });
 });

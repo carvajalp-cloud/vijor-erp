@@ -173,6 +173,14 @@ describe("K1 device count → contract user counts (REQ-14)", () => {
     expect(out.body.find((r: { payload: { contractId?: string } }) => r.payload.contractId === contractId)).toMatchObject({ subject: "clientes.usuarios.actualizados.v1", payload: { users: 20 } });
     const all = await request(app.getHttpServer()).get("/api/v1/dev/outbox").expect(200);
     expect(all.body.every((r: { subject: string }) => r.subject === "clientes.usuarios.actualizados.v1")).toBe(true);
+    const updated = await request(app.getHttpServer()).get("/api/v1/dev/outbox?subject=clientes.cuenta.actualizada.v1&limit=200").expect(200);
+    expect(updated.body.length).toBeGreaterThan(0);
+    for (const r of updated.body as { subject: string; occurredAt: string; payload: Record<string, unknown> }[]) {
+      expect(r.subject).toBe("clientes.cuenta.actualizada.v1");
+      expect(Number.isNaN(Date.parse(r.occurredAt))).toBe(false);
+      expect(Object.keys(r.payload).every((k) => ["accountId", "status", "reason"].includes(k))).toBe(true);
+      expect(r.payload).toMatchObject({ accountId: expect.any(String), status: expect.any(String) });
+    }
     const denied = await request(app.getHttpServer()).get("/api/v1/dev/outbox?subject=clientes.cuenta.creada.v1").expect(403);
     expect(denied.body.errors[0].code).toBe("forbidden_field");
     await request(app.getHttpServer()).get("/api/v1/dev/outbox?unknown=1").expect(400);
@@ -279,7 +287,12 @@ describe("K2 account snapshots: contract fields, contrato_nuevo, estado, republi
   });
 
   it("registers exactly the clientes subjects (C14, §3.1)", () => {
-    expect([...app.get(EventBus).subjects].sort()).toEqual(["monitoreo.conteo_equipos.mensual.v1", "ventas.contrato.firmado.v1"]);
+    expect([...app.get(EventBus).subjects].sort()).toEqual([
+      "facturacion.cuenta.reactivada.v1",
+      "facturacion.cuenta.suspendida.v1",
+      "monitoreo.conteo_equipos.mensual.v1",
+      "ventas.contrato.firmado.v1",
+    ]);
   });
 });
 
