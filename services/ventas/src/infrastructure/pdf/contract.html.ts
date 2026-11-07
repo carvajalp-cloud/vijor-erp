@@ -1,6 +1,26 @@
+import type { PriceTerms } from "@vijor/events";
+
+import { CONTRACT_TEMPLATE_VERSION } from "../../domain/contract.js";
+import { SUBPROCESSORS, SUBPROCESSORS_VERSION, SUBPROCESSOR_COUNTRY_PENDING, SUBPROCESSOR_PROVIDER_PENDING } from "../../domain/legal.js";
 import type { QuoteLine } from "../../domain/quote.js";
 
-import { dateLong, dateTime, esc, money, page } from "./layout.js";
+import { dateLong, esc, money, page, pctOf } from "./layout.js";
+
+export { CONTRACT_TEMPLATE_VERSION };
+
+export type Review = "pendiente revisión de abogado" | "aprobada por abogado";
+export interface Clause {
+  key: string;
+  heading: string;
+  /** HTML (data escaped). */
+  text: string;
+  review: Review;
+}
+
+/** Printed in the header line and in the document footer while any clause is pending (D12). */
+export const LEGAL_FOOTER = `Texto pendiente de revisión de abogado (plantilla ${CONTRACT_TEMPLATE_VERSION})`;
+
+const PENDING: Review = "pendiente revisión de abogado";
 
 export interface AccountDraftView {
   company: string;
@@ -26,70 +46,276 @@ export interface ContractView {
   promoCode: string | null;
   internetSites: string[];
   account: AccountDraftView;
+  /** A1 */
+  priceTerms: PriceTerms | null;
+  templateVersion: string | null;
+  /** planCode !== "conecta" */
+  hasSupport: boolean;
+  /** The contact with role SECURITY_CONTACT_ROLE, if the customer gave one (D29). */
+  securityEmail: string | null;
 }
 
-export interface SignatureView {
-  signerName: string;
-  method: "otp_whatsapp" | "otp_email";
-  signerContact: string;
-  at: Date;
-  ip: string | null;
-  pdfSha256: string;
+const clause = (key: string, heading: string, text: string): Clause => ({ key, heading, text, review: PENDING });
+
+/** The clauses of template 2026-11-A1, in order, skipping the conditional ones (contract A1 §3.6). Cross-references use headings, never numbers. */
+export function clauses(c: ContractView): Clause[] {
+  const t = c.priceTerms;
+  const S = c.hasSupport;
+  const C = c.internetSites.length > 0;
+  const out: Clause[] = [];
+
+  const servicios = [
+    S ? `el servicio de soporte de tecnología administrado bajo el plan ${esc(c.planName)} para hasta ${c.users} usuarios` : "",
+    C ? `el servicio Conecta de gestión del enlace de internet en ${c.internetSites.length} sede(s): ${esc(c.internetSites.join("; "))}` : "",
+  ]
+    .filter(Boolean)
+    .join(", y ");
+  out.push(clause("objeto", "Objeto", `EL PROVEEDOR prestará a EL CLIENTE ${servicios}, conforme a la cotización ${esc(c.quoteNumber)}, que forma parte de este contrato.`));
+
+  if (S) {
+    const tail = t?.extraVisitPrice
+      ? `EL PROVEEDOR la cotiza antes a ${esc(money(t.extraVisitPrice))} más ITBMS y solo la hace si EL CLIENTE la acepta dentro del plazo que indica la cotización.`
+      : "EL PROVEEDOR la cotiza antes de hacerla y solo la hace si EL CLIENTE la acepta dentro del plazo que indica la cotización.";
+    const visits =
+      c.visitsIncluded > 0
+        ? `Incluye ${c.visitsIncluded} visita(s) en sitio al mes en Ciudad de Panamá y alrededores; la visita de mantenimiento preventivo del mes cuenta como una de ellas y las visitas no usadas no se acumulan. Cualquier otra visita en sitio, incluida la que se necesite para atender una falla, es una visita adicional: ${tail}`
+        : `No incluye visitas en sitio; cada visita en sitio es una visita adicional: ${tail}`;
+    out.push(
+      clause(
+        "alcance_soporte",
+        "Alcance del soporte",
+        `Atención remota en horario hábil (lunes a viernes de 8:00 a. m. a 6:00 p. m. y sábados de 8:00 a. m. a 12:00 m., solo remoto) para las computadoras, el correo, la red y los respaldos de EL CLIENTE. ${visits} No incluye la compra de equipos, licencias ni cableado.`,
+      ),
+    );
+  }
+
+  if (C) {
+    out.push(
+      clause(
+        "conecta",
+        "Conecta: gestión del enlace",
+        "Por cada sede indicada, el servicio Conecta comprende: (i) la entrega en comodato de un router o firewall y de un punto de acceso wifi, que siguen siendo propiedad de EL PROVEEDOR; (ii) su instalación, configuración y administración; (iii) el monitoreo de la disponibilidad del enlace de internet de la sede; y (iv) la gestión de los reclamos por fallas ante el proveedor de internet de EL CLIENTE. EL CLIENTE contrata y paga directamente a su proveedor el servicio de internet; EL PROVEEDOR no presta, vende, revende ni factura servicios de telecomunicaciones y no garantiza la velocidad ni la disponibilidad del enlace, que dependen de ese proveedor. El servicio no incluye un enlace de respaldo por red móvil. EL CLIENTE autoriza expresamente a EL PROVEEDOR a presentar en su nombre y dar seguimiento a esos reclamos, incluida la solicitud de los créditos o compensaciones que la normativa o el contrato de EL CLIENTE con su proveedor reconozcan, y a recibir la información de cada reclamo; para ello EL CLIENTE le entregará los datos de su cuenta con el proveedor y la carta de autorización firmada que el proveedor pida. Los créditos que el proveedor otorgue corresponden a EL CLIENTE. EL CLIENTE cuidará los equipos en comodato, no los trasladará sin avisar a EL PROVEEDOR y los devolverá al terminar el contrato; responde por su pérdida o daño, salvo el desgaste normal por el uso.",
+      ),
+    );
+  }
+
+  /** Set only when the installation was waived and its value is in the snapshot (the waived variants need both). */
+  const waivedValue = t?.installationWaived ? t.installationValue : undefined;
+  const install =
+    Number(c.oneTime) > 0
+      ? ` más un pago único de instalación de ${esc(money(c.oneTime))} más ITBMS`
+      : waivedValue
+        ? `, con instalación sin costo por la promoción de primeros clientes (valor de la instalación: ${esc(money(waivedValue))} más ITBMS, que solo se usa para la cláusula «Terminación anticipada»)`
+        : "";
+  const extraUsers = S && t?.extraUserPrice ? ` Los usuarios por encima del plan se facturan a ${esc(money(t.extraUserPrice))} mensuales más ITBMS cada uno, según el conteo de equipos del sistema de monitoreo.` : "";
+  out.push(
+    clause(
+      "precio",
+      "Precio y forma de pago",
+      `EL CLIENTE pagará una mensualidad de ${esc(money(c.monthlyTotal))} (ITBMS incluido)${install}. La mensualidad se paga cada mes por el medio de pago que EL CLIENTE acuerde con EL PROVEEDOR (tarjeta, ACH o Yappy), con factura electrónica.${extraUsers} Los precios de este contrato, incluidos los precios unitarios que en él se indican, se mantienen sin cambios durante los ${c.termMonths} meses de vigencia. EL PROVEEDOR solo podrá ajustarlos para un período de renovación, avisando por escrito a EL CLIENTE con al menos 60 días de anticipación al vencimiento; si EL CLIENTE no acepta el ajuste, podrá no renovar sin cargo alguno.`,
+    ),
+  );
+
+  out.push(
+    clause(
+      "vigencia",
+      "Vigencia y renovación",
+      `El contrato tiene una vigencia de ${c.termMonths} meses contados desde la fecha de firma y se renueva automáticamente por períodos iguales. EL PROVEEDOR avisará a EL CLIENTE por WhatsApp y por correo, al menos 60 días antes de cada vencimiento, la fecha de renovación y cómo comunicar que no desea renovar; si los precios fueran a cambiar en la renovación, el aviso indicará los nuevos precios. EL CLIENTE puede comunicar por esos mismos medios, en cualquier momento antes del vencimiento, que no desea renovar, sin cargo alguno. Durante un período renovado, EL CLIENTE puede terminar el contrato en cualquier momento y sin ningún cargo por terminación anticipada, avisando por WhatsApp o por correo; el servicio termina en la fecha que EL CLIENTE indique, que no puede ser anterior al aviso.`,
+    ),
+  );
+
+  out.push(
+    clause(
+      "garantia",
+      "Garantía del primer mes",
+      "Si durante el primer mes de servicio EL CLIENTE no está satisfecho, podrá cancelar el contrato sin penalidad y la mensualidad de ese primer mes no se cobrará (o será acreditada si ya fue cobrada).",
+    ),
+  );
+
+  const cases = S
+    ? "de los casos previstos en las cláusulas «Vigencia y renovación» y «Salida por incumplimiento reiterado de los niveles de servicio»"
+    : "de los casos previstos en la cláusula «Vigencia y renovación»";
+  const charge = waivedValue
+    ? `En ese caso EL CLIENTE paga los servicios prestados hasta esa fecha y un único cargo por terminación anticipada igual al valor de la instalación que recibió sin costo (${esc(money(waivedValue))}), dividido entre ${c.termMonths} y multiplicado por los meses completos que falten para el vencimiento del período inicial de ${c.termMonths} meses. Ese cargo nunca es una suma fija ni incluye mensualidades de servicios no prestados, y no se cobra cuando la terminación se debe a un incumplimiento de EL PROVEEDOR.`
+    : "En ese caso EL CLIENTE paga solo los servicios prestados hasta esa fecha, sin cargo por terminación anticipada.";
+  out.push(
+    clause(
+      "terminacion",
+      "Terminación anticipada",
+      `Fuera de la garantía del primer mes y ${cases}, EL CLIENTE puede terminar el contrato antes de su vencimiento en cualquier momento, avisando a EL PROVEEDOR por WhatsApp o por correo; el servicio termina en la fecha que EL CLIENTE indique, que no puede ser anterior al aviso. ${charge}${C ? " Al terminar, EL CLIENTE devolverá los equipos entregados en comodato." : ""}`,
+    ),
+  );
+
+  const sla: string[] = [];
+  if (S) {
+    sla.push(
+      "EL PROVEEDOR da respuesta remota en un máximo de 2 horas hábiles y atención en sitio al siguiente día hábil cuando el problema no puede resolverse de forma remota; si esa visita es adicional a las incluidas, se hace en la fecha agendada solo si EL CLIENTE la acepta antes del plazo de la cotización y, si no la acepta, EL PROVEEDOR continúa la atención de forma remota. El plazo de respuesta no corre mientras el ticket espera información o acceso de EL CLIENTE, ni el de atención en sitio cuando EL CLIENTE pide otra fecha, no acepta una visita adicional o no está en el lugar.",
+    );
+    if (t?.slaCreditPercent) {
+      sla.push(
+        `Cada ticket en el que el sistema de EL PROVEEDOR registre un incumplimiento de estos tiempos genera a favor de EL CLIENTE un crédito del ${esc(pctOf(t.slaCreditPercent))} % de la mensualidad del plan de soporte de ese mes${t.slaCreditCapPercent ? `, hasta un máximo del ${esc(pctOf(t.slaCreditCapPercent))} % de esa mensualidad` : ""}, que se aplica en la siguiente factura.`,
+      );
+    }
+    sla.push("EL PROVEEDOR entregará a EL CLIENTE el detalle de los tiempos registrados cuando lo solicite.");
+  }
+  if (C) {
+    sla.push(
+      "Para Conecta, EL PROVEEDOR abre un ticket y avisa a EL CLIENTE en cuanto su monitoreo detecta una caída del enlace, y gestiona el reclamo ante el proveedor de internet de EL CLIENTE; la reparación del enlace corresponde a ese proveedor.",
+    );
+  }
+  out.push(clause("niveles", "Niveles de servicio", sla.join(" ")));
+
+  if (S) {
+    out.push(
+      clause(
+        "salida_sla",
+        "Salida por incumplimiento reiterado de los niveles de servicio",
+        "Si en un período de 90 días el sistema de EL PROVEEDOR registra 3 o más incumplimientos de los tiempos de la cláusula «Niveles de servicio» en tickets de EL CLIENTE, EL CLIENTE puede terminar el contrato sin penalidad ni cargo por terminación anticipada, avisando por WhatsApp o por correo dentro de los 30 días siguientes al último de esos incumplimientos. La terminación surte efecto en la fecha que EL CLIENTE indique, que no puede ser anterior al aviso, y no afecta los créditos ya generados. EL PROVEEDOR entrega a EL CLIENTE, cuando lo pida, el registro de esos incumplimientos.",
+      ),
+    );
+  }
+
+  out.push(
+    clause(
+      "obligaciones",
+      "Obligaciones de EL CLIENTE",
+      `Permitir la instalación del agente de monitoreo en los equipos cubiertos, designar un contacto responsable, facilitar el acceso a sus instalaciones para las visitas programadas y mantener al día los pagos${C ? "; y, en las sedes con Conecta, mantener vigente con su proveedor el servicio de internet" : ""}.`,
+    ),
+  );
+  out.push(clause("suspension", "Suspensión", "Ante mora superior a 15 días, EL PROVEEDOR podrá suspender el servicio previo aviso por WhatsApp y correo, y reactivarlo al regularizarse el pago."));
+  out.push(clause("confidencialidad", "Confidencialidad", "Las partes se obligan a la confidencialidad conforme al Acuerdo de Confidencialidad (Anexo A), que forma parte integral de este contrato."));
+  out.push(
+    clause(
+      "datos_personales",
+      "Datos personales",
+      "Respecto de los datos personales de los que EL CLIENTE es responsable y a los que EL PROVEEDOR accede para prestar el servicio, EL PROVEEDOR actúa como custodio conforme a la Ley 81 de 2019 y al Decreto Ejecutivo 285 de 2021, en los términos del Anexo B (Tratamiento de datos personales), que forma parte integral de este contrato. Los datos de contacto y de facturación de EL CLIENTE, que EL PROVEEDOR trata como responsable, se rigen por su política de privacidad publicada en vijornetworks.com.",
+    ),
+  );
+  out.push(
+    clause(
+      "acceso_remoto",
+      "Acceso remoto y custodia de credenciales",
+      "EL CLIENTE autoriza expresamente a EL PROVEEDOR para que su personal técnico, identificado con una cuenta individual, acceda de forma remota y en sitio a los equipos, sistemas, cuentas y respaldos cubiertos por este contrato con el único fin de prestar el servicio: instalar y operar el agente de monitoreo, abrir sesiones remotas, ejecutar tareas de mantenimiento, actualizaciones y respaldos, y atender los tickets de EL CLIENTE. EL PROVEEDOR no accederá a información de EL CLIENTE más allá de lo necesario para cada tarea y no la copiará, modificará ni eliminará salvo que la tarea lo requiera o EL CLIENTE lo pida. Las contraseñas y demás credenciales que EL CLIENTE entregue se guardan cifradas en una herramienta de gestión de contraseñas, solo las usa el personal autorizado de EL PROVEEDOR, no se envían por mensajes sin cifrar y se eliminan al terminar el contrato o cuando EL CLIENTE las cambie o revoque. Cada sesión remota queda registrada en la herramienta de administración remota de EL PROVEEDOR con la fecha, la hora, el técnico y el equipo, y EL PROVEEDOR entregará ese registro a EL CLIENTE cuando lo solicite. EL CLIENTE puede limitar o revocar esta autorización en cualquier momento por escrito, entendiendo que ello puede impedir la prestación de parte del servicio. Esta autorización se otorga a los efectos de los artículos 289-A a 292-A del Código Penal, en su texto según la Ley 478 de 2025.",
+    ),
+  );
+  out.push(
+    clause(
+      "modificaciones",
+      "Modificaciones e idioma",
+      "Este contrato y sus anexos se celebran en idioma español, que es el único texto que rige. Cualquier modificación requiere el acuerdo escrito de ambas partes, que puede firmarse electrónicamente: EL PROVEEDOR no puede modificar, suspender ni terminar unilateralmente el contrato, salvo en los casos de incumplimiento de EL CLIENTE previstos en él, y el único ajuste de precio posible es el de la cláusula «Precio y forma de pago», para un período de renovación.",
+    ),
+  );
+  out.push(
+    clause(
+      "ley",
+      "Ley aplicable",
+      "Este contrato se rige por las leyes de la República de Panamá. Las partes intentarán resolver de buena fe cualquier diferencia; de no lograrlo, se someten a los tribunales ordinarios de la Ciudad de Panamá, sin perjuicio de los derechos que la Ley 45 de 2007 reconoce a EL CLIENTE como consumidor.",
+    ),
+  );
+  out.push(
+    clause(
+      "firma",
+      "Firma electrónica",
+      "Las partes firman este contrato con firma electrónica simple: EL CLIENTE, con un código de verificación de un solo uso enviado a su WhatsApp registrado o, solo cuando EL PROVEEDOR lo habilite para este contrato, a su correo registrado; y EL PROVEEDOR, al emitirlo desde su sistema. Las partes reconocen que este método identifica a quien firma e indica su aprobación, y lo aceptan como confiable y apropiado para este contrato, conforme al artículo 8 de la Ley 51 de 2008, modificado por la Ley 82 de 2012. La constancia de firma (fecha y hora; teléfono verificado; nombre, documento de identidad y cargo de quien firma; declaraciones aceptadas; código validado; dirección IP y navegador; huellas SHA-256 del documento presentado y del firmado) forma parte de este contrato, y EL PROVEEDOR envía a EL CLIENTE una copia del documento firmado.",
+    ),
+  );
+  return out;
 }
 
-const CLAUSES = (c: ContractView) => [
-  ["Objeto", `EL PROVEEDOR prestará a EL CLIENTE el servicio de soporte de tecnología administrado bajo el plan ${esc(c.planName)} para hasta ${c.users} usuarios${c.internetSites.length ? `, y el servicio de internet gestionado "Conecta" en ${c.internetSites.length} sede(s): ${esc(c.internetSites.join("; "))}` : ""}, conforme a la cotización ${esc(c.quoteNumber)} que forma parte de este contrato.`],
-  ["Alcance del soporte", `Atención remota en horario hábil (lunes a viernes de 8:00 a. m. a 6:00 p. m. y sábados de 8:00 a. m. a 12:00 m., solo remoto) para computadoras, correo, red y respaldos de EL CLIENTE; ${c.visitsIncluded} visita(s) en sitio incluida(s) por mes en Ciudad de Panamá y alrededores; visitas adicionales se cotizan aparte. No incluye equipos, licencias ni cableado.`],
-  ["Precio y forma de pago", `EL CLIENTE pagará una mensualidad de ${money(c.monthlyTotal)} (ITBMS incluido)${Number(c.oneTime) > 0 ? ` más un pago único de instalación de ${money(c.oneTime)} más ITBMS` : c.promoCode ? ", con instalación sin costo por la promoción de primeros clientes" : ""}. El cobro es automático y mensual por el medio de pago que EL CLIENTE registre (tarjeta, ACH o Yappy), con factura electrónica. Los usuarios por encima del plan se facturan a $15.00 mensuales cada uno según el conteo automático de equipos.`],
-  ["Vigencia y renovación", `El contrato tiene una vigencia de ${c.termMonths} meses contados desde la fecha de firma. Se renueva automáticamente por períodos iguales salvo que una de las partes notifique su decisión de no renovar con al menos 30 días de anticipación. EL PROVEEDOR avisará a EL CLIENTE 60 días antes del vencimiento.`],
-  ["Garantía del primer mes", "Si durante el primer mes de servicio EL CLIENTE no está satisfecho, podrá cancelar el contrato sin penalidad y la mensualidad de ese primer mes no se cobrará (o será acreditada si ya fue cobrada)."],
-  ["Niveles de servicio", "Respuesta remota en un máximo de 2 horas hábiles y atención en sitio al siguiente día hábil cuando el problema no pueda resolverse de forma remota. Los incumplimientos registrados por el sistema generan un crédito automático en la siguiente factura, según la política vigente de EL PROVEEDOR."],
-  ["Obligaciones de EL CLIENTE", "Permitir la instalación del agente de monitoreo en los equipos cubiertos, designar un contacto responsable, facilitar el acceso a sus instalaciones para las visitas programadas y mantener al día los pagos."],
-  ["Suspensión", "Ante mora superior a 15 días, EL PROVEEDOR podrá suspender el servicio previo aviso por WhatsApp y correo, y reactivarlo al regularizarse el pago."],
-  ["Confidencialidad", "Las partes se obligan a la confidencialidad conforme al Acuerdo de Confidencialidad anexo, que forma parte integral de este contrato."],
-  ["Datos personales", "EL PROVEEDOR trata los datos personales de EL CLIENTE conforme a la Ley 81 de 2019 y a su política de privacidad publicada en vijornetworks.com."],
-  ["Ley aplicable", "Este contrato se rige por las leyes de la República de Panamá. Las partes intentarán resolver de buena fe cualquier diferencia; de no lograrlo, se someten a los tribunales ordinarios de la Ciudad de Panamá."],
-  ["Firma electrónica", "Las partes acuerdan que la firma electrónica mediante código de verificación enviado al WhatsApp o correo registrado de EL CLIENTE tiene plena validez, conforme a la Ley 51 de 2008 y sus modificaciones. El sistema conserva la evidencia de la firma (fecha y hora, canal, dirección IP y huella digital del documento)."],
+/** Anexo A — items 1 unchanged, 2–5 as A1 §3.7. */
+export const ANNEX_A: readonly { heading: string; text: string; review: Review }[] = [
+  {
+    heading: "Información confidencial",
+    text: "Toda información técnica, comercial, financiera o de personal a la que EL PROVEEDOR acceda con ocasión del servicio (configuraciones, contraseñas, documentos, correos, datos de clientes y empleados de EL CLIENTE) es confidencial, así como las condiciones comerciales de este contrato para ambas partes.",
+    review: PENDING,
+  },
+  { heading: "Uso permitido", text: "La información confidencial se usa solo para prestar el servicio contratado y no se divulga a terceros, salvo a los subprocesadores del Anexo B, bajo obligaciones equivalentes.", review: PENDING },
+  {
+    heading: "Accesos",
+    text: "Cada acceso remoto de EL PROVEEDOR a los sistemas de EL CLIENTE se rige por la cláusula «Acceso remoto y custodia de credenciales» y queda registrado; EL PROVEEDOR entregará ese registro a EL CLIENTE cuando lo solicite y, cuando el portal del cliente esté disponible, EL CLIENTE también podrá consultarlo allí.",
+    review: PENDING,
+  },
+  { heading: "Vigencia", text: "Esta obligación se mantiene durante el contrato y por tres (3) años después de su terminación; para los datos personales, la obligación no vence (Anexo B).", review: PENDING },
+  { heading: "Devolución", text: "Al terminar el contrato, EL PROVEEDOR devuelve o elimina la información de EL CLIENTE según el literal (e) del Anexo B.", review: PENDING },
 ];
 
-export function contractHtml(c: ContractView, signature?: SignatureView): string {
+/** Anexo B — Tratamiento de datos personales (A1 §3.7); the subprocessor table follows item (d). */
+export const ANNEX_B: readonly { key: string; heading: string; text: string; review: Review }[] = [
+  {
+    key: "objeto",
+    heading: "Partes y objeto",
+    text: "Para prestar el servicio, EL PROVEEDOR accede a datos personales de los que EL CLIENTE es responsable, por ejemplo datos de sus empleados, clientes y proveedores contenidos en equipos, correos, sistemas y respaldos. Respecto de esos datos, EL CLIENTE es el responsable del tratamiento y EL PROVEEDOR actúa como custodio, y los trata únicamente para prestar el servicio contratado. Este anexo es el contrato escrito que exigen los artículos 47 a 49 del Decreto Ejecutivo 285 de 2021.",
+    review: PENDING,
+  },
+  {
+    key: "a",
+    heading: "(a) Instrucciones y medidas de seguridad",
+    text: "EL PROVEEDOR trata los datos solo según este contrato y las instrucciones documentadas de EL CLIENTE, que pueden darse por escrito, por correo o por el canal de tickets; si una instrucción le parece contraria a la ley, se lo advertirá por escrito antes de ejecutarla. Aplica medidas técnicas y organizativas para proteger su confidencialidad, integridad, disponibilidad y resiliencia, entre ellas: acceso únicamente del personal autorizado, con una cuenta individual por técnico; registro de los accesos remotos; custodia cifrada de las credenciales; protección de los respaldos que administra; actualización de los sistemas que administra; y revisión periódica de estas medidas.",
+    review: PENDING,
+  },
+  {
+    key: "b",
+    heading: "(b) Incidentes de seguridad",
+    text: "Si EL PROVEEDOR conoce un incidente de seguridad que afecte o pueda afectar datos personales de EL CLIENTE, se lo avisará de inmediato por WhatsApp y por correo, con la información disponible sobre lo ocurrido, los datos y las personas posiblemente afectados y las medidas tomadas, y la irá completando. Corresponde a EL CLIENTE, como responsable, notificar a la Autoridad Nacional de Transparencia y Acceso a la Información (ANTAI) y a los titulares afectados dentro de las 72 horas siguientes a conocer el incidente; EL PROVEEDOR le enviará recordatorios dentro de ese plazo, le entregará la información que tenga para esa notificación y documentará cada incidente: fecha y hora en que lo conoció, hechos, datos afectados, medidas tomadas y avisos enviados.",
+    review: PENDING,
+  },
+  { key: "c", heading: "(c) Confidencialidad", text: "EL PROVEEDOR y su personal mantienen la confidencialidad de los datos conforme al Anexo A, también después de terminado el contrato.", review: PENDING },
+  {
+    key: "d",
+    heading: "(d) Subprocesadores",
+    text: `EL CLIENTE autoriza a EL PROVEEDOR a usar, solo para prestar el servicio, los subprocesadores de la lista siguiente (versión ${SUBPROCESSORS_VERSION}). EL PROVEEDOR no encargará el tratamiento a ningún otro tercero sin la autorización previa y por escrito de EL CLIENTE. Para agregar o cambiar un subprocesador, EL PROVEEDOR pedirá esa autorización con al menos treinta (30) días de anticipación; si EL CLIENTE no la da, EL PROVEEDOR no usará ese subprocesador para sus datos o, si eso impide prestar el servicio, EL CLIENTE podrá terminar el contrato sin ningún cargo. EL PROVEEDOR exige a cada subprocesador obligaciones de protección equivalentes a las de este anexo.`,
+    review: PENDING,
+  },
+  {
+    key: "e",
+    heading: "(e) Devolución y eliminación",
+    text: "Al terminar el contrato, EL PROVEEDOR devolverá a EL CLIENTE, en el formato en que los tenga, los datos y respaldos de EL CLIENTE que conserve, si EL CLIENTE lo pide dentro de los 30 días siguientes, y luego, en un plazo máximo de 60 días, los eliminará de sus sistemas y pedirá su eliminación a sus subprocesadores, salvo los que deba conservar por ley; también desinstalará sus agentes, entregará a EL CLIENTE la lista de las cuentas y credenciales que administraba para que las cambie y eliminará sus copias. A solicitud de EL CLIENTE, le confirmará por escrito la eliminación.",
+    review: PENDING,
+  },
+  {
+    key: "f",
+    heading: "(f) Transferencias internacionales",
+    text: "Algunos subprocesadores pueden alojar o tratar los datos fuera de Panamá; la lista indica el país de cada uno. EL PROVEEDOR solo hará esas transferencias en las condiciones del artículo 33 de la Ley 81 de 2019 y de los artículos 51 a 53 del Decreto Ejecutivo 285 de 2021, mediante las cláusulas contractuales modelo aprobadas por la ANTAI (Resolución ANTAI-DG-003-2026) u otro mecanismo que la ley permita, y llevará el registro de las bases de datos transferidas a terceros.",
+    review: PENDING,
+  },
+];
+
+function subprocessorTable(): string {
+  const rows = SUBPROCESSORS.map(
+    (s) => `<tr><td>${esc(s.service)}</td><td>${esc(s.provider ?? SUBPROCESSOR_PROVIDER_PENDING)}</td><td>${esc(s.purpose)}</td><td>${esc(s.country ?? SUBPROCESSOR_COUNTRY_PENDING)}</td></tr>`,
+  ).join("");
+  return `<table class="small"><thead><tr><th>Servicio</th><th>Proveedor</th><th>Para qué</th><th>País donde se tratan los datos</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+/** True while any clause or annex item is still pending the lawyer's review (D12). */
+export function anyPending(list: readonly { review: Review }[]): boolean {
+  return list.some((x) => x.review === PENDING);
+}
+
+/** The unsigned contract of template 2026-11-A1. The evidence page is a separate document merged at signing (§3.10). */
+export function contractHtml(c: ContractView): string {
   const a = c.account;
+  const list = clauses(c);
+  const pending = anyPending([...list, ...ANNEX_A, ...ANNEX_B]);
   const lines = c.lines.map((l) => `<tr><td>${esc(l.description)}</td><td class="num">${l.qty}</td><td class="num">${money(l.lineTotal)}</td><td>${l.recurring ? "mensual" : "único"}</td></tr>`).join("");
   const sites = a.sites.map((s) => `<li>${esc(s.name)}: ${esc(s.address)}</li>`).join("");
   const body = `
 <h1>Contrato de servicios ${esc(c.number)}</h1>
-<p class="muted">Fecha de emisión: ${esc(dateLong(c.createdAt))} · Cotización ${esc(c.quoteNumber)}</p>
+<p class="muted">Fecha de emisión: ${esc(dateLong(c.createdAt))} · Cotización ${esc(c.quoteNumber)} · Plantilla ${CONTRACT_TEMPLATE_VERSION}${pending ? " · Texto pendiente de revisión de abogado" : ""}</p>
 <div class="box"><strong>EL PROVEEDOR:</strong> Vijor Networks, S.A., RUC 155586305-2-2014 DV 26, San Francisco, Ciudad de Panamá.<br>
-<strong>EL CLIENTE:</strong> ${esc(a.company)}, RUC ${esc(a.ruc)} DV ${esc(a.dv)}, representada por ${esc(a.legalRepresentative)}; correo de facturación ${esc(a.billingEmail)}; WhatsApp ${esc(a.whatsapp)}.</div>
+<strong>EL CLIENTE:</strong> ${esc(a.company)}, RUC ${esc(a.ruc)} DV ${esc(a.dv)}, representada por ${esc(a.legalRepresentative)}; correo de facturación ${esc(a.billingEmail)}; WhatsApp ${esc(a.whatsapp)}.${c.securityEmail ? `<br>Contacto para avisos de seguridad y datos personales: ${esc(c.securityEmail)}.` : ""}</div>
 <h2>Sedes</h2><ul>${sites}</ul>
 <h2>Servicios contratados</h2>
 <table><thead><tr><th>Concepto</th><th class="num">Cant.</th><th class="num">Total</th><th>Cobro</th></tr></thead><tbody>${lines}</tbody></table>
 <p><strong>Mensualidad: ${money(c.monthlyTotal)}</strong> (ITBMS incluido).</p>
 <h2>Cláusulas</h2>
-<ol>${CLAUSES(c).map(([h, t]) => `<li><strong>${esc(h)}.</strong> ${t}</li>`).join("")}</ol>
+<ol>${list.map((k) => `<li><strong>${esc(k.heading)}.</strong> ${k.text}</li>`).join("")}</ol>
+<div class="sig"><div>EL PROVEEDOR<br>Vijor Networks, S.A.</div><div>EL CLIENTE — firma electrónica: ver la constancia de firma<br>${esc(a.legalRepresentative)}<br>${esc(a.company)}</div></div>
 <div class="page-break"></div>
 <h1>Anexo A — Acuerdo de Confidencialidad</h1>
-<ol>
-  <li><strong>Información confidencial.</strong> Toda información técnica, comercial, financiera o de personal a la que EL PROVEEDOR acceda con ocasión del servicio (configuraciones, contraseñas, documentos, correos, datos de clientes y empleados de EL CLIENTE) es confidencial, así como las condiciones comerciales de este contrato para ambas partes.</li>
-  <li><strong>Uso permitido.</strong> La información confidencial se usará únicamente para prestar el servicio contratado y no se divulgará a terceros, salvo a los proveedores estrictamente necesarios (por ejemplo, plataformas de monitoreo, respaldo o mensajería) bajo obligaciones equivalentes.</li>
-  <li><strong>Accesos.</strong> Cada acceso remoto de EL PROVEEDOR a los sistemas de EL CLIENTE queda registrado en una bitácora que EL CLIENTE puede consultar en su portal.</li>
-  <li><strong>Vigencia.</strong> Esta obligación se mantiene durante el contrato y por tres (3) años después de su terminación.</li>
-  <li><strong>Devolución.</strong> Al terminar el contrato, EL PROVEEDOR entregará o eliminará la información de EL CLIENTE que tenga en su poder, salvo la que deba conservar por ley.</li>
-</ol>
-${
-  signature
-    ? `<div class="page-break"></div>
-<h1>Constancia de firma electrónica</h1>
-<div class="box">
-  <p><strong>Contrato:</strong> ${esc(c.number)}<br>
-  <strong>Firmante por EL CLIENTE:</strong> ${esc(signature.signerName)} (${esc(a.company)})<br>
-  <strong>Método:</strong> código de verificación por ${signature.method === "otp_whatsapp" ? "WhatsApp" : "correo"} al ${esc(signature.signerContact)}<br>
-  <strong>Fecha y hora (Panamá):</strong> ${esc(dateTime(signature.at))}<br>
-  <strong>Dirección IP:</strong> ${esc(signature.ip ?? "no disponible")}<br>
-  <strong>Huella SHA-256 del documento firmado:</strong> <span class="small">${esc(signature.pdfSha256)}</span></p>
-</div>
-<p class="small">Firmado por EL PROVEEDOR: Vijor Networks, S.A. — aceptación registrada automáticamente al emitir el contrato.</p>`
-    : `<div class="sig"><div>EL PROVEEDOR<br>Vijor Networks, S.A.</div><div>EL CLIENTE<br>${esc(a.legalRepresentative)}<br>${esc(a.company)}</div></div>`
-}`;
-  return page(`Contrato ${c.number}`, body, "Borrador pendiente de revisión legal");
+<ol>${ANNEX_A.map((x) => `<li><strong>${esc(x.heading)}.</strong> ${esc(x.text)}</li>`).join("")}</ol>
+<div class="page-break"></div>
+<h1>Anexo B — Tratamiento de datos personales (Ley 81 de 2019 y Decreto Ejecutivo 285 de 2021)</h1>
+${ANNEX_B.map((x) => `<p><strong>${esc(x.heading)}.</strong> ${esc(x.text)}</p>${x.key === "d" ? subprocessorTable() : ""}`).join("\n")}`;
+  return page(`Contrato ${c.number}`, body, pending ? LEGAL_FOOTER : "");
 }

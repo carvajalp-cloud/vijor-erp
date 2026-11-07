@@ -15,6 +15,8 @@ export interface BootstrapOptions {
   openapi: { title: string; description: string };
   /** Skip `listen` (tests build the app and drive it with Supertest). */
   listen?: boolean;
+  /** Express "trust proxy" (e.g. "loopback, linklocal, uniquelocal"); unset keeps Express' default (no proxy trusted). */
+  trustProxy?: boolean | number | string | undefined;
 }
 
 /**
@@ -25,6 +27,9 @@ export interface BootstrapOptions {
 export async function bootstrapService(opts: BootstrapOptions): Promise<INestApplication> {
   // rawBody: webhooks (WhatsApp, gateway, PAC) verify HMAC signatures over the exact bytes received
   const app = await NestFactory.create(opts.module, { bufferLogs: true, rawBody: true });
+  if (opts.trustProxy !== undefined) {
+    (app.getHttpAdapter().getInstance() as { set(setting: string, value: unknown): void }).set("trust proxy", opts.trustProxy);
+  }
   const log = app.get<Logger>(LOGGER);
   app.useLogger(new PinoNestLogger(log));
   app.setGlobalPrefix("api", { exclude: ["health/live", "health/ready"] });

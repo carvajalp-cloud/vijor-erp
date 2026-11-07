@@ -16,7 +16,7 @@
         ]
       },
       "get": {
-        "operationId": "LeadsController_list_v1",
+        "operationId": "SalesController_list_v1",
         "parameters": [],
         "responses": {
           "200": {
@@ -29,7 +29,7 @@
           }
         ],
         "tags": [
-          "ventas · leads"
+          "ventas · ERP"
         ]
       }
     },
@@ -123,9 +123,293 @@
         ]
       }
     },
+    "/api/v1/quotes/{id}/public": {
+      "get": {
+        "operationId": "PublicController_quotePublic_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "ventas · público"
+        ]
+      }
+    },
+    "/api/v1/quotes/{id}/public/pdf": {
+      "get": {
+        "operationId": "PublicController_quotePdf_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "ventas · público"
+        ]
+      }
+    },
+    "/api/v1/quotes/{id}/public/accept": {
+      "post": {
+        "operationId": "PublicController_acceptQuote_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "The customer accepts and gives the legal data; the contract is created and sent for signature",
+        "tags": [
+          "ventas · público"
+        ]
+      }
+    },
+    "/api/v1/quotes/{id}/public/accept-extra-visit": {
+      "post": {
+        "operationId": "PublicController_acceptExtraVisit_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The customer accepts an automatic extra-visit quote before its deadline",
+        "tags": [
+          "ventas · público"
+        ]
+      }
+    },
+    "/api/v1/quotes/{id}/public/reject-extra-visit": {
+      "post": {
+        "operationId": "PublicController_rejectExtraVisit_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The customer says the extra visit is not needed (mesa cancels it; nothing is billed)",
+        "tags": [
+          "ventas · público"
+        ]
+      }
+    },
+    "/api/v1/contracts/{id}/public": {
+      "get": {
+        "operationId": "PublicController_contractPublic_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "ventas · público"
+        ]
+      }
+    },
+    "/api/v1/contracts/{id}/public/pdf": {
+      "get": {
+        "operationId": "PublicController_contractPdf_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "ventas · público"
+        ]
+      }
+    },
+    "/api/v1/contracts/{id}/public/otp": {
+      "post": {
+        "operationId": "PublicController_requestOtp_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Send a one-time code to the signer's WhatsApp or email",
+        "tags": [
+          "ventas · público"
+        ]
+      }
+    },
+    "/api/v1/contracts/{id}/public/sign": {
+      "post": {
+        "operationId": "PublicController_sign_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Sign with the code: evidence stored, signed PDF generated, clientes onboards the account",
+        "tags": [
+          "ventas · público"
+        ]
+      }
+    },
     "/api/v1/leads/{id}": {
       "get": {
-        "operationId": "LeadsController_get_v1",
+        "operationId": "SalesController_get_v1",
         "parameters": [
           {
             "name": "id",
@@ -147,7 +431,331 @@
           }
         ],
         "tags": [
-          "ventas · leads"
+          "ventas · ERP"
+        ]
+      },
+      "patch": {
+        "operationId": "SalesController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Pipeline move (stage, owner, lost reason) or contact data",
+        "tags": [
+          "ventas · ERP"
+        ]
+      }
+    },
+    "/api/v1/leads/manual": {
+      "post": {
+        "operationId": "SalesController_createManual_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A lead that arrived by phone, email or in person (POST /leads is the public form)",
+        "tags": [
+          "ventas · ERP"
+        ]
+      }
+    },
+    "/api/v1/leads/{id}/notes": {
+      "post": {
+        "operationId": "SalesController_note_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "ventas · ERP"
+        ]
+      }
+    },
+    "/api/v1/catalog": {
+      "get": {
+        "operationId": "SalesController_catalogSnapshot_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Plans, add-ons, promotion and combo rule as ventas sees them (read models) — for the quote form",
+        "tags": [
+          "ventas · ERP"
+        ]
+      }
+    },
+    "/api/v1/quotes/preview": {
+      "post": {
+        "operationId": "SalesController_preview_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Price a request without saving it",
+        "tags": [
+          "ventas · ERP"
+        ]
+      }
+    },
+    "/api/v1/leads/{id}/quotes": {
+      "post": {
+        "operationId": "SalesController_createQuote_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "ventas · ERP"
+        ]
+      }
+    },
+    "/api/v1/quotes": {
+      "get": {
+        "operationId": "SalesController_listQuotes_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Quotes, filtered by lead, kind (plan | visita_extra) or mesa visit",
+        "tags": [
+          "ventas · ERP"
+        ]
+      }
+    },
+    "/api/v1/quotes/{id}": {
+      "get": {
+        "operationId": "SalesController_getQuote_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "ventas · ERP"
+        ]
+      }
+    },
+    "/api/v1/quotes/{id}/send": {
+      "post": {
+        "operationId": "SalesController_sendQuote_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Render the PDF and send the quote (notificaciones delivers the link)",
+        "tags": [
+          "ventas · ERP"
+        ]
+      }
+    },
+    "/api/v1/contracts": {
+      "get": {
+        "operationId": "SalesController_listContracts_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "ventas · ERP"
+        ]
+      }
+    },
+    "/api/v1/contracts/{id}": {
+      "get": {
+        "operationId": "SalesController_getContract_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "ventas · ERP"
+        ]
+      }
+    },
+    "/api/v1/contracts/{id}/resend": {
+      "post": {
+        "operationId": "SalesController_resend_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "ventas · ERP"
+        ]
+      }
+    },
+    "/api/v1/contracts/{id}/allow-email-otp": {
+      "post": {
+        "operationId": "SalesController_allowEmailOtp_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A1: allow the e-mail signing code for this one contract, with a written reason (audited)",
+        "tags": [
+          "ventas · ERP"
         ]
       }
     },

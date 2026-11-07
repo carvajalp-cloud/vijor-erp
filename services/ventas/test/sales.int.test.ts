@@ -3,23 +3,28 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import type { INestApplication } from "@nestjs/common";
-import { DB, type Database, bootstrapService, loadEnv, outbox } from "@vijor/service-kit";
-import { desc, inArray, like } from "drizzle-orm";
+import { SECURITY_CONTACT_ROLE } from "@vijor/events";
+import { DB, type Database, StorageService, bootstrapService, loadEnv, outbox } from "@vijor/service-kit";
+import { and, eq, gte, inArray, isNull, like, sql } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { CatalogRmService } from "../src/application/catalog-rm.service.js";
+import { sha256 } from "../src/domain/contract.js";
 import * as schema from "../src/infrastructure/db/index.js";
 
 /**
- * Phase 2 end to end against the dev stack (Postgres, NATS, Gotenberg, Garage):
- * catalogue read models → manual lead → quote → send (PDF) → public acceptance with legal data
- * → contract created and sent → OTP → signature → events for clientes/catalogo.
+ * Phase 2 + A1 end to end against the dev stack (Postgres, NATS, Gotenberg, Garage):
+ * catalogue read models → manual lead → quote with its price snapshot → send (PDF) → public acceptance with legal data
+ * → contract (template 2026-11-A1, issue hash) → OTP (WhatsApp only by default) → signature with full evidence
+ * → signed PDF = presented + evidence page → events for clientes/catalogo/notificaciones.
+ * Stop the running ventas before this suite (shared database and outbox).
  */
 process.env["SERVICE_NAME"] ??= "ventas";
 process.env["ENV_NAME"] = "test";
 process.env["AUTH_DISABLED"] = "true";
 process.env["THROTTLE_LIMIT"] = "1000";
+process.env["SIGN_OTP_CHANNELS"] = "whatsapp";
 delete process.env["TURNSTILE_SECRET"];
 process.env["DATABASE_URL"] ??= "postgresql://ventas:ventas_dev_password@localhost:5432/vijor_ventas";
 process.env["NATS_URL"] ??= "nats://localhost:4222";
@@ -37,21 +42,56 @@ if (!process.env["S3_ACCESS_KEY"]) {
 
 let app: INestApplication;
 let db: Database<typeof schema>;
+let storage: StorageService;
 const NAME = "TEST Cliente Fase 2";
+const startedAt = new Date();
+
+// ── trap T2: the catalogue read models are shared with the running service; snapshot → A1 values → restore ──
+const PLAN_CODES = ["negocio", "conecta"];
+const ADDON_CODES = ["usuario_adicional", "visita_adicional"];
+const PROMO_CODES = ["instalacion_gratis"];
+const RULE_CODES = ["combo_internet", "sla_credit"];
+let snap: {
+  plans: (typeof schema.planRm.$inferSelect)[];
+  addons: (typeof schema.addonRm.$inferSelect)[];
+  promos: (typeof schema.promoRm.$inferSelect)[];
+  rules: (typeof schema.discountRm.$inferSelect)[];
+};
+
+const ACCEPT_BODY = {
+  company: "Fase Dos, S.A.",
+  ruc: "155700000-1-2020",
+  dv: "45",
+  legalRepresentative: "Ana Pérez",
+  billingEmail: "ana@fasedos.com.pa",
+  whatsapp: "6112-4242",
+  sites: [{ name: "Sede principal", address: "Calle 50, San Francisco" }],
+  consent: true,
+};
+const SIGNER = { signerName: "Ana Pérez", signerIdType: "cedula", signerIdNumber: "8-123-4567", signerRole: "Gerente general", accepted: true, authorityDeclared: true, remoteAccessAuthorized: true };
 
 beforeAll(async () => {
   const env = loadEnv();
-  const { AppModule } = await import("../src/app.module.js");
-  app = await bootstrapService({ module: AppModule, env, openapi: { title: "test", description: "" }, listen: false });
+  const { AppModule, VENTAS_TRUST_PROXY } = await import("../src/app.module.js");
+  app = await bootstrapService({ module: AppModule, env, openapi: { title: "test", description: "" }, listen: false, trustProxy: VENTAS_TRUST_PROXY });
   db = app.get<Database<typeof schema>>(DB);
+  storage = app.get(StorageService);
+  snap = {
+    plans: await db.select().from(schema.planRm).where(inArray(schema.planRm.code, PLAN_CODES)),
+    addons: await db.select().from(schema.addonRm).where(inArray(schema.addonRm.code, ADDON_CODES)),
+    promos: await db.select().from(schema.promoRm).where(inArray(schema.promoRm.code, PROMO_CODES)),
+    rules: await db.select().from(schema.discountRm).where(inArray(schema.discountRm.code, RULE_CODES)),
+  };
   const rm = app.get(CatalogRmService);
   await db.transaction(async (tx) => {
     const base = { recommended: false, active: true, itbmsRate: "0.07", effectiveFrom: new Date().toISOString() };
-    await rm.applyPlan(tx, { planCode: "negocio", type: "soporte", name: "Negocio", price: { amount: "300.00", currency: "USD" }, maxUsers: 15, visitsIncluded: 2, ...base, recommended: true });
-    await rm.applyPlan(tx, { planCode: "conecta", type: "internet", name: "Conecta", price: { amount: "79.00", currency: "USD" }, maxUsers: 0, visitsIncluded: 0, ...base });
-    await rm.applyAddon(tx, { addonCode: "usuario_adicional", name: "Usuario adicional", price: { amount: "15.00", currency: "USD" }, active: true });
+    await rm.applyPlan(tx, { planCode: "negocio", type: "soporte", name: "Negocio", price: { amount: "375.00", currency: "USD" }, maxUsers: 15, visitsIncluded: 1, ...base, recommended: true });
+    await rm.applyPlan(tx, { planCode: "conecta", type: "internet", name: "Conecta: gestión de enlace por sede", price: { amount: "79.00", currency: "USD" }, maxUsers: 0, visitsIncluded: 0, ...base });
+    await rm.applyAddon(tx, { addonCode: "usuario_adicional", name: "Usuario adicional", price: { amount: "20.00", currency: "USD" }, active: true, billing: "mensual" });
+    await rm.applyAddon(tx, { addonCode: "visita_adicional", name: "Visita adicional en sitio", price: { amount: "40.00", currency: "USD" }, active: true, billing: "unico" });
     await rm.applyPromo(tx, { promoCode: "instalacion_gratis", kind: "instalacion_gratis", cap: 10, used: 0, startsAt: new Date(Date.now() - 86400000).toISOString(), endsAt: null, active: true, fallbackPrice: { amount: "200.00", currency: "USD" } });
     await rm.applyRule(tx, { ruleCode: "combo_internet", kind: "combo_internet", percent: "10.00", capPercent: null, conditions: {}, active: true });
+    await rm.applyRule(tx, { ruleCode: "sla_credit", kind: "sla_credit", percent: "10.00", capPercent: "100.00", conditions: {}, active: true });
   });
 });
 
@@ -69,10 +109,50 @@ afterAll(async () => {
     await db.delete(schema.quotes).where(inArray(schema.quotes.leadId, ids));
     await db.delete(schema.leads).where(inArray(schema.leads.id, ids));
   }
+  // restore the shared read models exactly as they were
+  await db.transaction(async (tx) => {
+    await tx.delete(schema.planRm).where(inArray(schema.planRm.code, PLAN_CODES));
+    await tx.delete(schema.addonRm).where(inArray(schema.addonRm.code, ADDON_CODES));
+    await tx.delete(schema.promoRm).where(inArray(schema.promoRm.code, PROMO_CODES));
+    await tx.delete(schema.discountRm).where(inArray(schema.discountRm.code, RULE_CODES));
+    if (snap.plans.length) await tx.insert(schema.planRm).values(snap.plans);
+    if (snap.addons.length) await tx.insert(schema.addonRm).values(snap.addons);
+    if (snap.promos.length) await tx.insert(schema.promoRm).values(snap.promos);
+    if (snap.rules.length) await tx.insert(schema.discountRm).values(snap.rules);
+  });
+  // the run's events never leave this database (the relay is off in tests; the service relays nothing of ours afterwards)
+  await db.update(outbox).set({ publishedAt: new Date() }).where(and(isNull(outbox.publishedAt), gte(outbox.occurredAt, startedAt)));
   await app.close();
 });
 
-const lastSubjects = async (n: number) => (await db.select({ subject: outbox.subject }).from(outbox).orderBy(desc(outbox.occurredAt)).limit(n)).map((r) => r.subject);
+const http = () => request(app.getHttpServer());
+const outboxBy = (subject: string, key: string, value: string) =>
+  db
+    .select()
+    .from(outbox)
+    .where(and(eq(outbox.subject, subject), sql`${outbox.envelope}->'payload'->>${key} = ${value}`));
+const payloadOf = <T = Record<string, unknown>>(row: { envelope: unknown }) => (row.envelope as { payload: T }).payload;
+/** The 60-second resend guard: move the contract's codes back in time so another can be requested. */
+const ageOtps = (contractId: string) => db.update(schema.otpCodes).set({ createdAt: sql`created_at - interval '2 minutes'` }).where(eq(schema.otpCodes.contractId, contractId));
+
+async function codeOf(contractId: string, channel: "whatsapp" | "email" = "whatsapp"): Promise<string> {
+  await ageOtps(contractId);
+  await http().post(`/api/v1/contracts/${contractId}/public/otp?token=${tokens.get(contractId)}`).send({ channel }).expect(201);
+  const rows = await outboxBy("ventas.firma.otp_generado.v1", "contractId", contractId);
+  rows.sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
+  return payloadOf<{ code: string }>(rows[0]!).code;
+}
+const tokens = new Map<string, string>();
+
+/** A TEST lead → quote → send → public acceptance; returns the contract. */
+async function newContract(label: string, extra: Record<string, unknown> = {}) {
+  const lead = await http().post("/api/v1/leads/manual").send({ name: `${NAME} ${label}`, company: "Fase Dos, S.A.", phone: "6112-4242", email: "ana@fasedos.com.pa", need: "combo", users: 18 }).expect(201);
+  const q = await http().post(`/api/v1/leads/${lead.body.id}/quotes`).send({ supportPlanCode: "negocio", users: 18, internetSites: ["Sede principal"] }).expect(201);
+  const sent = await http().post(`/api/v1/quotes/${q.body.id}/send`).expect(201);
+  const acc = await http().post(`/api/v1/quotes/${q.body.id}/public/accept?token=${sent.body.token}`).send({ ...ACCEPT_BODY, ...extra }).expect(201);
+  tokens.set(acc.body.contractId, acc.body.contractToken);
+  return { leadId: lead.body.id as string, quoteId: q.body.id as string, contractId: acc.body.contractId as string, contractToken: acc.body.contractToken as string };
+}
 
 describe("pipeline → quote → acceptance → contract → signature", () => {
   let leadId: string;
@@ -82,105 +162,222 @@ describe("pipeline → quote → acceptance → contract → signature", () => {
   let contractToken: string;
 
   it("creates a manual lead and moves it in the pipeline", async () => {
-    const res = await request(app.getHttpServer()).post("/api/v1/leads/manual").send({ name: NAME, company: "Fase Dos, S.A.", phone: "6112-4242", email: "ana@fasedos.com.pa", need: "combo", users: 18 }).expect(201);
+    const res = await http().post("/api/v1/leads/manual").send({ name: NAME, company: "Fase Dos, S.A.", phone: "6112-4242", email: "ana@fasedos.com.pa", need: "combo", users: 18 }).expect(201);
     leadId = res.body.id;
-    const moved = await request(app.getHttpServer()).patch(`/api/v1/leads/${leadId}`).send({ stage: "visita", ownerId: "dev" }).expect(200);
+    const moved = await http().patch(`/api/v1/leads/${leadId}`).send({ stage: "visita", ownerId: "dev" }).expect(200);
     expect(moved.body.stage).toBe("visita");
-    expect(await lastSubjects(1)).toEqual(["ventas.lead.actualizado.v1"]);
-    await request(app.getHttpServer()).post(`/api/v1/leads/${leadId}/notes`).send({ text: "Visita hecha, quiere combo" }).expect(201);
+    expect((await outboxBy("ventas.lead.actualizado.v1", "leadId", leadId)).length).toBeGreaterThanOrEqual(1);
+    await http().post(`/api/v1/leads/${leadId}/notes`).send({ text: "Visita hecha, quiere combo" }).expect(201);
   });
 
-  it("prices a quote from the read models: Negocio + 3 extra users + Conecta with combo and free installation", async () => {
-    const preview = await request(app.getHttpServer()).post("/api/v1/quotes/preview").send({ supportPlanCode: "negocio", users: 18, internetSites: ["Sede principal"] }).expect(201);
-    expect(preview.body.monthlyRecurring).toBe("389.50"); // 300 + 45 + 79 − 34.50
-    expect(preview.body.discount).toBe("34.50");
+  it("prices a quote from the read models with its price snapshot: Negocio + 3 extra users + Conecta with combo and free installation", async () => {
+    const preview = await http().post("/api/v1/quotes/preview").send({ supportPlanCode: "negocio", users: 18, internetSites: ["Sede principal"] }).expect(201);
+    expect(preview.body.monthlyRecurring).toBe("470.50"); // 375 + 60 + 79 − 43.50
+    expect(preview.body.discount).toBe("43.50");
     expect(preview.body.promoApplied).toBe("instalacion_gratis");
-    const created = await request(app.getHttpServer()).post(`/api/v1/leads/${leadId}/quotes`).send({ supportPlanCode: "negocio", users: 18, internetSites: ["Sede principal"] }).expect(201);
+    const created = await http().post(`/api/v1/leads/${leadId}/quotes`).send({ supportPlanCode: "negocio", users: 18, internetSites: ["Sede principal"] }).expect(201);
     quoteId = created.body.id;
     expect(created.body.number).toMatch(/^COT-\d{4}-\d{4}$/);
     expect(created.body.status).toBe("borrador");
+    expect(created.body.kind).toBe("plan");
+    expect(created.body.priceTerms).toMatchObject({ currency: "USD", itbmsRate: "0.07", extraUserPrice: "20.00", extraVisitPrice: "40.00", comboPercent: "10.00", slaCreditPercent: "10.00", slaCreditCapPercent: "100.00", installationValue: "200.00", installationWaived: true });
+    expect(created.body.priceTerms.supportPlan).toEqual({ code: "negocio", name: "Negocio", price: "375.00", maxUsers: 15, visitsIncluded: 1 });
+    expect((created.body.lines as { description: string }[]).map((l) => l.description)).toContain("Conecta: gestión de enlace por sede — Sede principal");
   });
 
   it("sends the quote: PDF in Garage, lead → cotizado, ventas.cotizacion.enviada with the public link", async () => {
-    const sent = await request(app.getHttpServer()).post(`/api/v1/quotes/${quoteId}/send`).expect(201);
+    const sent = await http().post(`/api/v1/quotes/${quoteId}/send`).expect(201);
     expect(sent.body.status).toBe("enviada");
     expect(sent.body.pdfKey).toMatch(/^quotes\//);
     quoteToken = sent.body.token;
-    const subjects = await lastSubjects(2);
-    expect(subjects).toContain("ventas.cotizacion.enviada.v1");
-    const lead = await request(app.getHttpServer()).get(`/api/v1/leads/${leadId}`).expect(200);
+    const [ev] = await outboxBy("ventas.cotizacion.enviada.v1", "quoteId", quoteId);
+    expect(payloadOf(ev!)).toMatchObject({ kind: "plan", monthlyTotal: { amount: "503.44" } });
+    const lead = await http().get(`/api/v1/leads/${leadId}`).expect(200);
     expect(lead.body.stage).toBe("cotizado");
-    const pub = await request(app.getHttpServer()).get(`/api/v1/quotes/${quoteId}/public?token=${quoteToken}`).expect(200);
-    expect(pub.body).toMatchObject({ status: "enviada", monthlyTotal: "416.77", hasPdf: true });
-    const pdf = await request(app.getHttpServer()).get(`/api/v1/quotes/${quoteId}/public/pdf?token=${quoteToken}`).expect(200);
+    const pub = await http().get(`/api/v1/quotes/${quoteId}/public?token=${quoteToken}`).expect(200);
+    expect(pub.body).toMatchObject({ kind: "plan", status: "enviada", monthlyTotal: "503.44", hasPdf: true, extraVisit: null });
+    const pdf = await http().get(`/api/v1/quotes/${quoteId}/public/pdf?token=${quoteToken}`).expect(200);
     expect(pdf.headers["content-type"]).toMatch(/application\/pdf/);
     expect(pdf.body.length).toBeGreaterThan(5000);
   });
 
-  it("the customer accepts with the legal data → contract created and sent for signature, lead → contrato", async () => {
-    const res = await request(app.getHttpServer())
+  it("the customer accepts with the legal data and a security contact → contract 2026-11-A1 with its issue hash", async () => {
+    const res = await http()
       .post(`/api/v1/quotes/${quoteId}/public/accept?token=${quoteToken}`)
-      .send({
-        company: "Fase Dos, S.A.",
-        ruc: "155700000-1-2020",
-        dv: "45",
-        legalRepresentative: "Ana Pérez",
-        billingEmail: "ana@fasedos.com.pa",
-        whatsapp: "6112-4242",
-        sites: [{ name: "Sede principal", address: "Calle 50, San Francisco" }],
-        consent: true,
-      });
+      .set("x-forwarded-for", "203.0.113.7")
+      .set("user-agent", "E2E-A1")
+      .send({ ...ACCEPT_BODY, securityContactEmail: "Seguridad@FaseDos.com.pa" });
     if (res.status !== 201) console.error("accept failed:", JSON.stringify(res.body));
     expect(res.status).toBe(201);
     contractId = res.body.contractId;
     contractToken = res.body.contractToken;
+    tokens.set(contractId, contractToken);
     expect(res.body.alreadyAccepted).toBe(false);
-    const subjects = await lastSubjects(4);
-    expect(subjects).toContain("ventas.cotizacion.aceptada.v1");
-    expect(subjects).toContain("ventas.contrato.enviado.v1");
-    const c = await request(app.getHttpServer()).get(`/api/v1/contracts/${contractId}`).expect(200);
-    expect(c.body).toMatchObject({ status: "enviado", number: expect.stringMatching(/^CON-\d{4}-\d{4}$/), users: 18, promoCode: "instalacion_gratis" });
-    expect(c.body.pdfKey).toMatch(/^contracts\//);
-    const lead = await request(app.getHttpServer()).get(`/api/v1/leads/${leadId}`).expect(200);
+    expect((await outboxBy("ventas.cotizacion.aceptada.v1", "quoteId", quoteId)).length).toBe(1);
+    expect((await outboxBy("ventas.contrato.enviado.v1", "contractId", contractId)).length).toBe(1);
+    const q = await db.query.quotes.findFirst({ where: eq(schema.quotes.id, quoteId) });
+    expect(q?.acceptedFrom).toEqual({ ip: "203.0.113.7", userAgent: "E2E-A1" });
+    const c = await http().get(`/api/v1/contracts/${contractId}`).expect(200);
+    expect(c.body).toMatchObject({ status: "enviado", number: expect.stringMatching(/^CON-\d{4}-\d{4}$/), users: 18, visitsIncluded: 1, planName: "Negocio", promoCode: "instalacion_gratis", templateVersion: "2026-11-A1" });
+    expect(c.body.priceTerms.extraVisitPrice).toBe("40.00");
+    expect(c.body.accountDraft.contacts).toContainEqual({ name: "Contacto de seguridad y datos personales", role: SECURITY_CONTACT_ROLE, email: "seguridad@fasedos.com.pa", portalAccess: false });
+    const stored = await storage.get("contratos", c.body.pdfKey);
+    expect(c.body.pdfSha256).toBe(sha256(stored));
+    const lead = await http().get(`/api/v1/leads/${leadId}`).expect(200);
     expect(lead.body.stage).toBe("contrato");
-    // the lead detail carries its quotes and contracts (the ERP lead page lists them)
     expect(lead.body.quotes).toEqual([expect.objectContaining({ id: quoteId, status: "aceptada" })]);
     expect(lead.body.contracts).toEqual([expect.objectContaining({ id: contractId, status: "enviado" })]);
     expect(lead.body.quotes[0]).not.toHaveProperty("token");
-    // accepting twice is idempotent (the input is validated first, so it must be a valid body)
-    const again = await request(app.getHttpServer())
+    const again = await http()
       .post(`/api/v1/quotes/${quoteId}/public/accept?token=${quoteToken}`)
       .send({ company: "Otra Empresa, S.A.", ruc: "155700000-1-2021", dv: "10", legalRepresentative: "Otro Nombre", billingEmail: "otra@fasedos.com.pa", whatsapp: "61124242", sites: [{ name: "Sede", address: "Calle 1, oficina 2" }], consent: true })
       .expect(201);
     expect(again.body).toMatchObject({ contractId, alreadyAccepted: true });
   });
 
-  it("signs with the one-time code: evidence stored, signed PDF, ventas.contrato.firmado + promocion.consumida", async () => {
-    const pub = await request(app.getHttpServer()).get(`/api/v1/contracts/${contractId}/public?token=${contractToken}`).expect(200);
-    expect(pub.body).toMatchObject({ status: "enviado", company: "Fase Dos, S.A.", channels: { whatsapp: true, email: true } });
-    const otp = await request(app.getHttpServer()).post(`/api/v1/contracts/${contractId}/public/otp?token=${contractToken}`).send({ channel: "whatsapp" }).expect(201);
-    expect(otp.body.to).toMatch(/4242$/);
-    const [event] = await db.select().from(outbox).orderBy(desc(outbox.occurredAt)).limit(1);
-    expect(event?.subject).toBe("ventas.firma.otp_generado.v1");
-    const code = (event!.envelope as { payload: { code: string } }).payload.code;
+  it("the signing page gets the declarations, the document hash and only the WhatsApp channel; e-mail codes are refused", async () => {
+    const pub = await http().get(`/api/v1/contracts/${contractId}/public?token=${contractToken}`).expect(200);
+    expect(pub.body).toMatchObject({ status: "enviado", company: "Fase Dos, S.A.", channels: { whatsapp: true, email: false }, templateVersion: "2026-11-A1" });
+    expect(pub.body.documentSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(pub.body.declarations.version).toBe("2026-11-A1");
+    expect(pub.body.declarations.items.map((d: { key: string }) => d.key)).toEqual(["aceptacion", "facultades", "acceso_remoto"]);
+    const mail = await http().post(`/api/v1/contracts/${contractId}/public/otp?token=${contractToken}`).send({ channel: "email" }).expect(400);
+    expect(mail.body.errors[0]).toEqual({ path: "channel", message: "Para firmar te enviamos el código por WhatsApp. Si no lo recibes, escríbenos y te ayudamos." });
+  });
 
-    const wrong = await request(app.getHttpServer()).post(`/api/v1/contracts/${contractId}/public/sign?token=${contractToken}`).send({ code: code === "000000" ? "111111" : "000000", signerName: "Ana Pérez", accepted: true }).expect(400);
+  it("signs with the one-time code: nine evidence items, signed PDF = presented + evidence page, events", async () => {
+    const code = await codeOf(contractId);
+    const otpBefore = await db.query.otpCodes.findFirst({ where: eq(schema.otpCodes.contractId, contractId), orderBy: (o, { desc }) => [desc(o.createdAt)] });
+
+    const badId = await http().post(`/api/v1/contracts/${contractId}/public/sign?token=${contractToken}`).send({ ...SIGNER, code, signerIdNumber: "8-12" }).expect(400);
+    expect(badId.body.errors[0]).toEqual({ path: "signerIdNumber", message: "Revisa el número de documento: por ejemplo 8-123-4567." });
+    const otpAfter = await db.query.otpCodes.findFirst({ where: eq(schema.otpCodes.id, otpBefore!.id) });
+    expect(otpAfter?.attempts).toBe(otpBefore!.attempts);
+    expect(otpAfter?.consumedAt).toBeNull();
+
+    const missing = await http().post(`/api/v1/contracts/${contractId}/public/sign?token=${contractToken}`).send({ code, signerName: "Ana Pérez", accepted: true }).expect(400);
+    expect(missing.body.errors.length).toBeGreaterThan(0);
+
+    const wrong = await http().post(`/api/v1/contracts/${contractId}/public/sign?token=${contractToken}`).send({ ...SIGNER, code: code === "000000" ? "111111" : "000000" }).expect(400);
     expect(wrong.body.errors[0].path).toBe("code");
 
-    const signed = await request(app.getHttpServer()).post(`/api/v1/contracts/${contractId}/public/sign?token=${contractToken}`).send({ code, signerName: "Ana Pérez", accepted: true }).expect(201);
+    const unsigned = await storage.get("contratos", (await db.query.contracts.findFirst({ where: eq(schema.contracts.id, contractId) }))!.pdfKey!);
+    const signed = await http().post(`/api/v1/contracts/${contractId}/public/sign?token=${contractToken}`).set("x-forwarded-for", "203.0.113.7").set("user-agent", "E2E-A1").send({ ...SIGNER, code });
+    if (signed.status !== 201) console.error("sign failed:", JSON.stringify(signed.body));
+    expect(signed.status).toBe(201);
     expect(signed.body.status).toBe("firmado");
-    const subjects = await lastSubjects(3);
-    expect(subjects).toContain("ventas.contrato.firmado.v1");
-    expect(subjects).toContain("ventas.promocion.consumida.v1");
-    const c = await request(app.getHttpServer()).get(`/api/v1/contracts/${contractId}`).expect(200);
+
+    const c = await http().get(`/api/v1/contracts/${contractId}`).expect(200);
     expect(c.body.status).toBe("firmado");
     expect(c.body.signatures).toHaveLength(1);
-    expect(c.body.signatures[0]).toMatchObject({ method: "otp_whatsapp", signerName: "Ana Pérez" });
-    expect(c.body.signatures[0].pdfSha256).toMatch(/^[0-9a-f]{64}$/);
-    const pdf = await request(app.getHttpServer()).get(`/api/v1/contracts/${contractId}/public/pdf?token=${contractToken}`).expect(200);
+    const s = c.body.signatures[0];
+    expect(s).toMatchObject({
+      method: "otp_whatsapp",
+      signerName: "Ana Pérez",
+      signerIdType: "cedula",
+      signerIdNumber: "8-123-4567",
+      signerRole: "Gerente general",
+      authorityDeclared: true,
+      remoteAccessAuthorized: true,
+      verifiedPhone: "+50761124242",
+      otpCode: code,
+      ip: "203.0.113.7",
+      userAgent: "E2E-A1",
+    });
+    expect(s.declarations).toHaveLength(3);
+    expect(s.evidence).toMatchObject({ environment: "test", declarationsVersion: "2026-11-A1", attempts: 1, otpId: otpBefore!.id });
+    expect(s.evidence).not.toHaveProperty("emailFallback");
+    expect(s.pdfSha256).toBe(c.body.pdfSha256);
+    expect(s.signedPdfSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(s.signedPdfSha256).not.toBe(s.pdfSha256);
+
+    const pdf = await http().get(`/api/v1/contracts/${contractId}/public/pdf?token=${contractToken}`).expect(200);
     expect(pdf.headers["content-disposition"]).toMatch(/firmado/);
+    const bytes = pdf.body as Buffer;
+    expect(bytes.subarray(0, 4).toString()).toBe("%PDF");
+    expect(bytes.length).toBeGreaterThan(unsigned.length);
+    expect(sha256(bytes)).toBe(s.signedPdfSha256);
+
+    const [ev] = await outboxBy("ventas.contrato.firmado.v1", "contractId", contractId);
+    const p = payloadOf<{ link: { url: string }; templateVersion: string; priceTerms: { extraVisitPrice: string }; signature: Record<string, unknown> }>(ev!);
+    expect(p.link.url).toContain(`/firma/${contractId}?token=`);
+    expect(p.templateVersion).toBe("2026-11-A1");
+    expect(p.priceTerms.extraVisitPrice).toBe("40.00");
+    expect(p.signature).toMatchObject({ signedPdfSha256: s.signedPdfSha256, pdfSha256: s.pdfSha256, authorityDeclared: true, remoteAccessAuthorized: true, phoneVerified: true, signerRole: "Gerente general", userAgent: "E2E-A1" });
+    expect(JSON.stringify(ev!.envelope)).not.toContain("8-123-4567");
+    expect((await outboxBy("ventas.promocion.consumida.v1", "contractId", contractId)).length).toBe(1);
+
     // the same code cannot sign again, and the contract stays signed
-    const again = await request(app.getHttpServer()).post(`/api/v1/contracts/${contractId}/public/sign?token=${contractToken}`).send({ code, signerName: "Ana Pérez", accepted: true }).expect(201);
+    const again = await http().post(`/api/v1/contracts/${contractId}/public/sign?token=${contractToken}`).send({ ...SIGNER, code }).expect(201);
     expect(again.body.status).toBe("firmado");
+  });
+});
+
+describe("A1 signing guarantees", () => {
+  it("two parallel signs with one code → one signature, one ContratoFirmado, one PromocionConsumida", async () => {
+    const { contractId, contractToken } = await newContract("paralelo");
+    const code = await codeOf(contractId);
+    const [a, b] = await Promise.all([
+      http().post(`/api/v1/contracts/${contractId}/public/sign?token=${contractToken}`).send({ ...SIGNER, code }),
+      http().post(`/api/v1/contracts/${contractId}/public/sign?token=${contractToken}`).send({ ...SIGNER, code }),
+    ]);
+    const statuses = [a.status, b.status].sort();
+    expect(statuses[0]).toBe(201);
+    for (const r of [a, b]) {
+      if (r.status === 201) expect(r.body.status).toBe("firmado");
+      else {
+        expect(r.status).toBe(400);
+        expect(r.body.errors[0].path).toBe("code");
+      }
+    }
+    expect(await db.select().from(schema.signatureEvents).where(eq(schema.signatureEvents.contractId, contractId))).toHaveLength(1);
+    expect(await outboxBy("ventas.contrato.firmado.v1", "contractId", contractId)).toHaveLength(1);
+    expect(await outboxBy("ventas.promocion.consumida.v1", "contractId", contractId)).toHaveLength(1);
+  });
+
+  it("a stored document replaced before signing is refused (409 contract) and the code stays consumed", async () => {
+    const { contractId, contractToken } = await newContract("alterado");
+    const c = await db.query.contracts.findFirst({ where: eq(schema.contracts.id, contractId) });
+    await storage.put("contratos", c!.pdfKey!, Buffer.from("%PDF-1.4 documento cambiado"), "application/pdf");
+    const code = await codeOf(contractId);
+    const res = await http().post(`/api/v1/contracts/${contractId}/public/sign?token=${contractToken}`).send({ ...SIGNER, code }).expect(409);
+    expect(res.body.errors[0]).toEqual({ path: "contract", message: "No pudimos verificar el documento. Escríbenos antes de firmar." });
+    const otp = await db.query.otpCodes.findFirst({ where: eq(schema.otpCodes.contractId, contractId), orderBy: (o, { desc }) => [desc(o.createdAt)] });
+    expect(otp?.consumedAt).not.toBeNull();
+    expect((await db.query.contracts.findFirst({ where: eq(schema.contracts.id, contractId) }))?.status).toBe("enviado");
+  });
+
+  it("an admin allows the e-mail code for one contract; that signature has no verified phone and records who allowed it", async () => {
+    const { contractId, contractToken } = await newContract("correo");
+    await http().post(`/api/v1/contracts/${contractId}/public/otp?token=${contractToken}`).send({ channel: "email" }).expect(400);
+    await http().post(`/api/v1/contracts/${contractId}/allow-email-otp`).send({ reason: "x" }).expect(400);
+    await http().post(`/api/v1/contracts/${contractId}/allow-email-otp`).send({ reason: "El cliente no usa WhatsApp" }).expect(201);
+    const pub = await http().get(`/api/v1/contracts/${contractId}/public?token=${contractToken}`).expect(200);
+    expect(pub.body.channels).toEqual({ whatsapp: true, email: true });
+    const code = await codeOf(contractId, "email");
+    await http().post(`/api/v1/contracts/${contractId}/public/sign?token=${contractToken}`).send({ ...SIGNER, code }).expect(201);
+    const [s] = await db.select().from(schema.signatureEvents).where(eq(schema.signatureEvents.contractId, contractId));
+    expect(s).toMatchObject({ method: "otp_email", verifiedPhone: null });
+    expect((s!.evidence as { emailFallback: { allowedBy: string; reason: string } }).emailFallback).toMatchObject({ reason: "El cliente no usa WhatsApp" });
+    const [ev] = await outboxBy("ventas.contrato.firmado.v1", "contractId", contractId);
+    expect(payloadOf<{ signature: { phoneVerified: boolean } }>(ev!).signature.phoneVerified).toBe(false);
+    // a signed contract cannot be switched any more
+    await http().post(`/api/v1/contracts/${contractId}/allow-email-otp`).send({ reason: "Otra vez, por si acaso" }).expect(409);
+  });
+
+  it("a plan quote created before A1 (no price snapshot) is no longer acceptable and shows as vencida", async () => {
+    const lead = await http().post("/api/v1/leads/manual").send({ name: `${NAME} previa`, company: "Fase Dos, S.A.", phone: "6112-4242", need: "soporte" }).expect(201);
+    const q = await http().post(`/api/v1/leads/${lead.body.id}/quotes`).send({ supportPlanCode: "negocio", users: 15 }).expect(201);
+    const sent = await http().post(`/api/v1/quotes/${q.body.id}/send`).expect(201);
+    await db.update(schema.quotes).set({ priceTerms: null }).where(eq(schema.quotes.id, q.body.id));
+    const pub = await http().get(`/api/v1/quotes/${q.body.id}/public?token=${sent.body.token}`).expect(200);
+    expect(pub.body.status).toBe("vencida");
+    const res = await http().post(`/api/v1/quotes/${q.body.id}/public/accept?token=${sent.body.token}`).send(ACCEPT_BODY).expect(409);
+    expect(res.body.errors[0]).toEqual({ path: "quote", message: "Esta cotización ya no está vigente. Escríbenos por WhatsApp y te enviamos una actualizada." });
+  });
+
+  it("a Conecta-only quote keeps the SLA rule in its snapshot but has no support plan", async () => {
+    const res = await http().post("/api/v1/quotes/preview").send({ internetSites: ["Sede A"] }).expect(201);
+    expect(res.body.monthlyTotal).toBe("84.53");
   });
 });

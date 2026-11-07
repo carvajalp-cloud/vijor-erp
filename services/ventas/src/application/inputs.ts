@@ -122,6 +122,8 @@ export const acceptQuoteBody = z
       .array(z.object({ name: z.string().trim().min(2).max(120), role: z.string().trim().max(80).optional(), phone: z.string().trim().max(40).optional(), email: z.string().trim().toLowerCase().email().max(160).optional(), portalAccess: z.boolean().default(true) }))
       .max(10)
       .optional(),
+    /** A1 (D29): optional contact that also receives the security and personal-data notices. */
+    securityContactEmail: z.string().trim().toLowerCase().email().max(160).optional(),
     consent: z.literal(true),
     website: z.string().max(200).optional(),
     turnstileToken: z.string().max(4000).optional(),
@@ -134,7 +136,33 @@ export const signBody = z
   .object({
     code: z.string().regex(/^\d{6}$/),
     signerName: z.string().trim().min(2).max(120),
+    signerIdType: z.enum(["cedula", "pasaporte", "ruc"]),
+    signerIdNumber: z.string().trim().min(3).max(40),
+    signerRole: z.string().trim().min(2).max(80),
     accepted: z.literal(true),
+    authorityDeclared: z.literal(true),
+    remoteAccessAuthorized: z.literal(true),
   })
   .strict();
 export type SignBody = z.infer<typeof signBody>;
+export const allowEmailOtpBody = z.object({ reason: z.string().trim().min(5).max(300) }).strict();
+export type AllowEmailOtpBody = z.infer<typeof allowEmailOtpBody>;
+
+// ── A1: extra-visit quotes (D10) ──────────────────────────────────────────────
+export const acceptExtraVisitBody = z
+  .object({ consent: z.literal(true), website: z.string().max(200).optional(), turnstileToken: z.string().max(4000).optional() })
+  .strict();
+export type AcceptExtraVisitBody = z.infer<typeof acceptExtraVisitBody>;
+export const rejectExtraVisitBody = z
+  .object({ reason: z.string().trim().min(1).max(500).optional(), website: z.string().max(200).optional(), turnstileToken: z.string().max(4000).optional() })
+  .strict();
+export type RejectExtraVisitBody = z.infer<typeof rejectExtraVisitBody>;
+export const listQuotesQuery = z
+  .object({
+    leadId: z.string().uuid().optional(),
+    kind: z.enum(["plan", "visita_extra"]).optional(),
+    visitId: z.string().uuid().optional(),
+    limit: z.coerce.number().int().min(1).max(200).default(50),
+  })
+  .strict();
+export type ListQuotesQuery = z.infer<typeof listQuotesQuery>;

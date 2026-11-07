@@ -18,11 +18,22 @@ import { SalesController } from "./http/sales.controller.js";
 import * as schema from "./infrastructure/db/index.js";
 import { TurnstileService } from "./infrastructure/turnstile.js";
 
+/** A1 (D35): Express "trust proxy" for ventas (main.ts and the integration tests bootstrap with it). */
+export const VENTAS_TRUST_PROXY = "loopback, linklocal, uniquelocal";
+
 export const env = loadEnv({
   TURNSTILE_SECRET: z.string().min(1).optional(),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(10),
   /** Where the public quote/contract pages live (apps/web). */
   PUBLIC_SITE_URL: z.string().url().default("http://localhost:3100"),
+  /** A1 (D19): OTP channels allowed to sign (comma list). "whatsapp" = the signer's phone is verified. An admin may still allow e-mail for one contract. */
+  SIGN_OTP_CHANNELS: z
+    .string()
+    .default("whatsapp")
+    .transform((s) => new Set(s.split(",").map((x) => x.trim()).filter(Boolean)))
+    .refine((set) => set.size > 0 && [...set].every((x) => x === "whatsapp" || x === "email"), "SIGN_OTP_CHANNELS: whatsapp and/or email"),
+  /** A1 (D10): an extra visit must be accepted this many minutes before its start (never less than 60 minutes after the quote is sent). [OWNER] */
+  EXTRA_VISIT_ACCEPT_LEAD_MIN: z.coerce.number().int().min(0).max(1440).default(120),
   ...storageEnvSchema,
   ...pdfEnvSchema,
 });

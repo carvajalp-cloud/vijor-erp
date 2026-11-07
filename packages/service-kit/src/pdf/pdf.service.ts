@@ -34,6 +34,19 @@ export class PdfService {
     return Buffer.from(await res.arrayBuffer());
   }
 
+  /** Concatenates PDFs in the given order (Gotenberg merges by file name, alphanumerically). */
+  async merge(pdfs: Buffer[]): Promise<Buffer> {
+    const form = new FormData();
+    pdfs.forEach((b, i) => form.append("files", new Blob([b], { type: "application/pdf" }), `${String(i + 1).padStart(3, "0")}.pdf`));
+    const res = await fetch(`${this.env.GOTENBERG_URL}/forms/pdfengines/merge`, { method: "POST", body: form, signal: AbortSignal.timeout(60_000) });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      this.log.error({ status: res.status, text: text.slice(0, 300) }, "gotenberg merge failed");
+      throw new Error(`gotenberg merge ${res.status}`);
+    }
+    return Buffer.from(await res.arrayBuffer());
+  }
+
   async ping(): Promise<boolean> {
     try {
       const res = await fetch(`${this.env.GOTENBERG_URL}/health`, { signal: AbortSignal.timeout(3000) });

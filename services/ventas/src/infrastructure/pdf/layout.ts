@@ -1,3 +1,5 @@
+import { Decimal } from "decimal.js";
+
 /** Shared HTML skeleton for ventas PDFs (quotes, contracts). Brand colours of the brief; Spanish of Panamá. */
 export const COMPANY = {
   name: "Vijor Networks, S.A.",
@@ -27,6 +29,26 @@ export function dateLong(d: Date): string {
 
 export function dateTime(d: Date): string {
   return new Intl.DateTimeFormat("es-PA", { timeZone: "America/Panama", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(d);
+}
+
+/** A1: "viernes, 13 de noviembre de 2026" (Panamá time). */
+export function dateWithWeekday(d: Date): string {
+  return new Intl.DateTimeFormat("es-PA", { timeZone: "America/Panama", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(d);
+}
+
+/** A1: "viernes, 13 de noviembre de 2026, 9:00 a. m." (Panamá time). */
+export function dateTimeLong(d: Date): string {
+  return new Intl.DateTimeFormat("es-PA", { timeZone: "America/Panama", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }).format(d);
+}
+
+/** A1: a rate or percent as printed: "0.07" (rate) → "7"; percent strings pass through `pctOf`. */
+export function pct(rate: string): string {
+  return new Decimal(rate).mul(100).toDecimalPlaces(2).toString();
+}
+
+/** "10.00" → "10"; "12.50" → "12.5" (a percent already in percent units). */
+export function pctOf(percent: string): string {
+  return new Decimal(percent).toDecimalPlaces(2).toString();
 }
 
 export function page(title: string, body: string, footerNote = ""): string {

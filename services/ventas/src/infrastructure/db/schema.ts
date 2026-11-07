@@ -1,7 +1,13 @@
+import type { PriceTerms } from "@vijor/events";
+import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+
+import type { Declaration } from "../../domain/contract.js";
 
 // Kit tables (outbox, inbox, webhook_inbox, audit_log) migrate with this module's tables (ADR-0004).
 export * from "@vijor/service-kit/schema";
+
+const tstz = (name: string) => timestamp(name, { withTimezone: true });
 
 const common = {
   tenantId: text("tenant_id").notNull().default("vijor"),
@@ -106,6 +112,8 @@ export const addonRm = pgTable("addon_rm", {
   name: text("name").notNull(),
   price: numeric("price", { precision: 12, scale: 2 }).notNull(),
   active: boolean("active").notNull(),
+  /** A1: mensual = recurring line; unico = one-time line (visita_adicional). */
+  billing: text("billing", { enum: ["mensual", "unico"] }).notNull().default("mensual"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -144,7 +152,13 @@ export const quotes = pgTable(
       .notNull()
       .references(() => leads.id, { onDelete: "cascade" }),
     number: text("number").notNull(),
-    status: text("status", { enum: ["borrador", "enviada", "aceptada", "vencida", "rechazada"] }).notNull().default("borrador"),
+    status: text("status", { enum: ["borrador", "enviada", "aceptada", "vencida", "rechazada", "anulada"] }).notNull().default("borrador"),
+    /** A1: plan quote, or the automatic one-time quote of a billable extra visit. */
+    kind: text("kind", { enum: ["plan", "visita_extra"] }).notNull().default("plan"),
+    /** The mesa visit of an extra-visit quote (business idempotency key). */
+    visitId: uuid("visit_id"),
+    /** D2 snapshot; null = created before A1 (a plan quote is not acceptable any more). */
+    priceTerms: jsonb("price_terms").$type<PriceTerms>(),
     /** What was asked: supportPlanCode, users, internetSites, addons — re-quotable. */
     request: jsonb("request").notNull(),
     lines: jsonb("lines").notNull(),
@@ -160,9 +174,17 @@ export const quotes = pgTable(
     sentAt: timestamp("sent_at", { withTimezone: true }),
     acceptedAt: timestamp("accepted_at", { withTimezone: true }),
     acceptedFrom: jsonb("accepted_from"),
+    rejectedAt: tstz("rejected_at"),
+    rejectedFrom: jsonb("rejected_from"),
+    voidedAt: tstz("voided_at"),
+    voidReason: text("void_reason"),
     ...common,
   },
-  (t) => [uniqueIndex("quotes_number_uq").on(t.number), index("quotes_lead_idx").on(t.leadId)],
+  (t) => [
+    uniqueIndex("quotes_number_uq").on(t.number),
+    index("quotes_lead_idx").on(t.leadId),
+    uniqueIndex("quotes_visit_uq").on(t.visitId).where(sql`visit_id is not null`),
+  ],
 );
 
 export const contracts = pgTable(
@@ -195,6 +217,16 @@ export const contracts = pgTable(
     token: text("token").notNull(),
     sentAt: timestamp("sent_at", { withTimezone: true }),
     signedAt: timestamp("signed_at", { withTimezone: true }),
+    /** Template the stored PDF was rendered with (null = before A1). */
+    templateVersion: text("template_version"),
+    priceTerms: jsonb("price_terms").$type<PriceTerms>(),
+    /** SHA-256 of the presented (unsigned) PDF, computed at issue; re-checked before signing (D20). */
+    pdfSha256: text("pdf_sha256"),
+    /** D19: e-mail code allowed for this contract by an admin (audited). */
+    allowEmailOtp: boolean("allow_email_otp").notNull().default(false),
+    emailOtpAllowedBy: text("email_otp_allowed_by"),
+    emailOtpAllowedAt: tstz("email_otp_allowed_at"),
+    emailOtpReason: text("email_otp_reason"),
     ...common,
   },
   (t) => [uniqueIndex("contracts_number_uq").on(t.number), index("contracts_lead_idx").on(t.leadId), uniqueIndex("contracts_quote_uq").on(t.quoteId)],
@@ -213,6 +245,17 @@ export const signatureEvents = pgTable("signature_events", {
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
   pdfSha256: text("pdf_sha256").notNull(),
   evidence: jsonb("evidence").notNull().default({}),
+  // A1 (D19): the signer's identity, declarations and the validated code
+  signerIdType: text("signer_id_type", { enum: ["cedula", "pasaporte", "ruc"] }),
+  signerIdNumber: text("signer_id_number"),
+  signerRole: text("signer_role"),
+  authorityDeclared: boolean("authority_declared").notNull().default(false),
+  remoteAccessAuthorized: boolean("remote_access_authorized").notNull().default(false),
+  verifiedPhone: text("verified_phone"),
+  /** The consumed one-time code (single use), kept as evidence [LEGAL]. */
+  otpCode: text("otp_code"),
+  signedPdfSha256: text("signed_pdf_sha256"),
+  declarations: jsonb("declarations").$type<Declaration[]>().notNull().default([]),
 });
 
 export const otpCodes = pgTable(

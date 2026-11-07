@@ -1,72 +1,164 @@
 import { describe, expect, it } from "vitest";
 
-import { type QuoteRequest, buildQuote } from "./quote.js";
+import { type AddonSnapshot, EXTRA_VISIT_MIN_ANSWER_MIN, type QuoteRequest, buildQuote, extraVisitAcceptBy, priceTermsOf } from "./quote.js";
 
-const negocio = { code: "negocio", name: "Negocio", type: "soporte" as const, price: "300.00", maxUsers: 15, visitsIncluded: 2, itbmsRate: "0.07" };
-const conecta = { code: "conecta", name: "Conecta", type: "internet" as const, price: "79.00", maxUsers: 0, visitsIncluded: 0, itbmsRate: "0.07" };
-const extraUser = { code: "usuario_adicional", name: "Usuario adicional", price: "15.00" };
+const negocio = { code: "negocio", name: "Negocio", type: "soporte" as const, price: "375.00", maxUsers: 15, visitsIncluded: 1, itbmsRate: "0.07" };
+const conecta = { code: "conecta", name: "Conecta: gestión de enlace por sede", type: "internet" as const, price: "79.00", maxUsers: 0, visitsIncluded: 0, itbmsRate: "0.07" };
+const extraUser: AddonSnapshot = { code: "usuario_adicional", name: "Usuario adicional", price: "20.00", billing: "mensual" };
+const extraVisit: AddonSnapshot = { code: "visita_adicional", name: "Visita adicional en sitio", price: "40.00", billing: "unico" };
 const promoFree = { code: "instalacion_gratis", kind: "instalacion_gratis" as const, available: true, fallbackPrice: "200.00" };
 const promoGone = { ...promoFree, available: false };
 const combo = { code: "combo_internet", kind: "combo_internet" as const, percent: "10.00", active: true };
+const pricedAt = new Date("2026-11-07T15:00:00.000Z");
 
 describe("buildQuote", () => {
-  it("prices the Negocio plan with ITBMS 7 %", () => {
+  it("Q1 prices the Negocio plan with ITBMS 7 %", () => {
     const q = buildQuote({ supportPlan: negocio, users: 15 });
     expect(q.lines).toHaveLength(1);
-    expect(q.monthlyRecurring).toBe("300.00");
-    expect(q.itbms).toBe("21.00");
-    expect(q.monthlyTotal).toBe("321.00");
-    expect(q.total).toBe("321.00");
+    expect(q.monthlyRecurring).toBe("375.00");
+    expect(q.itbms).toBe("26.25");
+    expect(q.monthlyTotal).toBe("401.25");
+    expect(q.total).toBe("401.25");
   });
 
-  it("adds $15 per user above the plan", () => {
+  it("Q2 adds the extra-user price per user above the plan", () => {
     const q = buildQuote({ supportPlan: negocio, users: 18, extraUserAddon: extraUser });
-    expect(q.lines[1]).toMatchObject({ code: "usuario_adicional", qty: 3, lineTotal: "45.00" });
-    expect(q.monthlyRecurring).toBe("345.00");
-    expect(q.monthlyTotal).toBe("369.15");
+    expect(q.lines[1]).toEqual({ code: "usuario_adicional", qty: 3, unitPrice: "20.00", lineTotal: "60.00", description: "Usuario adicional (3 × 20.00)", recurring: true });
+    expect(q.monthlyRecurring).toBe("435.00");
+    expect(q.monthlyTotal).toBe("465.45");
   });
 
-  it("applies the 10 % combo to the support plan only when internet is quoted", () => {
+  it("Q3 applies the 10 % combo to the support plan only when Conecta is quoted", () => {
     const base: QuoteRequest = { supportPlan: negocio, users: 15, comboRule: combo };
     expect(buildQuote(base).discount).toBe("0.00");
     const q = buildQuote({ ...base, internetPlan: conecta, internetSites: ["Sede principal"] });
-    expect(q.discount).toBe("30.00");
+    expect(q.discount).toBe("37.50");
     expect(q.discountPercent).toBe("10.00");
-    expect(q.monthlyRecurring).toBe("349.00"); // 300 + 79 − 30
-    expect(q.monthlyTotal).toBe("373.43");
+    expect(q.monthlyRecurring).toBe("416.50"); // 375 + 79 − 37.50
+    expect(q.monthlyTotal).toBe("445.66");
+    expect(q.lines[1]!.description).toBe("Conecta: gestión de enlace por sede — Sede principal");
   });
 
-  it("installation is free while the promotion is available, $200 afterwards, and is a one-time line", () => {
+  it("Q4 installation is free while the promotion is available, the fallback price afterwards, and is a one-time line", () => {
     const free = buildQuote({ supportPlan: negocio, installationPromo: promoFree });
     expect(free.oneTime).toBe("0.00");
     expect(free.promoApplied).toBe("instalacion_gratis");
-    expect(free.total).toBe("321.00");
+    expect(free.total).toBe("401.25");
     const paid = buildQuote({ supportPlan: negocio, installationPromo: promoGone });
     expect(paid.oneTime).toBe("200.00");
     expect(paid.promoApplied).toBeUndefined();
-    expect(paid.total).toBe("535.00"); // (300 + 200) × 1.07
-    expect(paid.monthlyTotal).toBe("321.00");
+    expect(paid.total).toBe("615.25"); // (375 + 200) × 1.07
+    expect(paid.monthlyTotal).toBe("401.25");
   });
 
-  it("quotes internet alone, one line per site", () => {
+  it("Q5 quotes Conecta alone, one line per site", () => {
     const q = buildQuote({ internetPlan: conecta, internetSites: ["Sede A", "Sede B"] });
-    expect(q.lines).toHaveLength(2);
+    expect(q.lines.map((l) => l.description)).toEqual(["Conecta: gestión de enlace por sede — Sede A", "Conecta: gestión de enlace por sede — Sede B"]);
     expect(q.monthlyRecurring).toBe("158.00");
     expect(q.monthlyTotal).toBe("169.06");
   });
 
-  it("rejects impossible requests", () => {
-    expect(() => buildQuote({})).toThrow();
-    expect(() => buildQuote({ supportPlan: negocio, users: 20 })).toThrow(/usuario_adicional/);
-    expect(() => buildQuote({ internetPlan: conecta, internetSites: [] })).toThrow(/site/);
+  it("Q6 quotes an extra visit alone as a one-time line", () => {
+    const q = buildQuote({ addons: [{ addon: extraVisit, qty: 1, note: "ticket TK-2026-0042, viernes, 13 de noviembre de 2026" }], itbmsRate: "0.07" });
+    expect(q.lines).toEqual([
+      { code: "visita_adicional", description: "Visita adicional en sitio — ticket TK-2026-0042, viernes, 13 de noviembre de 2026", qty: 1, unitPrice: "40.00", lineTotal: "40.00", recurring: false },
+    ]);
+    expect(q).toMatchObject({ subtotal: "40.00", discount: "0.00", itbms: "2.80", total: "42.80", monthlyRecurring: "0.00", monthlyTotal: "0.00", oneTime: "40.00" });
   });
 
-  it("rounds half-up at the cent", () => {
+  it("Q7 a plan with an extra-visit add-on keeps the monthly fee and adds a one-time amount", () => {
+    const q = buildQuote({ supportPlan: negocio, addons: [{ addon: extraVisit, qty: 1 }] });
+    expect(q.monthlyRecurring).toBe("375.00");
+    expect(q.oneTime).toBe("40.00");
+    expect(q.total).toBe("444.05");
+    expect(q.monthlyTotal).toBe("401.25");
+    expect(q.lines[1]!.description).toBe("Visita adicional en sitio");
+  });
+
+  it("Q8 one-time add-ons never enter the combo base", () => {
+    const q = buildQuote({ supportPlan: negocio, internetPlan: conecta, internetSites: ["Sede principal"], comboRule: combo, addons: [{ addon: extraVisit, qty: 1 }] });
+    expect(q.discount).toBe("37.50");
+  });
+
+  it("Q9 a monthly add-on is a recurring line", () => {
+    const q = buildQuote({ supportPlan: negocio, addons: [{ addon: extraUser, qty: 2 }] });
+    expect(q.lines[1]!.recurring).toBe(true);
+    expect(q.monthlyRecurring).toBe("415.00");
+  });
+
+  it("Q10 rejects impossible requests", () => {
+    expect(() => buildQuote({})).toThrow();
+    expect(() => buildQuote({ addons: [{ addon: extraVisit, qty: 0 }] })).toThrow("a quote needs a support plan, an internet plan or an add-on");
+    expect(() => buildQuote({ supportPlan: negocio, users: 20 })).toThrow(/usuario_adicional/);
+    expect(() => buildQuote({ internetPlan: conecta, internetSites: [] })).toThrow(/site/);
+    expect(() => buildQuote({ supportPlan: negocio, users: 0 })).toThrow(/users/);
+  });
+
+  it("Q11 rounds half-up at the cent", () => {
     const q = buildQuote({ supportPlan: { ...negocio, price: "100.05" } });
     expect(q.itbms).toBe("7.00"); // 7.0035 → 7.00
     const q2 = buildQuote({ supportPlan: { ...negocio, price: "100.07" } });
     expect(q2.itbms).toBe("7.00"); // 7.0049 → 7.00
     const q3 = buildQuote({ supportPlan: { ...negocio, price: "100.08" } });
     expect(q3.itbms).toBe("7.01"); // 7.0056 → 7.01
+  });
+
+  it("uses the request rate when there is no plan, and the plan's rate otherwise", () => {
+    expect(buildQuote({ addons: [{ addon: extraVisit, qty: 1 }], itbmsRate: "0.10" }).itbms).toBe("4.00");
+    expect(buildQuote({ addons: [{ addon: extraVisit, qty: 1 }] }).itbms).toBe("2.80");
+    expect(buildQuote({ supportPlan: negocio, itbmsRate: "0.10" }).itbms).toBe("26.25");
+  });
+});
+
+describe("priceTermsOf", () => {
+  it("Q12 snapshots every price a signed contract keeps", () => {
+    const req: QuoteRequest = { supportPlan: negocio, users: 15, extraUserAddon: extraUser, internetPlan: conecta, internetSites: ["Sede principal"], comboRule: combo, installationPromo: promoFree };
+    expect(priceTermsOf(req, { pricedAt, extraVisitAddon: extraVisit, slaCredit: { percent: "10.00", capPercent: "100.00" } })).toEqual({
+      pricedAt: "2026-11-07T15:00:00.000Z",
+      currency: "USD",
+      itbmsRate: "0.07",
+      supportPlan: { code: "negocio", name: "Negocio", price: "375.00", maxUsers: 15, visitsIncluded: 1 },
+      internetPlan: { code: "conecta", name: "Conecta: gestión de enlace por sede", pricePerSite: "79.00" },
+      extraUserPrice: "20.00",
+      extraVisitPrice: "40.00",
+      installationValue: "200.00",
+      installationWaived: true,
+      comboPercent: "10.00",
+      slaCreditPercent: "10.00",
+      slaCreditCapPercent: "100.00",
+    });
+  });
+
+  it("Q13 a monthly add-on is never the extra-visit price; a Conecta-only quote keeps the SLA rule but has no support plan", () => {
+    const t = priceTermsOf({ supportPlan: negocio }, { pricedAt, extraVisitAddon: extraUser });
+    expect(t).not.toHaveProperty("extraVisitPrice");
+    expect(t).not.toHaveProperty("comboPercent");
+    const c = priceTermsOf({ internetPlan: conecta, internetSites: ["Sede A"] }, { pricedAt, slaCredit: { percent: "10.00", capPercent: null } });
+    expect(c.slaCreditPercent).toBe("10.00");
+    expect(c).not.toHaveProperty("slaCreditCapPercent");
+    expect(c).not.toHaveProperty("supportPlan");
+    expect(c.internetPlan?.pricePerSite).toBe("79.00");
+  });
+
+  it("takes the request rate for a quote without a plan", () => {
+    expect(priceTermsOf({ itbmsRate: "0.10" }, { pricedAt }).itbmsRate).toBe("0.10");
+    expect(priceTermsOf({}, { pricedAt }).itbmsRate).toBe("0.07");
+    expect(priceTermsOf({ supportPlan: negocio, installationPromo: promoGone }, { pricedAt })).toMatchObject({ installationValue: "200.00", installationWaived: false });
+  });
+});
+
+describe("extraVisitAcceptBy", () => {
+  it("AB1 the lead time before the start", () => {
+    expect(extraVisitAcceptBy(new Date("2026-11-13T13:00:00Z"), new Date("2026-11-12T20:00:00Z"), 120).toISOString()).toBe("2026-11-13T11:00:00.000Z");
+  });
+  it("AB2 at least 60 minutes after the quote is sent", () => {
+    expect(EXTRA_VISIT_MIN_ANSWER_MIN).toBe(60);
+    expect(extraVisitAcceptBy(new Date("2026-11-13T19:00:00Z"), new Date("2026-11-13T16:30:00Z"), 120).toISOString()).toBe("2026-11-13T17:30:00.000Z");
+  });
+  it("AB3 never after the start", () => {
+    expect(extraVisitAcceptBy(new Date("2026-11-13T19:00:00Z"), new Date("2026-11-13T18:30:00Z"), 120).toISOString()).toBe("2026-11-13T19:00:00.000Z");
+  });
+  it("AB4 a zero lead time means the start", () => {
+    expect(extraVisitAcceptBy(new Date("2026-11-13T13:00:00Z"), new Date("2026-11-12T20:00:00Z"), 0).toISOString()).toBe("2026-11-13T13:00:00.000Z");
   });
 });

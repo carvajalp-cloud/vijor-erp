@@ -9,7 +9,11 @@ import { PipelineService } from "../application/pipeline.service.js";
 import { QuotesService } from "../application/quotes.service.js";
 
 import {
+  type AllowEmailOtpBody,
+  allowEmailOtpBody,
   listLeadsQuery,
+  type ListQuotesQuery,
+  listQuotesQuery,
   type ManualLeadBody,
   manualLeadBody,
   noteBody,
@@ -91,8 +95,9 @@ export class SalesController {
 
   @Roles("admin", "ventas")
   @Get("quotes")
-  listQuotes(@Query("leadId") leadId?: string) {
-    return this.quotes.list(leadId && /^[0-9a-f-]{36}$/.test(leadId) ? leadId : undefined);
+  @ApiOperation({ summary: "Quotes, filtered by lead, kind (plan | visita_extra) or mesa visit" })
+  listQuotes(@Query(new ZodValidationPipe(listQuotesQuery)) q: ListQuotesQuery) {
+    return this.quotes.list(q);
   }
 
   @Roles("admin", "ventas")
@@ -125,5 +130,12 @@ export class SalesController {
   @Post("contracts/:id/resend")
   resend(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @CurrentUser() user: AuthUser | undefined) {
     return this.contracts.resend(id, user);
+  }
+
+  @Roles("admin")
+  @Post("contracts/:id/allow-email-otp")
+  @ApiOperation({ summary: "A1: allow the e-mail signing code for this one contract, with a written reason (audited)" })
+  allowEmailOtp(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @Body(new ZodValidationPipe(allowEmailOtpBody)) body: AllowEmailOtpBody, @CurrentUser() user: AuthUser | undefined) {
+    return this.contracts.allowEmailOtp(id, body, user);
   }
 }

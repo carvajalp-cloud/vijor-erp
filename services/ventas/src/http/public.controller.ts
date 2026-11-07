@@ -11,12 +11,16 @@ import { looksLikeSpam } from "../domain/lead.js";
 import { TurnstileService } from "../infrastructure/turnstile.js";
 
 import {
+  type AcceptExtraVisitBody,
+  acceptExtraVisitBody,
   type AcceptQuoteBody,
   acceptQuoteBody,
   cancelBody,
   type CreateLeadBody,
   createLeadBody,
   otpRequestBody,
+  type RejectExtraVisitBody,
+  rejectExtraVisitBody,
   type SignBody,
   signBody,
   tokenQuery,
@@ -130,6 +134,38 @@ export class PublicController {
   ) {
     if (!(await this.gate(body, ip))) return { contractId: uuidv7(), contractToken: "0".repeat(48), alreadyAccepted: false };
     return this.quotes.accept(id, token, body, { ip, userAgent });
+  }
+
+  // ── extra-visit quotes (A1, D10): no legal data, no contract ───────────────
+
+  @Public()
+  @Post("quotes/:id/public/accept-extra-visit")
+  @HttpCode(200)
+  @ApiOperation({ summary: "The customer accepts an automatic extra-visit quote before its deadline" })
+  async acceptExtraVisit(
+    @Param("id", new ZodValidationPipe(uuidParam)) id: string,
+    @Query("token", new ZodValidationPipe(tokenQuery)) token: string,
+    @Body(new ZodValidationPipe(acceptExtraVisitBody)) body: AcceptExtraVisitBody,
+    @Ip() ip: string,
+    @Headers("user-agent") userAgent: string | undefined,
+  ) {
+    if (!(await this.gate(body, ip))) return { status: "aceptada" as const, alreadyAnswered: false };
+    return this.quotes.acceptExtraVisit(id, token, { ip, userAgent });
+  }
+
+  @Public()
+  @Post("quotes/:id/public/reject-extra-visit")
+  @HttpCode(200)
+  @ApiOperation({ summary: "The customer says the extra visit is not needed (mesa cancels it; nothing is billed)" })
+  async rejectExtraVisit(
+    @Param("id", new ZodValidationPipe(uuidParam)) id: string,
+    @Query("token", new ZodValidationPipe(tokenQuery)) token: string,
+    @Body(new ZodValidationPipe(rejectExtraVisitBody)) body: RejectExtraVisitBody,
+    @Ip() ip: string,
+    @Headers("user-agent") userAgent: string | undefined,
+  ) {
+    if (!(await this.gate(body, ip))) return { status: "rechazada" as const, alreadyAnswered: false };
+    return this.quotes.rejectExtraVisit(id, token, body, { ip, userAgent });
   }
 
   // ── contracts and the digital signature (Phase 2) ──────────────────────────

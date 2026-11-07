@@ -1,3 +1,4 @@
+import type { PriceTerms } from "@vijor/events";
 import { Decimal } from "decimal.js";
 
 /**
@@ -19,6 +20,8 @@ export interface AddonSnapshot {
   code: string;
   name: string;
   price: string;
+  /** A1: "unico" = one-time line (visita_adicional); everything else is monthly. */
+  billing: "mensual" | "unico";
 }
 export interface PromoSnapshot {
   code: string;
@@ -40,9 +43,12 @@ export interface QuoteRequest {
   /** Conecta: one line per site. */
   internetPlan?: PlanSnapshot | undefined;
   internetSites?: string[] | undefined;
-  addons?: { addon: AddonSnapshot; qty: number }[] | undefined;
+  /** A1: `note` is appended to the line ("Visita adicional en sitio — ticket TK-2026-0042, …"). */
+  addons?: { addon: AddonSnapshot; qty: number; note?: string | undefined }[] | undefined;
   installationPromo?: PromoSnapshot | undefined;
   comboRule?: DiscountRuleSnapshot | undefined;
+  /** A1: ITBMS rate of a quote without a plan (extra visit); a plan's rate always wins. */
+  itbmsRate?: string | undefined;
 }
 
 export interface QuoteLine {
@@ -51,7 +57,7 @@ export interface QuoteLine {
   qty: number;
   unitPrice: string;
   lineTotal: string;
-  /** monthly recurring vs one-time (installation) */
+  /** monthly recurring vs one-time (installation, extra visit) */
   recurring: boolean;
 }
 
@@ -65,7 +71,7 @@ export interface QuoteTotals {
   total: string; // first payment: monthly recurring + one-time, after discount, with tax
   monthlyRecurring: string; // what repeats every month, after discount, before tax
   monthlyTotal: string; // monthly recurring + tax
-  oneTime: string; // installation etc., before tax
+  oneTime: string; // installation, one-time add-ons, before tax
   promoApplied?: string | undefined;
 }
 
@@ -76,7 +82,8 @@ export class QuoteError extends Error {}
 
 export function buildQuote(req: QuoteRequest): QuoteTotals {
   const lines: QuoteLine[] = [];
-  if (!req.supportPlan && !req.internetPlan) throw new QuoteError("a quote needs a support plan or an internet plan");
+  const hasAddon = (req.addons ?? []).some((a) => a.qty > 0);
+  if (!req.supportPlan && !req.internetPlan && !hasAddon) throw new QuoteError("a quote needs a support plan, an internet plan or an add-on");
 
   let supportBase = d(0);
   if (req.supportPlan) {
@@ -100,17 +107,20 @@ export function buildQuote(req: QuoteRequest): QuoteTotals {
   if (req.internetPlan && req.internetSites) {
     for (const site of req.internetSites) {
       const unit = d(req.internetPlan.price);
-      lines.push({ code: req.internetPlan.code, description: `${req.internetPlan.name} — sede ${site} (enlace cotizado aparte)`, qty: 1, unitPrice: money(unit), lineTotal: money(unit), recurring: true });
+      lines.push({ code: req.internetPlan.code, description: `${req.internetPlan.name} — ${site}`, qty: 1, unitPrice: money(unit), lineTotal: money(unit), recurring: true });
     }
   }
 
-  for (const { addon, qty } of req.addons ?? []) {
+  let oneTime = d(0);
+  for (const { addon, qty, note } of req.addons ?? []) {
     if (qty <= 0) continue;
     const unit = d(addon.price);
-    lines.push({ code: addon.code, description: addon.name, qty, unitPrice: money(unit), lineTotal: money(unit.mul(qty)), recurring: true });
+    const recurring = addon.billing !== "unico";
+    const lineTotal = unit.mul(qty);
+    lines.push({ code: addon.code, description: note ? `${addon.name} — ${note}` : addon.name, qty, unitPrice: money(unit), lineTotal: money(lineTotal), recurring });
+    if (!recurring) oneTime = oneTime.add(d(money(lineTotal)));
   }
 
-  let oneTime = d(0);
   let promoApplied: string | undefined;
   if (req.installationPromo) {
     const free = req.installationPromo.available;
@@ -120,7 +130,7 @@ export function buildQuote(req: QuoteRequest): QuoteTotals {
     if (free) promoApplied = req.installationPromo.code;
   }
 
-  // Combo: −10 % on the support plan (plan + extra users) while an internet contract is active.
+  // Combo: −10 % on the support plan (plan + extra users) while an internet contract is active; never Conecta, never add-ons.
   let discount = d(0);
   let percent = d(0);
   if (req.supportPlan && hasInternet && req.comboRule?.active && req.comboRule.kind === "combo_internet") {
@@ -132,7 +142,7 @@ export function buildQuote(req: QuoteRequest): QuoteTotals {
   const subtotal = recurringGross.add(oneTime);
   const monthlyRecurring = recurringGross.sub(discount);
   const taxable = monthlyRecurring.add(oneTime);
-  const rate = d(req.supportPlan?.itbmsRate ?? req.internetPlan?.itbmsRate ?? "0.07");
+  const rate = d(req.supportPlan?.itbmsRate ?? req.internetPlan?.itbmsRate ?? req.itbmsRate ?? "0.07");
   const itbms = taxable.mul(rate);
   const monthlyItbms = monthlyRecurring.mul(rate);
 
@@ -153,3 +163,43 @@ export function buildQuote(req: QuoteRequest): QuoteTotals {
 
 /** Quotes are valid 15 days (brief: no figure given; the ERP can override per quote). */
 export const QUOTE_VALID_DAYS = 15;
+
+export interface PriceTermsExtras {
+  pricedAt: Date;
+  extraVisitAddon?: AddonSnapshot | undefined;
+  slaCredit?: { percent: string; capPercent: string | null } | undefined;
+}
+
+/** D2: everything a signed contract must keep, taken from the snapshots the quote was priced with. */
+export function priceTermsOf(req: QuoteRequest, x: PriceTermsExtras): PriceTerms {
+  const comboApplied =
+    !!req.supportPlan && !!req.internetPlan && (req.internetSites?.length ?? 0) > 0 && !!req.comboRule?.active && req.comboRule.kind === "combo_internet";
+  return {
+    pricedAt: x.pricedAt.toISOString(),
+    currency: "USD",
+    itbmsRate: req.supportPlan?.itbmsRate ?? req.internetPlan?.itbmsRate ?? req.itbmsRate ?? "0.07",
+    ...(req.supportPlan
+      ? { supportPlan: { code: req.supportPlan.code, name: req.supportPlan.name, price: money(d(req.supportPlan.price)), maxUsers: req.supportPlan.maxUsers, visitsIncluded: req.supportPlan.visitsIncluded } }
+      : {}),
+    ...(req.internetPlan ? { internetPlan: { code: req.internetPlan.code, name: req.internetPlan.name, pricePerSite: money(d(req.internetPlan.price)) } } : {}),
+    ...(req.extraUserAddon ? { extraUserPrice: money(d(req.extraUserAddon.price)) } : {}),
+    ...(x.extraVisitAddon?.billing === "unico" ? { extraVisitPrice: money(d(x.extraVisitAddon.price)) } : {}),
+    ...(req.installationPromo ? { installationValue: money(d(req.installationPromo.fallbackPrice)), installationWaived: req.installationPromo.available } : {}),
+    ...(comboApplied && req.comboRule ? { comboPercent: d(req.comboRule.percent).toFixed(2) } : {}),
+    ...(x.slaCredit ? { slaCreditPercent: d(x.slaCredit.percent).toFixed(2), ...(x.slaCredit.capPercent ? { slaCreditCapPercent: d(x.slaCredit.capPercent).toFixed(2) } : {}) } : {}),
+  };
+}
+
+/** A1 (D10): minutes the customer always gets to answer an extra-visit quote. */
+export const EXTRA_VISIT_MIN_ANSWER_MIN = 60;
+
+/**
+ * A1 (D10): the extra visit is done only if accepted before this instant; the quote is valid until then.
+ * scheduledAt − leadMin, but never earlier than now + EXTRA_VISIT_MIN_ANSWER_MIN and never later than scheduledAt.
+ */
+export function extraVisitAcceptBy(scheduledAt: Date, now: Date, leadMin: number): Date {
+  const MIN = 60_000;
+  const byLead = scheduledAt.getTime() - leadMin * MIN;
+  const floor = Math.min(now.getTime() + EXTRA_VISIT_MIN_ANSWER_MIN * MIN, scheduledAt.getTime());
+  return new Date(Math.max(byLead, floor));
+}

@@ -1,6 +1,11 @@
+import type { PriceTerms } from "@vijor/events";
+
 import type { QuoteLine } from "../../domain/quote.js";
 
-import { dateLong, esc, money, page } from "./layout.js";
+import { dateLong, dateTimeLong, dateWithWeekday, esc, money, page, pct } from "./layout.js";
+
+/** D12: printed in the quote footer while the template's conditions are pending the lawyer's review. */
+export const QUOTE_LEGAL_FOOTER = "Condiciones pendientes de revisión de abogado (plantilla 2026-11-A1)";
 
 export interface QuoteView {
   number: string;
@@ -19,37 +24,107 @@ export interface QuoteView {
   monthlyTotal: string;
   oneTime: string;
   promoApplied: string | null;
+  /** A1 */
+  kind: "plan" | "visita_extra";
+  priceTerms: PriceTerms | null;
+  extraVisit: { ticketNumber: string | null; scheduledAt: Date; visitsIncluded: number; acceptBy: Date } | null;
+}
+
+const li = (s: string) => `<li>${s}</li>`;
+
+function planConditions(q: QuoteView, rate: string): string[] {
+  const t = q.priceTerms;
+  // the support-plan conditions need the snapshot; a pre-A1 quote (no snapshot) prints only the general ones
+  const hasSupport = !!t?.supportPlan;
+  const hasConecta = q.lines.some((l) => l.code === (t?.internetPlan?.code ?? "conecta"));
+  const out: string[] = [`Precios en dólares (USD). ITBMS del ${esc(rate)} % incluido donde se indica.`];
+  if (hasSupport && t?.extraUserPrice) {
+    out.push(`El plan de soporte cubre hasta la cantidad de usuarios indicada; cada usuario adicional se factura a ${esc(money(t.extraUserPrice))} mensuales más ITBMS.`);
+  }
+  if (hasSupport && t?.supportPlan) {
+    const visits = `Incluye ${t.supportPlan.visitsIncluded} visita(s) en sitio al mes; la visita de mantenimiento preventivo cuenta como una de ellas y las visitas no usadas no se acumulan. Cualquier otra visita en sitio, incluida la que se necesite para atender una falla, es una visita adicional: `;
+    out.push(
+      t.extraVisitPrice
+        ? `${visits}te la cotizamos antes a ${esc(money(t.extraVisitPrice))} más ITBMS y solo la hacemos si la aceptas.`
+        : `${visits}te la cotizamos antes y solo la hacemos si la aceptas.`,
+    );
+  }
+  if (hasConecta) {
+    out.push(
+      "Conecta es un servicio de gestión del enlace por sede: router o firewall y punto de acceso wifi en comodato, monitoreo del enlace y gestión de los reclamos ante tu proveedor de internet. El servicio de internet lo contratas y lo pagas directamente con tu proveedor; Vijor Networks no vende ni revende internet ni garantiza su velocidad.",
+    );
+  }
+  out.push("No incluye la compra de equipos, licencias ni cableado, salvo que figuren en el detalle.");
+  out.push("Contrato de 12 meses con firma electrónica: los precios de esta cotización se mantienen durante los 12 meses del contrato, te avisamos 60 días antes del vencimiento y no renovar no tiene cargo.");
+  out.push("Pago mensual por tarjeta, ACH o Yappy, con factura electrónica.");
+  out.push("Esta cotización no constituye contrato; el servicio inicia con la firma del contrato y la instalación.");
+  return out;
+}
+
+function rowsOf(lines: QuoteLine[]): string {
+  return lines
+    .map(
+      (l) =>
+        `<tr><td>${esc(l.description)}<br><span class="muted small">${l.recurring ? "Mensual" : "Pago único"}</span></td><td class="num">${l.qty}</td><td class="num">${money(l.unitPrice)}</td><td class="num">${money(l.lineTotal)}</td></tr>`,
+    )
+    .join("");
+}
+
+function recipient(q: QuoteView): string {
+  return `<div class="box"><strong>Para:</strong> ${esc(q.company ?? q.contactName)}<br>${esc(q.contactName)}${q.phone ? ` · ${esc(q.phone)}` : ""}${q.email ? ` · ${esc(q.email)}` : ""}</div>`;
+}
+
+function extraVisitHtml(q: QuoteView, rate: string): string {
+  const x = q.extraVisit!;
+  const ticket = x.ticketNumber ?? "de soporte";
+  return `
+<h1>Cotización ${esc(q.number)} · Visita adicional en sitio</h1>
+<p class="muted">Fecha: ${esc(dateLong(q.createdAt))} · Válida hasta: ${esc(dateTimeLong(x.acceptBy))}</p>
+${recipient(q)}
+<h2>Detalle</h2>
+<table><thead><tr><th>Concepto</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Total</th></tr></thead><tbody>${rowsOf(q.lines)}</tbody></table>
+<table class="totals"><tbody>
+  <tr><td></td><td class="num">Subtotal</td><td class="num">${money(q.subtotal)}</td></tr>
+  <tr><td></td><td class="num">ITBMS (${esc(rate)} %)</td><td class="num">${money(q.itbms)}</td></tr>
+  <tr class="grand"><td></td><td class="num">Total (pago único)</td><td class="num">${money(q.total)}</td></tr>
+</tbody></table>
+<h2>Condiciones</h2>
+<ul class="small">
+${[
+  `Visita en sitio adicional a las ${x.visitsIncluded} visita(s) incluida(s) en tu plan este mes, para el ticket ${esc(ticket)}, agendada para el ${esc(dateWithWeekday(x.scheduledAt))}.`,
+  `Precio en dólares (USD), más ITBMS del ${esc(rate)} %. Es un pago único.`,
+  `La hacemos solo si la aceptas antes del ${esc(dateTimeLong(x.acceptBy))}. Si no la aceptas, no la hacemos y seguimos con tu ticket de forma remota.`,
+  "Si la visita se cancela o no se puede hacer, no se cobra.",
+  "Para aceptarla o decirnos que no la necesitas, usa el enlace que te enviamos.",
+]
+  .map(li)
+  .join("\n")}
+</ul>`;
 }
 
 export function quoteHtml(q: QuoteView): string {
-  const rows = q.lines
-    .map(
-      (l) => `<tr><td>${esc(l.description)}<br><span class="muted small">${l.recurring ? "Mensual" : "Pago único"}</span></td><td class="num">${l.qty}</td><td class="num">${money(l.unitPrice)}</td><td class="num">${money(l.lineTotal)}</td></tr>`,
-    )
-    .join("");
+  const rate = pct(q.priceTerms?.itbmsRate ?? "0.07");
+  if (q.kind === "visita_extra" && q.extraVisit) {
+    return page(`Cotización ${q.number}`, extraVisitHtml(q, rate), QUOTE_LEGAL_FOOTER);
+  }
   const body = `
 <h1>Cotización ${esc(q.number)}</h1>
 <p class="muted">Fecha: ${esc(dateLong(q.createdAt))} · Válida hasta: ${esc(dateLong(q.validUntil))}</p>
-<div class="box"><strong>Para:</strong> ${esc(q.company ?? q.contactName)}<br>${esc(q.contactName)}${q.phone ? ` · ${esc(q.phone)}` : ""}${q.email ? ` · ${esc(q.email)}` : ""}</div>
+${recipient(q)}
 <h2>Detalle</h2>
-<table><thead><tr><th>Concepto</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Total</th></tr></thead><tbody>${rows}</tbody></table>
+<table><thead><tr><th>Concepto</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Total</th></tr></thead><tbody>${rowsOf(q.lines)}</tbody></table>
 <table class="totals"><tbody>
   <tr><td></td><td class="num">Subtotal</td><td class="num">${money(q.subtotal)}</td></tr>
   ${Number(q.discount) > 0 ? `<tr><td></td><td class="num">Descuento combo (${esc(q.discountPercent)} % sobre el plan de soporte)</td><td class="num">−${money(q.discount)}</td></tr>` : ""}
-  <tr><td></td><td class="num">ITBMS (7 %)</td><td class="num">${money(q.itbms)}</td></tr>
+  <tr><td></td><td class="num">ITBMS (${esc(rate)} %)</td><td class="num">${money(q.itbms)}</td></tr>
   <tr class="grand"><td></td><td class="num">Primer pago</td><td class="num">${money(q.total)}</td></tr>
   <tr><td></td><td class="num">Mensualidad (ITBMS incluido)</td><td class="num"><strong>${money(q.monthlyTotal)}</strong></td></tr>
 </tbody></table>
 ${q.promoApplied ? `<p class="small">Instalación sin costo por la promoción de primeros clientes, sujeta a contrato de 12 meses.</p>` : ""}
 <h2>Condiciones</h2>
 <ul class="small">
-  <li>Precios en dólares (USD). ITBMS del 7 % incluido donde se indica.</li>
-  <li>El plan de soporte cubre hasta la cantidad de usuarios indicada; cada usuario adicional se factura a ${esc("$15.00")} mensuales.</li>
-  <li>El plan Conecta se cotiza por sede; el enlace de internet se cotiza aparte según la tecnología disponible.</li>
-  <li>No incluye equipos, licencias ni cableado, salvo que figuren en el detalle.</li>
-  <li>Contrato de 12 meses con firma digital. Cobro mensual automático por tarjeta, ACH o Yappy.</li>
-  <li>Esta cotización no constituye contrato; el servicio inicia con la firma del contrato y la instalación.</li>
+${planConditions(q, rate).map(li).join("\n")}
 </ul>
 <p>Para aceptar, usa el enlace que te enviamos o escríbenos al +507 6112-4242.</p>`;
-  return page(`Cotización ${q.number}`, body);
+  return page(`Cotización ${q.number}`, body, QUOTE_LEGAL_FOOTER);
 }

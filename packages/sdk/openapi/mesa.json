@@ -35,7 +35,7 @@
             "bearer": []
           }
         ],
-        "summary": "Visits with their slot, in a date range (default: next 30 days)",
+        "summary": "Visits in a date range (default: next 30 days), filterable by technician, account, ticket and status",
         "tags": [
           "mesa · agenda"
         ]
@@ -94,6 +94,7 @@
             "bearer": []
           }
         ],
+        "summary": "Opening hours, slot starts, holidays and the holiday horizon (holidayWarning: < 183 days left)",
         "tags": [
           "mesa · agenda"
         ]
@@ -111,7 +112,7 @@
             "bearer": []
           }
         ],
-        "summary": "Opening hours, visit slot starts, notice and horizon",
+        "summary": "Opening hours, visit slot starts, notice and horizon (open tickets are re-planned)",
         "tags": [
           "mesa · agenda"
         ]
@@ -133,6 +134,1161 @@
         ],
         "tags": [
           "mesa · agenda"
+        ]
+      },
+      "post": {
+        "operationId": "AdminController_createTechnician_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "mesa · administración"
+        ]
+      }
+    },
+    "/api/v1/tickets": {
+      "get": {
+        "operationId": "TicketsController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The queue: open first, then breached/at-risk SLA, then priority, then the oldest",
+        "tags": [
+          "mesa · tickets"
+        ]
+      },
+      "post": {
+        "operationId": "TicketsController_create_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Manual ticket (ERP; e-mail and phone requests)",
+        "tags": [
+          "mesa · tickets"
+        ]
+      }
+    },
+    "/api/v1/tickets/{id}": {
+      "get": {
+        "operationId": "TicketsController_detail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "mesa · tickets"
+        ]
+      },
+      "patch": {
+        "operationId": "TicketsController_patch_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Correct the classification, subject, site or (admin/coordinador) account",
+        "tags": [
+          "mesa · tickets"
+        ]
+      }
+    },
+    "/api/v1/tickets/{id}/assign": {
+      "post": {
+        "operationId": "TicketsController_assign_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "mesa · tickets"
+        ]
+      }
+    },
+    "/api/v1/tickets/{id}/status": {
+      "post": {
+        "operationId": "TicketsController_status_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "asignado | en_proceso | esperando_cliente (pauses the response clock)",
+        "tags": [
+          "mesa · tickets"
+        ]
+      }
+    },
+    "/api/v1/tickets/{id}/events": {
+      "post": {
+        "operationId": "TicketsController_addEvent_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Staff reply to the customer (mensaje, sent by WhatsApp) or internal note (nota)",
+        "tags": [
+          "mesa · tickets"
+        ]
+      }
+    },
+    "/api/v1/tickets/{id}/resolve": {
+      "post": {
+        "operationId": "TicketsController_resolve_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Resolve: the note stays internal, only customerSummary reaches the customer",
+        "tags": [
+          "mesa · tickets"
+        ]
+      }
+    },
+    "/api/v1/tickets/{id}/close": {
+      "post": {
+        "operationId": "TicketsController_close_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Close a resolved ticket; the body ({note?}) may be omitted",
+        "tags": [
+          "mesa · tickets"
+        ]
+      }
+    },
+    "/api/v1/tickets/{id}/visits": {
+      "post": {
+        "operationId": "TicketsController_scheduleVisit_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "On-site visit on the next on-site business day (first free slot); 409 sin_cupo keeps the attempt in the timeline",
+        "tags": [
+          "mesa · tickets"
+        ]
+      }
+    },
+    "/api/v1/tickets/{id}/security": {
+      "post": {
+        "operationId": "TicketsController_confirmSecurity_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirm a security incident: kind incidente_seguridad, the 72-hour clock and the immediate notice",
+        "tags": [
+          "mesa · tickets"
+        ]
+      },
+      "patch": {
+        "operationId": "TicketsController_updateSecurity_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "mesa · tickets"
+        ]
+      }
+    },
+    "/api/v1/tickets/{id}/security/close": {
+      "post": {
+        "operationId": "TicketsController_closeSecurity_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Close the security follow-up (the customer informed ANTAI, or no personal data); a note is required",
+        "tags": [
+          "mesa · tickets"
+        ]
+      }
+    },
+    "/api/v1/stats/helpdesk": {
+      "get": {
+        "operationId": "TicketsController_stats_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "mesa · tickets"
+        ]
+      }
+    },
+    "/api/v1/sla/policies": {
+      "get": {
+        "operationId": "TicketsController_policies_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "mesa · tickets"
+        ]
+      }
+    },
+    "/api/v1/visits/{id}": {
+      "get": {
+        "operationId": "VisitsController_get_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "mesa · visitas"
+        ]
+      }
+    },
+    "/api/v1/visits/{id}/checkin": {
+      "post": {
+        "operationId": "VisitsController_checkin_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Arrival (device time corrected with the send offset, N4)",
+        "tags": [
+          "mesa · visitas"
+        ]
+      }
+    },
+    "/api/v1/visits/{id}/checkout": {
+      "post": {
+        "operationId": "VisitsController_checkout_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Departure: quota recomputed, an early check-out frees the slot (N32)",
+        "tags": [
+          "mesa · visitas"
+        ]
+      }
+    },
+    "/api/v1/visits/{id}/no-show": {
+      "post": {
+        "operationId": "VisitsController_noShow_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "mesa · visitas"
+        ]
+      }
+    },
+    "/api/v1/visits/{id}/notes": {
+      "post": {
+        "operationId": "VisitsController_note_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "mesa · visitas"
+        ]
+      }
+    },
+    "/api/v1/visits/{id}/photos": {
+      "post": {
+        "operationId": "VisitsController_photo_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Raw image/jpeg|png|webp body (≤ MESA_PHOTO_MAX_BYTES) → Garage bucket fotos",
+        "tags": [
+          "mesa · visitas"
+        ]
+      }
+    },
+    "/api/v1/visits/{id}/photos/{photoId}": {
+      "get": {
+        "operationId": "VisitsController_photoFile_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "photoId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "mesa · visitas"
+        ]
+      }
+    },
+    "/api/v1/visits/{id}/cancel": {
+      "post": {
+        "operationId": "VisitsController_cancel_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a support or preventive visit (the slot is offered again; the body {reason?} may be omitted); pre-sale visits are cancelled from ventas",
+        "tags": [
+          "mesa · visitas"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/visit-quota": {
+      "get": {
+        "operationId": "VisitsController_quota_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Included visits of a Panamá month (default: the current one)",
+        "tags": [
+          "mesa · visitas"
+        ]
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "operationId": "MeController_me_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The technician of the session (null for staff that is not a technician)",
+        "tags": [
+          "mesa · técnico"
+        ]
+      }
+    },
+    "/api/v1/me/visits": {
+      "get": {
+        "operationId": "MeController_meVisits_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Visits of the technician (default today 00:00 Panamá → +7 days), no cancelled ones",
+        "tags": [
+          "mesa · técnico"
+        ]
+      }
+    },
+    "/api/v1/me/tickets": {
+      "get": {
+        "operationId": "MeController_meTickets_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Open tickets assigned to the technician or linked to their visits of the window",
+        "tags": [
+          "mesa · técnico"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/equipment": {
+      "get": {
+        "operationId": "EquipmentController_forAccount_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "mesa · inventario"
+        ]
+      },
+      "post": {
+        "operationId": "EquipmentController_create_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Register equipment (source manual); a clientEventId replay answers the stored response",
+        "tags": [
+          "mesa · inventario"
+        ]
+      }
+    },
+    "/api/v1/equipment/{id}": {
+      "patch": {
+        "operationId": "EquipmentController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Edit or retire equipment",
+        "tags": [
+          "mesa · inventario"
+        ]
+      }
+    },
+    "/api/v1/equipment": {
+      "get": {
+        "operationId": "EquipmentController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "mesa · inventario"
+        ]
+      }
+    },
+    "/api/v1/technicians/{id}": {
+      "put": {
+        "operationId": "AdminController_updateTechnician_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "mesa · administración"
+        ]
+      }
+    },
+    "/api/v1/holidays": {
+      "post": {
+        "operationId": "AdminController_addHoliday_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add a holiday (open tickets are re-planned in the same transaction)",
+        "tags": [
+          "mesa · administración"
+        ]
+      }
+    },
+    "/api/v1/holidays/{day}": {
+      "delete": {
+        "operationId": "AdminController_removeHoliday_v1",
+        "parameters": [
+          {
+            "name": "day",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "mesa · administración"
+        ]
+      }
+    },
+    "/api/v1/status": {
+      "get": {
+        "operationId": "AdminController_status_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "jobsEnabled only says Redis is configured: the in-process sweep always runs",
+        "tags": [
+          "mesa · administración"
+        ]
+      }
+    },
+    "/api/v1/jobs/sweep": {
+      "post": {
+        "operationId": "AdminController_sweep_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One SLA and check-in sweep now (`at` only in dev/test: evaluation as of that instant, simulated)",
+        "tags": [
+          "mesa · administración"
+        ]
+      }
+    },
+    "/api/v1/admin/extra-visits/republish": {
+      "post": {
+        "operationId": "AdminController_republishExtraVisits_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A1: re-emit mesa.visita_extra.requerida for future billable visits never quoted (≤ 100; ventas is idempotent by visit)",
+        "tags": [
+          "mesa · administración"
+        ]
+      }
+    },
+    "/api/v1/jobs/preventive-visits": {
+      "post": {
+        "operationId": "AdminController_preventiveVisits_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Book the monthly preventive visits of a period (default: the current Panamá month)",
+        "tags": [
+          "mesa · administración"
+        ]
+      }
+    },
+    "/api/v1/dev/tickets/{id}/sla/evaluate": {
+      "post": {
+        "operationId": "DevController_evaluate_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Evaluate the SLA of a ticket as of `at` (simulated: true)",
+        "tags": [
+          "mesa · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/dev/visits/{id}/checkin-watch": {
+      "post": {
+        "operationId": "DevController_watch_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Run the missing check-in watch as of `at` (default: scheduled + grace; simulated)",
+        "tags": [
+          "mesa · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/dev/visits/seed": {
+      "post": {
+        "operationId": "DevController_seed_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "A support visit at the first free slot from now, with an SLA-exempt TEST E2E ticket (N39)",
+        "tags": [
+          "mesa · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/dev/tickets/{id}/security/evaluate": {
+      "post": {
+        "operationId": "DevController_evaluateSecurity_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "A1: evaluate the 72-hour security clock of a ticket as of `at` (simulated: true)",
+        "tags": [
+          "mesa · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/dev/visits/{id}/extra-quote/expire": {
+      "post": {
+        "operationId": "DevController_expireExtraQuote_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "A1: run the extra-visit acceptance deadline of a visit as of `at` (default: its deadline)",
+        "tags": [
+          "mesa · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/dev/outbox": {
+      "get": {
+        "operationId": "DevController_outbox_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Newest outbox rows of mesa.* subjects (demo and e2e checks)",
+        "tags": [
+          "mesa · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/stats/kpis": {
+      "get": {
+        "operationId": "StatsController_kpis_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "KPIs of a Panamá month (default: the previous one); a closed month with a snapshot answers source=snapshot",
+        "tags": [
+          "mesa · indicadores"
+        ]
+      }
+    },
+    "/api/v1/sla-breaches": {
+      "get": {
+        "operationId": "StatsController_breaches_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Recorded SLA breaches (default: the last 90 days, newest first, at most 500); simulated ones only on request",
+        "tags": [
+          "mesa · indicadores"
         ]
       }
     },

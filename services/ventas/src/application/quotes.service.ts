@@ -1,30 +1,73 @@
 import { randomBytes } from "node:crypto";
 
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { CotizacionAceptada, CotizacionEnviada } from "@vijor/events";
+import { CotizacionAceptada, CotizacionEnviada, type EventOf, type PriceTerms, SECURITY_CONTACT_ROLE, type VisitaExtraAnulada, type VisitaExtraRequerida, VisitaExtraRechazada } from "@vijor/events";
 import { type AuthUser, type BaseEnv, DB, type Database, ENV, LOGGER, type Logger, OutboxWriter, PdfService, StorageService } from "@vijor/service-kit";
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, type SQL } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
 import { normalizeRuc } from "../domain/contract.js";
-import { randomToken } from "../domain/lead.js";
-import { QUOTE_VALID_DAYS, QuoteError, type QuoteLine, type QuoteRequest, buildQuote } from "../domain/quote.js";
+import { normalizePhone, randomToken } from "../domain/lead.js";
+import { type AddonSnapshot, QUOTE_VALID_DAYS, QuoteError, type QuoteLine, type QuoteRequest, buildQuote, extraVisitAcceptBy, priceTermsOf } from "../domain/quote.js";
 import * as schema from "../infrastructure/db/index.js";
-import { quoteHtml } from "../infrastructure/pdf/quote.html.js";
+import { dateWithWeekday } from "../infrastructure/pdf/layout.js";
+import { type QuoteView, quoteHtml } from "../infrastructure/pdf/quote.html.js";
 
-import { CatalogRmService } from "./catalog-rm.service.js";
-import { ContractsService } from "./contracts.service.js";
-import type { AcceptQuoteBody, QuoteRequestBody } from "./inputs.js";
+import { CatalogRmService, type VentasTx } from "./catalog-rm.service.js";
+import { type AccountDraft, ContractsService } from "./contracts.service.js";
+import type { AcceptQuoteBody, ListQuotesQuery, QuoteRequestBody, RejectExtraVisitBody } from "./inputs.js";
 import { nextNumber } from "./numbering.js";
 import { PipelineService } from "./pipeline.service.js";
 
 type Db = Database<typeof schema>;
-export type VentasEnv = BaseEnv & { PUBLIC_SITE_URL: string };
+export type VentasEnv = BaseEnv & { PUBLIC_SITE_URL: string; EXTRA_VISIT_ACCEPT_LEAD_MIN: number; SIGN_OTP_CHANNELS: Set<string> };
 
 export interface RequestContext {
   ip?: string | undefined;
   userAgent?: string | undefined;
 }
+
+/** The ids an event-driven write carries (C3: the ticket's correlation travels on). */
+export interface EventMeta {
+  correlationId: string;
+  causationId?: string | undefined;
+  occurredAt?: string | undefined;
+}
+
+type QuoteRow = typeof schema.quotes.$inferSelect;
+type LeadRow = typeof schema.leads.$inferSelect;
+
+/** What an extra-visit quote keeps in `quotes.request` (A1 §3.4 step 8). */
+export interface ExtraVisitRequest {
+  kind: "visita_extra";
+  accountId: string;
+  contractId: string;
+  ticketId: string;
+  ticketNumber?: string | undefined;
+  visitId: string;
+  scheduledAt: string;
+  period: string;
+  visitsUsed: number;
+  visitsIncluded: number;
+  company: string | null;
+  contact: { name: string; phone?: string | undefined; email?: string | undefined };
+  correlationId: string;
+  priceSource: "contrato" | "catalogo";
+}
+
+const conflict = (message: string, path = "quote") => new ConflictException({ message, errors: [{ path, message }] });
+
+const MSG = {
+  extraOnPlanAccept: "Esta cotización se acepta con el botón «Aceptar la visita adicional».",
+  preA1: "Esta cotización ya no está vigente. Escríbenos por WhatsApp y te enviamos una actualizada.",
+  planOnExtraAnswer: "Esta cotización se acepta con los datos de tu empresa.",
+  alreadyAccepted: "Ya aceptaste esta visita. Si ya no la necesitas, escríbenos por WhatsApp.",
+  alreadyRejected: "Nos dijiste que no necesitas esta visita. Si cambiaste de idea, escríbenos por WhatsApp y la agendamos de nuevo.",
+  voided: "Esta visita se canceló, así que la cotización ya no aplica.",
+  expired: "Ya pasó el plazo para aceptar esta visita. Si todavía la necesitas, escríbenos por WhatsApp y la agendamos de nuevo.",
+};
+
+const usd = (amount: string) => ({ amount, currency: "USD" as const });
 
 @Injectable()
 export class QuotesService {
@@ -40,15 +83,17 @@ export class QuotesService {
     @Inject(ContractsService) private readonly contracts: ContractsService,
   ) {}
 
-  /** Resolves catalogue snapshots and prices the request (domain). Also used by the ERP preview. */
-  async price(body: QuoteRequestBody, now = new Date()) {
+  /** Resolves catalogue snapshots and prices the request (domain) with its price snapshot (D2). Also used by the ERP preview. */
+  async price(body: QuoteRequestBody, now = new Date()): Promise<{ request: QuoteRequest; totals: ReturnType<typeof buildQuote>; terms: PriceTerms }> {
     const req: QuoteRequest = {};
+    let extraVisitAddon: AddonSnapshot | undefined;
     if (body.supportPlanCode) {
       const plan = await this.catalog.plan(body.supportPlanCode);
       if (!plan || plan.type !== "soporte") throw new BadRequestException({ message: "validation failed", errors: [{ path: "supportPlanCode", message: "plan de soporte desconocido" }] });
       req.supportPlan = plan;
       req.users = body.users ?? plan.maxUsers;
       req.extraUserAddon = await this.catalog.addon("usuario_adicional");
+      extraVisitAddon = await this.catalog.addon("visita_adicional");
     }
     if (body.internetSites && body.internetSites.length > 0) {
       const plans = await this.catalog.plans();
@@ -67,8 +112,11 @@ export class QuotesService {
       }
     }
     if (body.includeInstallation && body.supportPlanCode) req.installationPromo = await this.catalog.installationPromo(now);
+    const slaCredit = await this.catalog.slaCreditRule();
     try {
-      return { request: req, totals: buildQuote(req) };
+      const totals = buildQuote(req);
+      const terms = priceTermsOf(req, { pricedAt: now, extraVisitAddon, slaCredit });
+      return { request: req, totals, terms };
     } catch (err) {
       if (err instanceof QuoteError) throw new BadRequestException({ message: "validation failed", errors: [{ path: "request", message: err.message }] });
       throw err;
@@ -79,7 +127,7 @@ export class QuotesService {
     const lead = await this.db.query.leads.findFirst({ where: eq(schema.leads.id, leadId) });
     if (!lead) throw new NotFoundException(`lead ${leadId} not found`);
     const now = new Date();
-    const { totals } = await this.price(body, now);
+    const { totals, terms } = await this.price(body, now);
     const validUntil = new Date(now.getTime() + (body.validDays ?? QUOTE_VALID_DAYS) * 86_400_000);
     return this.db.transaction(async (tx) => {
       const id = uuidv7();
@@ -91,6 +139,7 @@ export class QuotesService {
           leadId,
           number,
           status: "borrador",
+          kind: "plan",
           request: body,
           lines: totals.lines,
           subtotal: totals.subtotal,
@@ -99,6 +148,7 @@ export class QuotesService {
           total: totals.total,
           monthlyTotal: totals.monthlyTotal,
           promoApplied: totals.promoApplied ?? null,
+          priceTerms: terms,
           validUntil,
           token: randomToken(randomBytes(24)),
           createdBy: actor?.sub ?? "system",
@@ -114,11 +164,15 @@ export class QuotesService {
     return this.db.query.quotes.findFirst({ where: eq(schema.quotes.id, id), with: { lead: true, contract: { columns: { id: true, number: true, status: true } } } });
   }
 
-  list(leadId?: string, limit = 50) {
+  list(q: Partial<ListQuotesQuery> = {}) {
+    const conds: SQL[] = [];
+    if (q.leadId) conds.push(eq(schema.quotes.leadId, q.leadId));
+    if (q.kind) conds.push(eq(schema.quotes.kind, q.kind));
+    if (q.visitId) conds.push(eq(schema.quotes.visitId, q.visitId));
     return this.db.query.quotes.findMany({
-      where: leadId ? eq(schema.quotes.leadId, leadId) : undefined,
+      where: conds.length > 0 ? and(...conds) : undefined,
       orderBy: [desc(schema.quotes.createdAt)],
-      limit,
+      limit: q.limit ?? 50,
       with: { lead: { columns: { id: true, contactName: true, company: true, stage: true } } },
     });
   }
@@ -127,78 +181,299 @@ export class QuotesService {
     return `${this.env.PUBLIC_SITE_URL}/cotizacion/${id}?token=${token}`;
   }
 
-  /** Renders the PDF, stores it, moves the lead to `cotizado`, emits `ventas.cotizacion.enviada` (notificaciones delivers the link). */
-  async send(id: string, actor: AuthUser | undefined) {
-    const q = await this.db.query.quotes.findFirst({ where: eq(schema.quotes.id, id), with: { lead: true } });
-    if (!q) throw new NotFoundException(`quote ${id} not found`);
-    if (q.status === "aceptada") throw new ConflictException("quote already accepted");
-    const html = quoteHtml({
+  // ── sending ────────────────────────────────────────────────────────────────
+
+  private extraOf(q: QuoteRow): ExtraVisitRequest | null {
+    return q.kind === "visita_extra" ? (q.request as ExtraVisitRequest) : null;
+  }
+
+  private viewOf(q: QuoteRow, lead: LeadRow): QuoteView {
+    const x = this.extraOf(q);
+    const lines = q.lines as QuoteLine[];
+    return {
       number: q.number,
       createdAt: q.createdAt,
       validUntil: q.validUntil,
-      company: q.lead.company,
-      contactName: q.lead.contactName,
-      phone: q.lead.phone,
-      email: q.lead.email,
-      lines: q.lines as QuoteLine[],
+      company: x ? x.company : lead.company,
+      contactName: x ? x.contact.name : lead.contactName,
+      phone: x ? (x.contact.phone ?? null) : lead.phone,
+      email: x ? (x.contact.email ?? null) : lead.email,
+      lines,
       subtotal: q.subtotal,
       discount: q.discount,
-      discountPercent: Number(q.discount) > 0 ? "10.00" : "0.00",
+      discountPercent: Number(q.discount) > 0 ? (q.priceTerms?.comboPercent ?? "10.00") : "0.00",
       itbms: q.itbms,
       total: q.total,
       monthlyTotal: q.monthlyTotal,
-      oneTime: (q.lines as QuoteLine[]).filter((l) => !l.recurring).reduce((a, l) => a + Number(l.lineTotal), 0).toFixed(2),
+      oneTime: lines.filter((l) => !l.recurring).reduce((a, l) => a + Number(l.lineTotal), 0).toFixed(2),
       promoApplied: q.promoApplied,
-    });
-    const pdf = await this.pdf.fromHtml(html);
+      kind: q.kind,
+      priceTerms: q.priceTerms ?? null,
+      extraVisit: x ? { ticketNumber: x.ticketNumber ?? null, scheduledAt: new Date(x.scheduledAt), visitsIncluded: x.visitsIncluded, acceptBy: q.validUntil } : null,
+    };
+  }
+
+  private async renderAndStore(q: QuoteRow, lead: LeadRow): Promise<string> {
+    const pdf = await this.pdf.fromHtml(quoteHtml(this.viewOf(q, lead)));
     const key = `quotes/${q.id}/${q.number}.pdf`;
     await this.storage.put("contratos", key, pdf, "application/pdf");
-    return this.db.transaction(async (tx) => {
+    return key;
+  }
+
+  /** ERP: renders the PDF, stores it, moves the lead to `cotizado`, emits `ventas.cotizacion.enviada` (notificaciones delivers the link). */
+  async send(id: string, actor: AuthUser | undefined) {
+    const q = await this.db.query.quotes.findFirst({ where: eq(schema.quotes.id, id), with: { lead: true } });
+    if (!q) throw new NotFoundException(`quote ${id} not found`);
+    if (q.status === "aceptada" || q.status === "rechazada" || q.status === "anulada") throw new ConflictException(`quote is ${q.status}`);
+    const key = await this.renderAndStore(q, q.lead);
+    const x = this.extraOf(q);
+    return this.db.transaction((tx) => this.sendWithin(tx, q, q.lead, key, actor, x ? { correlationId: x.correlationId } : undefined));
+  }
+
+  /** The body of `send()` inside a given transaction (the extra-visit consumer runs it in its own). */
+  async sendWithin(tx: VentasTx, q: QuoteRow, lead: LeadRow, pdfKey: string, actor: AuthUser | undefined, meta: EventMeta | undefined) {
+    const now = new Date();
+    const [row] = await tx
+      .update(schema.quotes)
+      .set({ status: "enviada", pdfKey, sentAt: now, updatedAt: now, updatedBy: actor?.sub ?? (q.kind === "visita_extra" ? "mesa" : "system") })
+      .where(eq(schema.quotes.id, q.id))
+      .returning();
+    await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: q.leadId, kind: "cotizacion_enviada", data: { quoteId: q.id, number: q.number, kind: q.kind } });
+    await this.pipeline.moveStage(tx, q.leadId, "cotizado", { quoteId: q.id });
+    const x = this.extraOf(q);
+    const contact = x
+      ? { name: x.contact.name, ...(x.contact.phone ? { phone: x.contact.phone } : {}), ...(x.contact.email ? { email: x.contact.email } : {}) }
+      : { name: lead.contactName, ...(lead.phone ? { phone: lead.phone } : {}), ...(lead.email ? { email: lead.email } : {}) };
+    const company = x ? x.company : lead.company;
+    await this.outbox.enqueue(
+      tx,
+      CotizacionEnviada,
+      {
+        quoteId: q.id,
+        number: q.number,
+        leadId: q.leadId,
+        contact,
+        ...(company ? { company } : {}),
+        lines: (q.lines as QuoteLine[]).map((l) => ({ code: l.code, description: l.description, qty: l.qty, unitPrice: usd(l.unitPrice), lineTotal: usd(l.lineTotal) })),
+        subtotal: usd(q.subtotal),
+        discount: usd(q.discount),
+        itbms: usd(q.itbms),
+        total: usd(q.total),
+        monthlyTotal: usd(q.monthlyTotal),
+        validUntil: q.validUntil.toISOString(),
+        pdfKey,
+        link: { url: this.publicLink(q.id, q.token) },
+        kind: q.kind,
+        ...(x ? { extraVisit: this.extraRef(x) } : {}),
+      },
+      {
+        actor: actor ? { kind: "user", id: actor.sub } : { kind: "system" },
+        ...(meta ? { correlationId: meta.correlationId, ...(meta.causationId ? { causationId: meta.causationId } : {}) } : {}),
+      },
+    );
+    this.log.info({ quoteId: q.id, number: q.number, kind: q.kind }, "quote sent");
+    return row!;
+  }
+
+  private extraRef(x: ExtraVisitRequest) {
+    return { accountId: x.accountId, ticketId: x.ticketId, ...(x.ticketNumber ? { ticketNumber: x.ticketNumber } : {}), visitId: x.visitId, scheduledAt: x.scheduledAt, visitsIncluded: x.visitsIncluded };
+  }
+
+  // ── extra-visit quotes (A1, D10) ───────────────────────────────────────────
+
+  /** Consumer of `mesa.visita_extra.requerida.v1`: prices the visit from the signed snapshot and sends the quote at once. Idempotent by `visit_id`. */
+  async fromExtraVisit(tx: VentasTx, p: EventOf<typeof VisitaExtraRequerida>["payload"], meta: EventMeta, log: Logger = this.log, now = new Date()) {
+    const lead = await tx.query.leads.findFirst({ where: eq(schema.leads.accountId, p.accountId), orderBy: [asc(schema.leads.createdAt)] });
+    if (!lead) {
+      log.warn({ accountId: p.accountId, visitId: p.visitId }, "extra visit of an account without a ventas lead: not quoted");
+      return null;
+    }
+    const existing = await tx.query.quotes.findFirst({ where: eq(schema.quotes.visitId, p.visitId), columns: { id: true } });
+    if (existing) return null;
+    const contract = await tx.query.contracts.findFirst({ where: and(eq(schema.contracts.leadId, lead.id), eq(schema.contracts.status, "firmado")), orderBy: [desc(schema.contracts.signedAt)] });
+    let price = contract?.priceTerms?.extraVisitPrice;
+    let priceSource: "contrato" | "catalogo" = "contrato";
+    if (!price) {
+      const addon = await this.catalog.addon("visita_adicional", tx);
+      if (addon?.billing === "unico") {
+        price = addon.price;
+        priceSource = "catalogo";
+      }
+    }
+    if (!price) {
+      log.warn({ accountId: p.accountId, visitId: p.visitId }, "extra visit without a one-time price (no signed snapshot, no unico add-on): not quoted");
+      return null;
+    }
+    const itbmsRate = contract?.priceTerms?.itbmsRate ?? "0.07";
+    const draft = (contract?.accountDraft ?? null) as AccountDraft | null;
+    const phone = normalizePhone(draft?.whatsapp) ?? lead.phone ?? undefined;
+    const email = draft?.billingEmail ?? lead.email ?? undefined;
+    const contact = { name: draft?.contacts[0]?.name ?? draft?.legalRepresentative ?? lead.contactName, ...(phone ? { phone } : {}), ...(email ? { email } : {}) };
+    const company = draft?.company ?? lead.company ?? null;
+    const scheduledAt = new Date(p.scheduledAt);
+    const acceptBy = extraVisitAcceptBy(scheduledAt, now, this.env.EXTRA_VISIT_ACCEPT_LEAD_MIN);
+    const note = `ticket ${p.ticketNumber ?? "de soporte"}, ${dateWithWeekday(scheduledAt)}`;
+    const totals = buildQuote({ addons: [{ addon: { code: "visita_adicional", name: "Visita adicional en sitio", price, billing: "unico" }, qty: 1, note }], itbmsRate });
+    const request: ExtraVisitRequest = {
+      kind: "visita_extra",
+      accountId: p.accountId,
+      contractId: p.contractId,
+      ticketId: p.ticketId,
+      ...(p.ticketNumber ? { ticketNumber: p.ticketNumber } : {}),
+      visitId: p.visitId,
+      scheduledAt: p.scheduledAt,
+      period: p.period,
+      visitsUsed: p.visitsUsed,
+      visitsIncluded: p.visitsIncluded,
+      company,
+      contact,
+      correlationId: meta.correlationId,
+      priceSource,
+    };
+    const id = uuidv7();
+    const number = await nextNumber(tx, "COT", now);
+    const [q] = await tx
+      .insert(schema.quotes)
+      .values({
+        id,
+        leadId: lead.id,
+        number,
+        kind: "visita_extra",
+        visitId: p.visitId,
+        status: "borrador",
+        request,
+        lines: totals.lines,
+        subtotal: totals.subtotal,
+        discount: "0.00",
+        itbms: totals.itbms,
+        total: totals.total,
+        monthlyTotal: "0.00",
+        promoApplied: null,
+        priceTerms: { pricedAt: now.toISOString(), currency: "USD", itbmsRate, extraVisitPrice: price },
+        validUntil: acceptBy,
+        token: randomToken(randomBytes(24)),
+        createdBy: "mesa",
+        updatedBy: "mesa",
+      })
+      .returning();
+    await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: lead.id, kind: "cotizacion_creada", data: { quoteId: id, number, kind: "visita_extra", visitId: p.visitId, priceSource } });
+    // the PDF is rendered inside the consumer transaction, as createFromQuote does; a Gotenberg outage → redelivery → DLQ (T-5)
+    const key = await this.renderAndStore(q!, lead);
+    const sent = await this.sendWithin(tx, q!, lead, key, undefined, meta);
+    log.info({ quoteId: id, number, visitId: p.visitId, priceSource, acceptBy: acceptBy.toISOString() }, "extra-visit quote sent");
+    return sent;
+  }
+
+  /** Consumer of `mesa.visita_extra.anulada.v1`: the visit ended without being done → the quote is voided (never billed, P2). */
+  async voidExtraVisit(tx: VentasTx, p: EventOf<typeof VisitaExtraAnulada>["payload"], _meta: EventMeta, log: Logger = this.log, now = new Date()) {
+    const q = await tx.query.quotes.findFirst({ where: eq(schema.quotes.visitId, p.visitId) });
+    if (!q) return null;
+    if (q.status === "rechazada" || q.status === "anulada") return q;
+    const [row] = await tx.update(schema.quotes).set({ status: "anulada", voidedAt: now, voidReason: p.reason, updatedAt: now, updatedBy: "mesa" }).where(eq(schema.quotes.id, q.id)).returning();
+    await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: q.leadId, kind: "visita_extra_anulada", data: { quoteId: q.id, visitId: p.visitId, reason: p.reason } });
+    log.info({ quoteId: q.id, visitId: p.visitId, reason: p.reason }, "extra-visit quote voided");
+    return row!;
+  }
+
+  private async extraForAnswer(id: string, token: string) {
+    const q = await this.db.query.quotes.findFirst({ where: and(eq(schema.quotes.id, id), eq(schema.quotes.token, token)) });
+    if (!q || q.status === "borrador") throw new NotFoundException("quote not found");
+    if (q.kind !== "visita_extra") throw conflict(MSG.planOnExtraAnswer);
+    return q;
+  }
+
+  /** The customer accepts the extra visit on the public page (no legal data, no contract). */
+  async acceptExtraVisit(id: string, token: string, ctx: RequestContext, now = new Date()): Promise<{ status: "aceptada"; alreadyAnswered: boolean }> {
+    const q = await this.extraForAnswer(id, token);
+    const refuse = (s: QuoteRow["status"]) => {
+      if (s === "rechazada") throw conflict(MSG.alreadyRejected);
+      if (s === "anulada") throw conflict(MSG.voided);
+      throw conflict(MSG.expired);
+    };
+    if (q.status === "aceptada") return { status: "aceptada", alreadyAnswered: true };
+    if (q.status !== "enviada") refuse(q.status);
+    if (q.validUntil < now) throw conflict(MSG.expired);
+    const x = this.extraOf(q)!;
+    const done = await this.db.transaction(async (tx) => {
       const [row] = await tx
         .update(schema.quotes)
-        .set({ status: "enviada", pdfKey: key, sentAt: new Date(), updatedAt: new Date(), updatedBy: actor?.sub ?? "system" })
-        .where(eq(schema.quotes.id, id))
-        .returning();
-      await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: q.leadId, kind: "cotizacion_enviada", data: { quoteId: id, number: q.number } });
-      await this.pipeline.moveStage(tx, q.leadId, "cotizado", { quoteId: id });
+        .set({ status: "aceptada", acceptedAt: now, acceptedFrom: { ip: ctx.ip ?? null, userAgent: ctx.userAgent?.slice(0, 300) ?? null }, updatedAt: now, updatedBy: "web" })
+        .where(and(eq(schema.quotes.id, id), eq(schema.quotes.status, "enviada")))
+        .returning({ id: schema.quotes.id });
+      if (!row) return false;
+      await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: q.leadId, kind: "visita_extra_aceptada", data: { quoteId: id, visitId: x.visitId } });
       await this.outbox.enqueue(
         tx,
-        CotizacionEnviada,
-        {
-          quoteId: id,
-          number: q.number,
-          leadId: q.leadId,
-          contact: { name: q.lead.contactName, ...(q.lead.phone ? { phone: q.lead.phone } : {}), ...(q.lead.email ? { email: q.lead.email } : {}) },
-          ...(q.lead.company ? { company: q.lead.company } : {}),
-          lines: (q.lines as QuoteLine[]).map((l) => ({ code: l.code, description: l.description, qty: l.qty, unitPrice: { amount: l.unitPrice, currency: "USD" as const }, lineTotal: { amount: l.lineTotal, currency: "USD" as const } })),
-          subtotal: { amount: q.subtotal, currency: "USD" },
-          discount: { amount: q.discount, currency: "USD" },
-          itbms: { amount: q.itbms, currency: "USD" },
-          total: { amount: q.total, currency: "USD" },
-          monthlyTotal: { amount: q.monthlyTotal, currency: "USD" },
-          validUntil: q.validUntil.toISOString(),
-          pdfKey: key,
-          link: { url: this.publicLink(id, q.token) },
-        },
-        { actor: actor ? { kind: "user", id: actor.sub } : { kind: "system" } },
+        CotizacionAceptada,
+        { quoteId: id, leadId: q.leadId, acceptedAt: now.toISOString(), kind: "visita_extra", accountId: x.accountId, extraVisit: this.extraRef(x), total: usd(q.total) },
+        { correlationId: x.correlationId },
       );
-      this.log.info({ quoteId: id, number: q.number }, "quote sent");
-      return row!;
+      return true;
     });
+    if (!done) {
+      const again = await this.db.query.quotes.findFirst({ where: eq(schema.quotes.id, id), columns: { status: true } });
+      if (again?.status === "aceptada") return { status: "aceptada", alreadyAnswered: true };
+      refuse(again?.status ?? "anulada");
+    }
+    this.log.info({ quoteId: id, visitId: x.visitId }, "extra visit accepted");
+    return { status: "aceptada", alreadyAnswered: false };
+  }
+
+  /** The customer says the extra visit is not needed (mesa cancels it; nothing is billed). */
+  async rejectExtraVisit(id: string, token: string, body: RejectExtraVisitBody, ctx: RequestContext, now = new Date()): Promise<{ status: "rechazada"; alreadyAnswered: boolean }> {
+    const q = await this.extraForAnswer(id, token);
+    const refuse = (s: QuoteRow["status"]) => {
+      if (s === "aceptada") throw conflict(MSG.alreadyAccepted);
+      if (s === "anulada") throw conflict(MSG.voided);
+      throw conflict(MSG.expired);
+    };
+    if (q.status === "rechazada") return { status: "rechazada", alreadyAnswered: true };
+    if (q.status !== "enviada") refuse(q.status);
+    if (q.validUntil < now) throw conflict(MSG.expired);
+    const x = this.extraOf(q)!;
+    const reason = body.reason;
+    const done = await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(schema.quotes)
+        .set({ status: "rechazada", rejectedAt: now, rejectedFrom: { ip: ctx.ip ?? null, userAgent: ctx.userAgent?.slice(0, 300) ?? null, ...(reason ? { reason } : {}) }, updatedAt: now, updatedBy: "web" })
+        .where(and(eq(schema.quotes.id, id), eq(schema.quotes.status, "enviada")))
+        .returning({ id: schema.quotes.id });
+      if (!row) return false;
+      await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: q.leadId, kind: "visita_extra_rechazada", data: { quoteId: id, visitId: x.visitId, ...(reason ? { reason } : {}) } });
+      await this.outbox.enqueue(
+        tx,
+        VisitaExtraRechazada,
+        { quoteId: id, number: q.number, accountId: x.accountId, ticketId: x.ticketId, visitId: x.visitId, rejectedAt: now.toISOString(), ...(reason ? { reason } : {}) },
+        { correlationId: x.correlationId },
+      );
+      return true;
+    });
+    if (!done) {
+      const again = await this.db.query.quotes.findFirst({ where: eq(schema.quotes.id, id), columns: { status: true } });
+      if (again?.status === "rechazada") return { status: "rechazada", alreadyAnswered: true };
+      refuse(again?.status ?? "anulada");
+    }
+    this.log.info({ quoteId: id, visitId: x.visitId }, "extra visit rejected");
+    return { status: "rechazada", alreadyAnswered: false };
   }
 
   // ── public (token) ─────────────────────────────────────────────────────────
 
-  async getPublic(id: string, token: string) {
-    const q = await this.db.query.quotes.findFirst({ where: and(eq(schema.quotes.id, id), eq(schema.quotes.token, token)), with: { lead: { columns: { contactName: true, company: true } }, contract: { columns: { id: true, token: true, status: true } } } });
+  async getPublic(id: string, token: string, now = new Date()) {
+    const q = await this.db.query.quotes.findFirst({
+      where: and(eq(schema.quotes.id, id), eq(schema.quotes.token, token)),
+      with: { lead: { columns: { contactName: true, company: true } }, contract: { columns: { id: true, token: true, status: true } } },
+    });
     if (!q || q.status === "borrador") throw new NotFoundException("quote not found");
-    const expired = q.status === "enviada" && q.validUntil < new Date();
+    const x = this.extraOf(q);
+    const expired = q.status === "enviada" && (q.validUntil < now || (!x && !q.priceTerms));
     return {
       id: q.id,
       number: q.number,
+      kind: q.kind,
       status: expired ? ("vencida" as const) : q.status,
-      company: q.lead.company,
-      contactName: q.lead.contactName,
+      company: x ? x.company : q.lead.company,
+      contactName: x ? x.contact.name : q.lead.contactName,
       lines: q.lines as QuoteLine[],
       subtotal: q.subtotal,
       discount: q.discount,
@@ -209,6 +484,7 @@ export class QuotesService {
       validUntil: q.validUntil.toISOString(),
       hasPdf: !!q.pdfKey,
       contract: q.contract ? { id: q.contract.id, token: q.contract.token, status: q.contract.status } : null,
+      extraVisit: x ? { ticketNumber: x.ticketNumber ?? null, scheduledAt: x.scheduledAt, visitsIncluded: x.visitsIncluded, acceptBy: q.validUntil.toISOString() } : null,
     };
   }
 
@@ -219,34 +495,43 @@ export class QuotesService {
   }
 
   /**
-   * The customer accepted on the public page and gave the legal data (brief §1: no human in the loop).
+   * The customer accepted a plan quote on the public page and gave the legal data (brief §1: no human in the loop).
    * The contract is created and sent for signature in the same transaction.
    */
   async accept(id: string, token: string, body: AcceptQuoteBody, ctx: RequestContext) {
     const q = await this.db.query.quotes.findFirst({ where: and(eq(schema.quotes.id, id), eq(schema.quotes.token, token)), with: { lead: true, contract: { columns: { id: true, token: true } } } });
     if (!q || q.status === "borrador") throw new NotFoundException("quote not found");
+    if (q.kind === "visita_extra") throw conflict(MSG.extraOnPlanAccept);
     if (q.contract) return { contractId: q.contract.id, contractToken: q.contract.token, alreadyAccepted: true };
+    if (!q.priceTerms) throw conflict(MSG.preA1);
     if (q.status !== "enviada") throw new ConflictException(`quote is ${q.status}`);
     if (q.validUntil < new Date()) throw new ConflictException("quote expired");
 
-    const accountDraft = {
+    const contacts: AccountDraft["contacts"] =
+      body.contacts && body.contacts.length > 0
+        ? body.contacts.map((c) => ({ name: c.name, ...(c.role ? { role: c.role } : {}), ...(c.phone ? { phone: c.phone } : {}), ...(c.email ? { email: c.email } : {}), portalAccess: c.portalAccess }))
+        : [{ name: q.lead.contactName, role: "Contacto principal", ...(q.lead.phone ? { phone: q.lead.phone } : {}), email: body.billingEmail, portalAccess: true }];
+    if (body.securityContactEmail) {
+      contacts.push({ name: "Contacto de seguridad y datos personales", role: SECURITY_CONTACT_ROLE, email: body.securityContactEmail, portalAccess: false });
+    }
+    const accountDraft: AccountDraft = {
       company: body.company,
       ruc: normalizeRuc(body.ruc),
       dv: body.dv.trim(),
       legalRepresentative: body.legalRepresentative,
       billingEmail: body.billingEmail,
       whatsapp: body.whatsapp,
-      contacts:
-        body.contacts && body.contacts.length > 0
-          ? body.contacts.map((c) => ({ name: c.name, ...(c.role ? { role: c.role } : {}), ...(c.phone ? { phone: c.phone } : {}), ...(c.email ? { email: c.email } : {}), portalAccess: c.portalAccess }))
-          : [{ name: q.lead.contactName, role: "Contacto principal", ...(q.lead.phone ? { phone: q.lead.phone } : {}), email: body.billingEmail, portalAccess: true }],
+      contacts,
       sites: body.sites.map((s) => ({ name: s.name, address: s.address, onsiteCoverage: true })),
     };
     const now = new Date();
     return this.db.transaction(async (tx) => {
-      await tx.update(schema.quotes).set({ status: "aceptada", acceptedAt: now, acceptedFrom: { ip: ctx.ip ?? null, userAgent: ctx.userAgent ?? null }, updatedAt: now, updatedBy: "web" }).where(eq(schema.quotes.id, id));
+      await tx
+        .update(schema.quotes)
+        .set({ status: "aceptada", acceptedAt: now, acceptedFrom: { ip: ctx.ip ?? null, userAgent: ctx.userAgent?.slice(0, 300) ?? null }, updatedAt: now, updatedBy: "web" })
+        .where(eq(schema.quotes.id, id));
       await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: q.leadId, kind: "cotizacion_aceptada", data: { quoteId: id, company: body.company } });
-      await this.outbox.enqueue(tx, CotizacionAceptada, { quoteId: id, leadId: q.leadId, acceptedAt: now.toISOString() });
+      await this.outbox.enqueue(tx, CotizacionAceptada, { quoteId: id, leadId: q.leadId, acceptedAt: now.toISOString(), kind: "plan" });
       const contract = await this.contracts.createFromQuote(tx, { ...q, lines: q.lines as QuoteLine[] }, accountDraft, now);
       return { contractId: contract.id, contractToken: contract.token, alreadyAccepted: false };
     });

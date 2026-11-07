@@ -130,6 +130,50 @@
         ]
       }
     },
+    "/api/v1/addons": {
+      "get": {
+        "operationId": "CatalogoController_listAddons_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Active add-ons with the price in force and their billing (mensual | unico) — public: the site and the quoter read this",
+        "tags": [
+          "catalogo"
+        ]
+      }
+    },
+    "/api/v1/addons/{code}": {
+      "put": {
+        "operationId": "CatalogoController_upsertAddon_v1",
+        "parameters": [
+          {
+            "name": "code",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create or update an add-on; a price change opens a new price version from now and emits catalogo.addon.actualizado",
+        "tags": [
+          "catalogo"
+        ]
+      }
+    },
     "/api/v1/promotions": {
       "get": {
         "operationId": "CatalogoController_listPromotions_v1",
@@ -184,6 +228,26 @@
         ],
         "tags": [
           "catalogo"
+        ]
+      }
+    },
+    "/api/v1/admin/republish": {
+      "post": {
+        "operationId": "AdminController_republish_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Re-emit every catalogue entity as *.actualizado so other modules rebuild their read models",
+        "tags": [
+          "catalogo · admin"
         ]
       }
     },

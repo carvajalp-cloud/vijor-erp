@@ -30,7 +30,7 @@ export class CatalogRmService {
   }
 
   async applyAddon(tx: VentasTx, p: EventOf<typeof AddonActualizado>["payload"]) {
-    const values = { name: p.name, price: p.price.amount, active: p.active, updatedAt: new Date() };
+    const values = { name: p.name, price: p.price.amount, active: p.active, billing: p.billing ?? ("mensual" as const), updatedAt: new Date() };
     await tx.insert(schema.addonRm).values({ code: p.addonCode, ...values }).onConflictDoUpdate({ target: schema.addonRm.code, set: values });
   }
 
@@ -60,36 +60,42 @@ export class CatalogRmService {
 
   // ── snapshots for the quoter ──────────────────────────────────────────────
 
-  async plan(code: string): Promise<PlanSnapshot | undefined> {
-    const [p] = await this.db.select().from(schema.planRm).where(eq(schema.planRm.code, code));
+  async plan(code: string, tx: VentasTx | Db = this.db): Promise<PlanSnapshot | undefined> {
+    const [p] = await tx.select().from(schema.planRm).where(eq(schema.planRm.code, code));
     if (!p || !p.active) return undefined;
     return { code: p.code, name: p.name, type: p.type, price: Number(p.price).toFixed(2), maxUsers: p.maxUsers, visitsIncluded: p.visitsIncluded, itbmsRate: Number(p.itbmsRate).toFixed(2) };
   }
 
-  async plans(): Promise<PlanSnapshot[]> {
-    const rows = await this.db.select().from(schema.planRm).where(eq(schema.planRm.active, true));
+  async plans(tx: VentasTx | Db = this.db): Promise<PlanSnapshot[]> {
+    const rows = await tx.select().from(schema.planRm).where(eq(schema.planRm.active, true));
     return rows.map((p) => ({ code: p.code, name: p.name, type: p.type, price: Number(p.price).toFixed(2), maxUsers: p.maxUsers, visitsIncluded: p.visitsIncluded, itbmsRate: Number(p.itbmsRate).toFixed(2) }));
   }
 
-  async addon(code: string): Promise<AddonSnapshot | undefined> {
-    const [a] = await this.db.select().from(schema.addonRm).where(eq(schema.addonRm.code, code));
-    return a && a.active ? { code: a.code, name: a.name, price: Number(a.price).toFixed(2) } : undefined;
+  async addon(code: string, tx: VentasTx | Db = this.db): Promise<AddonSnapshot | undefined> {
+    const [a] = await tx.select().from(schema.addonRm).where(eq(schema.addonRm.code, code));
+    return a && a.active ? { code: a.code, name: a.name, price: Number(a.price).toFixed(2), billing: a.billing } : undefined;
   }
 
-  async addons(): Promise<AddonSnapshot[]> {
-    const rows = await this.db.select().from(schema.addonRm).where(eq(schema.addonRm.active, true));
-    return rows.map((a) => ({ code: a.code, name: a.name, price: Number(a.price).toFixed(2) }));
+  async addons(tx: VentasTx | Db = this.db): Promise<AddonSnapshot[]> {
+    const rows = await tx.select().from(schema.addonRm).where(eq(schema.addonRm.active, true));
+    return rows.map((a) => ({ code: a.code, name: a.name, price: Number(a.price).toFixed(2), billing: a.billing }));
   }
 
-  async installationPromo(now = new Date()): Promise<PromoSnapshot | undefined> {
-    const [p] = await this.db.select().from(schema.promoRm).where(eq(schema.promoRm.kind, "instalacion_gratis"));
+  async installationPromo(now = new Date(), tx: VentasTx | Db = this.db): Promise<PromoSnapshot | undefined> {
+    const [p] = await tx.select().from(schema.promoRm).where(eq(schema.promoRm.kind, "instalacion_gratis"));
     if (!p) return undefined;
     const available = p.active && p.startsAt <= now && (!p.endsAt || p.endsAt > now) && p.used < p.cap;
     return { code: p.code, kind: "instalacion_gratis", available, fallbackPrice: Number(p.fallbackPrice).toFixed(2) };
   }
 
-  async comboRule(): Promise<DiscountRuleSnapshot | undefined> {
-    const [r] = await this.db.select().from(schema.discountRm).where(eq(schema.discountRm.kind, "combo_internet"));
+  async comboRule(tx: VentasTx | Db = this.db): Promise<DiscountRuleSnapshot | undefined> {
+    const [r] = await tx.select().from(schema.discountRm).where(eq(schema.discountRm.kind, "combo_internet"));
     return r ? { code: r.code, kind: "combo_internet", percent: Number(r.percent).toFixed(2), active: r.active } : undefined;
+  }
+
+  /** A1 (D2, A-5): the active SLA credit rule, read for every quote and kept in its price snapshot. */
+  async slaCreditRule(tx: VentasTx | Db = this.db): Promise<{ percent: string; capPercent: string | null } | undefined> {
+    const [r] = await tx.select().from(schema.discountRm).where(eq(schema.discountRm.kind, "sla_credit"));
+    return r && r.active ? { percent: Number(r.percent).toFixed(2), capPercent: r.capPercent === null ? null : Number(r.capPercent).toFixed(2) } : undefined;
   }
 }

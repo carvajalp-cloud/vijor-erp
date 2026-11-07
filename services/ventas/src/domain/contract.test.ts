@@ -1,6 +1,27 @@
 import { describe, expect, it } from "vitest";
 
-import { OTP_MAX_ATTEMPTS, formatNumber, generateOtp, hashOtp, normalizeRuc, termEnd, verifyOtp } from "./contract.js";
+import {
+  CONTRACT_TEMPLATE_VERSION,
+  LEGACY_DECLARATIONS_VERSION,
+  OTP_MAX_ATTEMPTS,
+  SIGNER_ID_LABEL,
+  SIGNER_ID_TYPES,
+  formatNumber,
+  generateOtp,
+  hashOtp,
+  normalizeRuc,
+  normalizeSignerId,
+  sha256,
+  signingDeclarations,
+  termEnd,
+  verifyOtp,
+} from "./contract.js";
+
+describe("sha256", () => {
+  it("hex digest of the bytes", () => {
+    expect(sha256(Buffer.from("abc"))).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  });
+});
 
 describe("numbering and term", () => {
   it("formats COT/CON numbers per year", () => {
@@ -38,5 +59,49 @@ describe("RUC", () => {
   it("normalises spacing and case only", () => {
     expect(normalizeRuc(" 155586305-2-2014 ")).toBe("155586305-2-2014");
     expect(normalizeRuc("8-123-456 ")).toBe("8-123-456");
+  });
+});
+
+describe("signer identity (A1, D19)", () => {
+  it("normalises a Panamá cédula and refuses impossible ones", () => {
+    expect(normalizeSignerId("cedula", "8-123-4567")).toBe("8-123-4567");
+    expect(normalizeSignerId("cedula", " pe-12-345 ")).toBe("PE-12-345");
+    expect(normalizeSignerId("cedula", "8--123-456")).toBe("8-123-456");
+    for (const ok of ["E-8-123456", "N-19-1234", "1AV-12-345", "10PI-1-234", "13-1-1"]) expect(normalizeSignerId("cedula", ok)).toBe(ok);
+    for (const bad of ["14-1-1", "0-1-1", "8-123", "8123456", ""]) expect(normalizeSignerId("cedula", bad)).toBeNull();
+  });
+  it("normalises passports and RUCs", () => {
+    expect(normalizeSignerId("pasaporte", "ab12345")).toBe("AB12345");
+    expect(normalizeSignerId("pasaporte", "12")).toBeNull();
+    for (const ok of ["155586305-2-2014", "NT-0001-1234", "8-123-4567"]) expect(normalizeSignerId("ruc", ok)).toBe(ok);
+    expect(normalizeSignerId("ruc", "x")).toBeNull();
+    expect(SIGNER_ID_TYPES.map((t) => SIGNER_ID_LABEL[t])).toEqual(["Cédula", "Pasaporte", "RUC"]);
+  });
+});
+
+describe("signing declarations (A1, D23)", () => {
+  it("the A1 set names both annexes and the remote-access clause", () => {
+    const d = signingDeclarations({ company: "Fase Dos, S.A.", number: "CON-2026-0001", templateVersion: "2026-11-A1" });
+    expect(CONTRACT_TEMPLATE_VERSION).toBe("2026-11-A1");
+    expect(d.version).toBe("2026-11-A1");
+    expect(d.items).toEqual([
+      {
+        key: "aceptacion",
+        text: "He leído el contrato CON-2026-0001 y sus anexos A (acuerdo de confidencialidad) y B (tratamiento de datos personales), y los acepto en nombre de Fase Dos, S.A.. Acepto firmarlos con el código de verificación de un solo uso que recibí.",
+      },
+      { key: "facultades", text: "Declaro que tengo facultades para obligar a Fase Dos, S.A. con esta firma y que los datos de identidad que escribí son verdaderos." },
+      {
+        key: "acceso_remoto",
+        text: "Autorizo expresamente a Vijor Networks, S.A. a acceder de forma remota a los equipos y sistemas de Fase Dos, S.A., con el alcance y las condiciones de la cláusula «Acceso remoto y custodia de credenciales» del contrato.",
+      },
+    ]);
+  });
+  it("contracts issued before A1 get the legacy set", () => {
+    const d = signingDeclarations({ company: "Fase Dos, S.A.", number: "CON-2026-0001", templateVersion: null });
+    expect(d.version).toBe(LEGACY_DECLARATIONS_VERSION);
+    expect(d.items.map((i) => i.key)).toEqual(["aceptacion", "facultades", "acceso_remoto"]);
+    expect(d.items[0]!.text).toContain("el acuerdo de confidencialidad anexo");
+    expect(d.items[2]!.text).toContain("para prestar el servicio contratado");
+    expect(d.items.some((i) => i.text.includes("Anexo B") || i.text.includes("«"))).toBe(false);
   });
 });
