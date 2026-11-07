@@ -118,6 +118,8 @@ export const extraVisitRefSchema = z.object({
   visitId: z.string().uuid(),
   scheduledAt: z.string().datetime({ offset: true }),
   visitsIncluded: z.number().int().nonnegative(),
+  /** Phase 4 (§17 H9), optional: the pre-ITBMS price the customer accepted (the quote's own priceTerms.extraVisitPrice); billing charges it. */
+  unitPrice: moneySchema.optional(),
 });
 
 export const CotizacionEnviada = defineEvent({

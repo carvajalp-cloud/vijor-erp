@@ -1,10 +1,15 @@
 import { z } from "zod";
 
-import { defineEvent, periodSchema } from "./envelope.js";
+import { defineEvent, moneySchema, periodSchema } from "./envelope.js";
+import { priceTermsSchema } from "./ventas.js"; // Phase 4; ventas.ts never imports clientes.ts
 
 const dt = z.string().datetime({ offset: true });
 
 export const contractKindSchema = z.enum(["soporte", "internet"]);
+
+/** Phase 4: how a contract ends; absent = derived by consumers (garantia | no_renovacion | anticipada). */
+export const contractExitSchema = z.enum(["garantia", "no_renovacion", "anticipada", "salida_sla", "incumplimiento_proveedor"]);
+export type ContractExit = z.infer<typeof contractExitSchema>;
 
 export const slaPolicySchema = z.object({
   responseMin: z.number().int().positive(),
@@ -44,7 +49,8 @@ export const CuentaCreada = defineEvent({
 export const ContratoActivado = defineEvent({
   type: "clientes.contrato.activado",
   version: 1,
-  description: "A contract starts: billing, help desk and monitoring learn plan, users and SLA.",
+  description:
+    "A contract starts: billing, help desk and monitoring learn plan, users and SLA. Phase 4: priceTerms/termMonths/templateVersion are the signed snapshot billing uses.",
   payload: z.object({
     accountId: z.string().uuid(),
     contractId: z.string().uuid(),
@@ -63,6 +69,12 @@ export const ContratoActivado = defineEvent({
     planName: z.string().min(1).optional(),
     /** Site names of an internet contract (clientes contracts.sites). */
     sites: z.array(z.string().min(1)).optional(),
+    // Phase 4, optional (v1 kept): pass-through of ventas.contrato.firmado so billing never reads the catalogue
+    priceTerms: priceTermsSchema.optional(),
+    termMonths: z.number().int().positive().optional(),
+    templateVersion: z.string().min(1).max(40).optional(),
+    // §17 M1: the whole signed contract's monthlyTotal (ventas.contrato.firmado.monthlyTotal), same value on every row
+    signedMonthlyTotal: moneySchema.optional(),
   }),
 });
 
@@ -106,6 +118,10 @@ export const ContratoCancelado = defineEvent({
     effectiveAt: z.string().datetime({ offset: true }),
     withinGuarantee: z.boolean(),
     reason: z.string().max(500).optional(),
+    // Phase 4, optional (v1 kept)
+    exit: contractExitSchema.optional(),
+    renewedCount: z.number().int().nonnegative().optional(),
+    number: z.string().min(1).optional(),
   }),
 });
 

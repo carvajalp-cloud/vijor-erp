@@ -10,9 +10,9 @@ PlanActualizado.payload   // payload schema only
 streamNameFor("catalogo") // "VIJOR_CATALOGO"
 ```
 
-Rules: subject `<module>.<entity>.<event>.v<N>` (the `type` regex forbids digits and hyphens: carry a level or a count in the payload, never in the subject); a breaking payload change is a new `v<N+1>` kept alongside the old one for one release; money is a decimal string with 2 dp (`moneySchema`), never a float; dates are ISO-8601 with offset.
+Rules: subject `<module>.<entity>.<event>.v<N>` (the `type` regex forbids digits and hyphens: carry a level or a count in the payload, never in the subject); a breaking payload change is a new `v<N+1>` kept alongside the old one for one release; money is `moneySchema` = `{ amount: "<decimal string with 2 dp>", currency: "USD" }`, never a float and never a bare string (producers wrap with one `usd(x)` helper, consumers read `.amount`); dates are ISO-8601 with offset.
 
-Files: one per producing module (`catalogo.ts`, `ventas.ts`, `clientes.ts`, `mesa.ts`, `monitoreo.ts`, `notificaciones.ts`); `common.ts` holds vocabulary shared by two producers (`equipmentTypeSchema`, used by `mesa.ts` and `monitoreo.ts`, which never import each other); `index.ts` exposes `ALL_EVENTS` (52 events after Phase 3, 55 after Amendment A1) and `EVENTS_BY_SUBJECT` for tooling and tests. `EventMeta` (correlation and causation of the envelope a consumer handles) is a service-local type, not exported here.
+Files: one per producing module (`catalogo.ts`, `ventas.ts`, `clientes.ts`, `mesa.ts`, `monitoreo.ts`, `notificaciones.ts`, `facturacion.ts`); `common.ts` holds vocabulary shared by two producers (`equipmentTypeSchema`, used by `mesa.ts` and `monitoreo.ts`, which never import each other); `index.ts` exposes `ALL_EVENTS` (52 events after Phase 3, 55 after Amendment A1, 66 after Phase 4) and `EVENTS_BY_SUBJECT` for tooling and tests. `EventMeta` (correlation and causation of the envelope a consumer handles) is a service-local type, not exported here.
 
 ## Evolving a v1 payload: additive optional fields only
 
@@ -77,6 +77,35 @@ Event count 52 → **55** (mesa 14 → 16, ventas 10 → 11). New shared symbols
 | `monitoreo.enlace.recuperado.v1` *(additive)* | monitoreo → mesa, notificaciones | + `siteAddress`, `company`, `carrier`, `carrierClaimNumber`, `creditClaim.thresholdMin` (outage above `LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN`: notificaciones asks the carrier for the prorated credit) |
 
 `events.test.ts` keeps one `A1_SAMPLES` payload per A1 subject (apart from the Phase-3 `SAMPLES`), the A1 negatives, and the pre-A1 payloads of every widened subject parsing and round-tripping unchanged.
+
+## Phase 4 events (facturación + cobros)
+
+Event count 55 → **66**: catalogo 7 + ventas 11 + clientes 7 + mesa 16 + monitoreo 11 + notificaciones 3 + **facturacion 11** (stream `VIJOR_FACTURACION`). **No enum value is added to an existing enum** in Phase 4: every change to an existing subject is an optional field, and the new enums (`invoiceKindSchema`, `invoiceLineSourceSchema`, `gatewaySchema`, `paymentChannelSchema`, `chargeModeSchema` = `automatico | manual`, `creditNoteReasonSchema` incl. `credito_sla`, `refundStatusSchema`, `contractExitSchema`) are new. There is no line source for a carrier charge: Conecta is IT management of the customer's own link, never internet resale. Yappy is a payment channel on the invoice page, never an automatic method (`chargeModeSchema` has no `solicitud`).
+
+| Subject | Producer → consumers (durable) | Notes |
+|---|---|---|
+| `facturacion.factura.emitida.v1` | facturacion → notificaciones (`notificaciones-on-facturacion`); later contabilidad, reportes | authorized by the PAC (`cufe`, `pacSimulated`), PDF stored; `number` = `FAC-YYYY-NNNNNN`; `dueDate` = Panamá date shown to people; `charge.mode` `automatico` (card/ACH on file) or `manual`; negative lines = combo / SLA credit |
+| `facturacion.factura.pagada.v1` | facturacion → notificaciones | balance reached 0.00; partial payments emit nothing here |
+| `facturacion.cobro.fallido.v1` | facturacion → notificaciones | automatic attempt rejected; `final` = no more attempts with that method |
+| `facturacion.factura.vencida.v1` | facturacion → notificaciones | `daysOverdue` 3, 7 or 15; at 15 with `serviceInForce` the contract's prior notice (`suspensionAt`), without service a reminder + internal `cobro_sin_servicio`, never a suspension |
+| `facturacion.cuenta.suspendida.v1` | facturacion → clientes (`clientes-on-facturacion`), notificaciones | `reason` `mora`; clientes sets `suspendido`, mesa and monitoreo honour the account status |
+| `facturacion.cuenta.reactivada.v1` | facturacion → clientes, notificaciones | `reason` `pago` or `manual` |
+| `facturacion.nota_credito.emitida.v1` | facturacion → notificaciones | `NC-YYYY-NNNNNN`; `reason` garantia, terminacion, ajuste, credito_sla; optional `refund` |
+| `facturacion.medio_pago.solicitado.v1` | facturacion → notificaciones | tokenized site page to register a card or ACH method |
+| `facturacion.documento_fiscal.rechazado.v1` | facturacion → notificaciones (internal) | PAC rejection (`retryable` false) or 3 technical failures (`retryable` true) |
+| `facturacion.pago.registrado.v1` | facturacion → none now (Phase 6 contabilidad) | every approved payment, partial or total, incl. `retencion`; `feeEstimated`, `itbmsWithheld`, `balanceAfter`; no customer message |
+| `facturacion.reembolso.procesado.v1` | facturacion → notificaciones (internal `reembolso_fallido` only when `rechazado`) | final refund outcome: aprobado, rechazado, manual |
+
+Widened subjects (optional fields only, v1 kept):
+
+| Subject | Phase-4 fields | Consumer |
+|---|---|---|
+| `clientes.contrato.activado.v1` | + `priceTerms` (the signed snapshot, `priceTermsSchema`), `termMonths`, `templateVersion`, `signedMonthlyTotal` (money) | facturacion (`facturacion-on-clientes`) bills only from this snapshot, never from the catalogue |
+| `clientes.contrato.cancelado.v1` | + `exit` (`contractExitSchema`), `renewedCount`, `number` | facturacion (guarantee, termination) |
+| `ventas.cotizacion.enviada.v1`, `ventas.cotizacion.aceptada.v1` | + `extraVisit.unitPrice` (money, before ITBMS: the accepted extra-visit price) | facturacion (`facturacion-on-ventas`) |
+| `notificaciones.*` `correlation` (`correlationRefsSchema`) | + `creditNoteId`, `setupId`, `paymentId`, `suspensionId` (UUIDs) | notificaciones keeps them through `NotifyService.queue` |
+
+facturacion also consumes, unchanged: `clientes.contrato.renovado`, `clientes.cuenta.creada`, `clientes.cuenta.actualizada`, `clientes.usuarios.actualizados` (billed users = max(plan users, counted)), `mesa.sla.incumplido` (simulated ones ignored), `mesa.visita.checkout` (`billableExtra: true` only), `mesa.visita_extra.anulada`, `catalogo.regla_descuento.actualizada` (informational read model) and `notificaciones.mensaje.enviado` (`aviso_suspension` only). `events.test.ts` keeps one `P4_SAMPLES` payload per new subject, the Phase-4 negatives (bare-string money, `chargeMode "solicitud"`, `gateway "efectivo"`, …) and the old payloads of every widened subject round-tripping.
 
 ## Pre-allocated ticket ids (N1)
 

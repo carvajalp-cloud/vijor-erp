@@ -12,6 +12,11 @@ export const correlationRefsSchema = z.object({
   visitId: z.string().uuid().optional(),
   quoteId: z.string().uuid().optional(),
   contractId: z.string().uuid().optional(),
+  // Phase 4 (§17 H6), optional: billing messages keep their document refs through NotifyService.queue's parse
+  creditNoteId: z.string().uuid().optional(),
+  setupId: z.string().uuid().optional(),
+  paymentId: z.string().uuid().optional(),
+  suspensionId: z.string().uuid().optional(),
 });
 
 export const MensajeEnviado = defineEvent({

@@ -5,17 +5,29 @@ import {
   AddonActualizado,
   AlertaCritica,
   ConteoEquiposMensual,
+  CobroFallido,
   ContratoActivado,
+  ContratoCancelado,
   ContratoFirmado,
   ContratoPorVencer,
   CotizacionAceptada,
   CotizacionEnviada,
   CuentaActualizada,
+  CuentaReactivada,
+  CuentaSuspendida,
+  DocumentoFiscalRechazado,
   EVENTS_BY_SUBJECT,
   EnlaceCaido,
   EnlaceRecuperado,
+  FacturaEmitida,
+  FacturaPagada,
+  FacturaVencida,
   IncidenteSeguridadAviso,
   LeadCreado,
+  MedioPagoSolicitado,
+  NotaCreditoEmitida,
+  PagoRegistrado,
+  ReembolsoProcesado,
   PlanActualizado,
   MODULES,
   SECURITY_CONTACT_ROLE,
@@ -27,6 +39,13 @@ import {
   VisitaExtraAnulada,
   VisitaExtraRechazada,
   VisitaExtraRequerida,
+  chargeModeSchema,
+  contractExitSchema,
+  correlationRefsSchema,
+  creditNoteReasonSchema,
+  extraVisitRefSchema,
+  facturacionEvents,
+  gatewaySchema,
   priceTermsSchema,
   streamNameFor,
   ticketKindSchema,
@@ -194,8 +213,8 @@ function sample(subject: string): Record<string, unknown> {
 }
 
 describe("Phase 3 catalogue", () => {
-  it("knows 55 events: 28 of Phases 0–2 + 11 mesa + 11 monitoreo + 2 clientes + 3 of A1 (mesa 2, ventas 1)", () => {
-    expect(ALL_EVENTS.length).toBe(55);
+  it("knows 66 events: 28 of Phases 0–2 + 11 mesa + 11 monitoreo + 2 clientes + 3 of A1 (mesa 2, ventas 1) + 11 facturacion (Phase 4)", () => {
+    expect(ALL_EVENTS.length).toBe(66);
     expect(ALL_EVENTS.filter((e) => e.producer === "mesa")).toHaveLength(16);
     expect(ALL_EVENTS.filter((e) => e.producer === "ventas")).toHaveLength(11);
     expect(ALL_EVENTS.filter((e) => e.producer === "monitoreo")).toHaveLength(11);
@@ -492,5 +511,246 @@ describe("pre-A1 payloads still parse and round-trip (additive optional fields o
       expect(EVENTS_BY_SUBJECT.get(ev.subject)).toBe(ev);
       expect(PRE_A1).toHaveProperty([ev.subject]);
     }
+  });
+});
+
+// ── Phase 4 (CONTRACT §3.3) ──────────────────────────────────────────────────
+
+const INV = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b40";
+const PAY = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b41";
+const NC = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b42";
+const SUS = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b43";
+const SET = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b44";
+const REF = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b45";
+const INVOICE_LINK = { url: "https://vijornetworks.com/factura/abc" };
+
+const P4_SUBJECTS = [
+  "facturacion.factura.emitida.v1",
+  "facturacion.factura.pagada.v1",
+  "facturacion.cobro.fallido.v1",
+  "facturacion.factura.vencida.v1",
+  "facturacion.cuenta.suspendida.v1",
+  "facturacion.cuenta.reactivada.v1",
+  "facturacion.nota_credito.emitida.v1",
+  "facturacion.medio_pago.solicitado.v1",
+  "facturacion.documento_fiscal.rechazado.v1",
+  "facturacion.pago.registrado.v1",
+  "facturacion.reembolso.procesado.v1",
+] as const;
+
+/** One valid payload per Phase-4 subject; money is always `usd("…")`, never a bare string. */
+const P4_SAMPLES: Record<string, unknown> = {
+  "facturacion.factura.emitida.v1": {
+    invoiceId: INV,
+    number: "FAC-2026-000001",
+    fiscalNumber: "FE-01-001-0000000001",
+    accountId: A,
+    company: "Cliente Demo SA",
+    kind: "mensual",
+    period: "2026-12",
+    lines: [
+      { code: "plan:negocio", description: "Plan Negocio (diciembre 2026)", qty: "1", unitPrice: usd("375.00"), amount: usd("375.00"), source: "plan", period: "2026-12" },
+      { code: "conecta:sede", description: "Conecta: gestión de enlace por sede", qty: "1", unitPrice: usd("79.00"), amount: usd("79.00"), source: "conecta", period: "2026-12" },
+      { code: "usuarios_conteo", description: "Usuarios adicionales según conteo (noviembre 2026)", qty: "3", unitPrice: usd("20.00"), amount: usd("60.00"), source: "usuarios_conteo", period: "2026-11" },
+      { code: "combo:negocio", description: "Descuento combo 10 %", qty: "1", unitPrice: usd("-51.40"), amount: usd("-51.40"), source: "combo", period: "2026-12" },
+      { code: "credito_sla:TK-2026-0042", description: "Crédito por SLA (TK-2026-0042)", qty: "1", unitPrice: usd("-37.50"), amount: usd("-37.50"), source: "credito_sla" },
+    ],
+    subtotal: usd("514.00"),
+    discount: usd("88.90"),
+    itbms: usd("29.76"),
+    total: usd("454.86"),
+    balance: usd("454.86"),
+    issuedAt: "2026-12-01T12:00:00.000Z",
+    dueAt: "2026-12-07T05:00:00.000Z",
+    dueDate: "2026-12-06",
+    cufe: "FE-SIM-0123456789ABCDEF",
+    pacSimulated: true,
+    pdfKey: "facturas/FAC-2026-000001.pdf",
+    link: INVOICE_LINK,
+    firstInvoice: false,
+    charge: { mode: "automatico", gateway: "tarjeta", methodLabel: "Visa terminada en 4242" },
+  },
+  "facturacion.factura.pagada.v1": { invoiceId: INV, number: "FAC-2026-000001", accountId: A, paymentId: PAY, channel: "tarjeta", amount: usd("454.86"), paidAt: "2026-12-01T12:05:00.000Z", methodLabel: "Visa terminada en 4242", link: INVOICE_LINK },
+  "facturacion.cobro.fallido.v1": { invoiceId: INV, number: "FAC-2026-000001", accountId: A, paymentId: PAY, gateway: "ach", attempt: 1, amount: usd("454.86"), reason: "Fondos insuficientes", nextAttemptAt: "2026-12-04T12:00:00.000Z", final: false, methodLabel: "ACH Banco Demo ****1234", link: INVOICE_LINK },
+  "facturacion.factura.vencida.v1": { invoiceId: INV, number: "FAC-2026-000001", accountId: A, total: usd("454.86"), balance: usd("454.86"), dueAt: "2026-12-07T05:00:00.000Z", dueDate: "2026-12-06", daysOverdue: 15, serviceInForce: true, suspensionAt: "2026-12-25T13:00:00.000Z", link: INVOICE_LINK },
+  "facturacion.cuenta.suspendida.v1": { accountId: A, suspensionId: SUS, reason: "mora", balance: usd("454.86"), invoices: [{ invoiceId: INV, number: "FAC-2026-000001", balance: usd("454.86") }], suspendedAt: "2026-12-25T13:00:00.000Z", link: INVOICE_LINK },
+  "facturacion.cuenta.reactivada.v1": { accountId: A, suspensionId: SUS, reason: "pago", reactivatedAt: "2026-12-26T15:00:00.000Z" },
+  "facturacion.nota_credito.emitida.v1": {
+    creditNoteId: NC,
+    number: "NC-2026-000001",
+    fiscalNumber: "FE-04-001-0000000001",
+    accountId: A,
+    invoiceId: INV,
+    invoiceNumber: "FAC-2026-000001",
+    reason: "garantia",
+    subtotal: usd("425.10"),
+    itbms: usd("29.76"),
+    total: usd("454.86"),
+    refund: { amount: usd("454.86"), channel: "tarjeta", status: "pendiente", methodLabel: "Visa terminada en 4242" },
+    cufe: "FE-SIM-FEDCBA9876543210",
+    pacSimulated: true,
+    pdfKey: "notas-credito/NC-2026-000001.pdf",
+    link: { url: "https://vijornetworks.com/nota-credito/abc" },
+    issuedAt: "2026-12-10T15:00:00.000Z",
+  },
+  "facturacion.medio_pago.solicitado.v1": { accountId: A, setupId: SET, reason: "alta", link: { url: "https://vijornetworks.com/cobro-automatico/abc" }, expiresAt: "2026-12-31T05:00:00.000Z" },
+  "facturacion.documento_fiscal.rechazado.v1": { docKind: "factura", docId: INV, number: "FAC-2026-000001", accountId: A, company: "Cliente Demo SA", code: "RECHAZO", message: "El RUC del receptor no es válido.", retryable: false, at: "2026-12-01T12:01:00.000Z" },
+  "facturacion.pago.registrado.v1": { paymentId: PAY, invoiceId: INV, invoiceNumber: "FAC-2026-000001", accountId: A, channel: "manual", kind: "retencion", amount: usd("14.88"), feeEstimated: usd("0.00"), itbmsWithheld: usd("14.88"), balanceAfter: usd("439.98"), partial: true, reference: "CERT-RET-2026-77", paidAt: "2026-12-03T15:00:00.000Z" },
+  "facturacion.reembolso.procesado.v1": { refundId: REF, creditNoteId: NC, creditNoteNumber: "NC-2026-000001", paymentId: PAY, accountId: A, company: "Cliente Demo SA", channel: "tarjeta", amount: usd("454.86"), status: "rechazado", error: "La pasarela no permite reembolsar esta transacción.", at: "2026-12-10T15:05:00.000Z" },
+};
+
+function p4(subject: string): Record<string, unknown> {
+  return { ...(P4_SAMPLES[subject] as Record<string, unknown>) };
+}
+
+describe("Phase 4 catalogue", () => {
+  it("facturacion has 11 events and the catalogue 66", () => {
+    expect(Object.keys(facturacionEvents)).toHaveLength(11);
+    expect(ALL_EVENTS.filter((e) => e.producer === "facturacion")).toHaveLength(11);
+    expect(ALL_EVENTS).toHaveLength(66);
+    expect(new Set(ALL_EVENTS.map((e) => e.subject)).size).toBe(66);
+    expect(EVENTS_BY_SUBJECT.size).toBe(66);
+  });
+
+  it("the per-module counts are unchanged except facturacion", () => {
+    const count = (m: string) => ALL_EVENTS.filter((e) => e.producer === m).length;
+    expect([count("catalogo"), count("ventas"), count("clientes"), count("mesa"), count("monitoreo"), count("notificaciones"), count("facturacion")]).toEqual([7, 11, 7, 16, 11, 3, 11]);
+  });
+
+  it("registers every facturacion definition under its subject", () => {
+    expect(EVENTS_BY_SUBJECT.get("facturacion.factura.emitida.v1")).toBeDefined();
+    expect(EVENTS_BY_SUBJECT.get(FacturaEmitida.subject)).toBe(FacturaEmitida);
+    for (const ev of Object.values(facturacionEvents)) expect(EVENTS_BY_SUBJECT.get(ev.subject)).toBe(ev);
+    expect(Object.values(facturacionEvents).map((e) => e.subject).sort()).toEqual([...P4_SUBJECTS].sort());
+    expect(streamNameFor("facturacion")).toBe("VIJOR_FACTURACION");
+  });
+
+  it("has one P4 sample per new subject", () => {
+    expect(Object.keys(P4_SAMPLES).sort()).toEqual([...P4_SUBJECTS].sort());
+  });
+
+  it.each(P4_SUBJECTS)("%s accepts its sample and keeps every field", (subject) => {
+    const def = EVENTS_BY_SUBJECT.get(subject);
+    expect(def).toBeDefined();
+    const env = envelopeFor(subject, P4_SAMPLES[subject]);
+    const r = def?.safeParse(env);
+    expect(r && !r.success ? r.error.issues : []).toEqual([]);
+    expect(r?.success && r.data.payload).toEqual(P4_SAMPLES[subject]);
+    expect(() => def?.parse(env)).not.toThrow();
+  });
+
+  it("FacturaEmitida carries negative combo and SLA-credit lines and qty 1 / 3", () => {
+    const parsed = FacturaEmitida.parse(envelopeFor(FacturaEmitida.subject, P4_SAMPLES[FacturaEmitida.subject]));
+    expect(parsed.payload.lines.map((l) => l.qty)).toEqual(["1", "1", "3", "1", "1"]);
+    expect(parsed.payload.lines.filter((l) => l.amount.amount.startsWith("-")).map((l) => l.source)).toEqual(["combo", "credito_sla"]);
+  });
+
+  it("the other valid variants parse: first invoice with guarantee, manual charge, day-15 without service, credit note without refund", () => {
+    const first = { ...p4(FacturaEmitida.subject), kind: "alta", firstInvoice: true, guaranteeUntil: "2026-12-31T05:00:00.000Z", charge: { mode: "manual" } };
+    expect(parses(FacturaEmitida.subject, first)).toBe(true);
+    const { suspensionAt: _s, ...noService } = p4(FacturaVencida.subject);
+    expect(parses(FacturaVencida.subject, { ...noService, serviceInForce: false })).toBe(true);
+    expect(parses(FacturaVencida.subject, { ...p4(FacturaVencida.subject), daysOverdue: 3 })).toBe(true);
+    const { refund: _r, ...noRefund } = p4(NotaCreditoEmitida.subject);
+    expect(parses(NotaCreditoEmitida.subject, { ...noRefund, reason: "credito_sla" })).toBe(true);
+    expect(parses(CuentaReactivada.subject, { ...p4(CuentaReactivada.subject), reason: "manual" })).toBe(true);
+    expect(parses(CobroFallido.subject, { ...p4(CobroFallido.subject), attempt: 4, final: true })).toBe(true);
+  });
+
+  it("the new enums are exactly the contract's", () => {
+    expect(chargeModeSchema.options).toEqual(["automatico", "manual"]);
+    expect(gatewaySchema.options).toEqual(["tarjeta", "ach", "yappy"]);
+    expect(creditNoteReasonSchema.options).toEqual(["garantia", "terminacion", "ajuste", "credito_sla"]);
+    expect(contractExitSchema.options).toEqual(["garantia", "no_renovacion", "anticipada", "salida_sla", "incumplimiento_proveedor"]);
+  });
+});
+
+describe("Phase 4 negatives", () => {
+  it('FacturaEmitida refuses number "FAC-26-1"', () => {
+    expect(parses(FacturaEmitida.subject, { ...p4(FacturaEmitida.subject), number: "FAC-26-1" })).toBe(false);
+  });
+
+  it("FacturaVencida refuses daysOverdue 5", () => {
+    expect(parses(FacturaVencida.subject, { ...p4(FacturaVencida.subject), daysOverdue: 5 })).toBe(false);
+  });
+
+  it("money without 2 dp and a bare-string amount are refused", () => {
+    expect(parses(FacturaEmitida.subject, { ...p4(FacturaEmitida.subject), total: { amount: "10.5", currency: "USD" } })).toBe(false);
+    expect(parses(FacturaEmitida.subject, { ...p4(FacturaEmitida.subject), total: "10.50" })).toBe(false);
+    expect(parses(FacturaPagada.subject, { ...p4(FacturaPagada.subject), amount: "454.86" })).toBe(false);
+    expect(parses(PagoRegistrado.subject, { ...p4(PagoRegistrado.subject), feeEstimated: "0.00" })).toBe(false);
+  });
+
+  it('chargeMode "solicitud" is refused', () => {
+    expect(chargeModeSchema.safeParse("solicitud").success).toBe(false);
+    expect(parses(FacturaEmitida.subject, { ...p4(FacturaEmitida.subject), charge: { mode: "solicitud" } })).toBe(false);
+  });
+
+  it('gateway "efectivo" is refused', () => {
+    expect(parses(CobroFallido.subject, { ...p4(CobroFallido.subject), gateway: "efectivo" })).toBe(false);
+    expect(parses(FacturaEmitida.subject, { ...p4(FacturaEmitida.subject), charge: { mode: "automatico", gateway: "efectivo" } })).toBe(false);
+  });
+
+  it("CuentaSuspendida refuses an empty invoice list", () => {
+    expect(parses(CuentaSuspendida.subject, { ...p4(CuentaSuspendida.subject), invoices: [] })).toBe(false);
+  });
+
+  it("a link whose url is not a URL is refused", () => {
+    expect(parses(FacturaEmitida.subject, { ...p4(FacturaEmitida.subject), link: { url: "factura/abc" } })).toBe(false);
+    expect(parses(MedioPagoSolicitado.subject, { ...p4(MedioPagoSolicitado.subject), link: { url: "no es un enlace" } })).toBe(false);
+  });
+
+  it("other guards: credit-note number, line qty, line source, empty lines, refund status, payment kind, doc kind", () => {
+    expect(parses(NotaCreditoEmitida.subject, { ...p4(NotaCreditoEmitida.subject), number: "NC-26-1" })).toBe(false);
+    const line = { code: "plan:negocio", description: "Plan", qty: "1.5.0", unitPrice: usd("1.00"), amount: usd("1.00"), source: "plan" };
+    expect(parses(FacturaEmitida.subject, { ...p4(FacturaEmitida.subject), lines: [line] })).toBe(false);
+    expect(parses(FacturaEmitida.subject, { ...p4(FacturaEmitida.subject), lines: [{ ...line, qty: "1", source: "internet" }] })).toBe(false);
+    expect(parses(FacturaEmitida.subject, { ...p4(FacturaEmitida.subject), lines: [] })).toBe(false);
+    expect(parses(ReembolsoProcesado.subject, { ...p4(ReembolsoProcesado.subject), status: "pendiente" })).toBe(false);
+    expect(parses(PagoRegistrado.subject, { ...p4(PagoRegistrado.subject), kind: "efectivo" })).toBe(false);
+    expect(parses(DocumentoFiscalRechazado.subject, { ...p4(DocumentoFiscalRechazado.subject), docKind: "recibo" })).toBe(false);
+    expect(parses(CuentaSuspendida.subject, { ...p4(CuentaSuspendida.subject), reason: "manual" })).toBe(false);
+  });
+});
+
+describe("Phase 4 additive fields round-trip (old payloads still parse)", () => {
+  const PHASE3_ACTIVADO = SAMPLES["clientes.contrato.activado.v1"] as Record<string, unknown>;
+  const A1_CANCELADO = { accountId: A, contractId: T, kind: "soporte", cancelledAt: "2026-11-20T15:00:00.000Z", effectiveAt: "2026-12-01T05:00:00.000Z", withinGuarantee: true, reason: "No era lo que necesitábamos" };
+
+  it("a Phase-3 clientes.contrato.activado without the P4 fields parses unchanged", () => {
+    const r = ContratoActivado.safeParse(envelopeFor(ContratoActivado.subject, PHASE3_ACTIVADO));
+    expect(r.success && r.data.payload).toEqual(PHASE3_ACTIVADO);
+  });
+
+  it("clientes.contrato.activado keeps priceTerms, termMonths, templateVersion and signedMonthlyTotal", () => {
+    const payload = { ...PHASE3_ACTIVADO, kind: "soporte", planCode: "negocio", priceTerms: PRICE_TERMS, termMonths: 12, templateVersion: "2026-11-A1", signedMonthlyTotal: usd("401.25") };
+    const parsed = ContratoActivado.parse(envelopeFor(ContratoActivado.subject, payload));
+    expect(parsed.payload).toEqual(payload);
+    expect(parses(ContratoActivado.subject, { ...payload, signedMonthlyTotal: "401.25" })).toBe(false);
+    expect(parses(ContratoActivado.subject, { ...payload, priceTerms: { ...PRICE_TERMS, extraUserPrice: "20" } })).toBe(false);
+  });
+
+  it("an A1 clientes.contrato.cancelado parses unchanged; with exit, renewedCount and number it keeps them", () => {
+    const r = ContratoCancelado.safeParse(envelopeFor(ContratoCancelado.subject, A1_CANCELADO));
+    expect(r.success && r.data.payload).toEqual(A1_CANCELADO);
+    const p4payload = { ...A1_CANCELADO, withinGuarantee: false, exit: "anticipada", renewedCount: 0, number: "CTR-2026-0010" };
+    expect(ContratoCancelado.parse(envelopeFor(ContratoCancelado.subject, p4payload)).payload).toEqual(p4payload);
+    expect(parses(ContratoCancelado.subject, { ...A1_CANCELADO, exit: "mora" })).toBe(false);
+  });
+
+  it("an A1 ventas.cotizacion.aceptada without extraVisit.unitPrice parses; with it keeps it", () => {
+    const old = A1_SAMPLES["ventas.cotizacion.aceptada.v1"] as Record<string, unknown>;
+    expect(CotizacionAceptada.parse(envelopeFor(CotizacionAceptada.subject, old)).payload).toEqual(old);
+    const withPrice = { ...old, extraVisit: { ...EXTRA_VISIT, unitPrice: usd("40.00") } };
+    expect(CotizacionAceptada.parse(envelopeFor(CotizacionAceptada.subject, withPrice)).payload).toEqual(withPrice);
+    expect(extraVisitRefSchema.parse({ ...EXTRA_VISIT, unitPrice: usd("40.00") }).unitPrice).toEqual(usd("40.00"));
+    expect(extraVisitRefSchema.safeParse({ ...EXTRA_VISIT, unitPrice: "40.00" }).success).toBe(false);
+  });
+
+  it("a notificaciones correlation keeps creditNoteId, setupId, paymentId and suspensionId", () => {
+    const correlation = { accountId: A, invoiceId: INV, creditNoteId: NC, setupId: SET, paymentId: PAY, suspensionId: SUS };
+    expect(correlationRefsSchema.parse(correlation)).toEqual(correlation);
+    expect(correlationRefsSchema.parse({ accountId: A })).toEqual({ accountId: A });
+    expect(correlationRefsSchema.safeParse({ creditNoteId: "nc-1" }).success).toBe(false);
   });
 });
