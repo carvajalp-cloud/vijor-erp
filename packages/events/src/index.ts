@@ -1,23 +1,27 @@
 export * from "./envelope.js";
+export * from "./common.js";
 export * from "./catalogo.js";
 export * from "./ventas.js";
 export * from "./clientes.js";
 export * from "./mesa.js";
+export * from "./monitoreo.js";
 export * from "./notificaciones.js";
 
 import { catalogoEvents } from "./catalogo.js";
 import { clientesEvents } from "./clientes.js";
 import type { EventDefinition } from "./envelope.js";
 import { mesaEvents } from "./mesa.js";
+import { monitoreoEvents } from "./monitoreo.js";
 import { notificacionesEvents } from "./notificaciones.js";
 import { ventasEvents } from "./ventas.js";
 
-/** Every event known to the system, keyed by subject. Phases 0–2; later phases append. */
+/** Every event known to the system, keyed by subject. Phases 0–3; later phases append. */
 export const ALL_EVENTS: readonly EventDefinition[] = [
   ...Object.values(catalogoEvents),
   ...Object.values(ventasEvents),
   ...Object.values(clientesEvents),
   ...Object.values(mesaEvents),
+  ...Object.values(monitoreoEvents),
   ...Object.values(notificacionesEvents),
 ];
 

@@ -1,12 +1,19 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-/** Meta signs webhook bodies with HMAC-SHA256 of the raw body using the app secret: `X-Hub-Signature-256: sha256=<hex>`. */
+import { waId } from "./templates.js";
+
+/**
+ * Meta signs webhook bodies with HMAC-SHA256 of the raw body using the app secret: `X-Hub-Signature-256: sha256=<hex>`.
+ * Fails closed (never throws): anything but 64 hex digits is rejected before the timing-safe comparison, because
+ * `Buffer.from(…, "hex")` stops at the first invalid pair and `timingSafeEqual` throws on a length mismatch (HTTP 500).
+ */
 export function verifyMetaSignature(rawBody: Buffer | string, header: string | undefined, appSecret: string): boolean {
   if (!header?.startsWith("sha256=")) return false;
-  const expected = createHmac("sha256", appSecret).update(rawBody).digest("hex");
   const given = header.slice(7);
-  if (given.length !== expected.length) return false;
-  return timingSafeEqual(Buffer.from(given, "hex"), Buffer.from(expected, "hex"));
+  if (!/^[0-9a-f]{64}$/i.test(given)) return false;
+  const expected = createHmac("sha256", appSecret).update(rawBody).digest();
+  const actual = Buffer.from(given, "hex");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
 export interface InboundMessage {
@@ -63,11 +70,16 @@ export function parseWebhook(payload: unknown): { messages: InboundMessage[]; st
   return { messages, statuses };
 }
 
-/** Phones match loosely: same last 8 digits (Panamá numbers), or exact. */
+/**
+ * Phones match when they are the same WhatsApp id (N24: `waId` adds "507" to a 7–8 digit Panamá number, so the landline
+ * "260-1234" is the Meta id "5072601234" the system itself sends to), or loosely when both were typed with at least
+ * 8 digits and share the last 8 (a Panamá mobile with or without "507", "+" or "00"). The loose rule uses the digits as
+ * typed: the "507" added to a 7-digit number never takes part in it ("260-1234" is not "7260-1234").
+ */
 export function samePhone(a: string | null | undefined, b: string | null | undefined): boolean {
   if (!a || !b) return false;
   const da = a.replace(/\D/g, "");
   const db = b.replace(/\D/g, "");
   if (!da || !db) return false;
-  return da === db || (da.length >= 8 && db.length >= 8 && da.slice(-8) === db.slice(-8));
+  return waId(da) === waId(db) || (da.length >= 8 && db.length >= 8 && da.slice(-8) === db.slice(-8));
 }

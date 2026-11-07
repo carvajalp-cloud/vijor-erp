@@ -8,6 +8,13 @@
       "when": 1794007466722,
       "tag": "0000_chilly_husk",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794040151996,
+      "tag": "0001_parched_big_bertha",
+      "breakpoints": true
     }
   ]
 }

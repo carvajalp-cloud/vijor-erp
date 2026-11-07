@@ -1,4 +1,4 @@
-import NextAuth, { type DefaultSession } from "next-auth";
+import NextAuth, { type DefaultSession, type NextAuthConfig } from "next-auth";
 import type { JWT } from "next-auth/jwt";
 import Keycloak from "next-auth/providers/keycloak";
 
@@ -22,24 +22,29 @@ declare module "next-auth/jwt" {
 const issuer = process.env["AUTH_KEYCLOAK_ISSUER"] ?? "http://localhost:8080/realms/vijor";
 const clientId = process.env["AUTH_KEYCLOAK_ID"] ?? "erp";
 
+const authDebug = process.env["AUTH_DEBUG"] === "true";
+const logger: NonNullable<NextAuthConfig["logger"]> = {
+  error: (error) => {
+    // Auth.js hides the provider's reason behind OAuthCallbackError; the cause chain says what really failed
+    const chain: string[] = [];
+    let e: unknown = error;
+    while (e instanceof Error) {
+      chain.push(`${e.name}: ${e.message}`);
+      e = e.cause;
+    }
+    console.error("[auth][error]", chain.join(" ← "));
+  },
+  warn: (code) => console.warn("[auth][warn]", code),
+};
+// Auth.js installs a given `logger.debug` even with `debug: false`, and its debug output carries the OAuth tokens
+// (access, refresh and id token): only with AUTH_DEBUG=true, never on a shared server.
+if (authDebug) logger.debug = (message, metadata) => console.debug("[auth][debug]", message, metadata ?? "");
+
 /** Keycloak SSO (ADR-0005): public client `erp`, PKCE, roles from the `roles` claim; the access token is forwarded to the services. */
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
-  debug: process.env["AUTH_DEBUG"] === "true",
-  logger: {
-    error: (error) => {
-      // Auth.js hides the provider's reason behind OAuthCallbackError; the cause chain says what really failed
-      const chain: string[] = [];
-      let e: unknown = error;
-      while (e instanceof Error) {
-        chain.push(`${e.name}: ${e.message}`);
-        e = e.cause;
-      }
-      console.error("[auth][error]", chain.join(" ← "));
-    },
-    warn: (code) => console.warn("[auth][warn]", code),
-    debug: (message, metadata) => console.debug("[auth][debug]", message, metadata ?? ""),
-  },
+  debug: authDebug,
+  logger,
   session: { strategy: "jwt" },
   providers: [
     Keycloak({

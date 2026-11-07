@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import type { INestApplication } from "@nestjs/common";
 import { DB, type Database, bootstrapService, loadEnv, outbox } from "@vijor/service-kit";
-import { desc, eq, like, or } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, like, or } from "drizzle-orm";
 import request from "supertest";
 import { v7 as uuidv7 } from "uuid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -25,6 +25,7 @@ let app: INestApplication;
 let db: Database<typeof schema>;
 let notify: NotifyService;
 const PHONE = "50769990001";
+const testStart = new Date();
 
 /** The dev database is shared with the running service, so never assume "the last outbox row is ours": filter by subject and payload. */
 async function lastEvent(subject: string, match: (payload: Record<string, unknown>) => boolean) {
@@ -45,6 +46,8 @@ afterAll(async () => {
   await db.delete(schema.conversations).where(or(eq(schema.conversations.waId, PHONE), like(schema.conversations.waId, "%@test.local")));
   await db.delete(schema.leadRm).where(eq(schema.leadRm.phone, `+${PHONE}`));
   await db.delete(schema.accountRm).where(like(schema.accountRm.company, "TEST %"));
+  // C10: the events this run wrote never reach NATS when the (stopped) service starts again
+  await db.update(outbox).set({ publishedAt: new Date() }).where(and(isNull(outbox.publishedAt), gte(outbox.occurredAt, testStart)));
   await app.close();
 });
 

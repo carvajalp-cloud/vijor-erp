@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import type { ApiResult } from "@/lib/api";
+
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string | undefined; actions?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -7,10 +9,17 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
         <h1 className="text-2xl font-extrabold tracking-tight text-ink">{title}</h1>
         {subtitle ? <p className="mt-1 text-sm text-muted">{subtitle}</p> : null}
       </div>
-      {actions ? <div className="flex gap-2">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
     </div>
   );
 }
+
+const BLUE = "bg-blue-100 text-blue-800";
+const VIOLET = "bg-violet-100 text-violet-800";
+const AMBER = "bg-amber-100 text-amber-800";
+const GREEN = "bg-green-100 text-green-800";
+const SLATE = "bg-slate-100 text-slate-700";
+const RED = "bg-red-100 text-red-800";
 
 const tones: Record<string, string> = {
   nuevo: "bg-slate-100 text-slate-700",
@@ -36,6 +45,39 @@ const tones: Record<string, string> = {
   read: "bg-green-100 text-green-800",
   failed: "bg-red-100 text-red-800",
   received: "bg-violet-100 text-violet-800",
+  // Phase 3: tickets, SLA, visits, monitoring (CONTRACT §9.1)
+  asignado: BLUE,
+  en_sitio: BLUE,
+  confirmada: BLUE,
+  media: BLUE,
+  en_proceso: VIOLET,
+  en_camino: VIOLET,
+  esperando_cliente: AMBER,
+  alta: AMBER,
+  en_riesgo: AMBER,
+  warning: AMBER,
+  extra: AMBER,
+  resuelto: GREEN,
+  hecha: GREEN,
+  cumplido: GREEN,
+  en_curso: GREEN,
+  up: GREEN,
+  cerrado: SLATE,
+  baja: SLATE,
+  pausado: SLATE,
+  exento: SLATE,
+  unknown: SLATE,
+  info: SLATE,
+  retirado: SLATE,
+  desconocido: SLATE,
+  simulado: SLATE,
+  critica: RED,
+  incumplido: RED,
+  no_show: RED,
+  cancelada: RED,
+  down: RED,
+  critical: RED,
+  sin_llegada: RED,
 };
 
 export function Pill({ value, label }: { value: string; label?: string | undefined }) {
@@ -53,5 +95,81 @@ export function Stat({ label, value, hint }: { label: string; value: string | nu
       <p className="mt-1 text-2xl font-extrabold text-brand-dark">{value}</p>
       {hint ? <p className="text-xs text-muted">{hint}</p> : null}
     </div>
+  );
+}
+
+/** Explicit "service down" state (trap #54): a panel never pretends there is nothing to show. */
+export function Unavailable({ what }: { what: string }) {
+  return <p data-testid="unavailable" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">{what}: servicio no disponible en este momento.</p>;
+}
+
+/** What to show when a service answered with an error: no access (403), expired session (401), else `Unavailable`. */
+export function ServiceProblem({ what, status }: { what: string; status: number | null }) {
+  if (status === 403) return <p className="rounded-xl border border-line bg-white p-4 text-sm text-muted">{what}: tu usuario no tiene acceso a esta información.</p>;
+  if (status === 401) return <p className="rounded-xl border border-line bg-white p-4 text-sm text-muted">{what}: tu sesión venció. Sal y vuelve a entrar.</p>;
+  return <Unavailable what={what} />;
+}
+
+/** A white card with an optional title, the building block of the detail pages. */
+export function Panel({ title, children, className = "", testId }: { title?: string | undefined; children: ReactNode; className?: string; testId?: string | undefined }) {
+  return (
+    <section className={`rounded-xl border border-line bg-white p-5 ${className}`} {...(testId ? { "data-testid": testId } : {})}>
+      {title ? <h2 className="font-bold">{title}</h2> : null}
+      {children}
+    </section>
+  );
+}
+
+const BANNER_TONES = {
+  info: "border-blue-200 bg-blue-50 text-blue-900",
+  warning: "border-amber-300 bg-amber-50 text-amber-900",
+  danger: "border-red-300 bg-red-50 text-red-900",
+} as const;
+
+/** A page-level notice (simulated mode, blind link monitoring, holiday list ending…). */
+export function Banner({ tone = "info", children, testId }: { tone?: keyof typeof BANNER_TONES; children: ReactNode; testId?: string | undefined }) {
+  return (
+    <div role="status" className={`rounded-xl border p-4 text-sm ${BANNER_TONES[tone]}`} {...(testId ? { "data-testid": testId } : {})}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A list loaded through `apiResult`: the explicit problem when the call failed (trap #54), a short text when empty, else
+ * the rows. With `limit` (what the call asked for), a full page says that more rows exist (`more`), never silently.
+ */
+export function ResultRows<T>({
+  result,
+  what,
+  empty,
+  limit,
+  more,
+  children,
+}: {
+  result: ApiResult<T[]>;
+  what: string;
+  empty: string;
+  limit?: number | undefined;
+  more?: string | undefined;
+  children: (rows: T[]) => ReactNode;
+}) {
+  if (!result.ok) {
+    return (
+      <div className="mt-3">
+        <ServiceProblem what={what} status={result.status} />
+      </div>
+    );
+  }
+  if (result.data.length === 0) return <p className="mt-2 text-sm text-muted">{empty}</p>;
+  return (
+    <>
+      {children(result.data)}
+      {limit !== undefined && result.data.length >= limit ? (
+        <p className="mt-2 text-xs text-muted" data-testid="list-truncated">
+          {more ?? `Se muestran los primeros ${limit}.`}
+        </p>
+      ) : null}
+    </>
   );
 }

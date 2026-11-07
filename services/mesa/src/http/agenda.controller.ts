@@ -1,23 +1,27 @@
 import { Body, Controller, Get, Inject, Post, Put, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { type AuthUser, CurrentUser, DB, type Database, Roles, ZodValidationPipe } from "@vijor/service-kit";
+import { type AuthUser, CurrentUser, DB, Roles, ZodValidationPipe } from "@vijor/service-kit";
 
 import { AgendaService } from "../application/agenda.service.js";
+import { CalendarService } from "../application/calendar.service.js";
+import type { MesaDb } from "../application/support.js";
+import { TechniciansService } from "../application/technicians.service.js";
+import { VisitsService } from "../application/visits.service.js";
 import type { CalendarConfig } from "../domain/agenda.js";
-import { addDays } from "../domain/time.js";
-import * as schema from "../infrastructure/db/index.js";
 
-import { type BlockBody, blockBody, calendarBody, rangeQuery, unblockBody } from "./dto.js";
-
-type Db = Database<typeof schema>;
+import { type BlockBody, type VisitsQuery, blockBody, calendarBody, unblockBody, visitsQuery } from "./dto.js";
+import type { TechnicianView, VisitView } from "./views.js";
 
 @ApiTags("mesa · agenda")
 @ApiBearerAuth()
 @Controller()
 export class AgendaController {
   constructor(
-    @Inject(DB) private readonly db: Db,
+    @Inject(DB) private readonly db: MesaDb,
     @Inject(AgendaService) private readonly agenda: AgendaService,
+    @Inject(CalendarService) private readonly calendarService: CalendarService,
+    @Inject(VisitsService) private readonly visitsService: VisitsService,
+    @Inject(TechniciansService) private readonly technicianService: TechniciansService,
   ) {}
 
   @Roles("admin", "coordinador", "ventas", "tecnico")
@@ -38,11 +42,9 @@ export class AgendaController {
 
   @Roles("admin", "coordinador", "ventas", "tecnico")
   @Get("visits")
-  @ApiOperation({ summary: "Visits with their slot, in a date range (default: next 30 days)" })
-  visits(@Query(new ZodValidationPipe(rangeQuery)) q: { from?: Date; to?: Date }) {
-    const from = q.from ?? new Date();
-    const to = q.to ?? addDays(from, 30);
-    return this.db.transaction((tx) => this.agenda.listVisits(tx, from, to));
+  @ApiOperation({ summary: "Visits in a date range (default: next 30 days), filterable by technician, account, ticket and status" })
+  visits(@Query(new ZodValidationPipe(visitsQuery)) q: VisitsQuery): Promise<VisitView[]> {
+    return this.db.transaction((tx) => this.visitsService.list(tx, q));
   }
 
   @Roles("admin", "coordinador")
@@ -60,23 +62,21 @@ export class AgendaController {
 
   @Roles("admin", "coordinador", "ventas", "tecnico")
   @Get("calendar")
+  @ApiOperation({ summary: "Opening hours, slot starts, holidays and the holiday horizon (holidayWarning: < 183 days left)" })
   calendar() {
-    return this.db.transaction(async (tx) => {
-      const c = await this.agenda.calendar(tx);
-      return { config: c.cfg, holidays: c.holidayList };
-    });
+    return this.db.transaction((tx) => this.calendarService.view(tx, new Date()));
   }
 
   @Roles("admin")
   @Put("calendar")
-  @ApiOperation({ summary: "Opening hours, visit slot starts, notice and horizon" })
+  @ApiOperation({ summary: "Opening hours, visit slot starts, notice and horizon (open tickets are re-planned)" })
   updateCalendar(@Body(new ZodValidationPipe(calendarBody)) body: CalendarConfig, @CurrentUser() user: AuthUser | undefined) {
-    return this.db.transaction((tx) => this.agenda.updateCalendar(tx, body, user));
+    return this.db.transaction((tx) => this.calendarService.update(tx, body, user));
   }
 
   @Roles("admin", "coordinador", "ventas", "tecnico")
   @Get("technicians")
-  technicians() {
-    return this.db.query.technicians.findMany({ columns: { id: true, name: true, active: true } });
+  technicians(): Promise<TechnicianView[]> {
+    return this.db.transaction((tx) => this.technicianService.list(tx));
   }
 }

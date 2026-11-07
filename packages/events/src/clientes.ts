@@ -1,6 +1,8 @@
 import { z } from "zod";
 
-import { defineEvent } from "./envelope.js";
+import { defineEvent, periodSchema } from "./envelope.js";
+
+const dt = z.string().datetime({ offset: true });
 
 export const contractKindSchema = z.enum(["soporte", "internet"]);
 
@@ -56,6 +58,11 @@ export const ContratoActivado = defineEvent({
     endAt: z.string().datetime({ offset: true }),
     autoRenew: z.boolean(),
     promoCode: z.string().optional(),
+    // Phase 3, optional (v1 kept)
+    number: z.string().min(1).optional(),
+    planName: z.string().min(1).optional(),
+    /** Site names of an internet contract (clientes contracts.sites). */
+    sites: z.array(z.string().min(1)).optional(),
   }),
 });
 
@@ -97,4 +104,69 @@ export const ContratoCancelado = defineEvent({
   }),
 });
 
-export const clientesEvents = { CuentaCreada, ContratoActivado, ContratoPorVencer, ContratoRenovado, ContratoCancelado } as const;
+export const accountStatusSchema = z.enum(["activo", "suspendido", "cancelado"]);
+export const contractStatusSchema = z.enum(["activo", "por_vencer", "renovado", "cancelado"]);
+
+export const contractSnapshotSchema = z.object({
+  contractId: z.string().uuid(),
+  salesContractId: z.string().uuid(),
+  number: z.string().min(1),
+  kind: contractKindSchema,
+  planCode: z.string().min(1),
+  planName: z.string().min(1),
+  users: z.number().int().nonnegative(),
+  visitsIncluded: z.number().int().nonnegative(),
+  slaPolicy: slaPolicySchema,
+  sites: z.array(z.string().min(1)),
+  startAt: dt,
+  endAt: dt,
+  status: contractStatusSchema,
+  effectiveEndAt: dt.optional(),
+});
+
+export const CuentaActualizada = defineEvent({
+  type: "clientes.cuenta.actualizada",
+  version: 1,
+  description:
+    "Snapshot of an account (identity, contacts without credentials, sites, contracts, status) on republish, status change or a new contract for an existing account. Consumers upsert; nobody sends a welcome on it.",
+  payload: z.object({
+    accountId: z.string().uuid(),
+    company: z.string().min(1),
+    ruc: z.string().min(1),
+    dv: z.string().min(1),
+    leadId: z.string().uuid().optional(),
+    billingEmail: z.string().email(),
+    whatsapp: z.string().min(6),
+    status: accountStatusSchema,
+    contacts: z.array(
+      z.object({
+        contactId: z.string().uuid(),
+        name: z.string().min(1),
+        role: z.string().optional(),
+        phone: z.string().optional(),
+        email: z.string().email().optional(),
+        portalAccess: z.boolean(),
+      }),
+    ),
+    sites: z.array(z.object({ siteId: z.string().uuid(), name: z.string().min(1), address: z.string().min(1), onsiteCoverage: z.boolean() })),
+    contracts: z.array(contractSnapshotSchema),
+    reason: z.enum(["republish", "estado", "contrato_nuevo"]),
+  }),
+});
+
+export const UsuariosActualizados = defineEvent({
+  type: "clientes.usuarios.actualizados",
+  version: 1,
+  description: "The monthly device count exceeds the contracted users of the support contract; billing charges the extra users (Phase 4).",
+  payload: z.object({
+    accountId: z.string().uuid(),
+    contractId: z.string().uuid(),
+    period: periodSchema,
+    users: z.number().int().nonnegative(),
+    contractedUsers: z.number().int().nonnegative(),
+    billedUsers: z.number().int().nonnegative(),
+    source: z.enum(["rmm_count", "manual"]),
+  }),
+});
+
+export const clientesEvents = { CuentaCreada, ContratoActivado, ContratoPorVencer, ContratoRenovado, ContratoCancelado, CuentaActualizada, UsuariosActualizados } as const;

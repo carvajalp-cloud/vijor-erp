@@ -25,8 +25,10 @@
     "demo:phase0": "node tools/demo/phase0.mjs",
     "demo:phase1": "node tools/demo/phase1.mjs",
     "demo:phase2": "node tools/demo/phase2.mjs",
+    "demo:phase3": "node tools/demo/phase3.mjs",
     "e2e": "bash tools/e2e/run-e2e.sh",
     "e2e:erp": "bash tools/e2e/run-e2e.sh erp",
+    "e2e:tecnico": "bash tools/e2e/run-e2e.sh tecnico",
     "lighthouse": "bash tools/e2e/run-e2e.sh lighthouse"
   },
   "devDependencies": {

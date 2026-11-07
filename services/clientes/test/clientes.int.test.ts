@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import type { INestApplication } from "@nestjs/common";
 import { DB, type Database, bootstrapService, loadEnv, outbox } from "@vijor/service-kit";
-import { desc, inArray, like } from "drizzle-orm";
+import { and, gte, inArray, isNull, like } from "drizzle-orm";
 import request from "supertest";
 import { v7 as uuidv7 } from "uuid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -18,10 +18,17 @@ delete process.env["REDIS_URL"]; // jobs disabled in tests
 process.env["DATABASE_URL"] ??= "postgresql://clientes:clientes_dev_password@localhost:5432/vijor_clientes";
 process.env["NATS_URL"] ??= "nats://localhost:4222";
 
+const testStart = new Date();
 let app: INestApplication;
 let db: Database<typeof schema>;
 let accounts: AccountsService;
 const COMPANY = "TEST Empresa Onboarding, S.A.";
+
+type OutboxRow = typeof outbox.$inferSelect;
+const payloadOf = (r: OutboxRow) => (r.envelope as { payload: Record<string, unknown> }).payload;
+/** This run's outbox rows about one account (C10: by subject and payload, never "the last row"). */
+const eventsOf = async (accountId: string) =>
+  (await db.select().from(outbox).where(gte(outbox.occurredAt, testStart))).filter((r) => payloadOf(r)["accountId"] === accountId);
 
 beforeAll(async () => {
   const env = loadEnv();
@@ -32,6 +39,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // N31: nothing this run wrote leaves through the relay when the service restarts
+  await db.update(outbox).set({ publishedAt: new Date() }).where(and(isNull(outbox.publishedAt), gte(outbox.occurredAt, testStart)));
   const rows = await db.select({ id: schema.accounts.id }).from(schema.accounts).where(like(schema.accounts.company, "TEST %"));
   if (rows.length > 0) await db.delete(schema.accounts).where(inArray(schema.accounts.id, rows.map((r) => r.id))); // cascades
   await app.close();
@@ -80,10 +89,11 @@ describe("onboarding", () => {
     expect(a.body.contacts[0].keycloakUserId).toMatch(/^sim-/);
     expect(a.body.sites).toHaveLength(1);
     expect(a.body.contracts.map((c: { kind: string }) => c.kind).sort()).toEqual(["internet", "soporte"]);
-    const subjects = (await db.select({ subject: outbox.subject }).from(outbox).orderBy(desc(outbox.occurredAt)).limit(3)).map((r) => r.subject);
-    expect(subjects).toContain("clientes.cuenta.creada.v1");
-    expect(subjects.filter((s) => s === "clientes.contrato.activado.v1")).toHaveLength(2);
-    const created = (await db.select().from(outbox).orderBy(desc(outbox.occurredAt)).limit(3)).find((r) => r.subject === "clientes.cuenta.creada.v1")!;
+    const mine = await eventsOf(accountId);
+    expect(mine.filter((r) => r.subject === "clientes.cuenta.creada.v1")).toHaveLength(1);
+    expect(mine.filter((r) => r.subject === "clientes.contrato.activado.v1")).toHaveLength(2);
+    expect(mine.filter((r) => r.subject === "clientes.cuenta.actualizada.v1")).toHaveLength(0); // a new account: cuenta.creada only
+    const created = mine.find((r) => r.subject === "clientes.cuenta.creada.v1")!;
     expect((created.envelope as { payload: { contacts: { temporaryPassword?: string }[] } }).payload.contacts[0]!.temporaryPassword).toMatch(/^[A-Za-z0-9]{12}$/);
   });
 
@@ -112,7 +122,12 @@ describe("onboarding", () => {
     }
     const after = await request(app.getHttpServer()).get(`/api/v1/accounts/${accountId}`).expect(200);
     expect(after.body.status).toBe("cancelado");
-    const subjects = (await db.select({ subject: outbox.subject }).from(outbox).orderBy(desc(outbox.occurredAt)).limit(2)).map((r) => r.subject);
-    expect(subjects).toEqual(["clientes.contrato.cancelado.v1", "clientes.contrato.cancelado.v1"]);
+    const mine = await eventsOf(accountId);
+    expect(mine.filter((r) => r.subject === "clientes.contrato.cancelado.v1")).toHaveLength(2);
+    // the account-level change reaches mesa, monitoreo and notificaciones once, without credentials (F13.5, trap #45)
+    const updated = mine.filter((r) => r.subject === "clientes.cuenta.actualizada.v1");
+    expect(updated).toHaveLength(1);
+    expect(payloadOf(updated[0]!)).toMatchObject({ accountId, reason: "estado", status: "cancelado" });
+    expect(JSON.stringify(updated[0]!.envelope)).not.toMatch(/temporaryPassword|keycloakUserId/);
   });
 });

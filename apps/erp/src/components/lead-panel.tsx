@@ -13,7 +13,7 @@ export function LeadPanel({ id, stage, ownerId, open }: { id: string; stage: str
       {open ? (
         <div className="rounded-xl border border-line bg-white p-5">
           <h2 className="font-bold">Pipeline</h2>
-          <ActionForm action={updateLeadAction} submitLabel="Guardar" className="mt-3 space-y-3">
+          <ActionForm action={updateLeadAction} submitLabel="Guardar" className="mt-3 space-y-3" resetOnSuccess={false}>
             <input type="hidden" name="id" value={id} />
             <Field label="Etapa" htmlFor="stage">
               <Select id="stage" name="stage" defaultValue={stage} data-testid="stage-select">

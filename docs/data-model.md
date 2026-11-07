@@ -1,5 +1,7 @@
 # Data model per module (proposal)
 
+The diagrams are the Phase-0 proposal; the "Phase N refinements" paragraphs under a module record what was actually built (the authority is each service's `src/infrastructure/db/schema.ts` and its generated migrations in `services/<svc>/drizzle/`).
+
 One Postgres 16 instance, **one database and one role per module** (`vijor_catalogo` / role `catalogo`, …); a role can only connect to its own database. No module ever reads another module's tables — what it needs from others arrives as events and is stored locally as a *read model* (marked `RM` below).
 
 Columns every business table has (omitted from the diagrams): `tenant_id text not null default 'vijor'`, `created_at`, `updated_at` (timestamptz), and on mutable records `created_by`, `updated_by` (Keycloak subject or `system`). Every database also has:
@@ -28,6 +30,8 @@ erDiagram
 
 Notes: `PROMOTION.used` only moves through `ventas.promocion.consumida`; when `used >= cap` the service publishes `catalogo.promocion.agotada`. `CONTENT_FLAG` keys are the promise rows of the brief (`visita_gratis_2h`, `respuesta_remota_2h`, …).
 
+`PLAN.visits_included` is catalogue data: Básico 1, Negocio 1, Empresa 2 on-site visits per month (owner amendment 2026-11-07, `src/seed.ts` and the live catalogue). It travels in `catalogo.plan.actualizado` to ventas, is snapshotted into each signed contract (`clientes` `CONTRACT.visits_included`, `ventas.contrato.firmado.visitsIncluded`) and from there into mesa's `CONTRACT_RM`, so a change never rewrites a signed contract; no code depends on the number.
+
 ## ventas
 
 ```mermaid
@@ -53,6 +57,8 @@ Notes: `PLAN_RM`/`PROMO_RM` are read models from `catalogo.*`. The visit saga: `
 
 Phase 1 additions: `LEAD.details` (jsonb: users, zone, planCode, productSlug, ip, userAgent), `VISIT_REQUEST.token` (capability token for the public status/cancel endpoints), `VISIT_REQUEST.technician_name`, `reject_reason`, `next_available_at`, and `SLOT_RM { uuid id PK  timestamptz start_at UK  int duration_min  uuid technician_id  timestamptz snapshot_at }` — the free pre-sale slots as last published by `mesa.agenda.cupos`, served to the public booking calendar.
 
+Phase 2 additions: read models `PLAN_RM` (full: type, name, price, max_users, visits_included, recommended, active, itbms_rate), `ADDON_RM`, `PROMO_RM`, `DISCOUNT_RM` (fed by `catalogo.*`); `COUNTERS { text kind PK  int year PK  int value }` for COT/CON numbering; `QUOTE` gains `request` (jsonb input), `lines` (jsonb snapshot), `discount`, `monthly_total`, `promo_applied`, `token`, `sent_at`, `accepted_at`, `accepted_from`; `CONTRACT` gains `lead_id`, `plan_name`, `visits_included`, `monthly_total`, `quote_lines` (snapshot), `signed_pdf_key`, `token`, `sent_at`, `signed_at` (`account_draft` carries company, ruc, dv, legalRepresentative, billingEmail, whatsapp, contacts[], sites[]); `SIGNATURE_EVENT` stores `signer_contact`, `user_agent`, `pdf_sha256`, `evidence`; new `OTP_CODE { uuid id PK  uuid contract_id FK  text channel  text to  text code_hash  timestamptz expires_at  int attempts  timestamptz consumed_at }`. `LEAD.owner_id` is the Keycloak subject (text) and `LEAD.account_id` links the won lead to its customer.
+
 ## clientes
 
 ```mermaid
@@ -68,7 +74,11 @@ erDiagram
   CONTRACT_USER_COUNT { uuid id PK  uuid contract_id FK  text period "YYYY-MM"  int counted  int billed  text source "rmm|manual"  bool approved }
 ```
 
+Phase 2 implementation notes: `ACCOUNT` also stores `dv`, `legal_representative`, `lead_id`; `CONTRACT` stores `sales_contract_id` (unique per kind, the onboarding idempotency key), `number`, `plan_name`, `sites` (internet), `monthly_total`, `promo_code`, `term_months`, `notice_sent_at`, `renewed_count`, `cancel_reason`, `pdf_key`; one row per kind (`soporte`, `internet`) per signed contract.
+
 Notes: this is the only module that may say "X is a customer with plan Y". `CONTRACT_USER_COUNT` is fed by `monitoreo.conteo_equipos.mensual`; if `counted > users` of the plan it publishes `clientes.usuarios.actualizados` (billing follows). A 60-day job emits `clientes.contrato.por_vencer`; `auto_renew` emits `clientes.contrato.renovado` at `end_at`.
+
+Phase 3 refinements (no schema change): `CONTRACT_USER_COUNT` (unique `(contract_id, period)`, id generated app-side with uuid v7) is written by `applyDeviceCount` for the newest soporte contract active at the time of the count, with `billed = max(users, counted)` and `source rmm`; `clientes.usuarios.actualizados` is emitted only when `counted > users` and the count changed. `ContratoActivado` now carries `number`, `planName` and `sites`; `clientes.cuenta.actualizada` (a snapshot without credentials) is emitted on `POST /api/v1/admin/republish`, on an account status change (the account becomes `cancelado` only when no contract is in force: outside the 30-day guarantee a cancellation keeps it `activo` until the end of the term, when the daily lifecycle pass closes it) and when a second contract arrives for an existing RUC.
 
 ## mesa
 
@@ -96,7 +106,23 @@ erDiagram
 
 Phase 1 (agenda slice) refinements: `TECH_SLOT` rows exist only for occupied capacity (`reservado|hecho|bloqueado`; kind `bloqueo` for admin blocks) and free slots are computed from `BUSINESS_CALENDAR.weekly` (opening hours, `visitStarts`, duration, notice, horizon) minus `HOLIDAY`; `VISIT.slot_id` is nullable with `ON DELETE SET NULL` and `VISIT.scheduled_at` keeps the date after a cancellation frees the slot; `VISIT.visit_request_id` (unique) links the ventas saga; status gains `cancelada`.
 
-Notes: the SLA clock is pure code (`domain/sla`) over `BUSINESS_CALENDAR` + `HOLIDAY`, paused in `esperando_cliente`; escalations are BullMQ delayed jobs re-planned on every state change; breach writes `TICKET.sla_state.breached` and publishes `mesa.sla.incumplido`. WhatsApp threads map to tickets via `external_ref`.
+Notes: the SLA clock is pure code (`domain/sla`) over `BUSINESS_CALENDAR` + `HOLIDAY`, paused in `esperando_cliente`; breach writes `TICKET.sla_state.breached` and publishes `mesa.sla.incumplido`. WhatsApp threads map to tickets via `external_ref`. Phase 3: an in-process sweep every 60 s (always on, reads `next_sla_check_at <= now()`) takes the decisions; BullMQ delayed jobs (`sla-<ticketId>-<60|90|120>-p<plan>`, `sla-<ticketId>-sitio-p<plan>`, `checkin-watch-<visitId>`) only add precision, so a Redis outage never stops breach detection.
+
+Phase 3 refinements (help desk, `services/mesa/src/infrastructure/db/schema.ts`, migration `0002_*`):
+
+- `COUNTERS { text kind PK  int year PK  int value }` — `TK-YYYY-NNNN` numbering (kind `TK`, year = Panamá local year), a copy of the ventas counter; one sequence for every channel.
+- `MESA_SETTINGS { text key PK  jsonb value }` — replay cutovers `whatsapp_tickets_since` and `monitoreo_events_since`, written once at the first boot (events older than the cutover are skipped, never filtered by age).
+- `SLA_POLICY` (`sla_policies { uuid id PK  text code  int response_minutes  bool onsite_next_business_day }`, unique `(tenant_id, code)`) — the row `estandar` (response 120 min, on-site next business day) is self-seeded at every boot (`onConflictDoNothing`); the escalation levels (60 and 90 business minutes) are code (`STANDARD_POLICY.escalateAt` in `src/domain/sla.ts`), not columns; the response time and on-site rule of the customer's contract override the row per ticket.
+- `ACCOUNT_RM` is split in two read models fed by `clientes.*`: `ACCOUNT_RM { uuid account_id PK  text company  text ruc  text whatsapp  text billing_email  jsonb contacts "contactId, name, role?, phone?, email? (never credentials)"  jsonb sites "siteId, name, address, onsiteCoverage"  text status  timestamptz last_event_at }` and `CONTRACT_RM { uuid contract_id PK  uuid account_id  text kind "soporte|internet"  text number  text plan_code  text plan_name  int users  int visits_included  jsonb sla_policy  jsonb sites  timestamptz start_at  timestamptz end_at  text status  timestamptz effective_end_at  timestamptz last_event_at }` — one row per contract; SLA, included visits and the contract id are resolved at read time (active contract at `t` = activo|por_vencer|renovado, started, not ended); upserts are guarded by `last_event_at` and a cancelled contract is never revived.
+- `TICKET` (the table, like `TICKET_EVENT`, `EQUIPMENT` and `VISIT_QUOTA`, is created by `0002`; the Phase-1 slice only had the agenda) extra columns: `subject`, `correlation_id`, `contract_id`, `site_id`, `description`, `requester_name|phone|email`, `contact_id`, `customer_whatsapp`, `conversation_id`, `notify_customer` (customer-facing ticket messages only when true), `classification jsonb {rule, auto, overriddenBy?}`, `link jsonb {monitorId, incidentId, target, siteName?, downAt, upAt?, downtimeMin?}`, `opened_at` (SLA base instant: `min(receivedAt, now)` for WhatsApp), `sla_policy_code`, `sla_exempt` (preventive and dev-seeded tickets), `sla_clock_starts_at`, `resolved_by`, `paused_since`, `next_sla_check_at`, `resolution_note` (internal), `customer_summary` (the only text the customer gets); `sla_state jsonb {plan, escalated{level: at}, breached{respuesta?, sitio?}, lastAckAt?, simulated?, unpublished?, …}`. `external_ref` is prefixed — `conversation:<id>`, `rmm:<alertId>`, `backup:<agentId>`, `link:<incidentId>`, `preventiva:<accountId>:<YYYY-MM>` — and unique among open tickets (partial index `tickets_open_ref_uq` + advisory lock 7301). Monitoring tickets are inserted with the id pre-allocated by monitoreo.
+- `TICKET_EVENT` kinds `mensaje|nota|estado|escalado|sla|visita|sistema|adjunto`, `direction in|out|internal`, `author_kind cliente|staff|sistema`, `author_name`, and `dedupe_key` (unique): `wa:<messageId>`, `pwa:<clientEventId>`, `sla:<ticketId>:e<level>`, `sla:<ticketId>:breach:<kind>`, `backup:<agentId>:<checkId>`, `watch:<visitId>` — the business audit trail of the ticket.
+- `VISIT` new columns (`ticket_id`, there since Phase 1, gains its foreign key to `tickets`): `technician_id` (kept after a cancellation deletes the slot; back-filled from `tech_slots`), `site_id`, `period` (Panamá `YYYY-MM` of `scheduled_at`, the quota bucket; null for preventa), `checkin_device_at`, `checkin_received_at`, `checkout_geo`, `checkout_device_at`, `checkout_received_at`, `summary`, `notes`, `sin_checkin_alerted_at`, `cancel_reason`. Stored check-in/out instants are the device time corrected with the send offset and clamped (`clamp(at + (receivedAt − sentAt), created_at, receivedAt)`); an early check-out deletes the future slot row so demos and tests never consume public capacity.
+- `VISIT_PHOTO { uuid id PK  uuid visit_id FK  uuid client_event_id UK  text key "visits/<visitId>/<clientEventId>.<jpg|png|webp>"  text content_type  int bytes  timestamptz taken_at }` — the bytes live in the Garage bucket `fotos` (≤ 5 MiB per photo).
+- `VISIT_QUOTA` (`visit_quotas`, unique `(account_id, period)`, plus `contract_id` and `extra_used`): `included` is the soporte contract's `visits_included` at scheduling; `used`/`extra_used` are **recomputed from `visits` at every check-out**, never incremented. "Committed" (non-extra soporte/preventiva visits of the Panamá month that are not cancelada/no_show) is computed from `visits`; a new support visit is `billable_extra` when committed ≥ included; no rollover, preventa never counts, the preventive visit counts.
+- `EQUIPMENT` normalized columns `hostname_norm`, `serial_norm`, plus `site_id`, `os`, `source manual|rmm`, `note`; status `activo|retirado|desconocido` (an RMM row absent from a snapshot becomes `desconocido`, never deleted); partial unique `(account_id, asset_id)` and `(account_id, serial_norm)` + advisory lock 7302; RMM items match by asset id, then serial, then hostname.
+- `CLIENT_COMMAND` (`client_commands { uuid client_event_id PK  text op "checkin|checkout|no_show|visit_note|photo|ticket_status|ticket_resolve|ticket_event|equipment_create|equipment_update"  uuid target_id  uuid technician_id  text actor_sub  timestamptz device_at  timestamptz received_at  int status_code  jsonb response }`) — claim-first idempotency ledger of every command carrying a `clientEventId` (PWA offline queue, ERP); a replay returns the stored status and body with `Idempotent-Replayed: true`, the same id with another op or target is a 409.
+- `TECHNICIAN.email` (unique, lowercase) is the anchor that links a Keycloak user (`keycloak_user_id` back-filled); the default technician carries `MESA_DEFAULT_TECHNICIAN_EMAIL`. Single technician capacity in Phase 3 (multi-technician scheduling deferred).
+- Preventive visits (F7) are a `VISIT` of kind `preventiva` plus a `TICKET` with `external_ref preventiva:<accountId>:<YYYY-MM>` (`sla_exempt`), booked once per account and Panamá month for accounts whose support contract started before that month. The automatic runs (cron on day 1 and the hourly catch-up on Panamá days 1–7) skip accounts whose company starts with `TEST ` (test fixtures); `POST /api/v1/jobs/preventive-visits {period, accountId}` always runs. An account created during a month (for example each `pnpm demo:phase3` account) is booked from the next month on.
 
 ## monitoreo
 
@@ -121,6 +147,20 @@ erDiagram
 
 Notes: everything inbound goes through `webhook_inbox` keyed by the RMM id. The monthly count job runs on day 1 and publishes `monitoreo.conteo_equipos.mensual` per account.
 
+Phase 3 refinements (new service, `services/monitoreo/src/infrastructure/db/schema.ts`, migration `0000_*`):
+
+- `ACCOUNT_RM { uuid account_id PK  text company  text whatsapp  jsonb sites  text status  text rmm_client_id UK  text inventory_hash  timestamptz last_event_at }` — fed by `clientes.cuenta.creada|actualizada`; `inventory_hash` (sha256 of the sorted agent snapshot) gates `monitoreo.inventario.actualizado`.
+- `CONTRACT_RM { uuid contract_id PK  uuid account_id  text kind "soporte|internet"  jsonb sites "site names"  text status  timestamptz effective_end_at  timestamptz last_event_at }` — the internet sites of each account (sites without an active link monitor are listed as `unmonitoredInternetSites`) and the end of service (probes stop for accounts that are not `activo` or whose internet contract ended).
+- `AGENT` adds `monitoring_type server|workstation`, `serial`, `site_name`, `simulated`, `retired_at`; `counted_for_billing` defaults on insert to `monitoring_type !== 'server'` (ERP override); an agent without `account_id` is unmapped and never counted.
+- `ALERT.ticket_ref` — the mesa ticket id pre-allocated when `monitoreo.alerta.critica` is emitted (null = no ticket: warning/info or an account that is not activo); plus `account_id`, `resolved_emitted_at`, `simulated`, `raw`.
+- `DEVICE_COUNT` (`device_counts`, unique `(account_id, period)`) adds `window_end` and `payload_hash`: an event is emitted only when the row is new or the hash changed.
+- `BACKUP_STATUS` (one row per agent) adds `account_id`, `consecutive_failures`, `simulated` and `failure_ticket_ref` — the ticket id of the current failure episode (kept while it fails, cleared when the backup is healthy again).
+- `LINK_MONITOR` adds `site_name`, `site_address`, `method http|tcp`, the thresholds `failure_threshold` (3) and `recovery_threshold` (2), `consecutive_failures`, `consecutive_successes`, `first_failure_at`, `status up|down|unknown`, `last_probe_at`, `last_error`, `last_latency_ms`, the carrier columns `carrier_name`, `carrier_email`, `carrier_phone`, `circuit_id`, and `active` (soft delete); one active monitor per (site, target).
+- `LINK_INCIDENT` adds `account_id`, `site_id`, `detected_at`, `ticket_ref` (pre-allocated mesa ticket id), `carrier_claim_sent` (the claim was requested, to the carrier or to `NOTIF_INTERNAL_EMAIL` when the monitor has no carrier e-mail) and `reopened_count` (a down within `LINK_FLAP_WINDOW_MIN` of a recovery reopens the incident: no new notice or claim); one open incident per monitor (`up_at is null`).
+- `JOB_RUN { text job PK  text run_key PK  timestamptz started_at  timestamptz finished_at  jsonb result }` — once-per-key markers of the catch-up runs (backup check per Panamá day).
+- `MONITOREO_SETTINGS { text key PK  jsonb value }` — `probe_control`: the control-target state of the probe loop (failed runs, blind since), behind `monitoreo.sondeo.estado`.
+- **Deferred**: the `PATCH_RUN` and `ACCESS_LOG` tables (their events are defined, produced only by the real RMM adapter) and the `icmp` probe method (needs `CAP_NET_RAW`; probes are `http|tcp` from the monitoreo host).
+
 ## notificaciones
 
 ```mermaid
@@ -136,6 +176,8 @@ erDiagram
 ```
 
 Notes: an inbound WhatsApp message finds its `CONVERSATION` by phone; known customer → `mesa` ticket (new or the open one); unknown → `ventas` lead. Outbound respects Meta's 24-hour window (template vs free text). Grafana alerts arrive as a webhook and go out to the administrator.
+
+Phase 3 refinements (migration `0001_*`): `MESSAGE.dedupe_key` (unique, nullable; null for Phase-2 messages) — the business idempotency key of every help-desk, visit and link message (`ticket_abierto:<ticketId>`, `ticket_escalado:<ticketId>:<level>:<channel>`, `enlace_caido:<incidentId>`, …), so a redelivered or replayed event never sends twice; `queue()` validates `correlation` (UUIDs only) before inserting. New `SETTINGS { text key PK  jsonb value }` with the replay cutover `monitoreo_events_since`. `TEMPLATE.wa_template_name` is seeded for the proactive customer templates (Meta-approved templates are needed before real mode; sending them outside the 24-hour window is not built yet). `CONVERSATION.open_ticket_id` is set on `mesa.ticket.creado` (and when mesa adopts the conversation of a manual ticket) and cleared on resuelto/cerrado; `ACCOUNT_RM` also takes `status` from `clientes.cuenta.actualizada`.
 
 ## facturacion
 

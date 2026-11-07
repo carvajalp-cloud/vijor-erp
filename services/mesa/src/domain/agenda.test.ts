@@ -1,8 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_CALENDAR, candidateSlots, freeSlots, isBusinessDay, isCandidate, nextFree } from "./agenda.js";
+import {
+  DEFAULT_CALENDAR,
+  HOLIDAYS_SEEDED_UNTIL_KEY,
+  HOLIDAY_WARNING_DAYS,
+  SLOT_KINDS,
+  candidateSlots,
+  freeSlots,
+  holidayStatus,
+  holidaysToSeed,
+  isBusinessDay,
+  isCandidate,
+  nextFree,
+} from "./agenda.js";
 import { PANAMA_HOLIDAYS } from "./holidays-pa.js";
-import { fromPanama, panamaDay, toPanama } from "./time.js";
+import { addDays, fromPanama, panamaDay, parseHHMM, toPanama } from "./time.js";
 
 const holidays = new Set(PANAMA_HOLIDAYS.map((h) => h.day));
 // Thursday 2026-11-12 10:30 Panamá
@@ -68,5 +80,103 @@ describe("free slots and booking checks", () => {
     expect(isBusinessDay(fromPanama(2026, 11, 14, 9, 0), DEFAULT_CALENDAR, holidays)).toBe(true);
     expect(isBusinessDay(fromPanama(2026, 11, 15, 9, 0), DEFAULT_CALENDAR, holidays)).toBe(false);
     expect(isBusinessDay(fromPanama(2026, 11, 10, 9, 0), DEFAULT_CALENDAR, holidays)).toBe(false);
+  });
+});
+
+describe("per-kind notice and earliest start (Phase 3, §6.2)", () => {
+  const fmt = (d: Date | undefined): string => {
+    if (!d) return "none";
+    const p = toPanama(d);
+    return `${panamaDay(d)} ${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
+  };
+
+  it("C1 Thu 12-Nov 16:00 + earliest Fri 08:00 → Fri 08:00 (the 20 h notice alone gives 13:00)", () => {
+    const at = fromPanama(2026, 11, 12, 16, 0);
+    expect(fmt(candidateSlots(DEFAULT_CALENDAR, holidays, at)[0])).toBe("2026-11-13 13:00");
+    expect(fmt(candidateSlots(DEFAULT_CALENDAR, holidays, at, { noticeHours: 0, earliest: fromPanama(2026, 11, 13, 8, 0) })[0])).toBe("2026-11-13 08:00");
+  });
+
+  it("C2 Fri 13-Nov 10:00, earliest Mon 16 08:00 → Mon 16 08:00", () => {
+    const at = fromPanama(2026, 11, 13, 10, 0);
+    expect(fmt(candidateSlots(DEFAULT_CALENDAR, holidays, at, { noticeHours: 0, earliest: fromPanama(2026, 11, 16, 8, 0) })[0])).toBe("2026-11-16 08:00");
+  });
+
+  it("C3 Mon 9-Nov 10:00, earliest Wed 11 08:00 → Wed 11 08:00 (Tue 10 is a holiday)", () => {
+    const at = fromPanama(2026, 11, 9, 10, 0);
+    expect(fmt(candidateSlots(DEFAULT_CALENDAR, holidays, at, { noticeHours: 0, earliest: fromPanama(2026, 11, 11, 8, 0) })[0])).toBe("2026-11-11 08:00");
+  });
+
+  it("C4 `until` reaches beyond the 30-day horizon and is exclusive", () => {
+    const at = fromPanama(2026, 11, 2, 10, 0);
+    const until = new Date("2027-01-01T05:00:00.000Z");
+    const slots = candidateSlots(DEFAULT_CALENDAR, holidays, at, { noticeHours: 0, earliest: fromPanama(2026, 12, 1, 8, 0), until });
+    expect(fmt(slots[0])).toBe("2026-12-01 08:00");
+    expect(fmt(slots[slots.length - 1])).toBe("2026-12-31 15:00");
+    expect(slots.every((s) => s < until)).toBe(true);
+    const tight = candidateSlots(DEFAULT_CALENDAR, holidays, at, { noticeHours: 0, until: fromPanama(2026, 11, 2, 13, 0) });
+    expect(tight.map((s) => fmt(s))).toEqual(["2026-11-02 10:00"]); // a start equal to now counts; `until` itself does not
+    expect(candidateSlots(DEFAULT_CALENDAR, holidays, at, { until: fromPanama(2026, 11, 1, 8, 0) })).toEqual([]);
+  });
+
+  it("no notice and no earliest offers the rest of today", () => {
+    const at = fromPanama(2026, 11, 12, 10, 30);
+    expect(fmt(candidateSlots(DEFAULT_CALENDAR, holidays, at, { noticeHours: 0 })[0])).toBe("2026-11-12 13:00");
+    expect(fmt(candidateSlots(DEFAULT_CALENDAR, holidays, at, { earliest: fromPanama(2026, 11, 12, 11, 0) })[0])).toBe("2026-11-13 08:00");
+  });
+
+  it("isCandidate and nextFree take the same options", () => {
+    const at = fromPanama(2026, 11, 12, 16, 0);
+    const opts = { noticeHours: 0, earliest: fromPanama(2026, 11, 13, 8, 0) };
+    const friday8 = fromPanama(2026, 11, 13, 8, 0);
+    expect(isCandidate(DEFAULT_CALENDAR, holidays, at, friday8)).toBe(false);
+    expect(isCandidate(DEFAULT_CALENDAR, holidays, at, friday8, opts)).toBe(true);
+    expect(fmt(nextFree(DEFAULT_CALENDAR, holidays, at, [friday8], opts))).toBe("2026-11-13 10:00");
+  });
+});
+
+describe("holiday horizon (decision 26)", () => {
+  it("warns when fewer than 183 days of holidays remain", () => {
+    const last = PANAMA_HOLIDAYS[PANAMA_HOLIDAYS.length - 1]!.day;
+    expect(last).toBe("2027-12-25");
+    expect(HOLIDAY_WARNING_DAYS).toBe(183);
+    expect(holidayStatus(last, fromPanama(2026, 11, 7, 10, 0))).toEqual({ holidaysUntil: "2027-12-25", holidayWarning: false });
+    expect(holidayStatus(last, fromPanama(2027, 7, 1, 10, 0))).toEqual({ holidaysUntil: "2027-12-25", holidayWarning: true });
+    expect(holidayStatus(last, addDays(fromPanama(2027, 12, 25, 0, 0), -HOLIDAY_WARNING_DAYS)).holidayWarning).toBe(false);
+    expect(holidayStatus(null, fromPanama(2026, 11, 7, 10, 0))).toEqual({ holidaysUntil: null, holidayWarning: true });
+  });
+});
+
+describe("holidaysToSeed (decision 26: a deleted holiday stays deleted)", () => {
+  const list = [
+    { day: "2026-12-25", name: "Navidad" },
+    { day: "2026-01-01", name: "Año Nuevo" },
+    { day: "2027-12-25", name: "Navidad" },
+  ];
+
+  it("the first boot seeds the whole list and marks its last day", () => {
+    expect(holidaysToSeed(list, null)).toEqual({ rows: list, seededUntil: "2027-12-25" });
+    const real = holidaysToSeed(PANAMA_HOLIDAYS, null);
+    expect(real.rows).toHaveLength(PANAMA_HOLIDAYS.length);
+    expect(real.seededUntil).toBe("2027-12-25");
+    expect(HOLIDAYS_SEEDED_UNTIL_KEY).toBe("holidays_seeded_until");
+  });
+
+  it("later boots seed only the days after the mark, never an entry already seeded, and the mark never moves back", () => {
+    expect(holidaysToSeed(list, "2027-12-25")).toEqual({ rows: [], seededUntil: "2027-12-25" });
+    const nextRelease = [...list, { day: "2028-01-01", name: "Año Nuevo" }];
+    expect(holidaysToSeed(nextRelease, "2027-12-25")).toEqual({ rows: [{ day: "2028-01-01", name: "Año Nuevo" }], seededUntil: "2028-01-01" });
+    expect(holidaysToSeed(list, "2030-01-01")).toEqual({ rows: [], seededUntil: "2030-01-01" });
+    expect(holidaysToSeed([], null)).toEqual({ rows: [], seededUntil: null });
+  });
+});
+
+describe("vocabularies and parsing", () => {
+  it("slot kinds include the admin block", () => {
+    expect(SLOT_KINDS).toEqual(["preventa", "soporte", "preventiva", "bloqueo"]);
+  });
+
+  it("rejects malformed HH:MM", () => {
+    expect(parseHHMM("08:30")).toEqual({ hour: 8, minute: 30 });
+    expect(() => parseHHMM("8:30")).toThrow(/invalid time/);
   });
 });

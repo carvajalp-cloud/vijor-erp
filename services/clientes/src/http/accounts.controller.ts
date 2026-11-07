@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Inject, Param, Post, Query } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, Param, Post, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { type AuthUser, CurrentUser, Roles, ZodValidationPipe } from "@vijor/service-kit";
+import { UsuariosActualizados } from "@vijor/events";
+import { type AuthUser, type BaseEnv, CurrentUser, ENV, Roles, ZodValidationPipe } from "@vijor/service-kit";
 import { z } from "zod";
 
 import { AccountsService } from "../application/accounts.service.js";
@@ -9,12 +10,20 @@ const uuid = z.string().uuid();
 const accountStatus = z.enum(["activo", "suspendido", "cancelado"]).optional();
 const contractStatus = z.enum(["activo", "por_vencer", "renovado", "cancelado"]).optional();
 const cancelBody = z.object({ reason: z.string().trim().max(500).optional() }).strict();
+const devOutboxQuery = z
+  .object({ subject: z.string().min(3).max(120).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) })
+  .strict();
+/** N23: the only subject clientes shows in dev — account events carry contacts (and `cuenta.creada` one-time passwords). */
+const DEV_OUTBOX_SUBJECTS: readonly string[] = [UsuariosActualizados.subject];
 
 @ApiTags("clientes")
 @ApiBearerAuth()
 @Controller()
 export class AccountsController {
-  constructor(@Inject(AccountsService) private readonly accounts: AccountsService) {}
+  constructor(
+    @Inject(AccountsService) private readonly accounts: AccountsService,
+    @Inject(ENV) private readonly env: BaseEnv,
+  ) {}
 
   @Roles("admin", "ventas", "coordinador", "contador", "tecnico")
   @Get("accounts")
@@ -26,6 +35,13 @@ export class AccountsController {
   @Get("accounts/:id")
   get(@Param("id", new ZodValidationPipe(uuid)) id: string) {
     return this.accounts.get(id);
+  }
+
+  @Roles("admin", "ventas", "coordinador", "contador")
+  @Get("accounts/:id/user-counts")
+  @ApiOperation({ summary: "Monthly user counts of the account's support contracts (monitoreo device count; billed = max(contracted, counted)), newest period first" })
+  userCounts(@Param("id", new ZodValidationPipe(uuid)) id: string) {
+    return this.accounts.userCounts(id);
   }
 
   @Roles("admin", "ventas", "coordinador", "contador")
@@ -43,8 +59,30 @@ export class AccountsController {
 
   @Roles("admin")
   @Post("jobs/lifecycle")
-  @ApiOperation({ summary: "Run the daily notices/renewals pass now (the scheduler runs it at 06:15 Panamá)" })
+  @ApiOperation({ summary: "Run the daily pass now: 60-day notices, renewals and the accounts whose last contract reached its effective end (the scheduler runs it at 06:15 Panamá)" })
   lifecycle() {
     return this.accounts.dailyLifecycle();
+  }
+
+  @Roles("admin")
+  @Post("admin/republish")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Re-emit every account as clientes.cuenta.actualizada (reason republish) so mesa, monitoreo and notificaciones rebuild their read models" })
+  republish(@CurrentUser() user: AuthUser | undefined) {
+    return this.accounts.republish(user);
+  }
+
+  @Roles("admin")
+  @Get("dev/outbox")
+  @ApiOperation({ summary: "Dev/test only: recent clientes.usuarios.actualizados outbox rows, newest first (demo and test checks)" })
+  devOutbox(@Query(new ZodValidationPipe(devOutboxQuery)) q: z.infer<typeof devOutboxQuery>) {
+    if (this.env.ENV_NAME !== "dev" && this.env.ENV_NAME !== "test") {
+      throw new ForbiddenException({ message: "solo en desarrollo", errors: [{ path: "", code: "dev_only", message: "solo en desarrollo" }] });
+    }
+    if (q.subject !== undefined && !DEV_OUTBOX_SUBJECTS.includes(q.subject)) {
+      const message = `aquí solo se consulta ${DEV_OUTBOX_SUBJECTS.join(", ")}`;
+      throw new ForbiddenException({ message, errors: [{ path: "subject", code: "forbidden_field", message }] });
+    }
+    return this.accounts.devOutbox(q.subject !== undefined ? [q.subject] : [...DEV_OUTBOX_SUBJECTS], q.limit);
   }
 }

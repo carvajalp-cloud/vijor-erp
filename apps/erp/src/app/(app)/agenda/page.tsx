@@ -1,16 +1,33 @@
 import { Field, Input } from "@vijor/ui";
+import Link from "next/link";
 
 import { ActionForm } from "@/components/action-form";
-import { Empty, PageHeader, Pill } from "@/components/ui";
+import { Banner, Empty, PageHeader, Pill, ServiceProblem } from "@/components/ui";
 import { blockAgendaAction } from "@/lib/actions";
-import { tryApi } from "@/lib/api";
-import { dateTime } from "@/lib/format";
+import { apiResult, tryApi } from "@/lib/api";
+import { VISIT_KIND, VISIT_STATUS, dateTime, dayLabel, panamaDayStart } from "@/lib/format";
+import { qs } from "@/lib/params";
+import type { CalendarView, VisitView } from "@/lib/types";
 
-interface Visit { id: string; kind: string; status: string; address: string; leadId: string | null; scheduledAt: string; slot: { startAt: string; durationMin: number } | null }
 interface Slots { technician: { name: string }; durationMin: number; slots: string[] }
 
+function Who({ v }: { v: VisitView }) {
+  if (v.accountId) {
+    return <Link href={`/clientes/${v.accountId}?tab=visitas`} className="hover:underline">{v.company ?? "Cliente"}</Link>;
+  }
+  if (v.leadId) return <Link href={`/leads/${v.leadId}`} className="hover:underline">Prospecto</Link>;
+  return <span className="text-muted">—</span>;
+}
+
 export default async function AgendaPage() {
-  const [visits, slots] = await Promise.all([tryApi<Visit[]>("mesa", "/visits", []), tryApi<Slots>("mesa", "/agenda/slots", { technician: { name: "—" }, durationMin: 120, slots: [] })]);
+  // From 00:00 Panamá of today (mesa keeps its default `to` = from + 30 d). mesa's default `from` is now, which would
+  // drop today's visits as soon as they start: en sitio, hecha, and those flagged "Sin llegada marcada" 15 min after
+  // their start time (F5.8), so that badge could never show here.
+  const [visits, slots, calendar] = await Promise.all([
+    apiResult<VisitView[]>("mesa", `/visits${qs({ from: panamaDayStart().toISOString() })}`),
+    tryApi<Slots>("mesa", "/agenda/slots", { technician: { name: "—" }, durationMin: 120, slots: [] }),
+    tryApi<CalendarView | null>("mesa", "/calendar", null),
+  ]);
   const byDay = new Map<string, string[]>();
   for (const s of slots.slots) {
     const day = new Intl.DateTimeFormat("es-PA", { timeZone: "America/Panama", weekday: "short", day: "2-digit", month: "short" }).format(new Date(s));
@@ -19,12 +36,53 @@ export default async function AgendaPage() {
   return (
     <div className="space-y-8">
       <PageHeader title="Agenda" subtitle={`Técnico: ${slots.technician.name} · visitas de ${slots.durationMin} min`} />
+      {calendar?.holidayWarning ? (
+        <Banner tone="warning" testId="holiday-warning">
+          {calendar.holidaysUntil ? `La lista de feriados termina el ${dayLabel(calendar.holidaysUntil)}.` : "La lista de feriados está vacía."} Agrega los
+          feriados que siguen para que el SLA y la agenda no cuenten esos días como hábiles.
+        </Banner>
+      ) : null}
       <section>
-        <h2 className="mb-3 text-lg font-bold">Próximas visitas</h2>
-        {visits.length === 0 ? <Empty text="Sin visitas programadas." /> : (
-          <table className="data"><thead><tr><th>Cuándo</th><th>Tipo</th><th>Dirección</th><th>Estado</th></tr></thead>
-            <tbody>{visits.map((v) => (<tr key={v.id}><td>{dateTime(v.scheduledAt)}</td><td>{v.kind}</td><td>{v.address}</td><td><Pill value={v.status === "confirmada" ? "activo" : v.status === "cancelada" ? "cancelado" : "nuevo"} label={v.status} /></td></tr>))}</tbody>
-          </table>
+        <h2 className="mb-3 text-lg font-bold">Visitas de hoy y próximas</h2>
+        {!visits.ok ? (
+          <ServiceProblem what="Agenda" status={visits.status} />
+        ) : visits.data.length === 0 ? (
+          <Empty text="Sin visitas hoy ni programadas." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="data" data-testid="agenda-visits">
+              <thead>
+                <tr><th>Cuándo</th><th>Tipo</th><th>Cliente</th><th>Técnico</th><th>Ticket</th><th>Estado</th></tr>
+              </thead>
+              <tbody>
+                {visits.data.map((v) => (
+                  <tr key={v.id}>
+                    <td className="whitespace-nowrap">{dateTime(v.scheduledAt)}</td>
+                    <td>{VISIT_KIND[v.kind] ?? v.kind}</td>
+                    <td>
+                      <Who v={v} />
+                      <span className="block text-xs text-muted">{v.address}</span>
+                    </td>
+                    <td>{v.technician?.name ?? "—"}</td>
+                    <td>
+                      {v.ticketId && v.ticketNumber ? (
+                        <Link href={`/tickets/${v.ticketId}`} className="text-brand hover:underline">{v.ticketNumber}</Link>
+                      ) : (
+                        <span className="text-muted">—</span>
+                      )}
+                    </td>
+                    <td>
+                      <span className="flex flex-wrap gap-1">
+                        <Pill value={v.status} label={VISIT_STATUS[v.status] ?? v.status} />
+                        {v.sinCheckinAlertedAt && !v.checkinAt ? <Pill value="sin_llegada" label="Sin llegada marcada" /> : null}
+                        {v.billableExtra ? <Pill value="extra" label="Visita extra: cotizar" /> : null}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
       <section className="grid gap-6 lg:grid-cols-3">
@@ -38,7 +96,7 @@ export default async function AgendaPage() {
         </div>
         <div className="rounded-xl border border-line bg-white p-5">
           <h2 className="font-bold">Bloquear horarios</h2>
-          <p className="mt-1 text-xs text-muted">Vacaciones, capacitación, un trabajo largo: los horarios dentro del rango dejan de ofrecerse.</p>
+          <p className="mt-1 text-xs text-muted">Vacaciones, capacitación, un trabajo largo: los horarios dentro del rango dejan de ofrecerse. Hora de Panamá.</p>
           <ActionForm action={blockAgendaAction} submitLabel="Bloquear" className="mt-3 space-y-3">
             <Field label="Desde" htmlFor="from"><Input id="from" name="from" type="datetime-local" required /></Field>
             <Field label="Hasta" htmlFor="to"><Input id="to" name="to" type="datetime-local" required /></Field>

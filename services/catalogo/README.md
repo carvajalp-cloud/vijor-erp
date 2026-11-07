@@ -31,5 +31,7 @@ pnpm --filter @vijor/catalogo dev           # http://localhost:3010/api/v1/plans
 pnpm --filter @vijor/catalogo test          # unit (domain) + integration (needs the stack)
 ```
 
+The integration test shares the dev database and stream: stop the running service (port 3010) first and start it afterwards. It uses `test_`/`test-` codes, asserts outbox rows by subject and payload, relays its plan event (proof of the relay) and then deactivates that plan the same way, so no TEST plan stays active in ventas' read model, and marks every other row it wrote as published (N31).
+
 ## Rules (domain/pricing.ts, tested at the cent)
 `priceAt` (version in force), `promotionAvailable` / `installationPrice` (free installation until the cap, then $200), `tax` (ITBMS 7 %, half-up), `monthlySupportFee` (+$15 per user above the plan).

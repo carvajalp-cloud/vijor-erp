@@ -1,7 +1,7 @@
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import { MensajeEnviado, MensajeFallido, WhatsappRecibido } from "@vijor/events";
+import { type CuentaActualizada, MensajeEnviado, MensajeFallido, type PayloadOf, WhatsappRecibido, correlationRefsSchema } from "@vijor/events";
 import { DB, type Database, ENV, LOGGER, type Logger, OutboxWriter, type Tx } from "@vijor/service-kit";
-import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { type SQL, and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
 import { TEMPLATES, render, waId } from "../domain/templates.js";
@@ -9,8 +9,11 @@ import { type InboundMessage, type StatusUpdate, samePhone } from "../domain/web
 import { EmailAdapter, type NotificacionesEnv, WhatsappAdapter } from "../infrastructure/adapters.js";
 import * as schema from "../infrastructure/db/index.js";
 
+import type { EventMeta } from "./event-meta.js";
+
 type Db = Database<typeof schema>;
 export type NotifTx = Tx<typeof schema>;
+export type AccountRmRow = typeof schema.accountRm.$inferSelect;
 
 export type Correlation = Partial<Record<"ticketId" | "leadId" | "accountId" | "invoiceId" | "visitId" | "quoteId" | "contractId", string>>;
 
@@ -19,10 +22,35 @@ export interface QueueInput {
   to: string;
   templateCode: string;
   variables: Record<string, string | number | null | undefined>;
+  /** UUIDs only (ticket uuid, never TK-…); validated before anything is written (C2, N5). */
   correlation?: Correlation | undefined;
+  /** Business idempotency key (CONTRACT §8.1): a second queue() with the same key returns the first message id. */
+  dedupeKey?: string | undefined;
 }
 
+export interface MessageQuery {
+  limit: number;
+  ticketId?: string | undefined;
+  accountId?: string | undefined;
+  templateCode?: string | undefined;
+  direction?: "in" | "out" | undefined;
+}
+
+/** A contact as stored in account_rm.contacts (this service writes the jsonb). */
+export interface RmContact {
+  name?: string | undefined;
+  phone?: string | undefined;
+  email?: string | undefined;
+}
+
+/** settings key of the monitoreo replay cutover (N2). */
+export const MONITOREO_EVENTS_SINCE = "monitoreo_events_since";
+
 const MAX_ATTEMPTS = 5;
+
+export function contactsOf(value: unknown): RmContact[] {
+  return Array.isArray(value) ? (value as unknown[]).filter((c): c is RmContact => typeof c === "object" && c !== null) : [];
+}
 
 /**
  * Outbound: consumers queue a message row inside their transaction; the dispatcher
@@ -45,6 +73,8 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleInit() {
     await this.ensureTemplates();
+    await this.ensureCutover(MONITOREO_EVENTS_SINCE, new Date());
+    await this.warnInternalNumberCollision();
     if (this.env.ENV_NAME === "test") return;
     this.timer = setInterval(() => void this.tick(), 1000);
     this.timer.unref();
@@ -63,12 +93,58 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
   async ensureTemplates(): Promise<void> {
     await this.db
       .insert(schema.templates)
-      .values(TEMPLATES.map((t) => ({ code: t.code, channel: t.channel, subject: t.subject ?? null, body: t.body, createdBy: "system", updatedBy: "system" })))
+      .values(
+        TEMPLATES.map((t) => ({
+          code: t.code,
+          channel: t.channel,
+          subject: t.subject ?? null,
+          body: t.body,
+          waTemplateName: t.waTemplateName ?? null,
+          createdBy: "system",
+          updatedBy: "system",
+        })),
+      )
       .onConflictDoNothing();
   }
 
-  /** Queues a rendered message inside the caller's transaction. */
+  /** Replay cutover (N2): written once, at the first boot; later boots keep the first instant. */
+  async ensureCutover(key: string, now: Date): Promise<void> {
+    await this.db.insert(schema.settings).values({ key, value: now.toISOString() }).onConflictDoNothing();
+  }
+
+  /** Instant before which events of that kind are skipped (undefined = no cutover). */
+  async cutover(tx: NotifTx, key: string): Promise<Date | undefined> {
+    const [row] = await tx.select({ value: schema.settings.value }).from(schema.settings).where(eq(schema.settings.key, key)).limit(1);
+    const value = row?.value;
+    if (typeof value !== "string") return undefined;
+    const at = new Date(value);
+    return Number.isNaN(at.getTime()) ? undefined : at;
+  }
+
+  /** The staff number must never be a customer's: its alerts would land in a customer conversation and inbound from it would match a customer. */
+  private async warnInternalNumberCollision(): Promise<void> {
+    const internal = this.env.NOTIF_INTERNAL_WHATSAPP;
+    if (!internal) return;
+    const rows = await this.db.select({ accountId: schema.accountRm.accountId, whatsapp: schema.accountRm.whatsapp, contacts: schema.accountRm.contacts }).from(schema.accountRm);
+    const clash = rows.filter((a) => samePhone(a.whatsapp, internal) || contactsOf(a.contacts).some((c) => samePhone(c.phone, internal)));
+    if (clash.length > 0) {
+      this.log.warn({ accounts: clash.map((a) => a.accountId) }, "NOTIF_INTERNAL_WHATSAPP matches a customer WhatsApp or contact phone; use a staff-only number");
+    }
+  }
+
+  /**
+   * Queues a rendered message inside the caller's transaction. The correlation is validated first (a non-UUID throws
+   * inside the consumer transaction → retry/DLQ visible, instead of a silent re-send loop in tick()). With a dedupe key,
+   * a second call returns the id of the first message and writes nothing.
+   */
   async queue(tx: NotifTx, input: QueueInput): Promise<string> {
+    const refs = correlationRefsSchema.parse(input.correlation ?? {});
+    const correlation: Record<string, string> = {};
+    for (const [k, v] of Object.entries(refs)) if (typeof v === "string") correlation[k] = v;
+    if (input.dedupeKey) {
+      const existing = await this.messageByDedupe(tx, input.dedupeKey);
+      if (existing) return existing;
+    }
     const [tpl] = await tx
       .select()
       .from(schema.templates)
@@ -77,26 +153,47 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     const fallback = TEMPLATES.find((t) => t.code === input.templateCode && t.channel === input.channel);
     const body = tpl?.body ?? fallback?.body;
     if (!body) throw new Error(`template ${input.templateCode}/${input.channel} not found`);
+    const subject = tpl?.subject ?? fallback?.subject;
     const to = input.channel === "whatsapp" ? waId(input.to) : input.to.trim().toLowerCase();
-    const id = uuidv7();
-    const conversationId = await this.ensureConversation(tx, input.channel, to, undefined, input.correlation);
-    await tx.insert(schema.messages).values({
-      id,
-      direction: "out",
-      channel: input.channel,
-      toAddr: to,
-      conversationId,
-      templateCode: input.templateCode,
-      variables: input.variables,
-      subject: tpl?.subject ?? fallback?.subject ? render(tpl?.subject ?? fallback?.subject ?? "", input.variables) : null,
-      body: render(body, input.variables),
-      status: "queued",
-      correlation: input.correlation ?? {},
-    });
-    return id;
+    const conversationId = await this.ensureConversation(tx, input.channel, to, undefined, { leadId: refs.leadId, accountId: refs.accountId });
+    const inserted = await tx
+      .insert(schema.messages)
+      .values({
+        id: uuidv7(),
+        direction: "out",
+        channel: input.channel,
+        toAddr: to,
+        conversationId,
+        templateCode: input.templateCode,
+        variables: input.variables,
+        subject: subject ? render(subject, input.variables) : null,
+        body: render(body, input.variables),
+        status: "queued",
+        correlation,
+        dedupeKey: input.dedupeKey ?? null,
+      })
+      .onConflictDoNothing({ target: schema.messages.dedupeKey })
+      .returning({ id: schema.messages.id });
+    if (inserted[0]) return inserted[0].id;
+    // a concurrent transaction committed the same dedupe key between our check and our insert
+    const winner = input.dedupeKey ? await this.messageByDedupe(tx, input.dedupeKey) : undefined;
+    if (!winner) throw new Error(`message ${input.templateCode} was not inserted`);
+    return winner;
   }
 
-  private async ensureConversation(tx: NotifTx, channel: "whatsapp" | "email", addr: string, profileName: string | undefined, correlation: Correlation | undefined, inbound = false): Promise<string> {
+  private async messageByDedupe(tx: NotifTx, dedupeKey: string): Promise<string | undefined> {
+    const [row] = await tx.select({ id: schema.messages.id }).from(schema.messages).where(eq(schema.messages.dedupeKey, dedupeKey)).limit(1);
+    return row?.id;
+  }
+
+  private async ensureConversation(
+    tx: NotifTx,
+    channel: "whatsapp" | "email",
+    addr: string,
+    profileName: string | undefined,
+    refs: { leadId?: string | undefined; accountId?: string | undefined },
+    inbound = false,
+  ): Promise<string> {
     const [existing] = await tx.select().from(schema.conversations).where(and(eq(schema.conversations.channel, channel), eq(schema.conversations.waId, addr))).limit(1);
     const now = new Date();
     if (existing) {
@@ -105,8 +202,8 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       else patch.lastOutAt = now;
       if (profileName) patch.profileName = profileName;
       // an inbound match is the latest truth; outbound correlations only fill gaps
-      if (correlation?.leadId && (inbound || !existing.leadId)) patch.leadId = correlation.leadId;
-      if (correlation?.accountId && (inbound || !existing.accountId)) patch.accountId = correlation.accountId;
+      if (refs.leadId && (inbound || !existing.leadId)) patch.leadId = refs.leadId;
+      if (refs.accountId && (inbound || !existing.accountId)) patch.accountId = refs.accountId;
       await tx.update(schema.conversations).set(patch).where(eq(schema.conversations.id, existing.id));
       return existing.id;
     }
@@ -116,8 +213,8 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       channel,
       waId: addr,
       profileName: profileName ?? null,
-      leadId: correlation?.leadId ?? null,
-      accountId: correlation?.accountId ?? null,
+      leadId: refs.leadId ?? null,
+      accountId: refs.accountId ?? null,
       lastInAt: inbound ? now : null,
       lastOutAt: inbound ? null : now,
       createdBy: "system",
@@ -169,18 +266,18 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
   async inbound(tx: NotifTx, m: InboundMessage): Promise<{ duplicate: boolean }> {
     const claimed = await tx.insert(schema.webhookInbox).values({ source: "whatsapp", externalId: m.messageId, payload: m }).onConflictDoNothing().returning({ externalId: schema.webhookInbox.externalId });
     if (claimed.length === 0) return { duplicate: true };
-    const accounts = await tx.select().from(schema.accountRm).where(eq(schema.accountRm.status, "activo"));
-    const account = accounts.find((a) => samePhone(a.whatsapp, m.from) || (a.contacts as { phone?: string }[]).some((c) => samePhone(c.phone, m.from)));
+    const from = waId(m.from);
+    const account = await this.matchAccount(tx, from);
     const leads = account ? [] : await tx.select().from(schema.leadRm).where(inArray(schema.leadRm.stage, ["nuevo", "visita", "cotizado", "contrato"])).orderBy(desc(schema.leadRm.updatedAt));
-    const lead = leads.find((l) => samePhone(l.phone, m.from));
+    const lead = leads.find((l) => samePhone(l.phone, from));
     const correlation: Record<string, string> = { ...(account ? { accountId: account.accountId } : {}), ...(lead ? { leadId: lead.leadId } : {}) };
-    const conversationId = await this.ensureConversation(tx, "whatsapp", m.from, m.profileName, correlation, true);
+    const conversationId = await this.ensureConversation(tx, "whatsapp", from, m.profileName, { accountId: account?.accountId, leadId: lead?.leadId }, true);
     await tx.insert(schema.messages).values({
       id: uuidv7(),
       direction: "in",
       channel: "whatsapp",
       toAddr: "vijor",
-      fromAddr: m.from,
+      fromAddr: from,
       conversationId,
       body: m.text ?? `[${m.mediaType ?? "media"}]`,
       status: "received",
@@ -192,7 +289,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     await this.outbox.enqueue(tx, WhatsappRecibido, {
       messageId: m.messageId,
       conversationId,
-      from: m.from,
+      from,
       ...(m.profileName ? { profileName: m.profileName } : {}),
       ...(m.text ? { text: m.text } : {}),
       ...(m.mediaType ? { mediaType: m.mediaType } : {}),
@@ -203,6 +300,26 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     return { duplicate: false };
   }
 
+  /**
+   * Customer of an inbound number (trap #39, N41): active accounts, newest `updated_at` first; the account WhatsApp wins
+   * over a contact phone; an unknown number falls back to the account of its conversation (set by an earlier
+   * customer-facing outbound of that account) when that account is active.
+   */
+  async matchAccount(tx: NotifTx, from: string): Promise<AccountRmRow | undefined> {
+    const accounts = await tx.select().from(schema.accountRm).where(eq(schema.accountRm.status, "activo")).orderBy(desc(schema.accountRm.updatedAt));
+    const byWhatsapp = accounts.find((a) => samePhone(a.whatsapp, from));
+    if (byWhatsapp) return byWhatsapp;
+    const byContact = accounts.find((a) => contactsOf(a.contacts).some((c) => samePhone(c.phone, from)));
+    if (byContact) return byContact;
+    const [conversation] = await tx
+      .select({ accountId: schema.conversations.accountId })
+      .from(schema.conversations)
+      .where(and(eq(schema.conversations.channel, "whatsapp"), eq(schema.conversations.waId, from)))
+      .limit(1);
+    const accountId = conversation?.accountId;
+    return accountId ? accounts.find((a) => a.accountId === accountId) : undefined;
+  }
+
   async applyStatuses(tx: NotifTx, statuses: StatusUpdate[]): Promise<void> {
     for (const s of statuses) {
       await tx
@@ -210,6 +327,18 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
         .set({ status: s.status, ...(s.error ? { error: s.error } : {}) })
         .where(and(eq(schema.messages.providerId, s.providerId), or(isNull(schema.messages.status), sql`${schema.messages.status} <> 'read'`)));
     }
+  }
+
+  // ── tickets ↔ conversations ─────────────────────────────────────────────────
+
+  /** The WhatsApp thread now feeds this ticket (mesa.ticket.creado, adoption N41, follow-ups). */
+  async bindTicket(tx: NotifTx, conversationId: string, ticketId: string): Promise<void> {
+    await tx.update(schema.conversations).set({ openTicketId: ticketId, updatedAt: new Date() }).where(eq(schema.conversations.id, conversationId));
+  }
+
+  /** Clears open_ticket_id wherever it still points at the ticket (resuelto, cerrado; idempotent). */
+  async unbindTicket(tx: NotifTx, ticketId: string): Promise<void> {
+    await tx.update(schema.conversations).set({ openTicketId: null, updatedAt: new Date() }).where(eq(schema.conversations.openTicketId, ticketId));
   }
 
   // ── read models ─────────────────────────────────────────────────────────────
@@ -228,6 +357,23 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     await tx.insert(schema.accountRm).values({ accountId: a.accountId, ...values }).onConflictDoUpdate({ target: schema.accountRm.accountId, set: values });
   }
 
+  /** clientes.cuenta.actualizada (F13.4): snapshot upsert including the status; never a welcome (trap #40). */
+  async applyAccountSnapshot(tx: NotifTx, p: PayloadOf<typeof CuentaActualizada>, _meta: EventMeta): Promise<void> {
+    await this.upsertAccountRm(tx, {
+      accountId: p.accountId,
+      company: p.company,
+      whatsapp: p.whatsapp,
+      billingEmail: p.billingEmail,
+      contacts: p.contacts.map((c) => ({ name: c.name, phone: c.phone, email: c.email })),
+      status: p.status,
+    });
+  }
+
+  async account(tx: NotifTx, accountId: string): Promise<AccountRmRow | undefined> {
+    const [row] = await tx.select().from(schema.accountRm).where(eq(schema.accountRm.accountId, accountId)).limit(1);
+    return row;
+  }
+
   async lead(leadId: string) {
     const [l] = await this.db.select().from(schema.leadRm).where(eq(schema.leadRm.leadId, leadId));
     return l;
@@ -235,8 +381,18 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
 
   // ── queries for the ERP ─────────────────────────────────────────────────────
 
-  listMessages(limit = 100) {
-    return this.db.select().from(schema.messages).orderBy(desc(schema.messages.at)).limit(limit);
+  listMessages(q: MessageQuery) {
+    const where: SQL[] = [];
+    if (q.ticketId) where.push(sql`${schema.messages.correlation}->>'ticketId' = ${q.ticketId}`);
+    if (q.accountId) where.push(sql`${schema.messages.correlation}->>'accountId' = ${q.accountId}`);
+    if (q.templateCode) where.push(eq(schema.messages.templateCode, q.templateCode));
+    if (q.direction) where.push(eq(schema.messages.direction, q.direction));
+    return this.db
+      .select()
+      .from(schema.messages)
+      .where(where.length > 0 ? and(...where) : undefined)
+      .orderBy(desc(schema.messages.at))
+      .limit(q.limit);
   }
 
   listConversations(limit = 100) {

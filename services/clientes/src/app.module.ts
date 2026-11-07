@@ -4,6 +4,7 @@ import { Module } from "@nestjs/common";
 import { ServiceExtrasModule, ServiceKitModule, keycloakAdminEnvSchema, loadEnv } from "@vijor/service-kit";
 
 import { AccountsService } from "./application/accounts.service.js";
+import { MonitoreoConsumer } from "./events/monitoreo.consumer.js";
 import { VentasConsumer } from "./events/ventas.consumer.js";
 import { AccountsController } from "./http/accounts.controller.js";
 import * as schema from "./infrastructure/db/index.js";
@@ -19,6 +20,6 @@ if (env.KEYCLOAK_ADMIN_MODE === "simulated" && env.ENV_NAME !== "dev" && env.ENV
     ServiceExtrasModule.with({ jobs: true, keycloakAdmin: true }),
   ],
   controllers: [AccountsController],
-  providers: [AccountsService, VentasConsumer],
+  providers: [AccountsService, VentasConsumer, MonitoreoConsumer],
 })
 export class AppModule {}

@@ -1,0 +1,132 @@
+import { asc, inArray } from "drizzle-orm";
+
+import type { EquipmentView, PhotoView, TicketEventView, VisitView } from "../http/views.js";
+import * as schema from "../infrastructure/db/index.js";
+
+import type { MesaTx, VisitRow } from "./agenda.service.js";
+import { iso } from "./support.js";
+import type { TicketEventRow } from "./ticket-events.js";
+
+/** Row → response mapping of CONTRACT §4.1 (the visit loader batches its lookups). */
+
+export type EquipmentRow = typeof schema.equipment.$inferSelect;
+export type PhotoRow = typeof schema.visitPhotos.$inferSelect;
+
+/** Duration shown for a visit whose slot row is gone (cancelled or freed early). */
+const DEFAULT_DURATION_MIN = 120;
+
+export function ticketEventView(e: TicketEventRow): TicketEventView {
+  return {
+    id: e.id,
+    kind: e.kind,
+    direction: e.direction,
+    body: e.body,
+    data: e.data,
+    authorKind: e.authorKind,
+    authorName: e.authorName,
+    at: e.at.toISOString(),
+  };
+}
+
+export function equipmentView(e: EquipmentRow): EquipmentView {
+  return {
+    id: e.id,
+    accountId: e.accountId,
+    siteId: e.siteId,
+    assetId: e.assetId,
+    type: e.type,
+    hostname: e.hostname,
+    serial: e.serial,
+    os: e.os,
+    status: e.status,
+    source: e.source,
+    note: e.note,
+    lastSeenAt: iso(e.lastSeenAt),
+    updatedAt: e.updatedAt.toISOString(),
+  };
+}
+
+export function photoView(p: PhotoRow): PhotoView {
+  return { id: p.id, contentType: p.contentType, bytes: p.bytes, takenAt: iso(p.takenAt) };
+}
+
+const unique = (values: readonly (string | null)[]): string[] => [...new Set(values.filter((v): v is string => v !== null))];
+
+/** Visit rows → views with their slot, ticket number, company, technician and photos (one query per kind of lookup). */
+export async function loadVisitViews(tx: MesaTx, rows: readonly VisitRow[]): Promise<VisitView[]> {
+  if (rows.length === 0) return [];
+  const slotIds = unique(rows.map((r) => r.slotId));
+  const ticketIds = unique(rows.map((r) => r.ticketId));
+  const accountIds = unique(rows.map((r) => r.accountId));
+  const technicianIds = unique(rows.map((r) => r.technicianId));
+  const slots =
+    slotIds.length > 0
+      ? await tx
+          .select({ id: schema.techSlots.id, startAt: schema.techSlots.startAt, durationMin: schema.techSlots.durationMin })
+          .from(schema.techSlots)
+          .where(inArray(schema.techSlots.id, slotIds))
+      : [];
+  const tickets =
+    ticketIds.length > 0
+      ? await tx.select({ id: schema.tickets.id, number: schema.tickets.number }).from(schema.tickets).where(inArray(schema.tickets.id, ticketIds))
+      : [];
+  const accounts =
+    accountIds.length > 0
+      ? await tx
+          .select({ accountId: schema.accountRm.accountId, company: schema.accountRm.company })
+          .from(schema.accountRm)
+          .where(inArray(schema.accountRm.accountId, accountIds))
+      : [];
+  const technicians =
+    technicianIds.length > 0
+      ? await tx
+          .select({ id: schema.technicians.id, name: schema.technicians.name })
+          .from(schema.technicians)
+          .where(inArray(schema.technicians.id, technicianIds))
+      : [];
+  const photos = await tx
+    .select()
+    .from(schema.visitPhotos)
+    .where(
+      inArray(
+        schema.visitPhotos.visitId,
+        rows.map((r) => r.id),
+      ),
+    )
+    .orderBy(asc(schema.visitPhotos.createdAt));
+  const slotById = new Map(slots.map((s) => [s.id, s]));
+  const numberById = new Map(tickets.map((t) => [t.id, t.number]));
+  const companyById = new Map(accounts.map((a) => [a.accountId, a.company]));
+  const techById = new Map(technicians.map((t) => [t.id, t]));
+  return rows.map((v) => {
+    const slot = v.slotId ? slotById.get(v.slotId) : undefined;
+    const tech = v.technicianId ? techById.get(v.technicianId) : undefined;
+    return {
+      id: v.id,
+      ticketId: v.ticketId,
+      ticketNumber: v.ticketId ? (numberById.get(v.ticketId) ?? null) : null,
+      accountId: v.accountId,
+      company: v.accountId ? (companyById.get(v.accountId) ?? null) : null,
+      leadId: v.leadId,
+      kind: v.kind,
+      status: v.status,
+      scheduledAt: v.scheduledAt.toISOString(),
+      durationMin: slot?.durationMin ?? DEFAULT_DURATION_MIN,
+      address: v.address,
+      siteId: v.siteId,
+      technician: tech ? { id: tech.id, name: tech.name } : null,
+      checkinAt: iso(v.checkinAt),
+      checkinGeo: v.checkinGeo
+        ? { lat: v.checkinGeo.lat, lng: v.checkinGeo.lng, ...(v.checkinGeo.accuracyM !== undefined ? { accuracyM: v.checkinGeo.accuracyM } : {}) }
+        : null,
+      checkoutAt: iso(v.checkoutAt),
+      summary: v.summary,
+      notes: v.notes,
+      billableExtra: v.billableExtra,
+      period: v.period,
+      sinCheckinAlertedAt: iso(v.sinCheckinAlertedAt),
+      photos: photos.filter((p) => p.visitId === v.id).map(photoView),
+      slot: slot ? { startAt: slot.startAt.toISOString(), durationMin: slot.durationMin } : null,
+    };
+  });
+}

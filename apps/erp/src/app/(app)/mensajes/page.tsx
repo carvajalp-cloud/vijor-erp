@@ -3,13 +3,33 @@ import { tryApi } from "@/lib/api";
 import { MSG_STATUS, dateTime } from "@/lib/format";
 
 interface Message { id: string; direction: "in" | "out"; channel: string; toAddr: string; fromAddr: string | null; templateCode: string | null; subject: string | null; body: string; status: string; providerId: string | null; error: string | null; at: string }
+/** notificaciones GET /status (CONTRACT §4.5). */
+interface NotifStatus { envName: string; whatsappMode: "real" | "simulated"; emailMode: "real" | "simulated"; internalWhatsapp: boolean; internalEmail: boolean }
+
+const ALL_SIMULATED = "Modo simulado: los mensajes se registran pero no salen del servidor hasta cargar las credenciales de WhatsApp y correo";
+
+/** The subtitle says which channels only record their messages; without /status, simulated provider ids tell it. */
+function subtitle(status: NotifStatus | null, messages: Message[]): string {
+  const whatsapp = status ? status.whatsappMode === "simulated" : null;
+  const email = status ? status.emailMode === "simulated" : null;
+  if (whatsapp === null || email === null) {
+    return messages.some((m) => m.providerId?.startsWith("sim-")) ? ALL_SIMULATED : "WhatsApp y correo enviados por el sistema, y lo que responden los clientes";
+  }
+  if (whatsapp && email) return ALL_SIMULATED;
+  if (whatsapp) return "Modo simulado para WhatsApp: esos mensajes se registran pero no salen del servidor hasta cargar sus credenciales; el correo sí sale";
+  if (email) return "Modo simulado para el correo: esos mensajes se registran pero no salen del servidor hasta cargar sus credenciales; WhatsApp sí sale";
+  return "WhatsApp y correo enviados por el sistema, y lo que responden los clientes";
+}
 
 export default async function MessagesPage() {
-  const messages = await tryApi<Message[]>("notificaciones", "/messages?limit=200", []);
-  const simulated = messages.some((m) => m.providerId?.startsWith("sim-"));
+  // notificaciones' query DTO is strict: only `limit`, never an empty parameter (CONTRACT §4.5)
+  const [messages, status] = await Promise.all([
+    tryApi<Message[]>("notificaciones", "/messages?limit=200", []),
+    tryApi<NotifStatus | null>("notificaciones", "/status", null),
+  ]);
   return (
     <div>
-      <PageHeader title="Mensajes" subtitle={simulated ? "Modo simulado: los mensajes se registran pero no salen del servidor hasta cargar las credenciales de WhatsApp y correo" : "WhatsApp y correo enviados por el sistema, y lo que responden los clientes"} />
+      <PageHeader title="Mensajes" subtitle={subtitle(status, messages)} />
       {messages.length === 0 ? <Empty text="Sin mensajes todavía." /> : (
         <div className="space-y-2" data-testid="messages">
           {messages.map((m) => (

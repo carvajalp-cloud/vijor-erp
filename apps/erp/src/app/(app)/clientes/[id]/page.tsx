@@ -1,12 +1,18 @@
-import { Input } from "@vijor/ui";
+import { Input, buttonClasses } from "@vijor/ui";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { auth } from "@/auth";
+import { EquipmentTable, NewEquipmentForm, checkinsOf } from "@/components/account-equipment";
+import { type AccountTab, AccountTabs, AccountTicketsTable, AccountVisitsTable, QuotaSummary, accountTab } from "@/components/account-tabs";
 import { ActionForm } from "@/components/action-form";
-import { PageHeader, Pill } from "@/components/ui";
+import { PageHeader, Panel, Pill, ServiceProblem } from "@/components/ui";
 import { cancelContractAction } from "@/lib/actions";
-import { ApiError, api } from "@/lib/api";
-import { CONTRACT_STATUS, dateTime, money } from "@/lib/format";
+import { ApiError, type ApiResult, api, apiResult, isNextControlFlow } from "@/lib/api";
+import { CONTRACT_STATUS, dateTime, money, panamaPeriod, panamaPeriodStart, periodLabel } from "@/lib/format";
+import { type SearchParams, isUuid, one, qs } from "@/lib/params";
+import { R1, hasRole } from "@/lib/roles";
+import type { AgentView, EquipmentView, QuotaView, TicketListItem, UserCountView, VisitView } from "@/lib/types";
 
 interface Account {
   id: string; company: string; ruc: string; dv: string; legalRepresentative: string | null; status: string; billingEmail: string; whatsapp: string; keycloakUserIds: string[]; createdAt: string;
@@ -15,51 +21,178 @@ interface Account {
   contracts: { id: string; number: string; kind: string; planName: string; users: number; visitsIncluded: number; monthlyTotal: string; status: string; startAt: string; endAt: string; autoRenew: boolean; withinGuarantee: boolean | null; cancelledAt: string | null; sites: string[] }[];
 }
 
-export default async function AccountPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+const DAY_MS = 86_400_000;
+
+/** A mesa panel without data for this account (not in mesa's read model: 404/409) or mesa failing. */
+function MesaProblem({ status }: { status: number | null }) {
+  if (status === 404 || status === 409) return <p className="mt-2 text-sm text-muted">Sin datos de la mesa de ayuda para esta cuenta.</p>;
+  return (
+    <div className="mt-3">
+      <ServiceProblem what="Mesa de ayuda" status={status} />
+    </div>
+  );
+}
+
+/** "Usuarios contados (monitoreo): N en <periodo> · se facturan M" for a soporte contract (F12.4). */
+function UserCount({ counts, contractId }: { counts: ApiResult<UserCountView[]> | null; contractId: string }) {
+  if (!counts || (!counts.ok && (counts.status === 403 || counts.status === 401))) return null;
+  const last = counts.ok ? counts.data.find((r) => r.contractId === contractId) : undefined;
+  return (
+    <div className="sm:col-span-2" data-testid="user-count">
+      <dt className="text-muted">Usuarios contados (monitoreo)</dt>
+      <dd>{!counts.ok ? "no disponible en este momento" : last ? `${last.counted} en ${periodLabel(last.period)} · se facturan ${last.billed}` : "sin conteo todavía"}</dd>
+    </div>
+  );
+}
+
+function Summary({ a, isAdmin, counts }: { a: Account; isAdmin: boolean; counts: ApiResult<UserCountView[]> | null }) {
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <div className="rounded-xl border border-line bg-white p-5 text-sm">
+        <h2 className="font-bold">Contactos</h2>
+        <ul className="mt-2 space-y-1">{a.contacts.map((c) => (<li key={c.id}>{c.name}{c.role ? ` · ${c.role}` : ""}{c.phone ? ` · ${c.phone}` : ""}{c.email ? ` · ${c.email}` : ""}{c.portalAccess ? <span className="ml-2 pill bg-brand-soft text-brand-dark">portal</span> : null}</li>))}</ul>
+        <h2 className="mt-4 font-bold">Sedes</h2>
+        <ul className="mt-2 space-y-1">{a.sites.map((s) => (<li key={s.id}>{s.name}: {s.address}{s.onsiteCoverage ? "" : " (sin cobertura en sitio)"}</li>))}</ul>
+        <p className="mt-4 text-muted">Facturación: {a.billingEmail} · WhatsApp {a.whatsapp} · cliente desde {dateTime(a.createdAt)}</p>
+      </div>
+      <div className="space-y-4">
+        {a.contracts.map((c) => (
+          <div key={c.id} className="rounded-xl border border-line bg-white p-5 text-sm">
+            <div className="flex items-center justify-between"><h2 className="font-bold">{c.kind === "soporte" ? "Soporte" : "Internet"} · {c.planName}</h2><Pill value={c.status} label={CONTRACT_STATUS[c.status]} /></div>
+            <dl className="mt-2 grid gap-1 sm:grid-cols-2">
+              <div><dt className="text-muted">Contrato</dt><dd>{c.number}</dd></div>
+              {c.users ? <div><dt className="text-muted">Usuarios</dt><dd>{c.users} · {c.visitsIncluded} visita(s)/mes</dd></div> : null}
+              {c.sites.length ? <div><dt className="text-muted">Sedes</dt><dd>{c.sites.join(", ")}</dd></div> : null}
+              <div><dt className="text-muted">Mensualidad</dt><dd>{money(c.monthlyTotal)}</dd></div>
+              <div><dt className="text-muted">Vigencia</dt><dd>{dateTime(c.startAt)} → {dateTime(c.endAt)}{c.autoRenew ? " (renueva solo)" : ""}</dd></div>
+              {c.kind === "soporte" ? <UserCount counts={counts} contractId={c.id} /> : null}
+              {c.cancelledAt ? <div className="sm:col-span-2"><dt className="text-muted">Cancelado</dt><dd>{dateTime(c.cancelledAt)}{c.withinGuarantee ? " · dentro de la garantía del primer mes" : ""}</dd></div> : null}
+            </dl>
+            {isAdmin && c.status !== "cancelado" ? (
+              <ActionForm action={cancelContractAction} submitLabel="Registrar cancelación" variant="ghost" className="mt-3" confirm="¿Registrar la cancelación de este contrato?">
+                <input type="hidden" name="id" value={c.id} />
+                <input type="hidden" name="accountId" value={a.id} />
+                <Input name="reason" placeholder="Motivo (opcional)" />
+              </ActionForm>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+async function TicketsTab({ a }: { a: Account }) {
+  const result = await apiResult<TicketListItem[]>("mesa", `/tickets${qs({ accountId: a.id, limit: 50 })}`);
+  return (
+    <Panel title="Tickets de la cuenta" testId="tab-tickets">
+      <div className="mt-2">
+        <Link href={`/tickets/new?accountId=${a.id}`} className={buttonClasses("primary", "sm")}>Nuevo ticket</Link>
+      </div>
+      {!result.ok ? (
+        <MesaProblem status={result.status} />
+      ) : result.data.length === 0 ? (
+        <p className="mt-3 text-sm text-muted">Esta cuenta no tiene tickets todavía.</p>
+      ) : (
+        <>
+          <AccountTicketsTable rows={result.data} />
+          {result.data.length === 50 ? <p className="mt-2 text-xs text-muted">Se muestran los 50 más relevantes: la cola completa está en Mesa de ayuda.</p> : null}
+        </>
+      )}
+    </Panel>
+  );
+}
+
+async function EquipmentTab({ a, canEdit }: { a: Account; canEdit: boolean }) {
+  // monitoreo's agents give the RMM rows their current check-in ("Última conexión"); without them mesa's value stays, labelled
+  const [result, agents] = await Promise.all([
+    apiResult<EquipmentView[]>("mesa", `/accounts/${a.id}/equipment`),
+    apiResult<AgentView[]>("monitoreo", `/agents${qs({ accountId: a.id, limit: 500 })}`),
+  ]);
+  const sites = a.sites.map((s) => ({ id: s.id, name: s.name, address: s.address }));
+  return (
+    <div className="space-y-6">
+      {canEdit ? (
+        <Panel title="Agregar equipo" testId="equipment-form">
+          <NewEquipmentForm accountId={a.id} sites={sites} />
+        </Panel>
+      ) : null}
+      <Panel title="Equipos" testId="tab-equipos">
+        {!result.ok ? (
+          <MesaProblem status={result.status} />
+        ) : result.data.length === 0 ? (
+          <p className="mt-2 text-sm text-muted">Sin equipos registrados. Los equipos con agente llegan solos desde el monitoreo.</p>
+        ) : (
+          <EquipmentTable accountId={a.id} items={result.data} sites={sites} canEdit={canEdit} checkins={checkinsOf(agents)} />
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+async function VisitsTab({ a }: { a: Account }) {
+  const from = panamaPeriodStart(panamaPeriod()).toISOString();
+  const to = new Date(Date.now() + 60 * DAY_MS).toISOString();
+  const [quota, visits] = await Promise.all([
+    apiResult<QuotaView>("mesa", `/accounts/${a.id}/visit-quota`),
+    apiResult<VisitView[]>("mesa", `/visits${qs({ accountId: a.id, from, to })}`),
+  ]);
+  return (
+    <div className="space-y-6">
+      <Panel title="Visitas incluidas" testId="tab-visitas-quota">
+        {quota.ok ? <QuotaSummary q={quota.data} /> : <MesaProblem status={quota.status} />}
+      </Panel>
+      <Panel title="Visitas del mes y próximas" testId="tab-visitas">
+        {!visits.ok ? (
+          <MesaProblem status={visits.status} />
+        ) : visits.data.length === 0 ? (
+          <p className="mt-2 text-sm text-muted">Sin visitas este mes ni agendadas.</p>
+        ) : (
+          <AccountVisitsTable visits={visits.data} />
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function TabContent({ tab, a, roles, counts }: { tab: AccountTab; a: Account; roles: string[]; counts: ApiResult<UserCountView[]> | null }) {
+  switch (tab) {
+    case "tickets":
+      return <TicketsTab a={a} />;
+    case "equipos":
+      return <EquipmentTab a={a} canEdit={hasRole(roles, R1)} />;
+    case "visitas":
+      return <VisitsTab a={a} />;
+    default:
+      return <Summary a={a} isAdmin={roles.includes("admin")} counts={counts} />;
+  }
+}
+
+export default async function AccountPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  if (!isUuid(id)) notFound();
+  const tab = accountTab(one(sp["tab"]));
   const session = await auth();
   let a: Account;
   try {
     a = await api<Account>("clientes", `/accounts/${id}`);
   } catch (err) {
-    if (err instanceof ApiError && err.status === 404) notFound();
-    throw err;
+    if (isNextControlFlow(err)) throw err;
+    if (err instanceof ApiError && (err.status === 404 || err.status === 400)) notFound();
+    console.error(`[erp] clientes /accounts/${id}:`, err instanceof Error ? err.message : err);
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Cliente" />
+        <ServiceProblem what="Clientes" status={err instanceof ApiError ? err.status : null} />
+      </div>
+    );
   }
-  const isAdmin = session?.roles.includes("admin") ?? false;
+  const counts = tab === "resumen" ? await apiResult<UserCountView[]>("clientes", `/accounts/${id}/user-counts`) : null;
   return (
     <div className="space-y-6">
       <PageHeader title={a.company} subtitle={`RUC ${a.ruc} DV ${a.dv} · ${a.legalRepresentative ?? ""}`} actions={<Pill value={a.status} label={CONTRACT_STATUS[a.status] ?? a.status} />} />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-xl border border-line bg-white p-5 text-sm">
-          <h2 className="font-bold">Contactos</h2>
-          <ul className="mt-2 space-y-1">{a.contacts.map((c) => (<li key={c.id}>{c.name}{c.role ? ` · ${c.role}` : ""}{c.phone ? ` · ${c.phone}` : ""}{c.email ? ` · ${c.email}` : ""}{c.portalAccess ? <span className="ml-2 pill bg-brand-soft text-brand-dark">portal</span> : null}</li>))}</ul>
-          <h2 className="mt-4 font-bold">Sedes</h2>
-          <ul className="mt-2 space-y-1">{a.sites.map((s) => (<li key={s.id}>{s.name}: {s.address}{s.onsiteCoverage ? "" : " (sin cobertura en sitio)"}</li>))}</ul>
-          <p className="mt-4 text-muted">Facturación: {a.billingEmail} · WhatsApp {a.whatsapp} · cliente desde {dateTime(a.createdAt)}</p>
-        </div>
-        <div className="space-y-4">
-          {a.contracts.map((c) => (
-            <div key={c.id} className="rounded-xl border border-line bg-white p-5 text-sm">
-              <div className="flex items-center justify-between"><h2 className="font-bold">{c.kind === "soporte" ? "Soporte" : "Internet"} · {c.planName}</h2><Pill value={c.status} label={CONTRACT_STATUS[c.status]} /></div>
-              <dl className="mt-2 grid gap-1 sm:grid-cols-2">
-                <div><dt className="text-muted">Contrato</dt><dd>{c.number}</dd></div>
-                {c.users ? <div><dt className="text-muted">Usuarios</dt><dd>{c.users} · {c.visitsIncluded} visita(s)/mes</dd></div> : null}
-                {c.sites.length ? <div><dt className="text-muted">Sedes</dt><dd>{c.sites.join(", ")}</dd></div> : null}
-                <div><dt className="text-muted">Mensualidad</dt><dd>{money(c.monthlyTotal)}</dd></div>
-                <div><dt className="text-muted">Vigencia</dt><dd>{dateTime(c.startAt)} → {dateTime(c.endAt)}{c.autoRenew ? " (renueva solo)" : ""}</dd></div>
-                {c.cancelledAt ? <div className="sm:col-span-2"><dt className="text-muted">Cancelado</dt><dd>{dateTime(c.cancelledAt)}{c.withinGuarantee ? " · dentro de la garantía del primer mes" : ""}</dd></div> : null}
-              </dl>
-              {isAdmin && c.status !== "cancelado" ? (
-                <ActionForm action={cancelContractAction} submitLabel="Registrar cancelación" variant="ghost" className="mt-3" confirm="¿Registrar la cancelación de este contrato?">
-                  <input type="hidden" name="id" value={c.id} />
-                  <input type="hidden" name="accountId" value={a.id} />
-                  <Input name="reason" placeholder="Motivo (opcional)" />
-                </ActionForm>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      </div>
+      <AccountTabs accountId={a.id} active={tab} />
+      <TabContent tab={tab} a={a} roles={session?.roles ?? []} counts={counts} />
     </div>
   );
 }

@@ -2,7 +2,7 @@
   "name": "@vijor/mesa",
   "version": "0.1.0",
   "private": true,
-  "description": "Mesa de ayuda: single ticket queue, SLA clock, technician agenda and visits. Phase 1 ships the agenda slice (pre-sale visit slots).",
+  "description": "Mesa de ayuda: single ticket queue, business-hours SLA, technician agenda and visits, included-visit quota, preventive visits, equipment inventory (Phase 3).",
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -29,6 +29,7 @@
     "@types/node": "^22.15.3",
     "@types/supertest": "^6.0.3",
     "@vijor/config": "workspace:*",
+    "@vitest/coverage-v8": "3.2.7",
     "drizzle-kit": "^0.31.1",
     "eslint": "^9.26.0",
     "supertest": "^7.1.0",

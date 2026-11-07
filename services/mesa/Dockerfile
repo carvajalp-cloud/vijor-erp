@@ -5,6 +5,7 @@ WORKDIR /repo
 
 FROM base AS build
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc ./
+# every workspace importer of pnpm-lock.yaml must exist for --frozen-lockfile: the same block in every Dockerfile
 COPY packages/config/package.json packages/config/
 COPY packages/events/package.json packages/events/
 COPY packages/service-kit/package.json packages/service-kit/
@@ -13,13 +14,20 @@ COPY packages/ui/package.json packages/ui/
 COPY services/catalogo/package.json services/catalogo/
 COPY services/ventas/package.json services/ventas/
 COPY services/mesa/package.json services/mesa/
+COPY services/clientes/package.json services/clientes/
+COPY services/notificaciones/package.json services/notificaciones/
+COPY services/monitoreo/package.json services/monitoreo/
 COPY apps/web/package.json apps/web/
+COPY apps/erp/package.json apps/erp/
+COPY apps/tecnico/package.json apps/tecnico/
 COPY tools/demo/package.json tools/demo/
 RUN pnpm install --frozen-lockfile --filter @vijor/mesa...
 COPY packages ./packages
 COPY services/mesa ./services/mesa
+# the kit applies ../drizzle (next to dist/) at boot: the pruned output must carry both
 RUN pnpm --filter @vijor/mesa... build \
- && pnpm --filter @vijor/mesa deploy --prod --legacy /out
+ && pnpm --filter @vijor/mesa deploy --prod --legacy /out \
+ && test -f /out/dist/main.js && test -f /out/drizzle/meta/_journal.json
 
 FROM node:22-alpine AS runtime
 RUN addgroup -S app && adduser -S app -G app && apk add --no-cache wget

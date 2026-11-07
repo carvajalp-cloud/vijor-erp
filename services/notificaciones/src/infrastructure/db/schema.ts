@@ -39,6 +39,7 @@ export const conversations = pgTable(
     profileName: text("profile_name"),
     accountId: uuid("account_id"),
     leadId: uuid("lead_id"),
+    /** The mesa ticket this WhatsApp thread currently feeds (set on mesa.ticket.creado / adoption, cleared on resuelto / cerrado). */
     openTicketId: uuid("open_ticket_id"),
     lastInAt: timestamp("last_in_at", { withTimezone: true }),
     lastOutAt: timestamp("last_out_at", { withTimezone: true }),
@@ -67,8 +68,15 @@ export const messages = pgTable(
     correlation: jsonb("correlation").$type<Record<string, string>>().notNull().default({}),
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
     sentAt: timestamp("sent_at", { withTimezone: true }),
+    /** Business idempotency key (§8.1); null for Phase-2 messages. */
+    dedupeKey: text("dedupe_key"),
   },
-  (t) => [index("messages_status_idx").on(t.status, t.at), index("messages_conversation_idx").on(t.conversationId, t.at), uniqueIndex("messages_provider_uq").on(t.providerId)],
+  (t) => [
+    index("messages_status_idx").on(t.status, t.at),
+    index("messages_conversation_idx").on(t.conversationId, t.at),
+    uniqueIndex("messages_provider_uq").on(t.providerId),
+    uniqueIndex("messages_dedupe_uq").on(t.dedupeKey),
+  ],
 );
 
 /** LEAD_RM: enough of a lead to address it (fed by ventas.lead.*). */
@@ -93,4 +101,13 @@ export const accountRm = pgTable("account_rm", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const notificacionesSchema = { templates, conversations, messages, leadRm, accountRm };
+/** Service settings written once (e.g. the replay cutover `monitoreo_events_since`, N2). */
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  tenantId: text("tenant_id").notNull().default("vijor"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const notificacionesSchema = { templates, conversations, messages, leadRm, accountRm, settings };

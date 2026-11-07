@@ -3,6 +3,7 @@
 import { Button, Field, Input, Select, Textarea } from "@vijor/ui";
 import { useActionState } from "react";
 
+import { submitKeepingFields } from "@/components/action-form";
 import { PageHeader } from "@/components/ui";
 import { createLeadAction } from "@/lib/actions";
 
@@ -11,7 +12,8 @@ export default function NewLeadPage() {
   return (
     <div className="max-w-2xl">
       <PageHeader title="Nuevo lead" subtitle="Llegó por teléfono, correo o en persona" />
-      <form action={action} className="space-y-4 rounded-xl border border-line bg-white p-5" data-testid="new-lead-form">
+      {/* a refused lead keeps what was typed; a created one redirects to its page */}
+      <form action={action} onSubmit={(e) => submitKeepingFields(e, action)} className="space-y-4 rounded-xl border border-line bg-white p-5" data-testid="new-lead-form">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Nombre" htmlFor="name" required><Input id="name" name="name" required /></Field>
           <Field label="Empresa" htmlFor="company"><Input id="company" name="company" /></Field>

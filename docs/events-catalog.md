@@ -2,6 +2,8 @@
 
 The shared vocabulary of the system. Implemented as Zod schemas in `packages/events`; every event is wrapped in the envelope below. Subjects are `<module>.<entity>.<event>.v1`; a breaking payload change bumps the version (`.v2`) and the old subject keeps being published for one release (ADR-0003).
 
+Status (Phase 3, 2026-11): 52 events are implemented in `packages/events/src/{catalogo,ventas,clientes,mesa,monitoreo,notificaciones,common}.ts` and validated by `events.test.ts` (one sample payload per new or changed subject, plus the Phase-2 payloads). Rows marked *(planned)* belong to later phases and are not in the package yet. `?` marks an optional field.
+
 ## Envelope
 
 ```ts
@@ -12,7 +14,7 @@ The shared vocabulary of the system. Implemented as Zod schemas in `packages/eve
   occurredAt: string;    // ISO-8601, UTC
   tenantId: "vijor";
   producer: string;      // "ventas"
-  correlationId: string; // follows one business flow end to end (lead → contract → invoice)
+  correlationId: string; // follows one business flow end to end (lead → contract → invoice; one ticket)
   causationId?: string;  // the event that caused this one
   actor?: { kind: "user" | "system" | "webhook"; id?: string };
   payload: T;            // the schema below
@@ -20,6 +22,16 @@ The shared vocabulary of the system. Implemented as Zod schemas in `packages/eve
 ```
 
 Money is `{ amount: string (decimal, 2 dp), currency: "USD" }`. Dates are ISO strings. IDs are UUIDs. Every payload carries the ids needed to act **without calling another module**.
+
+## Rules (Phase 3)
+
+- **Additive optional fields only** inside a version: `mesa.visita.confirmada` gained 7 optional fields and `clientes.contrato.activado` 3; Phase-2 payloads still parse (tested). Anything else is a new subject or a `.v2`.
+- **Pre-allocated ticket ids (N1).** monitoreo generates (uuid v7) the id of the mesa ticket and sends it as `ticketId` in `monitoreo.alerta.critica` / `alerta.resuelta`, `monitoreo.respaldo.fallido` (the same id while a failure episode lasts) and `monitoreo.enlace.caido` / `recuperado`. mesa inserts the ticket with that id (`onConflictDoNothing` on the primary key), so a redelivery creates nothing; notificaciones puts `correlation.ticketId` on the customer notice and the carrier claim without waiting for mesa.
+- **Replay cutovers, never age filters (N2).** mesa `mesa_settings.whatsapp_tickets_since` and `monitoreo_events_since`, notificaciones `settings.monitoreo_events_since`, written once at the first boot. mesa skips `notificaciones.whatsapp.recibido` whose `receivedAt` is older than its cutover and monitoreo events whose envelope `occurredAt` is older; notificaciones does the same for monitoreo events. A late but post-cutover message is always processed.
+- **Correlation (C3).** Consumers delegate to a public application method with `EventMeta {correlationId, causationId, occurredAt}`; events caused by an event pass `{correlationId, causationId}` to the outbox; every event about an existing ticket uses the ticket's `correlation_id`. notificaciones `correlation` values are UUIDs only (`ticketId` is the ticket uuid, never `TK-…`, REQ-21).
+- **`simulated` (N13)** on `mesa.sla.escalado`, `mesa.sla.incumplido`, `mesa.visita.sin_checkin`, `monitoreo.alerta.critica`, `monitoreo.alerta.resuelta`: true when a dev endpoint or the RMM simulator produced it; the ERP shows a "simulado" badge and Phase-4 billing ignores simulated breaches.
+- **Durables** are `<consumer>-on-<producer>`, one consumer class per producer module per service (C14). New Phase-3 durables replay ≤ 30 days on their first start: `mesa-on-clientes`, `monitoreo-on-clientes` (idempotent upserts guarded by `last_event_at`), `mesa-on-notificaciones`, `mesa-on-monitoreo`, `notificaciones-on-monitoreo` (cutover N2), `clientes-on-monitoreo` (idempotent upsert). `notificaciones-on-mesa` and `notificaciones-on-clientes` only extend their `filter_subjects` and never replay older messages. Deploy consumers before producers.
+- **Dead letters**: after the maximum deliveries a message goes to `dlq.<service>` on `VIJOR_DLQ`; `pnpm demo:phase3` fails when `dlq.mesa`, `dlq.monitoreo`, `dlq.notificaciones` or `dlq.clientes` grows during the run (N29).
 
 ## catalogo
 
@@ -38,66 +50,74 @@ Money is `{ amount: string (decimal, 2 dp), currency: "USD" }`. Dates are ISO st
 | Subject | Payload | Consumers | When |
 |---|---|---|---|
 | `ventas.lead.creado` | leadId, source (web/whatsapp/email/manual), channel, contact {name, phone, email}, company, need (internet/soporte/combo/otros), attribution {utm*, referrer, campaignId?}, consent | mercadeo, notificaciones, reportes | lead stored |
-| `ventas.lead.actualizado` | leadId, stage, ownerId | mercadeo, reportes | pipeline move |
-| `ventas.visita.solicitada` | visitRequestId, leadId, wantedAt?, address, kind (prevventa) | mesa | web/ERP asks for the free visit |
+| `ventas.lead.actualizado` | leadId, stage, ownerId?, lostReason? | notificaciones (LEAD_RM), mercadeo, reportes | pipeline move (Phase 2) |
+| `ventas.visita.solicitada` | visitRequestId, leadId, wantedAt?, address, kind (preventa) | mesa | web/ERP asks for the free visit |
 | `ventas.visita.cancelada` | visitRequestId, visitId?, reason | mesa, notificaciones | lead cancels |
-| `ventas.cotizacion.enviada` | quoteId, leadId, lines[{code, qty, unitPrice}], total, validUntil, pdfKey | notificaciones, reportes | quote sent |
-| `ventas.contrato.firmado` | contractId, leadId, account {company, ruc, contacts[], sites[]}, planCode, users, termMonths (12), startAt, promoCode?, internet {planCode, sites[]}?, pdfKey, ndaKey, signature {method, at, ip} | clientes, notificaciones, reportes | digital signature completed |
+| `ventas.cotizacion.enviada` | quoteId, number, leadId, contact, company?, lines[{code, description, qty, unitPrice, lineTotal}], subtotal, discount, itbms, total, monthlyTotal, validUntil, pdfKey, link {url} | notificaciones, reportes | quote sent (Phase 2) |
+| `ventas.cotizacion.aceptada` | quoteId, leadId, acceptedAt | reportes | customer accepted on the public page (Phase 2) |
+| `ventas.contrato.enviado` | contractId, number, leadId, quoteId, contact, company, pdfKey, link {url} | notificaciones | contract ready for signature (Phase 2) |
+| `ventas.firma.otp_generado` | contractId, leadId, channel (whatsapp/email), to, code, expiresAt | notificaciones | one-time code to deliver (Phase 2) |
+| `ventas.contrato.firmado` | contractId, number, leadId, quoteId, account {company, ruc, dv, legalRepresentative, billingEmail, whatsapp, contacts[], sites[]}, planCode, planName, users, visitsIncluded, monthlyTotal, termMonths (12), startAt, promoCode?, internet {planCode, sites[]}?, pdfKey, ndaKey, signature {method, signerName, at, ip?, pdfSha256} | clientes, notificaciones, reportes | digital signature completed |
 | `ventas.promocion.consumida` | promoCode, contractId | catalogo | contract signed with a promo |
-| `ventas.cotizacion_extra.creada` | quoteId, accountId, ticketId, reason (visita_extra) | notificaciones | extra visit quoted automatically |
+| `ventas.cotizacion_extra.creada` *(planned, Phase 4)* | quoteId, accountId, ticketId, reason (visita_extra) | notificaciones | extra visit quoted automatically |
 
 ## clientes (source of truth)
 
 | Subject | Payload | Consumers | When |
 |---|---|---|---|
-| `clientes.cuenta.creada` | accountId, company, ruc, contacts[], sites[], keycloakUserIds[] | facturacion, mesa, monitoreo, notificaciones, reportes | first contract signed |
-| `clientes.contrato.activado` | accountId, contractId, kind (soporte/internet), planCode, users, visitsIncluded, slaPolicy {responseMin, onsiteNextBusinessDay}, startAt, endAt, autoRenew | facturacion, mesa, monitoreo, reportes | contract starts |
-| `clientes.usuarios.actualizados` | accountId, contractId, users, source (rmm_count/manual), period | facturacion, reportes | RMM monthly count accepted |
-| `clientes.contrato.por_vencer` | accountId, contractId, endAt, daysLeft (60) | notificaciones, facturacion | 60 days before end |
-| `clientes.contrato.renovado` | accountId, contractId, newEndAt | facturacion, notificaciones | auto-renewal |
-| `clientes.contrato.cancelado` | accountId, contractId, kind, cancelledAt, effectiveAt, withinGuarantee (bool) | facturacion, mesa, monitoreo, notificaciones, reportes | cancellation recorded |
-| `clientes.cuenta.suspendida` / `reactivada` | accountId, reason | mesa, monitoreo, notificaciones | mirrors billing status |
+| `clientes.cuenta.creada` | accountId, company, ruc, dv, leadId?, billingEmail, whatsapp, contacts[{contactId, name, role?, phone?, email?, portalAccess, keycloakUserId?, temporaryPassword? (once)}], sites[{siteId, name, address, onsiteCoverage}], keycloakUserIds[] | ventas (lead ganado), notificaciones (welcome + portal access), mesa (`mesa-on-clientes`, ACCOUNT_RM without credentials), monitoreo (`monitoreo-on-clientes`); later facturacion, reportes | first contract signed (Phase 2); never re-emitted |
+| `clientes.cuenta.actualizada` *(Phase 3)* | snapshot: accountId, company, ruc, dv, leadId?, billingEmail, whatsapp, status (activo/suspendido/cancelado), contacts[{contactId, name, role?, phone?, email?, portalAccess}] (never keycloakUserId or a password), sites[{siteId, name, address, onsiteCoverage}], contracts[{contractId, salesContractId, number, kind, planCode, planName, users, visitsIncluded, slaPolicy, sites[], startAt, endAt, status, effectiveEndAt?}], reason (republish/estado/contrato_nuevo) | mesa, monitoreo, notificaciones (`notificaciones-on-clientes`, upsert only, never a welcome); later facturacion | `POST /api/v1/admin/republish` (one per account), a new contract for an existing account, and an account status change: a cancellation that leaves no contract in force (inside the 30-day guarantee), or the daily lifecycle pass (`contracts-daily`, `POST /api/v1/jobs/lifecycle`) when the last contract in force reaches its effective end; a cancellation outside the guarantee keeps the account `activo` until then |
+| `clientes.contrato.activado` *(additive)* | accountId, contractId, salesContractId, kind (soporte/internet), planCode, users, visitsIncluded, slaPolicy {responseMin, onsiteNextBusinessDay}, startAt, endAt, autoRenew, promoCode?; Phase 3 optional: number?, planName?, sites? (site names of an internet contract; `[]` on a soporte contract) | mesa (CONTRACT_RM: SLA, included visits), monitoreo (CONTRACT_RM: internet sites, N21); later facturacion, reportes | contract starts (Phase 2) |
+| `clientes.contrato.por_vencer` | accountId, contractId, endAt, daysLeft (60) | notificaciones, mesa; later facturacion | 60 days before end |
+| `clientes.contrato.renovado` | accountId, contractId, newEndAt | notificaciones, mesa; later facturacion | auto-renewal |
+| `clientes.contrato.cancelado` | accountId, contractId, kind, cancelledAt, effectiveAt, withinGuarantee (bool), reason? | notificaciones, mesa, monitoreo (probes stop after effectiveAt, N36); later facturacion, reportes | cancellation recorded |
+| `clientes.usuarios.actualizados` *(Phase 3)* | accountId, contractId, period (YYYY-MM), users (counted), contractedUsers, billedUsers (= max), source (rmm_count/manual; the device count sends rmm_count) | — (facturacion in Phase 4) | the monthly device count exceeds the contracted users and changed; the only subject clientes shows on `GET /api/v1/dev/outbox` (dev/test) |
+| `clientes.cuenta.suspendida` / `reactivada` *(planned)* | accountId, reason | mesa, monitoreo, notificaciones | mirrors billing status (until then `cuenta.actualizada {reason estado}` carries the status) |
 
 ## mesa
 
-| Subject | Payload | Consumers | When |
+| Subject | Payload (key fields) | Consumers | When |
 |---|---|---|---|
-| `mesa.visita.confirmada` | visitId, visitRequestId?, ticketId?, accountId?, leadId?, at, durationMin, technicianId, address | ventas, notificaciones, reportes | slot reserved |
-| `mesa.visita.rechazada` | visitRequestId, reason (sin_cupo) | ventas, notificaciones | no slot available |
+| `mesa.visita.confirmada` *(additive)* | visitId, visitRequestId?, ticketId?, accountId?, leadId?, at, durationMin, technicianId, technicianName, address; Phase 3 optional: kind (preventa/soporte/preventiva), ticketNumber, siteId, siteName, customerWhatsapp, contactName, billableExtra | ventas (`ventas-on-mesa`, ignores events without visitRequestId), notificaciones (lead → `visita_confirmada`; account → `visita_soporte_confirmada` / `visita_preventiva_agendada`), reportes | slot reserved: pre-sale saga, support visit of a ticket, preventive booking |
+| `mesa.visita.rechazada` | visitRequestId, reason (sin_cupo/fuera_de_cobertura/cancelada), nextAvailableAt? | ventas, notificaciones | a pre-sale request found no slot (only events with a visitRequestId) |
 | `mesa.agenda.cupos` | kind (preventa), from, to, generatedAt, slots[{startAt, durationMin, technicianId}] | ventas (SLOT_RM for the public booking calendar) | free pre-sale slots changed or periodic snapshot (Phase 1) |
-| `mesa.visita.checkin` / `checkout` | visitId, technicianId, at, geo | reportes, facturacion (billable extras) | PWA action |
-| `mesa.visita.sin_checkin` | visitId, expectedAt | notificaciones | 15 min after start, no check-in |
-| `mesa.visita_extra.requerida` | accountId, contractId, period, visitsUsed, visitsIncluded, ticketId | ventas | quota exceeded |
-| `mesa.ticket.creado` | ticketId, number, accountId?, leadId?, channel (whatsapp/email/portal/rmm/manual/monitor), kind, priority, subject, slaResponseDueAt, slaResolutionDueAt | notificaciones, reportes | ticket opened |
-| `mesa.ticket.actualizado` | ticketId, status, assigneeId?, note? | notificaciones, reportes | state change |
-| `mesa.ticket.resuelto` / `cerrado` | ticketId, resolvedAt, resolutionCode, firstResponseAt | notificaciones, reportes | lifecycle |
-| `mesa.sla.escalado` | ticketId, level (60/90), escalatedTo | notificaciones | timer fired |
-| `mesa.sla.incumplido` | ticketId, accountId, contractId, kind (respuesta/sitio), dueAt, breachedAt | facturacion, notificaciones, reportes | breach detected |
-| `mesa.equipo.inventariado` | accountId, equipment[{assetId, type, hostname, serial}] | reportes | inventory synced |
+| `mesa.ticket.creado` | ticketId, number (TK-YYYY-NNNN), accountId?, contractId?, leadId?, siteId?, company?, channel (whatsapp/email/portal/rmm/manual/monitor), kind (incidente/solicitud/mantenimiento/alerta_rmm/enlace), priority (baja/media/alta/critica), status, subject, description?, requester? {name?, phone?, email?, contactId?}, conversationId?, customerWhatsapp?, externalRef?, assigneeId?, openedAt, slaExempt, slaPolicyCode?, slaClockStartsAt?, slaResponseDueAt?, slaOnsiteDueAt? (renamed from slaResolutionDueAt), classification? {rule, auto}, notifyCustomer | notificaciones (binds the WhatsApp thread; `ticket_abierto` when notifyCustomer); later reportes | a ticket entered the single queue (any channel) |
+| `mesa.ticket.actualizado` | ticketId, number, accountId?, conversationId?, customerWhatsapp?, notifyCustomer, change (estado/asignacion/clasificacion/respuesta/mensaje_cliente/reapertura), status, previousStatus?, kind, priority, assigneeId?, assigneeName?, eventRef?, replyText?, replyAuthor?, ackCustomer? (N17), withinBusinessHours?, slaPaused, slaResponseDueAt?, firstResponseAt?, at | notificaciones (`ticket_respuesta`; `ticket_mensaje_agregado` when ackCustomer); later reportes | status, assignment or classification change, staff reply, customer follow-up, reopening (internal notes emit nothing) |
+| `mesa.ticket.resuelto` | ticketId, number, accountId?, contractId?, leadId?, company?, conversationId?, customerWhatsapp?, requesterName?, channel, kind, priority, openedAt, resolvedAt, resolvedBy, resolutionCode, customerSummary? (the only text the customer sees, N33), firstResponseAt?, responseBusinessMin?, slaExempt, slaOk, breached {respuesta, sitio}, notifyCustomer | notificaciones (frees the thread; `ticket_resuelto`); later reportes | resolved by staff, check-out or monitoring |
+| `mesa.ticket.cerrado` | ticketId, number, accountId?, conversationId?, closedAt, closedBy, resolutionCode?, resolvedAt?, firstResponseAt? | notificaciones (frees the thread); later reportes | closed after resolution |
+| `mesa.sla.escalado` | ticketId, number, accountId?, company?, level (business minutes: 60/90), escalatedTo (coordinador/admin), assigneeId?, assigneeName?, priority, subject, dueAt, elapsedBusinessMin, firedAt, simulated | notificaciones (`ticket_escalado`: level 60 internal WhatsApp; 90 WhatsApp + email) | an escalation level of the first-response clock fired without a response |
+| `mesa.sla.incumplido` | ticketId, number, accountId, contractId, company?, kind (respuesta/sitio), dueAt, breachedAt, period, channel, ticketKind, priority, subject, assigneeId?, simulated | notificaciones (`sla_incumplido`, internal WhatsApp + email); later facturacion (Phase-4 credit), reportes | a promise was missed; once per ticket and kind; only with an account and a resolvable contract (else local, N11) |
+| `mesa.visita.checkin` | visitId, ticketId?, ticketNumber?, accountId?, leadId?, kind, technicianId, technicianName, at (device time corrected, N4), deviceAt, receivedAt, geo? {lat, lng, accuracyM?}, scheduledAt, address, late, early, onsiteDueAt?, onsiteOk? | — (reportes later) | the technician arrived (PWA, possibly replayed) |
+| `mesa.visita.checkout` | visitId, ticketId?, accountId?, contractId?, leadId?, kind, technicianId, at, deviceAt, receivedAt, geo?, checkinAt, durationMin, summary?, photos, billableExtra, period?, quota? {included, used} | — (reportes, facturacion later) | the technician finished; quota recomputed |
+| `mesa.visita.sin_checkin` | visitId, ticketId?, ticketNumber?, accountId?, company?, kind (soporte/preventiva), technicianId, technicianName, expectedAt, detectedAt, graceMin, address, simulated | notificaciones (`visita_sin_checkin`, internal WhatsApp + email) | no check-in `graceMin` (15) minutes after the scheduled start |
+| `mesa.visita_extra.requerida` | accountId, contractId, period, visitsUsed, visitsIncluded, ticketId, visitId, scheduledAt | — (ventas/facturacion quote it in Phase 4) | a support visit was booked beyond the month's included visits |
+| `mesa.equipo.inventariado` | accountId, syncedAt, source (manual/rmm), equipment[{equipmentId, assetId?, type, hostname, serial?, os?, status (activo/retirado/desconocido), source, siteId?, lastSeenAt?}] (changed items only) | — (reportes later) | manual register (ERP/PWA) or RMM sync changed the inventory |
 
 ## monitoreo
 
-| Subject | Payload | Consumers | When |
+| Subject | Payload (key fields) | Consumers | When |
 |---|---|---|---|
-| `monitoreo.alerta.critica` | alertId (RMM id), accountId, agentId, hostname, kind, message, at | mesa | RMM webhook (idempotent) |
-| `monitoreo.alerta.resuelta` | alertId, resolvedAt | mesa | RMM webhook |
-| `monitoreo.conteo_equipos.mensual` | accountId, period (YYYY-MM), count, agents[] | clientes, reportes | day 1 job |
-| `monitoreo.respaldo.fallido` | accountId, agentId, hostname, lastOkAt | mesa | backup check |
-| `monitoreo.respaldo.estado` | accountId, period, devices[{hostname, lastOkAt, ok}] | reportes | daily |
-| `monitoreo.enlace.caido` / `recuperado` | accountId, siteId, target, at, downtimeMin? | mesa, notificaciones, reportes | link monitor |
-| `monitoreo.parche.aplicado` | accountId, agentId, patches, at | reportes | RMM |
-| `monitoreo.inventario.actualizado` | accountId, equipment[] | mesa, reportes | RMM sync |
-| `monitoreo.acceso.registrado` | accountId, agentId, technicianId, at, action | reportes (portal access log) | RMM remote session |
+| `monitoreo.alerta.critica` | alertId (RMM id), ticketId (pre-allocated, N1), accountId, agentId, rmmAgentId, hostname, siteName?, kind, severity (critical), message, at, simulated | mesa (`mesa-on-monitoreo`: ticket `rmm` / `alerta_rmm` with that id) | critical RMM alert of an `activo` account (webhook or simulator, idempotent by alert id); warning/info only stored |
+| `monitoreo.alerta.resuelta` | alertId, ticketId, accountId, agentId, hostname, resolvedAt, resolvedBy (rmm/tecnico), simulated | mesa (auto-resolves unless a person is working on it) | the RMM resolved the alert |
+| `monitoreo.conteo_equipos.mensual` | accountId, period (YYYY-MM), count, computedAt, windowEnd, agents[{agentId, rmmAgentId, hostname, lastSeenAt?, countedForBilling}] | clientes (`clientes-on-monitoreo`: CONTRACT_USER_COUNT); later reportes | day-1 job (previous Panamá month) or `POST /jobs/device-count`; only when the row is new or changed (N15) |
+| `monitoreo.respaldo.fallido` | ticketId (same while the failure lasts), checkId, accountId, agentId, rmmAgentId, hostname, lastOkAt (nullable), lastCheckAt, detail?, consecutiveFailures, maxAgeHours | mesa (one ticket `alerta_rmm` / `alta`, one `sistema` event per further check; reopen from resuelto, new ticket after cerrado) | daily backup check finds a failed or stale (> 36 h) backup |
+| `monitoreo.respaldo.estado` | accountId, period, generatedAt, devices[{agentId, hostname, ok, lastOkAt, detail?}] | — (reportes: monthly report) | every backup check, per account |
+| `monitoreo.enlace.caido` | ticketId (pre-allocated), incidentId, monitorId, accountId, siteId, siteName, siteAddress?, company?, target, method (http/tcp), downAt (first failed probe), detectedAt, consecutiveFailures, reopened, carrier? {name?, email?, phone?, circuitId?} | mesa (ticket `monitor` / `enlace` / `critica`; reopen on a flap; a flap after the ticket was closed opens a new ticket with the same `link:<incidentId>` ref, and the recovery resolves the incident's open ticket), notificaciones (`notificaciones-on-monitoreo`: `enlace_caido` to the customer + `reclamo_operador` to the carrier, both with `correlation.ticketId`; nothing when `reopened`); later reportes | `failureThreshold` (3) consecutive failed probes while the control target answers |
+| `monitoreo.enlace.recuperado` | ticketId, incidentId, monitorId, accountId, siteId, siteName, target, downAt, upAt, downtimeMin | mesa (resolves the ticket, `recuperado`), notificaciones (`enlace_recuperado`); later reportes | `recoveryThreshold` (2) consecutive good probes |
+| `monitoreo.sondeo.estado` *(Phase 3, N20)* | ok, since, controlTarget, failedRuns, blindMinutes? | notificaciones (`monitoreo_sin_control` / `monitoreo_control_restablecido`, internal) | the control target failed `LINK_CONTROL_BLIND_RUNS` (5) runs in a row (ok=false), or answers again (ok=true) |
+| `monitoreo.inventario.actualizado` | accountId, syncedAt, source (rmm/simulado), equipment[{agentId, rmmAgentId, hostname, os?, type?, serial?, status (online/offline/retirado), lastSeenAt?}] | mesa (equipment `source rmm`, matched by asset id → serial → hostname); later reportes | the agent set of an account changed (RMM sync or simulator; snapshot hash) |
+| `monitoreo.parche.aplicado` | accountId, agentId, rmmAgentId, hostname, at, status (ok/parcial/fallido), patches[{name, kb?, severity?}] | — (reportes later) | real RMM adapter only; not produced in simulated mode |
+| `monitoreo.acceso.registrado` | accountId, agentId, hostname, technicianId, technicianName?, action, at, rmmSessionId | — (reportes, portal access log in Phase 5) | real RMM adapter only; not produced in simulated mode |
 
 ## notificaciones
 
 | Subject | Payload | Consumers | When |
 |---|---|---|---|
-| `notificaciones.whatsapp.recibido` | messageId (Meta id), from, waId, text/media, conversationId, matchedAccountId?, matchedLeadId? | mesa, ventas | inbound webhook (idempotent) |
-| `notificaciones.mensaje.enviado` | messageId, channel, to, templateCode, correlation {ticketId?, invoiceId?, leadId?} | reportes | provider accepted |
-| `notificaciones.mensaje.fallido` | messageId, channel, to, error | mesa (open ticket if customer-facing) | provider rejected |
+| `notificaciones.whatsapp.recibido` | messageId (Meta id), conversationId, from, profileName?, text?, mediaType?, receivedAt, matchedAccountId?, matchedLeadId? | mesa (`mesa-on-notificaciones`: known customer → new ticket or follow-up of the open one, cutover N2), ventas (lead timeline or new lead, Phase 2) | inbound webhook (idempotent) |
+| `notificaciones.mensaje.enviado` | messageId, channel, to, templateCode?, correlation {ticketId?, leadId?, accountId?, invoiceId?, visitId?, quoteId?, contractId?} (UUIDs only) | — (reportes later) | provider accepted |
+| `notificaciones.mensaje.fallido` | messageId, channel, to, error, correlation | — (planned: mesa opens a ticket when a customer-facing message fails) | provider rejected after retries |
 
-## facturacion
+## facturacion *(planned, Phase 4)*
 
 | Subject | Payload | Consumers | When |
 |---|---|---|---|
@@ -111,7 +131,7 @@ Money is `{ amount: string (decimal, 2 dp), currency: "USD" }`. Dates are ISO st
 | `facturacion.nota_credito.emitida` | creditNoteId, invoiceId, amount, reason (garantia/sla/ajuste) | contabilidad, notificaciones, reportes | credit note |
 | `facturacion.garantia.aplicada` | accountId, invoiceId, creditNoteId | reportes | guarantee used |
 
-## contabilidad · mercadeo · reportes
+## contabilidad · mercadeo · reportes *(planned)*
 
 | Subject | Payload | Consumers | When |
 |---|---|---|---|

@@ -40,6 +40,20 @@ describe("Meta webhook", () => {
     expect(verifyMetaSignature(body, "sha256=00", secret)).toBe(false);
   });
 
+  it("fails closed on a malformed signature header instead of throwing (NOTIFICACIONES-3)", () => {
+    const hex = createHmac("sha256", secret).update(body).digest("hex");
+    expect(verifyMetaSignature(Buffer.from(body), `sha256=${hex}`, secret)).toBe(true);
+    expect(verifyMetaSignature(body, `sha256=${hex.toUpperCase()}`, secret)).toBe(true);
+    // the right length but not hex: Buffer.from(…, "hex") decodes fewer bytes and timingSafeEqual used to throw (HTTP 500)
+    expect(() => verifyMetaSignature(body, `sha256=${"z".repeat(64)}`, secret)).not.toThrow();
+    expect(verifyMetaSignature(body, `sha256=${"z".repeat(64)}`, secret)).toBe(false);
+    expect(verifyMetaSignature(body, `sha256=${hex.slice(0, 62)}zz`, secret)).toBe(false);
+    expect(verifyMetaSignature(body, `sha256=${hex} `, secret)).toBe(false);
+    expect(verifyMetaSignature(body, `sha256=${hex}00`, secret)).toBe(false);
+    expect(verifyMetaSignature(body, "sha256=", secret)).toBe(false);
+    expect(verifyMetaSignature(body, hex, secret)).toBe(false);
+  });
+
   it("parses messages and statuses", () => {
     const { messages, statuses } = parseWebhook(JSON.parse(body));
     expect(messages).toHaveLength(1);
@@ -54,5 +68,20 @@ describe("Meta webhook", () => {
     expect(samePhone("6112-4242", "50761124242")).toBe(true);
     expect(samePhone("+50761124242", "+50761124243")).toBe(false);
     expect(samePhone(null, "1")).toBe(false);
+  });
+
+  it("matches a 7-digit landline with the Meta id waId() sends to, without new loose matches (N24, NOTIFICACIONES-2)", () => {
+    expect(samePhone("260-1234", "5072601234")).toBe(true);
+    expect(samePhone("5072601234", "260-1234")).toBe(true);
+    expect(samePhone("260-1234", "+507 260-1234")).toBe(true);
+    expect(samePhone("2601234", "260-1234")).toBe(true);
+    expect(samePhone("0050761124242", "6112-4242")).toBe(true);
+    expect(samePhone("260-1234", "260-1235")).toBe(false);
+    // the "507" added to a landline never feeds the last-8 rule: "7" + the landline is another number
+    expect(samePhone("260-1234", "7260-1234")).toBe(false);
+    expect(samePhone("260-1234", "+506 7260-1234")).toBe(false);
+    expect(samePhone("260-1234", "50772601234")).toBe(false);
+    expect(samePhone("sin número", "sin número")).toBe(false);
+    expect(samePhone("6112-4242", undefined)).toBe(false);
   });
 });

@@ -1,0 +1,57 @@
+/**
+ * Two guards around Auth.js (CONTRACT §10.2–§10.3), pure so they are unit-tested without Next.js:
+ * - `safeCallbackUrl`: the page `/login?callbackUrl=` opens after the login, only ever a path of this app;
+ * - `withoutTokens`: Auth.js's own `GET /api/auth/session` answer without the Keycloak tokens, which stay on the
+ *   server (`auth()` hands them to the route handlers; the browser never holds one, decision 23).
+ */
+
+const BASE = "http://tecnico.invalid";
+
+/** Fields of the Auth.js session that only server code may read. */
+const SERVER_ONLY: ReadonlySet<string> = new Set(["accessToken", "refreshToken", "idToken"]);
+
+function hasControlOrBackslash(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f || code === 0x5c) return true;
+  }
+  return false;
+}
+
+/**
+ * A same-origin path, else "/". `redirect()` writes the value into `Location` as is and browsers read a backslash as
+ * a slash, so "/\evil.example" (like "//evil.example") would leave the app — an open redirect to a fake login page.
+ * Absolute URLs, control characters and `/login` itself (a redirect loop for a signed-in technician) fall back to "/".
+ */
+export function safeCallbackUrl(value: string | null | undefined): string {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || hasControlOrBackslash(value)) return "/";
+  let url: URL;
+  try {
+    url = new URL(value, BASE);
+  } catch {
+    return "/";
+  }
+  if (url.origin !== BASE || url.pathname === "/login" || url.pathname.startsWith("/login/")) return "/";
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/**
+ * The session answer without the server-only fields; status, headers and every `Set-Cookie` (Auth.js re-signs the
+ * session cookie on each read) are kept. An answer without such a field is returned untouched.
+ */
+export async function withoutTokens(res: Response): Promise<Response> {
+  const body: unknown = await res
+    .clone()
+    .json()
+    .catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return res;
+  const entries = Object.entries(body as Record<string, unknown>);
+  if (!entries.some(([key]) => SERVER_ONLY.has(key))) return res;
+  const headers = new Headers();
+  res.headers.forEach((value, key) => {
+    if (key !== "set-cookie" && key !== "content-length") headers.set(key, value);
+  });
+  for (const cookie of res.headers.getSetCookie()) headers.append("set-cookie", cookie);
+  const safe = Object.fromEntries(entries.filter(([key]) => !SERVER_ONLY.has(key)));
+  return new Response(JSON.stringify(safe), { status: res.status, statusText: res.statusText, headers });
+}

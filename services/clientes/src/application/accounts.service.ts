@@ -1,18 +1,86 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { ContratoActivado, ContratoCancelado, ContratoPorVencer, ContratoRenovado, type ContratoFirmado, CuentaCreada, type EventOf } from "@vijor/events";
-import { type AuthUser, DB, type Database, KeycloakAdminClient, LOGGER, type Logger, OutboxWriter, type Tx } from "@vijor/service-kit";
-import { and, asc, desc, eq, inArray, lte } from "drizzle-orm";
+import {
+  type ConteoEquiposMensual,
+  ContratoActivado,
+  ContratoCancelado,
+  type ContratoFirmado,
+  ContratoPorVencer,
+  ContratoRenovado,
+  CuentaActualizada,
+  CuentaCreada,
+  type EventOf,
+  type PayloadOf,
+  UsuariosActualizados,
+} from "@vijor/events";
+import {
+  type AuthUser,
+  DB,
+  type Database,
+  type EnqueueOptions,
+  KeycloakAdminClient,
+  LOGGER,
+  type Logger,
+  OutboxWriter,
+  type Tx,
+} from "@vijor/service-kit";
+import { and, asc, desc, eq, gt, inArray, lte, ne } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
-import { DEFAULT_SLA, addMonths, daysLeft, effectiveEnd, noticeDue, renew, renewalDue, withinGuarantee } from "../domain/lifecycle.js";
+import { DEFAULT_SLA, addMonths, daysLeft, effectiveEnd, noticeDue, renew, renewalDue, serviceEnded, withinGuarantee } from "../domain/lifecycle.js";
+import { billingContractAt, shouldPublishUserCount, userCountOutcome } from "../domain/user-count.js";
 import * as schema from "../infrastructure/db/index.js";
+
+import { type SnapshotAccountRow, type SnapshotReason, accountSnapshot } from "./snapshot.js";
 
 type Db = Database<typeof schema>;
 export type ClientesTx = Tx<typeof schema>;
 
+/** Envelope facts a consumer hands to its use case (CONTRACT C3). Service-local on purpose: not part of @vijor/events. */
+export interface EventMeta {
+  correlationId: string;
+  causationId: string;
+  occurredAt: string;
+}
+
+export type DeviceCountResult =
+  | { recorded: false; reason: "sin_contrato_soporte" }
+  | { recorded: true; contractId: string; counted: number; billed: number; published: boolean };
+
+/** `GET /accounts/:id/user-counts` row (CONTRACT §4.5). */
+export interface UserCountView {
+  contractId: string;
+  period: string;
+  counted: number;
+  billed: number;
+  source: "rmm" | "manual";
+  approved: boolean;
+  createdAt: string;
+}
+
+/** `GET /dev/outbox` row (CONTRACT §4.1 `DevOutboxRow`). */
+export interface DevOutboxRow {
+  id: string;
+  subject: string;
+  occurredAt: string;
+  publishedAt: string | null;
+  payload: Record<string, unknown>;
+}
+
+/** Accounts per transaction of a republish (F13.5): bounded row locks and bounded outbox batches. */
+const REPUBLISH_BATCH = 50;
+
+const payloadOf = (envelope: unknown): Record<string, unknown> => {
+  const p = (envelope as { payload?: unknown } | null)?.payload;
+  return p !== null && typeof p === "object" ? (p as Record<string, unknown>) : {};
+};
+
 /**
  * The only module that may say "X is a customer with plan Y" (data-model.md).
  * Onboarding happens here, automatically, from `ventas.contrato.firmado`.
+ *
+ * Lock order (every writer of an account snapshot): the account's contract rows first, then the account row —
+ * onboard() (existing customer), cancel(), closeEndedAccounts() and republish() take it, so they serialize without
+ * deadlocks and a snapshot never misses a change committed by a concurrent writer.
  */
 @Injectable()
 export class AccountsService {
@@ -26,12 +94,27 @@ export class AccountsService {
   /**
    * Signed contract → account (new or existing by RUC) + contacts + sites + contract(s) + portal users.
    * Idempotent: the sales contract id is unique per kind; a redelivery finds the rows and stops.
+   * A new customer gets `cuenta.creada`; an existing one gets `cuenta.actualizada {reason "contrato_nuevo"}` with
+   * its new contacts, sites and contract list (trap #47) and, when it had been cancelled, is active again.
    */
-  async onboard(tx: ClientesTx, p: EventOf<typeof ContratoFirmado>["payload"], now = new Date()): Promise<{ accountId: string; created: boolean }> {
+  async onboard(
+    tx: ClientesTx,
+    p: EventOf<typeof ContratoFirmado>["payload"],
+    meta?: EventMeta,
+    now = new Date(),
+  ): Promise<{ accountId: string; created: boolean }> {
     const existingContract = await tx.query.contracts.findFirst({ where: eq(schema.contracts.salesContractId, p.contractId) });
     if (existingContract) return { accountId: existingContract.accountId, created: false };
+    const causedBy: EnqueueOptions = meta ? { correlationId: meta.correlationId, causationId: meta.causationId } : {};
 
-    let account = await tx.query.accounts.findFirst({ where: eq(schema.accounts.ruc, p.account.ruc), with: { contacts: true, sites: true } });
+    const [known] = await tx.select({ id: schema.accounts.id }).from(schema.accounts).where(eq(schema.accounts.ruc, p.account.ruc));
+    if (known) {
+      await tx.select({ id: schema.contracts.id }).from(schema.contracts).where(eq(schema.contracts.accountId, known.id)).for("share");
+      await tx.select({ id: schema.accounts.id }).from(schema.accounts).where(eq(schema.accounts.id, known.id)).for("update");
+    }
+    let account = known
+      ? await tx.query.accounts.findFirst({ where: eq(schema.accounts.id, known.id), with: { contacts: true, sites: true } })
+      : undefined;
     const created = !account;
     if (!account) {
       const id = uuidv7();
@@ -75,6 +158,10 @@ export class AccountsService {
       contactsOut.push({ contactId, name: c.name, ...(c.role ? { role: c.role } : {}), ...(c.phone ? { phone: c.phone } : {}), ...(c.email ? { email: c.email } : {}), portalAccess: c.portalAccess, ...(keycloakUserId ? { keycloakUserId } : {}), ...(temporaryPassword ? { temporaryPassword } : {}) });
     }
     await tx.update(schema.accounts).set({ keycloakUserIds: [...keycloakUserIds], updatedAt: now }).where(eq(schema.accounts.id, accountId));
+    if (!created && account.status === "cancelado") {
+      // a new signed contract brings a former customer back; a suspension stays (billing lifts it, Phase 4)
+      await tx.update(schema.accounts).set({ status: "activo", updatedAt: now, updatedBy: "ventas" }).where(eq(schema.accounts.id, accountId));
+    }
 
     // sites
     const sitesOut: EventOf<typeof CuentaCreada>["payload"]["sites"] = [];
@@ -116,42 +203,61 @@ export class AccountsService {
         createdBy: "ventas",
         updatedBy: "ventas",
       });
-      await this.outbox.enqueue(tx, ContratoActivado, {
-        accountId,
-        contractId,
-        salesContractId: p.contractId,
-        kind: k.kind,
-        planCode: k.planCode,
-        users: k.users,
-        visitsIncluded: k.visitsIncluded,
-        slaPolicy: DEFAULT_SLA,
-        startAt: startAt.toISOString(),
-        endAt: endAt.toISOString(),
-        autoRenew: true,
-        ...(p.promoCode ? { promoCode: p.promoCode } : {}),
-      });
+      await this.outbox.enqueue(
+        tx,
+        ContratoActivado,
+        {
+          accountId,
+          contractId,
+          salesContractId: p.contractId,
+          kind: k.kind,
+          planCode: k.planCode,
+          users: k.users,
+          visitsIncluded: k.visitsIncluded,
+          slaPolicy: DEFAULT_SLA,
+          startAt: startAt.toISOString(),
+          endAt: endAt.toISOString(),
+          autoRenew: true,
+          ...(p.promoCode ? { promoCode: p.promoCode } : {}),
+          // Phase 3 (decision 19): mesa and monitoreo build contract_rm from these; monitoreo reads the internet sites (N21)
+          number: p.number,
+          planName: k.planName,
+          sites: k.sites,
+        },
+        causedBy,
+      );
     }
 
     if (created) {
-      await this.outbox.enqueue(tx, CuentaCreada, {
-        accountId,
-        company: p.account.company,
-        ruc: p.account.ruc,
-        dv: p.account.dv,
-        leadId: p.leadId,
-        billingEmail: p.account.billingEmail,
-        whatsapp: p.account.whatsapp,
-        contacts: contactsOut,
-        sites: sitesOut,
-        keycloakUserIds: [...keycloakUserIds],
-      });
+      await this.outbox.enqueue(
+        tx,
+        CuentaCreada,
+        {
+          accountId,
+          company: p.account.company,
+          ruc: p.account.ruc,
+          dv: p.account.dv,
+          leadId: p.leadId,
+          billingEmail: p.account.billingEmail,
+          whatsapp: p.account.whatsapp,
+          contacts: contactsOut,
+          sites: sitesOut,
+          keycloakUserIds: [...keycloakUserIds],
+        },
+        causedBy,
+      );
+    } else {
+      await this.publishSnapshot(tx, accountId, "contrato_nuevo", causedBy);
     }
     this.log.info({ accountId, created, contracts: kinds.length, salesContractId: p.contractId }, "customer onboarded");
     return { accountId, created };
   }
 
-  /** Daily job: 60-day notices and automatic renewals (brief §7, promise "contrato 12 meses"). */
-  async dailyLifecycle(now = new Date()): Promise<{ notices: number; renewals: number }> {
+  /**
+   * Daily job: 60-day notices and automatic renewals (brief §7, promise "contrato 12 meses"), then the accounts whose
+   * last contract in force reached its effective end (closeEndedAccounts).
+   */
+  async dailyLifecycle(now = new Date()): Promise<{ notices: number; renewals: number; closedAccounts: number }> {
     let notices = 0;
     let renewals = 0;
     const candidates = await this.db.select().from(schema.contracts).where(and(inArray(schema.contracts.status, ["activo", "por_vencer", "renovado"]), lte(schema.contracts.endAt, new Date(now.getTime() + 61 * 86_400_000))));
@@ -170,30 +276,210 @@ export class AccountsService {
         }
       });
     }
-    return { notices, renewals };
+    const closedAccounts = await this.closeEndedAccounts({}, now);
+    return { notices, renewals, closedAccounts };
   }
 
+  /**
+   * Part of the daily job: an account whose last contract in force reached its effective end (a cancellation outside
+   * the guarantee serves the term to its end) becomes `cancelado` and emits `cuenta.actualizada {reason "estado"}`
+   * (trap #45, F13.5). Each account in its own transaction, with cancel()'s lock order and the rule re-checked under
+   * the locks, so a run twice or concurrent with a cancellation or an onboarding changes an account once.
+   * `accountId` limits the pass to one account.
+   */
+  async closeEndedAccounts(opts: { accountId?: string | undefined } = {}, now = new Date()): Promise<number> {
+    const term = { status: schema.contracts.status, effectiveEndAt: schema.contracts.effectiveEndAt, withinGuarantee: schema.contracts.withinGuarantee };
+    // accounts still open that have a contract whose service already ended; the rest of their contracts decides
+    const candidates = (
+      await this.db
+        .selectDistinct({ accountId: schema.contracts.accountId })
+        .from(schema.contracts)
+        .innerJoin(schema.accounts, eq(schema.accounts.id, schema.contracts.accountId))
+        .where(
+          and(
+            eq(schema.contracts.status, "cancelado"),
+            lte(schema.contracts.effectiveEndAt, now),
+            ne(schema.accounts.status, "cancelado"),
+            ...(opts.accountId ? [eq(schema.accounts.id, opts.accountId)] : []),
+          ),
+        )
+    ).map((r) => r.accountId);
+    if (candidates.length === 0) return 0;
+    const terms = await this.db.select({ accountId: schema.contracts.accountId, ...term }).from(schema.contracts).where(inArray(schema.contracts.accountId, candidates));
+    const ended = candidates.filter((id) => serviceEnded(terms.filter((t) => t.accountId === id), now));
+    let closed = 0;
+    for (const accountId of ended) {
+      const changed = await this.db.transaction(async (tx) => {
+        const contracts = await tx.select(term).from(schema.contracts).where(eq(schema.contracts.accountId, accountId)).for("share");
+        const [account] = await tx.select({ status: schema.accounts.status }).from(schema.accounts).where(eq(schema.accounts.id, accountId)).for("update");
+        if (!account || account.status === "cancelado" || !serviceEnded(contracts, now)) return false;
+        await tx.update(schema.accounts).set({ status: "cancelado", updatedAt: now, updatedBy: "system" }).where(eq(schema.accounts.id, accountId));
+        await this.publishSnapshot(tx, accountId, "estado", { actor: { kind: "system" } });
+        return true;
+      });
+      if (changed) closed++;
+    }
+    if (closed > 0) this.log.info({ closed }, "accounts whose last contract reached its effective end set to cancelado");
+    return closed;
+  }
+
+  /**
+   * Records a cancellation. Inside the 30-day guarantee it is effective now; otherwise the term is served to its end.
+   * When no contract of the account is in force any more the account becomes `cancelado` and
+   * `cuenta.actualizada {reason "estado"}` tells mesa, monitoreo and notificaciones (trap #45, F13.5); an account
+   * that still has service (a cancellation outside the guarantee) stays `activo` until closeEndedAccounts() closes it
+   * at the effective end.
+   */
   async cancel(contractId: string, reason: string | undefined, actor: AuthUser | undefined, now = new Date()) {
     return this.db.transaction(async (tx) => {
-      const c = await tx.query.contracts.findFirst({ where: eq(schema.contracts.id, contractId) });
+      const [c] = await tx.select().from(schema.contracts).where(eq(schema.contracts.id, contractId)).for("update");
       if (!c) throw new NotFoundException(`contract ${contractId} not found`);
       if (c.status === "cancelado") throw new ConflictException("already cancelled");
+      // the account row serializes cancellations of the same account, so "no contract in force left" is seen exactly once
+      const [account] = await tx.select({ status: schema.accounts.status }).from(schema.accounts).where(eq(schema.accounts.id, c.accountId)).for("update");
       const guarantee = withinGuarantee(c.startAt, now);
       const effectiveAt = effectiveEnd(c, now);
+      const by = actor?.sub ?? "system";
       await tx
         .update(schema.contracts)
-        .set({ status: "cancelado", autoRenew: false, cancelledAt: now, effectiveEndAt: effectiveAt, withinGuarantee: guarantee, cancelReason: reason ?? null, updatedAt: now, updatedBy: actor?.sub ?? "system" })
+        .set({ status: "cancelado", autoRenew: false, cancelledAt: now, effectiveEndAt: effectiveAt, withinGuarantee: guarantee, cancelReason: reason ?? null, updatedAt: now, updatedBy: by })
         .where(eq(schema.contracts.id, contractId));
-      const open = await tx.select({ id: schema.contracts.id }).from(schema.contracts).where(and(eq(schema.contracts.accountId, c.accountId), inArray(schema.contracts.status, ["activo", "por_vencer", "renovado"])));
-      if (open.length === 0) await tx.update(schema.accounts).set({ status: "cancelado", updatedAt: now, updatedBy: actor?.sub ?? "system" }).where(eq(schema.accounts.id, c.accountId));
+      // this contract included (own write); outside the guarantee it stays in force until its effective end
+      const contracts = await tx
+        .select({ status: schema.contracts.status, effectiveEndAt: schema.contracts.effectiveEndAt, withinGuarantee: schema.contracts.withinGuarantee })
+        .from(schema.contracts)
+        .where(eq(schema.contracts.accountId, c.accountId));
+      // (guarantee cancellations count as ended at once: concurrent cancellations may carry their `now` in either order)
+      const statusChanged = account !== undefined && account.status !== "cancelado" && serviceEnded(contracts, now);
+      if (statusChanged) await tx.update(schema.accounts).set({ status: "cancelado", updatedAt: now, updatedBy: by }).where(eq(schema.accounts.id, c.accountId));
+      const opts: EnqueueOptions = { actor: actor ? { kind: "user", id: actor.sub } : { kind: "system" } };
       await this.outbox.enqueue(
         tx,
         ContratoCancelado,
         { accountId: c.accountId, contractId, kind: c.kind, cancelledAt: now.toISOString(), effectiveAt: effectiveAt.toISOString(), withinGuarantee: guarantee, ...(reason ? { reason } : {}) },
-        { actor: actor ? { kind: "user", id: actor.sub } : { kind: "system" } },
+        opts,
       );
+      if (statusChanged) await this.publishSnapshot(tx, c.accountId, "estado", opts);
       return { contractId, withinGuarantee: guarantee, effectiveAt: effectiveAt.toISOString() };
     });
+  }
+
+  /**
+   * `POST /admin/republish` (decision 20, F13.5–F13.6): one `clientes.cuenta.actualizada {reason "republish"}` per
+   * account, in account-id order, 50 accounts per transaction. Rebuilds read models older than the 30-day stream
+   * retention; `cuenta.creada` is never re-emitted (no welcome, no password). Every event carries `occurredAt = now`,
+   * never later than the state it describes, so a consumer's `last_event_at` guard keeps any newer change.
+   */
+  async republish(actor?: AuthUser, now = new Date()): Promise<{ accounts: number }> {
+    const opts: EnqueueOptions = { occurredAt: now, actor: actor ? { kind: "user", id: actor.sub } : { kind: "system" } };
+    let emitted = 0;
+    let skipped = 0;
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.db
+        .select({ id: schema.accounts.id })
+        .from(schema.accounts)
+        .where(after ? gt(schema.accounts.id, after) : undefined)
+        .orderBy(asc(schema.accounts.id))
+        .limit(REPUBLISH_BATCH);
+      const ids = page.map((r) => r.id);
+      if (ids.length === 0) break;
+      const n = await this.db.transaction(async (tx) => {
+        await tx.select({ id: schema.contracts.id }).from(schema.contracts).where(inArray(schema.contracts.accountId, ids)).for("share");
+        await tx.select({ id: schema.accounts.id }).from(schema.accounts).where(inArray(schema.accounts.id, ids)).for("share");
+        const rows = await tx.query.accounts.findMany({ where: inArray(schema.accounts.id, ids), orderBy: [asc(schema.accounts.id)], with: { contacts: true, sites: true, contracts: true } });
+        let count = 0;
+        for (const a of rows) if (await this.enqueueSnapshot(tx, a, "republish", opts)) count++;
+        return count;
+      });
+      emitted += n;
+      skipped += ids.length - n;
+      after = ids[ids.length - 1];
+      if (ids.length < REPUBLISH_BATCH) break;
+    }
+    this.log.info({ accounts: emitted, skipped }, "accounts republished as clientes.cuenta.actualizada");
+    return { accounts: emitted };
+  }
+
+  /**
+   * `monitoreo.conteo_equipos.mensual` → `contract_user_counts` (F12.3, REQ-14). The newest support contract active
+   * at `now` carries the count; billed = max(contracted users, counted). `clientes.usuarios.actualizados` leaves only
+   * when the count exceeds the contract and is new or changed for the period, so a redelivery, a replay of the durable
+   * or a recount with the same number publishes nothing (C5).
+   */
+  async applyDeviceCount(tx: ClientesTx, p: PayloadOf<typeof ConteoEquiposMensual>, meta: EventMeta, now = new Date()): Promise<DeviceCountResult> {
+    const candidates = await tx
+      .select()
+      .from(schema.contracts)
+      .where(and(eq(schema.contracts.accountId, p.accountId), eq(schema.contracts.kind, "soporte")));
+    const contract = billingContractAt(candidates, now);
+    if (!contract) {
+      this.log.info({ accountId: p.accountId, period: p.period, count: p.count }, "device count for an account without an active support contract; nothing recorded");
+      return { recorded: false, reason: "sin_contrato_soporte" };
+    }
+    const { billed } = userCountOutcome(contract.users, p.count);
+    const inserted = await tx
+      .insert(schema.contractUserCounts)
+      .values({ id: uuidv7(), contractId: contract.id, period: p.period, counted: p.count, billed, source: "rmm" })
+      .onConflictDoNothing({ target: [schema.contractUserCounts.contractId, schema.contractUserCounts.period] })
+      .returning({ id: schema.contractUserCounts.id });
+    let previous: number | null = null;
+    if (inserted.length === 0) {
+      const [row] = await tx
+        .select()
+        .from(schema.contractUserCounts)
+        .where(and(eq(schema.contractUserCounts.contractId, contract.id), eq(schema.contractUserCounts.period, p.period)))
+        .for("update");
+      if (row) {
+        previous = row.counted;
+        if (row.counted !== p.count || row.billed !== billed || row.source !== "rmm") {
+          await tx.update(schema.contractUserCounts).set({ counted: p.count, billed, source: "rmm" }).where(eq(schema.contractUserCounts.id, row.id));
+        }
+      }
+    }
+    const published = shouldPublishUserCount(contract.users, p.count, previous);
+    if (published) {
+      await this.outbox.enqueue(
+        tx,
+        UsuariosActualizados,
+        { accountId: p.accountId, contractId: contract.id, period: p.period, users: p.count, contractedUsers: contract.users, billedUsers: billed, source: "rmm_count" },
+        { correlationId: meta.correlationId, causationId: meta.causationId },
+      );
+    }
+    return { recorded: true, contractId: contract.id, counted: p.count, billed, published };
+  }
+
+  /** `GET /accounts/:id/user-counts`: every recorded month of the account's support contracts, newest period first. */
+  async userCounts(accountId: string): Promise<UserCountView[]> {
+    const account = await this.db.query.accounts.findFirst({ where: eq(schema.accounts.id, accountId), columns: { id: true } });
+    if (!account) throw new NotFoundException({ message: "cuenta no encontrada", errors: [{ path: "", code: "account_unknown", message: "cuenta no encontrada" }] });
+    const rows = await this.db
+      .select({
+        contractId: schema.contractUserCounts.contractId,
+        period: schema.contractUserCounts.period,
+        counted: schema.contractUserCounts.counted,
+        billed: schema.contractUserCounts.billed,
+        source: schema.contractUserCounts.source,
+        approved: schema.contractUserCounts.approved,
+        createdAt: schema.contractUserCounts.createdAt,
+      })
+      .from(schema.contractUserCounts)
+      .innerJoin(schema.contracts, eq(schema.contracts.id, schema.contractUserCounts.contractId))
+      .where(eq(schema.contracts.accountId, accountId))
+      .orderBy(desc(schema.contractUserCounts.period), desc(schema.contractUserCounts.createdAt));
+    return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
+  }
+
+  /** `GET /dev/outbox` (N23): recent outbox rows of the given (already allow-listed) subjects, newest first. */
+  async devOutbox(subjects: string[], limit: number): Promise<DevOutboxRow[]> {
+    const rows = await this.db.select().from(schema.outbox).where(inArray(schema.outbox.subject, subjects)).orderBy(desc(schema.outbox.occurredAt)).limit(limit);
+    return rows.map((r) => ({
+      id: r.id,
+      subject: r.subject,
+      occurredAt: r.occurredAt.toISOString(),
+      publishedAt: r.publishedAt ? r.publishedAt.toISOString() : null,
+      payload: payloadOf(r.envelope),
+    }));
   }
 
   list(status?: string, limit = 100) {
@@ -218,5 +504,22 @@ export class AccountsService {
       limit: 200,
       with: { account: { columns: { id: true, company: true, ruc: true } } },
     });
+  }
+
+  /** Reads one account inside `tx` (this transaction's own writes included) and emits its snapshot. */
+  private async publishSnapshot(tx: ClientesTx, accountId: string, reason: SnapshotReason, opts: EnqueueOptions): Promise<boolean> {
+    const a = await tx.query.accounts.findFirst({ where: eq(schema.accounts.id, accountId), with: { contacts: true, sites: true, contracts: true } });
+    return a ? this.enqueueSnapshot(tx, a, reason, opts) : false;
+  }
+
+  /** A row that cannot be represented is logged and skipped: it never blocks an onboarding, a cancellation or a batch. */
+  private async enqueueSnapshot(tx: ClientesTx, a: SnapshotAccountRow, reason: SnapshotReason, opts: EnqueueOptions): Promise<boolean> {
+    const snapshot = accountSnapshot(a, reason);
+    if (!snapshot.ok) {
+      this.log.error({ accountId: a.id, reason, issues: snapshot.issues }, "account snapshot does not validate; clientes.cuenta.actualizada not emitted");
+      return false;
+    }
+    await this.outbox.enqueue(tx, CuentaActualizada, snapshot.payload, opts);
+    return true;
   }
 }

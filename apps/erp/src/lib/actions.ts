@@ -3,12 +3,48 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { ApiError, api } from "@/lib/api";
+import { ApiError, api, apiResult } from "@/lib/api";
+import { RMM_REQUIRED, isRmmDependentFlag } from "@/lib/flags";
+import { LINK_STATE, dateTime, periodLabel } from "@/lib/format";
+import { isUuid } from "@/lib/params";
+import type {
+  AgentView,
+  BackupCheckResult,
+  DevAlertResult,
+  DeviceCountRunResult,
+  EquipmentView,
+  MonitoreoStatus,
+  PreventiveRunResult,
+  ProbeRunResult,
+  ScheduleVisitResult,
+  SweepResult,
+  TicketDetail,
+} from "@/lib/types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; message: string };
 
+/** Machine codes of CONTRACT §4.0: their `message` is a Spanish detail written for the user. */
+const DOMAIN_CODES: ReadonlySet<string> = new Set([
+  "already_done", "checkin_required", "dependency_pending", "visit_closed", "ticket_closed", "invalid_transition", "idempotency_key_reused",
+  "no_customer_channel", "sin_cupo", "slot_not_free", "fuera_de_cobertura", "sin_contrato_activo", "sin_cuenta", "account_not_synced",
+  "duplicate_serial", "monitor_exists", "rmm_client_taken", "email_taken", "holiday_exists", "site_not_in_account", "invalid_target",
+  "technician_unknown", "account_unknown", "not_your_visit", "not_technician", "forbidden_field", "dev_only", "payload_too_large",
+  "unsupported_media_type", "storage_unavailable", "session_expired",
+]);
+
 function fail(err: unknown): ActionResult {
-  if (err instanceof ApiError) return { ok: false, message: err.errors[0] ? `${err.errors[0].path}: ${err.errors[0].message}` : err.message };
+  if (err instanceof ApiError) {
+    const first = err.errors[0];
+    // a domain code carries the service's Spanish detail; Zod issues are English, so they keep their field path
+    if (first?.code && DOMAIN_CODES.has(first.code)) return { ok: false, message: first.message };
+    if (first) return { ok: false, message: first.path ? `${first.path}: ${first.message}` : first.message };
+    if (err.status === 401) return { ok: false, message: "Tu sesión venció. Sal y vuelve a entrar." };
+    if (err.status === 403) return { ok: false, message: "Tu usuario no tiene permiso para esta acción." };
+    return { ok: false, message: err.message };
+  }
+  if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError" || (err instanceof TypeError && err.message === "fetch failed"))) {
+    return { ok: false, message: "El servicio no está disponible en este momento. Intenta de nuevo en unos minutos." };
+  }
   return { ok: false, message: err instanceof Error ? err.message : "error" };
 }
 const str = (fd: FormData, k: string) => {
@@ -16,6 +52,13 @@ const str = (fd: FormData, k: string) => {
   return typeof v === "string" ? v.trim() : "";
 };
 const opt = (s: string) => (s ? s : undefined);
+const checked = (fd: FormData, k: string) => fd.get(k) === "on";
+/** `datetime-local` values are Panamá wall-clock time (UTC-5 all year); the ERP server runs in UTC. */
+function panamaInputToIso(v: string): string | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(v)) return undefined;
+  const at = new Date(`${v.length === 16 ? `${v}:00` : v}-05:00`);
+  return Number.isNaN(at.getTime()) ? undefined : at.toISOString();
+}
 
 // ── leads ───────────────────────────────────────────────────────────────────
 export async function createLeadAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
@@ -141,8 +184,12 @@ export async function cancelContractAction(_prev: ActionResult | null, fd: FormD
 
 // ── agenda / catalogue ──────────────────────────────────────────────────────
 export async function blockAgendaAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  // the inputs are Panamá wall-clock time: `new Date(value)` on the UTC server would move the block 5 h earlier
+  const from = panamaInputToIso(str(fd, "from"));
+  const to = panamaInputToIso(str(fd, "to"));
+  if (!from || !to) return { ok: false, message: "Revisa las fechas: indica día y hora en los dos campos." };
   try {
-    const r = await api<{ blocked: number }>("mesa", "/agenda/blocks", { method: "POST", body: { from: new Date(str(fd, "from")).toISOString(), to: new Date(str(fd, "to")).toISOString(), note: opt(str(fd, "note")) } });
+    const r = await api<{ blocked: number }>("mesa", "/agenda/blocks", { method: "POST", body: { from, to, note: opt(str(fd, "note")) } });
     revalidatePath("/agenda");
     return { ok: true, message: `${r.blocked} horario(s) bloqueado(s)` };
   } catch (err) {
@@ -151,8 +198,16 @@ export async function blockAgendaAction(_prev: ActionResult | null, fd: FormData
 }
 
 export async function setFlagAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const key = str(fd, "key");
+  const implemented = str(fd, "implemented") === "true";
   try {
-    await api("catalogo", `/flags/${str(fd, "key")}`, { method: "PUT", body: { implemented: str(fd, "implemented") === "true" } });
+    // N35: an RMM-dependent promise is never switched ON while monitoreo is not connected to a real Tactical RMM
+    if (implemented && isRmmDependentFlag(key)) {
+      const status = await apiResult<MonitoreoStatus>("monitoreo", "/status");
+      if (!status.ok) return { ok: false, message: `${RMM_REQUIRED}: no pudimos confirmar el modo del monitoreo.` };
+      if (status.data.mode !== "real") return { ok: false, message: `${RMM_REQUIRED}: el monitoreo sigue en modo simulado.` };
+    }
+    await api("catalogo", `/flags/${encodeURIComponent(key)}`, { method: "PUT", body: { implemented } });
     revalidatePath("/catalogo");
     return { ok: true, message: "Flag actualizado" };
   } catch (err) {
@@ -167,6 +222,453 @@ export async function updatePlanPriceAction(_prev: ActionResult | null, fd: Form
     await api("catalogo", `/plans/${code}`, { method: "PUT", body: { type: current.type, name: current.name, maxUsers: current.maxUsers, visitsIncluded: current.visitsIncluded, recommended: current.recommended, active: current.active, price: str(fd, "price") } });
     revalidatePath("/catalogo");
     return { ok: true, message: `Precio de ${current.name} actualizado` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+// ── help desk (mesa, CONTRACT §9.3) ─────────────────────────────────────────
+function revalidateTicket(id: string): void {
+  revalidatePath(`/tickets/${id}`);
+  revalidatePath("/tickets");
+  revalidatePath("/");
+}
+
+export async function createTicketAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  try {
+    const requester = { name: opt(str(fd, "requesterName")), phone: opt(str(fd, "requesterPhone")), email: opt(str(fd, "requesterEmail")) };
+    const t = await api<TicketDetail>("mesa", "/tickets", {
+      method: "POST",
+      body: {
+        accountId: opt(str(fd, "accountId")),
+        siteId: opt(str(fd, "siteId")),
+        channel: str(fd, "channel") || "manual",
+        subject: str(fd, "subject"),
+        description: opt(str(fd, "description")),
+        kind: opt(str(fd, "kind")),
+        priority: opt(str(fd, "priority")),
+        requester: requester.name || requester.phone || requester.email ? requester : undefined,
+        notifyCustomer: checked(fd, "notifyCustomer"),
+      },
+    });
+    revalidatePath("/tickets");
+    revalidatePath("/");
+    redirect(`/tickets/${t.id}`);
+  } catch (err) {
+    if (isRedirect(err)) throw err;
+    return fail(err);
+  }
+}
+
+export async function replyTicketAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  try {
+    await api("mesa", `/tickets/${id}/events`, { method: "POST", body: { kind: "mensaje", body: str(fd, "body") } });
+    revalidateTicket(id);
+    return { ok: true, message: "Respuesta enviada" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function noteTicketAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  try {
+    await api("mesa", `/tickets/${id}/events`, { method: "POST", body: { kind: "nota", body: str(fd, "body") } });
+    revalidateTicket(id);
+    return { ok: true, message: "Nota guardada" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function ticketStatusAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  try {
+    await api("mesa", `/tickets/${id}/status`, { method: "POST", body: { status: str(fd, "status"), note: opt(str(fd, "note")) } });
+    revalidateTicket(id);
+    return { ok: true, message: "Estado actualizado" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function assignTicketAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  // "Sin asignar" sends null: mesa takes the technician off (an `asignado` ticket goes back to `nuevo`)
+  const assigneeId = str(fd, "assigneeId") || null;
+  try {
+    await api("mesa", `/tickets/${id}/assign`, { method: "POST", body: { assigneeId } });
+    revalidateTicket(id);
+    return { ok: true, message: assigneeId ? "Técnico asignado" : "Ticket sin técnico asignado" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function classifyTicketAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  try {
+    await api("mesa", `/tickets/${id}`, { method: "PATCH", body: { kind: opt(str(fd, "kind")), priority: opt(str(fd, "priority")) } });
+    revalidateTicket(id);
+    return { ok: true, message: "Clasificación corregida" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/**
+ * "Cliente del ticket" (admin/coordinador only, PATCH `accountId`): a request registered "Sin cliente", or a WhatsApp
+ * ticket matched to the wrong account (shared phone numbers, trap #39). mesa needs the account to book a visit (F4.2.1).
+ */
+export async function ticketAccountAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  const accountId = str(fd, "accountId");
+  if (!isUuid(id)) return { ok: false, message: "Referencia inválida: recarga la página e intenta de nuevo." };
+  if (!isUuid(accountId)) return { ok: false, message: "Elige el cliente del ticket." };
+  try {
+    await api("mesa", `/tickets/${id}`, { method: "PATCH", body: { accountId } });
+    revalidateTicket(id);
+    return { ok: true, message: "Cliente del ticket actualizado" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function scheduleVisitAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  try {
+    const r = await api<ScheduleVisitResult>("mesa", `/tickets/${id}/visits`, {
+      method: "POST",
+      body: { siteId: opt(str(fd, "siteId")), address: opt(str(fd, "address")), wantedAt: panamaInputToIso(str(fd, "wantedAt")), customerRequested: checked(fd, "customerRequested") },
+    });
+    revalidateTicket(id);
+    revalidatePath("/agenda");
+    return { ok: true, message: `Visita agendada para ${dateTime(r.visit.scheduledAt)}${r.billableExtra ? " · visita extra: cotizar" : ""}` };
+  } catch (err) {
+    // sin_cupo commits the attempt on the timeline before answering 409 (F4.2.4): show it
+    revalidatePath(`/tickets/${id}`);
+    return fail(err);
+  }
+}
+
+export async function resolveTicketAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  try {
+    await api("mesa", `/tickets/${id}/resolve`, { method: "POST", body: { resolutionCode: str(fd, "resolutionCode"), note: opt(str(fd, "note")), customerSummary: opt(str(fd, "customerSummary")) } });
+    revalidateTicket(id);
+    return { ok: true, message: "Ticket resuelto" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function closeTicketAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  try {
+    await api("mesa", `/tickets/${id}/close`, { method: "POST", body: { note: opt(str(fd, "note")) } });
+    revalidateTicket(id);
+    return { ok: true, message: "Ticket cerrado" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function cancelVisitAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const visitId = str(fd, "visitId");
+  const ticketId = str(fd, "ticketId");
+  try {
+    await api("mesa", `/visits/${visitId}/cancel`, { method: "POST", body: { reason: opt(str(fd, "reason")) } });
+    if (ticketId) revalidateTicket(ticketId);
+    revalidatePath("/agenda");
+    return { ok: true, message: "Visita cancelada" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+// ── equipment (mesa, /clientes/[id]?tab=equipos, F8) ────────────────────────
+const BAD_ID: ActionResult = { ok: false, message: "Referencia inválida: recarga la página e intenta de nuevo." };
+
+function revalidateEquipment(accountId: string): void {
+  if (isUuid(accountId)) revalidatePath(`/clientes/${accountId}`);
+  revalidatePath("/inventario");
+}
+
+export async function createEquipmentAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const accountId = str(fd, "accountId");
+  if (!isUuid(accountId)) return BAD_ID;
+  try {
+    const e = await api<EquipmentView>("mesa", `/accounts/${accountId}/equipment`, {
+      method: "POST",
+      body: {
+        type: str(fd, "type"),
+        hostname: str(fd, "hostname"),
+        serial: opt(str(fd, "serial")),
+        os: opt(str(fd, "os")),
+        siteId: opt(str(fd, "siteId")),
+        note: opt(str(fd, "note")),
+      },
+    });
+    revalidateEquipment(accountId);
+    return { ok: true, message: `Equipo guardado: ${e.hostname}` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Edit (only the fields present in the form) or retire/reactivate (`status`): PATCH /equipment/:id. */
+export async function updateEquipmentAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_ID;
+  try {
+    const body: Record<string, unknown> = {};
+    for (const k of ["type", "hostname", "status"]) {
+      const v = str(fd, k);
+      if (v) body[k] = v;
+    }
+    // clearing an optional field sends null (the DTO accepts null for these four)
+    for (const k of ["serial", "os", "siteId", "note"]) if (fd.has(k)) body[k] = str(fd, k) || null;
+    await api("mesa", `/equipment/${id}`, { method: "PATCH", body });
+    revalidateEquipment(str(fd, "accountId"));
+    return { ok: true, message: body["status"] === "retirado" ? "Equipo retirado" : "Equipo guardado" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+// ── monitoreo (CONTRACT §9.3 /monitoreo, F8–F12) ────────────────────────────
+function revalidateMonitoreo(): void {
+  revalidatePath("/monitoreo");
+}
+
+export async function createLinkMonitorAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const accountId = str(fd, "accountId");
+  const siteId = str(fd, "siteId");
+  if (!isUuid(accountId)) return BAD_ID;
+  if (!isUuid(siteId)) return { ok: false, message: "Elige la sede del enlace." };
+  try {
+    await api("monitoreo", "/link-monitors", {
+      method: "POST",
+      body: {
+        accountId,
+        siteId,
+        target: str(fd, "target"),
+        method: str(fd, "method") === "tcp" ? "tcp" : "http",
+        carrierName: opt(str(fd, "carrierName")),
+        carrierEmail: opt(str(fd, "carrierEmail")),
+        carrierPhone: opt(str(fd, "carrierPhone")),
+        circuitId: opt(str(fd, "circuitId")),
+      },
+    });
+    revalidateMonitoreo();
+    return { ok: true, message: "Monitor guardado" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Per-row edit of a link monitor: target and active (a target change keeps the counters and the open incident). */
+export async function updateLinkMonitorAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_ID;
+  try {
+    const target = str(fd, "target");
+    await api("monitoreo", `/link-monitors/${id}`, { method: "PATCH", body: { ...(target ? { target } : {}), active: checked(fd, "active") } });
+    revalidateMonitoreo();
+    return { ok: true, message: "Monitor guardado" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function deactivateLinkMonitorAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_ID;
+  try {
+    await api("monitoreo", `/link-monitors/${id}`, { method: "DELETE" });
+    revalidateMonitoreo();
+    return { ok: true, message: "Monitor desactivado" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** The "Se factura" toggle of an agent (N15: workstations count by default, servers only when switched on here). */
+export async function setAgentBillingAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_ID;
+  try {
+    await api("monitoreo", `/agents/${id}`, { method: "PATCH", body: { countedForBilling: str(fd, "countedForBilling") === "true" } });
+    revalidateMonitoreo();
+    return { ok: true, message: "Equipo guardado" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+const DAY_MS = 86_400_000;
+const pick = <T extends string>(v: string, allowed: readonly T[], fallback: T): T => allowed.find((a) => a === v) ?? fallback;
+
+/** Dev panel of /monitoreo (only shown when monitoreo `/status.devTools`; the endpoints refuse outside dev/test, C8). */
+export async function simulateAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const kind = str(fd, "kind");
+  try {
+    let message = "Simulación enviada";
+    switch (kind) {
+      case "agents": {
+        const accountId = str(fd, "accountId");
+        if (!isUuid(accountId)) return { ok: false, message: "Elige un cliente arriba." };
+        const hostnames = [...new Set(str(fd, "hostnames").split(/[\n,;]+/).map((h) => h.trim()).filter(Boolean))];
+        if (hostnames.length === 0) return { ok: false, message: "Escribe al menos un nombre de equipo." };
+        if (hostnames.length > 100) return { ok: false, message: "Máximo 100 equipos por simulación." };
+        const monitoringType = pick(str(fd, "monitoringType"), ["workstation", "server"], "workstation");
+        const agents = await api<AgentView[]>("monitoreo", "/dev/rmm/agents", {
+          method: "POST",
+          body: { accountId, agents: hostnames.map((hostname) => ({ hostname, monitoringType })) },
+        });
+        message = `Simulación enviada: ${agents.length} equipo(s)`;
+        break;
+      }
+      case "alert": {
+        const agentId = str(fd, "agentId");
+        if (!isUuid(agentId)) return { ok: false, message: "Elige un equipo." };
+        const r = await api<DevAlertResult>("monitoreo", "/dev/rmm/alerts", {
+          method: "POST",
+          body: {
+            agentId,
+            severity: pick(str(fd, "severity"), ["critical", "warning", "info"], "critical"),
+            kind: pick(str(fd, "alertKind"), ["availability", "check", "task", "custom"], "check"),
+            message: str(fd, "message"),
+          },
+        });
+        message = r.ticketId ? "Simulación enviada: la alerta abrió un ticket" : "Simulación enviada";
+        break;
+      }
+      case "resolve": {
+        const alertId = str(fd, "alertId");
+        if (!alertId) return { ok: false, message: "Elige una alerta abierta." };
+        const r = await api<DevAlertResult>("monitoreo", `/dev/rmm/alerts/${encodeURIComponent(alertId)}/resolve`, { method: "POST" });
+        message = r.duplicate ? "Simulación enviada: la alerta ya estaba resuelta" : "Simulación enviada: alerta resuelta";
+        break;
+      }
+      case "backup": {
+        const agentId = str(fd, "agentId");
+        if (!isUuid(agentId)) return { ok: false, message: "Elige un equipo." };
+        const ok = str(fd, "ok") === "true";
+        await api("monitoreo", "/dev/rmm/backups", {
+          method: "POST",
+          body: {
+            agentId,
+            ok,
+            // a failure pretends the last good backup is 3 days old (older than RMM_BACKUP_MAX_AGE_HOURS)
+            lastOkAt: new Date(ok ? Date.now() : Date.now() - 3 * DAY_MS).toISOString(),
+            detail: opt(str(fd, "detail")),
+          },
+        });
+        message = ok ? "Simulación enviada: respaldo correcto" : "Simulación enviada: respaldo fallido (corre «Revisar respaldos» para abrir el ticket)";
+        break;
+      }
+      case "link": {
+        const id = str(fd, "monitorId");
+        if (!isUuid(id)) return { ok: false, message: "Elige un monitor de enlace." };
+        const status = pick(str(fd, "status"), ["down", "up"], "down");
+        const r = await api<ProbeRunResult>("monitoreo", `/dev/links/${id}/force`, { method: "POST", body: { status } });
+        // one result per synthetic probe (as many as the thresholds need, none when the link already holds that
+        // state): only the step that crosses the threshold carries the transition, normally the last one
+        const steps = r.results.filter((x) => x.monitorId === id);
+        const transition = steps.filter((x) => x.transition !== null).at(-1)?.transition ?? null;
+        const final = steps.at(-1)?.status;
+        message =
+          transition === "down"
+            ? "Simulación enviada: enlace caído"
+            : transition === "up"
+              ? "Simulación enviada: enlace arriba"
+              : final === undefined
+                ? "Simulación enviada: el enlace ya estaba así"
+                : `Simulación enviada: el enlace quedó «${LINK_STATE[final] ?? final}»`;
+        break;
+      }
+      default:
+        return { ok: false, message: "Simulación desconocida" };
+    }
+    revalidateMonitoreo();
+    revalidatePath("/tickets");
+    return { ok: true, message };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/**
+ * monitoreo answers `skipped` instead of results when another run holds the job's lock (a manual backup check first
+ * waits up to 5 s for it): nothing ran this time, so the result must not read as "0 revisados".
+ */
+const BACKUPS_BUSY: ActionResult = { ok: false, message: "Ya había una revisión de respaldos en curso; inténtalo de nuevo en unos segundos." };
+const PROBE_BUSY: ActionResult = { ok: false, message: "Ya había un sondeo de enlaces en curso; inténtalo de nuevo en unos segundos." };
+
+/**
+ * "Sondear enlaces" (F11.2): without a monitor monitoreo probes only the active monitors whose interval elapsed (the
+ * automatic pass already keeps them current, so 0 is the usual answer); with `monitorId` that one is always probed.
+ */
+function probeDetail(r: ProbeRunResult, monitorId: string): string {
+  if (monitorId) {
+    const one = r.results.find((x) => x.monitorId === monitorId);
+    if (!one) return "ese monitor no se sondeó: está inactivo o su cliente ya no está activo";
+    if (one.outcome === "skipped") {
+      return r.controlOk ? `el resultado del sondeo no se registró${one.error ? ` (${one.error})` : ""}` : "el destino de control no respondió: el enlace no se sondeó";
+    }
+    const change = one.transition === "down" ? " · se marcó caído" : one.transition === "up" ? " · se marcó recuperado" : "";
+    return `enlace sondeado: ${LINK_STATE[one.status] ?? one.status}${change}${one.error ? ` · ${one.error}` : ""}`;
+  }
+  if (r.probed === 0) return "ningún monitor pendiente: cada uno se sondea solo según su intervalo (elige uno para sondearlo ahora)";
+  return `${r.probed} enlace(s) sondeado(s)${r.controlOk ? "" : " · el destino de control no respondió: no se marcó ningún enlace"}`;
+}
+
+/** Admin buttons: monitoreo jobs (device count, backup check, link probe) and mesa jobs (preventive visits, SLA sweep). */
+export async function runJobAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const job = str(fd, "job");
+  try {
+    let detail: string;
+    switch (job) {
+      case "device-count": {
+        const r = await api<DeviceCountRunResult>("monitoreo", "/jobs/device-count", { method: "POST", body: { period: opt(str(fd, "period")) } });
+        detail = `${periodLabel(r.period)}: ${r.accounts.length} cuenta(s) contada(s), ${r.accounts.filter((a) => a.emitted).length} con cambios`;
+        break;
+      }
+      case "backup-check": {
+        const r = await api<BackupCheckResult>("monitoreo", "/jobs/backup-check", { method: "POST" });
+        if (r.skipped === "busy") return BACKUPS_BUSY;
+        // `already_done` belongs to the daily run only (a manual check never claims the day): never a false zero either
+        if (r.skipped) return { ok: false, message: "La revisión de respaldos de hoy ya corrió; esta vez no se revisó nada." };
+        detail = `${r.checked} respaldo(s) revisado(s), ${r.failing} con falla`;
+        break;
+      }
+      case "link-probe": {
+        const monitorId = str(fd, "monitorId");
+        if (monitorId && !isUuid(monitorId)) return { ok: false, message: "Referencia inválida: recarga la página e intenta de nuevo." };
+        const r = await api<ProbeRunResult>("monitoreo", "/jobs/link-probe", { method: "POST", body: monitorId ? { monitorId } : {} });
+        if (r.skipped) return PROBE_BUSY;
+        detail = probeDetail(r, monitorId);
+        break;
+      }
+      case "preventive-visits": {
+        const r = await api<PreventiveRunResult>("mesa", "/jobs/preventive-visits", { method: "POST", body: {} });
+        detail = `${periodLabel(r.period)}: ${r.booked} preventiva(s) agendada(s), ${r.remoteOnly} solo remota(s)`;
+        break;
+      }
+      case "sweep": {
+        const r = await api<SweepResult>("mesa", "/jobs/sweep", { method: "POST", body: {} });
+        detail = `${r.evaluated} ticket(s) revisado(s), ${r.escalated} escalamiento(s), ${r.breached} incumplimiento(s)`;
+        break;
+      }
+      default:
+        return { ok: false, message: "Proceso desconocido" };
+    }
+    revalidateMonitoreo();
+    revalidatePath("/tickets");
+    revalidatePath("/");
+    return { ok: true, message: `Proceso ejecutado · ${detail}` };
   } catch (err) {
     return fail(err);
   }

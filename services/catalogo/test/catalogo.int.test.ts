@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import type { INestApplication } from "@nestjs/common";
 import { DB, type Database, OutboxRelay, bootstrapService, loadEnv, outbox } from "@vijor/service-kit";
-import { desc, eq, like } from "drizzle-orm";
+import { and, eq, gte, isNull, like } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -19,7 +19,14 @@ process.env["AUTH_DISABLED"] = "true";
 process.env["DATABASE_URL"] ??= "postgresql://catalogo:catalogo_dev_password@localhost:5432/vijor_catalogo";
 process.env["NATS_URL"] ??= "nats://localhost:4222";
 
+const testStart = new Date();
 let app: INestApplication;
+
+/** This run's outbox rows of one subject whose payload matches (C10: by subject and payload, never "the last row"). */
+const rowsOf = async (subject: string, match: (p: Record<string, unknown>) => boolean) =>
+  (await app.get<Database<Record<string, unknown>>>(DB).select().from(outbox).where(and(eq(outbox.subject, subject), gte(outbox.occurredAt, testStart)))).filter((r) =>
+    match((r.envelope as { payload: Record<string, unknown> }).payload),
+  );
 
 beforeAll(async () => {
   const env = loadEnv();
@@ -28,8 +35,11 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  const db = app.get<Database<Record<string, unknown>>>(DB);
+  // N31: nothing else this run wrote leaves through the relay when the service restarts
+  await db.update(outbox).set({ publishedAt: new Date() }).where(and(isNull(outbox.publishedAt), gte(outbox.occurredAt, testStart)));
   // the suite shares the dev database: leave no test plans behind (prices cascade)
-  await app.get<Database<Record<string, unknown>>>(DB).delete(plans).where(like(plans.code, "test\\_%"));
+  await db.delete(plans).where(like(plans.code, "test\\_%"));
   await app.close();
 });
 
@@ -61,9 +71,9 @@ describe("catalogo API", () => {
     expect(res.body).toMatchObject({ code, price: "123.45", maxUsers: 7, itbmsRate: "0.07" });
 
     const db = app.get<Database<Record<string, unknown>>>(DB);
-    const [row] = await db.select().from(outbox).orderBy(desc(outbox.occurredAt)).limit(1);
-    expect(row?.subject).toBe("catalogo.plan.actualizado.v1");
-    expect((row?.envelope as { payload: { planCode: string } }).payload.planCode).toBe(code);
+    const written = await rowsOf("catalogo.plan.actualizado.v1", (p) => p["planCode"] === code);
+    expect(written).toHaveLength(1);
+    const row = written[0];
 
     // the relay publishes it (JetStream de-duplicates on the event id); a running dev service may have relayed it first
     await app.get(OutboxRelay).tick();
@@ -74,6 +84,13 @@ describe("catalogo API", () => {
     await request(app.getHttpServer()).put(`/api/v1/plans/${code}`).send(body).expect(200);
     const again = await request(app.getHttpServer()).get(`/api/v1/plans/${code}`).expect(200);
     expect(again.body.price).toBe("123.45");
+
+    // N31: the relayed TEST plan must not stay active in the consumers (ventas lists active plans in the ERP quoter);
+    // one tick per change keeps the stream order, so the deactivation is the last event ventas applies
+    await app.get(OutboxRelay).tick();
+    await request(app.getHttpServer()).put(`/api/v1/plans/${code}`).send({ ...body, active: false }).expect(200);
+    expect((await rowsOf("catalogo.plan.actualizado.v1", (p) => p["planCode"] === code && p["active"] === false)).length).toBe(1);
+    await app.get(OutboxRelay).tick();
   });
 
   it("equipment catalogue: public list without prices, admin upsert emits catalogo.producto.actualizado", async () => {
@@ -87,8 +104,7 @@ describe("catalogo API", () => {
     const list = await request(app.getHttpServer()).get("/api/v1/products?category=redes").expect(200);
     expect(list.body.some((p: { slug: string }) => p.slug === slug)).toBe(true);
     const db = app.get<Database<Record<string, unknown>>>(DB);
-    const [row] = await db.select().from(outbox).orderBy(desc(outbox.occurredAt)).limit(1);
-    expect(row?.subject).toBe("catalogo.producto.actualizado.v1");
+    expect(await rowsOf("catalogo.producto.actualizado.v1", (p) => p["slug"] === slug)).toHaveLength(1);
     await db.delete(products).where(like(products.slug, "test-%"));
   });
 

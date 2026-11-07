@@ -16,7 +16,12 @@ export const revalidate = 300;
 
 export default async function InternetPage() {
   const i = t.internet;
-  const [plans, prices, guides] = await Promise.all([getPlans(), flagOn("precios_planes"), listGuides("internet")]);
+  const [plans, prices, guides, weResolve] = await Promise.all([
+    getPlans(),
+    flagOn("precios_planes"),
+    listGuides("internet"),
+    flagOn("internet_lo_resolvemos"),
+  ]);
   const conecta = internetPlan(plans);
 
   return (
@@ -35,6 +40,16 @@ export default async function InternetPage() {
           </div>
         </Container>
       </Section>
+
+      {weResolve ? (
+        <Section className="bg-slate-50">
+          <Container>
+            <Card data-testid="promise-internet_lo_resolvemos">
+              <p className="text-lg font-semibold text-ink">{t.promises.internet_lo_resolvemos}</p>
+            </Card>
+          </Container>
+        </Section>
+      ) : null}
 
       {prices && conecta ? (
         <Section className="bg-slate-50">

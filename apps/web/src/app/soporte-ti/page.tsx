@@ -68,6 +68,11 @@ export default async function SupportPage() {
               </li>
             ))}
           </ul>
+          {on("un_solo_responsable") ? (
+            <p className="mt-6 rounded-xl border border-brand/30 bg-white p-4 text-ink" data-testid="promise-un_solo_responsable">
+              {t.promises.un_solo_responsable}
+            </p>
+          ) : null}
         </Container>
       </Section>
 

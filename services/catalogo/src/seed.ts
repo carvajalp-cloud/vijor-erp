@@ -22,7 +22,7 @@ const now = new Date();
 
 const PLANS = [
   { code: "basico", type: "soporte", name: "Básico", price: "150.00", maxUsers: 5, visitsIncluded: 1, recommended: false },
-  { code: "negocio", type: "soporte", name: "Negocio", price: "300.00", maxUsers: 15, visitsIncluded: 2, recommended: true },
+  { code: "negocio", type: "soporte", name: "Negocio", price: "300.00", maxUsers: 15, visitsIncluded: 1, recommended: true },
   { code: "empresa", type: "soporte", name: "Empresa", price: "450.00", maxUsers: 25, visitsIncluded: 2, recommended: false },
   { code: "conecta", type: "internet", name: "Conecta — internet gestionado (por sede, enlace aparte)", price: "79.00", maxUsers: 0, visitsIncluded: 0, recommended: false },
 ] as const;

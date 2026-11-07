@@ -1,0 +1,37 @@
+{
+  "name": "@vijor/tecnico",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Technician PWA: visits, check-in/out, notes, photos, equipment and tickets, offline-first with a write queue — Keycloak SSO",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 3103",
+    "build": "next build",
+    "start": "next start -p 3103",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@vijor/ui": "workspace:*",
+    "next": "^15.3.3",
+    "next-auth": "5.0.0-beta.29",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^3.24.4"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.52.0",
+    "@tailwindcss/postcss": "^4.1.7",
+    "@types/node": "^22.15.3",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vijor/config": "workspace:*",
+    "eslint": "^9.26.0",
+    "postcss": "^8.5.3",
+    "tailwindcss": "^4.1.7",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}

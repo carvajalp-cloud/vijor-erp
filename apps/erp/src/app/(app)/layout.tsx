@@ -13,8 +13,11 @@ const nav = [
   { href: "/cotizaciones", label: "Cotizaciones" },
   { href: "/contratos", label: "Contratos" },
   { href: "/clientes", label: "Clientes" },
-  { href: "/mensajes", label: "Mensajes" },
+  { href: "/tickets", label: "Mesa de ayuda" },
   { href: "/agenda", label: "Agenda" },
+  { href: "/monitoreo", label: "Monitoreo" },
+  { href: "/inventario", label: "Inventario" },
+  { href: "/mensajes", label: "Mensajes" },
   { href: "/catalogo", label: "Catálogo" },
 ];
 

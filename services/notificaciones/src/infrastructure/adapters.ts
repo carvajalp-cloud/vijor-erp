@@ -16,6 +16,12 @@ export const notificacionesEnvSchema = {
   SMTP_URL: optionalString(),
   EMAIL_FROM: z.string().min(1).default("Vijor Networks <ventas@vijornetworks.com>"),
   PORTAL_URL: z.string().url().default("http://localhost:3102"),
+  /** Staff WhatsApp for internal help-desk alerts (digits; dev 50769990000). Never the public business number. Unset → skipped with a warn. */
+  NOTIF_INTERNAL_WHATSAPP: optionalString(),
+  /** Staff mailbox for internal alerts and carrier claims without a carrier e-mail (dev soporte@vijor.test). Unset → skipped with a warn. */
+  NOTIF_INTERNAL_EMAIL: optionalString(),
+  /** Base URL of the ERP for links in internal messages (`<ERP_URL>/tickets/<id>`). */
+  ERP_URL: z.string().url().default("http://localhost:3101"),
 };
 export type NotificacionesEnv = BaseEnv & {
   WHATSAPP_MODE: "real" | "simulated";
@@ -28,6 +34,9 @@ export type NotificacionesEnv = BaseEnv & {
   SMTP_URL?: string | undefined;
   EMAIL_FROM: string;
   PORTAL_URL: string;
+  NOTIF_INTERNAL_WHATSAPP?: string | undefined;
+  NOTIF_INTERNAL_EMAIL?: string | undefined;
+  ERP_URL: string;
 };
 
 export interface SendResult {
