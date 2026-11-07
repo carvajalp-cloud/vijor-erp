@@ -1,4 +1,4 @@
-import { TICKET_STATUS, dateTime } from "@/lib/format";
+import { EXTRA_QUOTE_STATUS, TICKET_STATUS, dateTime } from "@/lib/format";
 import type { TicketEventView } from "@/lib/types";
 
 const txt = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
@@ -46,7 +46,8 @@ function detail(e: TicketEventView): string {
     const k = txt(d["kind"]);
     return k === "sitio" ? "Visita en sitio fuera de plazo" : k === "respuesta" ? "Respuesta fuera de plazo" : "";
   }
-  if (e.kind === "visita" && d["billableExtra"] === true) return "Visita extra: cotizar";
+  // the booking event of a billable extra visit: the quote is asked right after (A1 §5.4); later quote events carry their own text
+  if (e.kind === "visita" && d["billableExtra"] === true) return EXTRA_QUOTE_STATUS[txt(d["extraQuoteStatus"]) || "pendiente"] ?? "";
   if (e.kind === "mensaje" && txt(d["mediaType"])) return `Adjunto: ${txt(d["mediaType"])}`;
   return "";
 }

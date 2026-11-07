@@ -2,6 +2,7 @@ import { Field, Input } from "@vijor/ui";
 import Link from "next/link";
 
 import { ActionForm } from "@/components/action-form";
+import { ExtraQuotePill } from "@/components/extra-quote-pill";
 import { Banner, Empty, PageHeader, Pill, ServiceProblem } from "@/components/ui";
 import { blockAgendaAction } from "@/lib/actions";
 import { apiResult, tryApi } from "@/lib/api";
@@ -75,7 +76,7 @@ export default async function AgendaPage() {
                       <span className="flex flex-wrap gap-1">
                         <Pill value={v.status} label={VISIT_STATUS[v.status] ?? v.status} />
                         {v.sinCheckinAlertedAt && !v.checkinAt ? <Pill value="sin_llegada" label="Sin llegada marcada" /> : null}
-                        {v.billableExtra ? <Pill value="extra" label="Visita extra: cotizar" /> : null}
+                        <ExtraQuotePill v={v} />
                       </span>
                     </td>
                   </tr>

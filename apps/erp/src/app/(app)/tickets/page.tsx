@@ -20,9 +20,11 @@ function readFilters(sp: Params) {
   const priority = one(sp["priority"]);
   const channel = one(sp["channel"]);
   const assigneeId = one(sp["assigneeId"]);
+  const kind = one(sp["kind"]);
   return {
     status: status === "todos" || known(TICKET_STATUS, status) ? status : "",
     priority: known(PRIORITY, priority) ? priority : "",
+    kind: known(TICKET_KIND, kind) ? kind : "",
     channel: known(TICKET_CHANNEL, channel) ? channel : "",
     assigneeId: assigneeId === "none" || UUID.test(assigneeId) ? assigneeId : "",
     q: one(sp["q"]).slice(0, 80).trim(),
@@ -35,6 +37,7 @@ function mesaQuery(f: ReturnType<typeof readFilters>): string {
   if (f.status === "") qs.set("open", "true");
   else if (f.status !== "todos") qs.set("status", f.status);
   if (f.priority) qs.set("priority", f.priority);
+  if (f.kind) qs.set("kind", f.kind);
   if (f.channel) qs.set("channel", f.channel);
   if (f.assigneeId) qs.set("assigneeId", f.assigneeId);
   if (f.q) qs.set("q", f.q);
@@ -48,7 +51,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
     apiResult<TicketListItem[]>("mesa", `/tickets?${mesaQuery(f)}`),
     tryApi<TechnicianView[]>("mesa", "/technicians", []),
   ]);
-  const filtered = f.status !== "" || f.priority !== "" || f.channel !== "" || f.assigneeId !== "" || f.q !== "";
+  const filtered = f.status !== "" || f.priority !== "" || f.kind !== "" || f.channel !== "" || f.assigneeId !== "" || f.q !== "";
 
   return (
     <div>
@@ -57,7 +60,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
         subtitle="Una sola cola para WhatsApp, monitoreo, enlaces y solicitudes manuales"
         actions={<Link href="/tickets/new" className={buttonClasses("primary", "sm")}>Nuevo ticket</Link>}
       />
-      <form method="get" action="/tickets" className="mb-4 grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-3 lg:grid-cols-6" data-testid="tickets-filters">
+      <form method="get" action="/tickets" className="mb-4 grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-3 lg:grid-cols-7" data-testid="tickets-filters">
         <Field label="Estado" htmlFor="f-status">
           <Select id="f-status" name="status" defaultValue={f.status}>
             <option value="">Abiertos</option>
@@ -71,6 +74,14 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
           <Select id="f-priority" name="priority" defaultValue={f.priority}>
             <option value="">Todas</option>
             {Object.entries(PRIORITY).map(([k, v]) => (
+              <option key={k} value={k}>{v}</option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Tipo" htmlFor="f-kind">
+          <Select id="f-kind" name="kind" defaultValue={f.kind}>
+            <option value="">Todos</option>
+            {Object.entries(TICKET_KIND).map(([k, v]) => (
               <option key={k} value={k}>{v}</option>
             ))}
           </Select>
@@ -137,7 +148,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
                     <td><Pill value={t.priority} label={PRIORITY[t.priority]} /></td>
                     <td><Pill value={t.status} label={TICKET_STATUS[t.status]} /></td>
                     <td>{t.assignee?.name ?? <span className="text-muted">Sin asignar</span>}</td>
-                    <td className="min-w-40"><SlaCell sla={t.sla} /></td>
+                    <td className="min-w-40"><SlaCell sla={t.sla} security={t.security} /></td>
                   </tr>
                 ))}
               </tbody>

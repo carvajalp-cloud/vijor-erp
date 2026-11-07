@@ -9,10 +9,10 @@ import { ActionForm } from "@/components/action-form";
 import { PageHeader, Panel, Pill, ServiceProblem } from "@/components/ui";
 import { cancelContractAction } from "@/lib/actions";
 import { ApiError, type ApiResult, api, apiResult, isNextControlFlow } from "@/lib/api";
-import { CONTRACT_STATUS, dateTime, money, panamaPeriod, panamaPeriodStart, periodLabel } from "@/lib/format";
+import { BREACH_KIND, CONTRACT_STATUS, dateTime, money, panamaPeriod, panamaPeriodStart, periodLabel } from "@/lib/format";
 import { type SearchParams, isUuid, one, qs } from "@/lib/params";
 import { R1, hasRole } from "@/lib/roles";
-import type { AgentView, EquipmentView, QuotaView, TicketListItem, UserCountView, VisitView } from "@/lib/types";
+import type { AgentView, EquipmentView, QuotaView, SlaBreachView, TicketListItem, UserCountView, VisitView } from "@/lib/types";
 
 interface Account {
   id: string; company: string; ruc: string; dv: string; legalRepresentative: string | null; status: string; billingEmail: string; whatsapp: string; keycloakUserIds: string[]; createdAt: string;
@@ -82,24 +82,61 @@ function Summary({ a, isAdmin, counts }: { a: Account; isAdmin: boolean; counts:
   );
 }
 
-async function TicketsTab({ a }: { a: Account }) {
-  const result = await apiResult<TicketListItem[]>("mesa", `/tickets${qs({ accountId: a.id, limit: 50 })}`);
+/** A1 (§5.5, §5.8): the account's SLA breaches of the last 90 days as mesa records them (simulated ones excluded). */
+function Breaches({ result }: { result: ApiResult<SlaBreachView[]> }) {
   return (
-    <Panel title="Tickets de la cuenta" testId="tab-tickets">
-      <div className="mt-2">
-        <Link href={`/tickets/new?accountId=${a.id}`} className={buttonClasses("primary", "sm")}>Nuevo ticket</Link>
-      </div>
+    <Panel title="Incumplimientos de tiempos (últimos 90 días)" testId="account-breaches">
       {!result.ok ? (
         <MesaProblem status={result.status} />
       ) : result.data.length === 0 ? (
-        <p className="mt-3 text-sm text-muted">Esta cuenta no tiene tickets todavía.</p>
+        <p className="mt-2 text-sm text-muted">Sin incumplimientos registrados.</p>
       ) : (
-        <>
-          <AccountTicketsTable rows={result.data} />
-          {result.data.length === 50 ? <p className="mt-2 text-xs text-muted">Se muestran los 50 más relevantes: la cola completa está en Mesa de ayuda.</p> : null}
-        </>
+        <div className="mt-3 overflow-x-auto">
+          <table className="data" data-testid="account-breaches-table">
+            <thead>
+              <tr><th>Ticket</th><th>Tipo</th><th>Vencía</th><th>Registrado</th></tr>
+            </thead>
+            <tbody>
+              {result.data.map((b) => (
+                <tr key={`${b.ticketId}-${b.kind}`}>
+                  <td><Link href={`/tickets/${b.ticketId}`} className="font-medium text-brand hover:underline">{b.number}</Link></td>
+                  <td>{BREACH_KIND[b.kind] ?? b.kind}</td>
+                  <td>{dateTime(b.dueAt)}</td>
+                  <td>{dateTime(b.breachedAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Panel>
+  );
+}
+
+async function TicketsTab({ a }: { a: Account }) {
+  const [result, breaches] = await Promise.all([
+    apiResult<TicketListItem[]>("mesa", `/tickets${qs({ accountId: a.id, limit: 50 })}`),
+    apiResult<SlaBreachView[]>("mesa", `/sla-breaches${qs({ accountId: a.id })}`),
+  ]);
+  return (
+    <div className="space-y-6">
+      <Panel title="Tickets de la cuenta" testId="tab-tickets">
+        <div className="mt-2">
+          <Link href={`/tickets/new?accountId=${a.id}`} className={buttonClasses("primary", "sm")}>Nuevo ticket</Link>
+        </div>
+        {!result.ok ? (
+          <MesaProblem status={result.status} />
+        ) : result.data.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">Esta cuenta no tiene tickets todavía.</p>
+        ) : (
+          <>
+            <AccountTicketsTable rows={result.data} />
+            {result.data.length === 50 ? <p className="mt-2 text-xs text-muted">Se muestran los 50 más relevantes: la cola completa está en Mesa de ayuda.</p> : null}
+          </>
+        )}
+      </Panel>
+      <Breaches result={breaches} />
+    </div>
   );
 }
 

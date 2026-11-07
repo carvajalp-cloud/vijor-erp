@@ -6,7 +6,14 @@ type Iso = string;
 
 // ── mesa (§4.1) ─────────────────────────────────────────────────────────────
 export type TicketStatus = "nuevo" | "asignado" | "en_proceso" | "esperando_cliente" | "en_sitio" | "resuelto" | "cerrado";
-export type TicketKind = "incidente" | "solicitud" | "mantenimiento" | "alerta_rmm" | "enlace";
+export type TicketKind = "incidente" | "solicitud" | "mantenimiento" | "alerta_rmm" | "enlace" | "incidente_seguridad";
+/** A1 (§5.4): the quote of a billable extra visit; null in mesa = never quoted, shown as "pendiente". */
+export type ExtraQuoteStatus = "pendiente" | "enviada" | "aceptada" | "rechazada" | "anulada";
+/** A1 (§5.2.6): the 72-hour clock of a confirmed security incident, computed by mesa. */
+export type SecurityDisplayState = "en_plazo" | "por_vencer" | "vencido" | "cerrado";
+export type SecurityStage = "confirmado" | "recordatorio_24h" | "recordatorio_48h" | "alerta_66h" | "vencido";
+export type SecurityDetectedBy = "cliente" | "personal" | "pista" | "monitoreo";
+export type SecurityPersonalData = "si" | "no" | "por_determinar";
 export type TicketChannel = "whatsapp" | "email" | "portal" | "rmm" | "manual" | "monitor";
 export type TicketPriority = "baja" | "media" | "alta" | "critica";
 export type VisitStatus = "confirmada" | "en_camino" | "en_sitio" | "hecha" | "no_show" | "cancelada";
@@ -49,6 +56,41 @@ export interface TicketListItem {
   updatedAt: Iso;
   resolvedAt: Iso | null;
   sla: SlaSummary;
+  /** A1: present on tickets with a confirmed security incident (the queue pill "72 h: quedan N h"). */
+  security?: { display: SecurityDisplayState; deadlineAt: Iso; hoursLeft: number | null } | undefined;
+}
+/** A1 (§5.2.6): the security incident record of a ticket (72-hour clock and register). */
+export interface SecurityIncidentView {
+  knownAt: Iso;
+  deadlineAt: Iso;
+  status: "abierto" | "cerrado";
+  display: SecurityDisplayState;
+  hoursLeft: number | null;
+  detectedBy: SecurityDetectedBy;
+  personalData: SecurityPersonalData;
+  summary: string | null;
+  measures: string | null;
+  dataCategories: string[];
+  affectedEstimate: number | null;
+  confirmedBy: string;
+  confirmedAt: Iso;
+  customerReportedAt: Iso | null;
+  closedReason: "notificado_por_cliente" | "no_aplica" | null;
+  closeNote: string | null;
+  closedAt: Iso | null;
+  notices: { stage: SecurityStage; at: Iso | null; skipped: boolean }[];
+  simulated: boolean;
+}
+/** A1 (§5.5): `GET /sla-breaches`. */
+export interface SlaBreachView {
+  ticketId: string;
+  number: string;
+  kind: "respuesta" | "sitio";
+  dueAt: Iso;
+  breachedAt: Iso;
+  period: string;
+  published: boolean;
+  simulated: boolean;
 }
 export interface TicketEventView {
   id: string;
@@ -94,10 +136,14 @@ export interface VisitView {
   period: string | null;
   sinCheckinAlertedAt: Iso | null;
   photos: PhotoView[];
+  /** A1 (§5.4): only on billable extra visits. */
+  extraQuote?: { status: ExtraQuoteStatus; number: string | null; validUntil: Iso | null } | undefined;
   /** Phase-1 shape kept for /agenda. */
   slot: { startAt: Iso; durationMin: number } | null;
 }
-export interface TicketDetail extends TicketListItem {
+export interface TicketDetail extends Omit<TicketListItem, "security"> {
+  /** A1: the security incident record, null when none was confirmed. */
+  security: SecurityIncidentView | null;
   description: string | null;
   contractId: string | null;
   siteId: string | null;
@@ -105,7 +151,7 @@ export interface TicketDetail extends TicketListItem {
   customerWhatsapp: string | null;
   conversationId: string | null;
   notifyCustomer: boolean;
-  classification: { rule: string; auto: boolean; overriddenBy?: string | undefined } | null;
+  classification: { rule: string; auto: boolean; overriddenBy?: string | undefined; suspectedSecurity?: string | undefined } | null;
   resolutionCode: string | null;
   resolutionNote: string | null;
   customerSummary: string | null;
@@ -197,6 +243,20 @@ export interface SweepResult {
   breached: number;
   watched: number;
   alerted: number;
+  /** A1 additive. */
+  securityNotices?: number | undefined;
+  extraVisitsExpired?: number | undefined;
+}
+
+// ── catalogo (§2.4) ─────────────────────────────────────────────────────────
+/** GET /addons (public). */
+export interface AddonView {
+  code: string;
+  name: string;
+  price: string | null;
+  currency: "USD";
+  billing: "mensual" | "unico";
+  active: boolean;
 }
 export interface PreventiveRunResult {
   period: string;
@@ -285,6 +345,8 @@ export interface LinkMonitorView {
   lastError: string | null;
   lastLatencyMs: number | null;
   carrier: { name: string | null; email: string | null; phone: string | null; circuitId: string | null };
+  /** A1 (G13): the customer's account or service number with the carrier. */
+  carrierAccountRef?: string | null | undefined;
   active: boolean;
   openIncident: { id: string; downAt: Iso; ticketRef: string } | null;
 }
@@ -299,6 +361,11 @@ export interface LinkIncidentView {
   downtimeMin: number | null;
   ticketRef: string;
   reopenedCount: number;
+  /** A1 (D30): the carrier's claim number typed by staff, and when. */
+  carrierClaimNumber?: string | null | undefined;
+  carrierClaimNumberAt?: Iso | null | undefined;
+  /** A1 (D30): set at the recovery whose downtime exceeded the threshold (one request per incident). */
+  creditClaimRequestedAt?: Iso | null | undefined;
 }
 export interface ProbeRunResult {
   at: Iso;
@@ -325,6 +392,8 @@ export interface MonitoreoStatus {
   lastProbeControlOk: boolean | null;
   controlBlindSince: Iso | null;
   activeMonitors: number;
+  /** A1 (D30): LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN, minutes. */
+  creditClaimThresholdMin?: number | undefined;
   unmonitoredInternetSites: { accountId: string; company: string; site: string }[];
   rmmSyncError: string | null;
 }

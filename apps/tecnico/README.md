@@ -136,5 +136,12 @@ Phase-3 builds (notificaciones in `simulated` WhatsApp/e-mail mode — the suite
   `shared-device.spec.ts` and one `TEST E2E router <stamp>` row marked `retirado`. The checked-out visit is a
   real `soporte` visit of the first active account (`GET /accounts?status=activo`), so each run also counts as one used
   included visit of that account's current month. On the dev server that quota fills up over many runs (the account's
-  real bookings later that month are then flagged "Visita extra: cotizar"); this is accepted, and `pnpm demo:phase3` is
-  not affected because it creates its own new customer.
+  real bookings later that month are then billable extra visits, which ventas quotes automatically since A1); this is
+  accepted, and `pnpm demo:phase3` is not affected because it creates its own new customer.
+
+## Amendment A1
+- Ticket kind `incidente_seguridad` ("Incidente de seguridad", `tickets.kind`).
+- A billable extra visit shows a badge from `MeVisit.extraQuote.status` on the visit card and on `/visita`:
+  "Visita adicional: aceptada por el cliente" (`aceptada`) or "Visita adicional: esperando aceptación" (`pendiente`,
+  `enviada`); nothing for `rechazada`/`anulada` (mesa cancels those visits). Check-in stays possible either way (an
+  unaccepted extra visit is simply not billed, N34/P2). No banner, no new offline operation, no service-worker change.

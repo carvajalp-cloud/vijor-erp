@@ -2,7 +2,9 @@
 export type Iso = string;
 
 export type TicketStatus = "nuevo" | "asignado" | "en_proceso" | "esperando_cliente" | "en_sitio" | "resuelto" | "cerrado";
-export type TicketKind = "incidente" | "solicitud" | "mantenimiento" | "alerta_rmm" | "enlace";
+export type TicketKind = "incidente" | "solicitud" | "mantenimiento" | "alerta_rmm" | "enlace" | "incidente_seguridad";
+/** A1 (§5.4): the quote of a billable extra visit, as mesa tracks it from ventas' events. */
+export type ExtraQuoteStatus = "pendiente" | "enviada" | "aceptada" | "rechazada" | "anulada";
 export type TicketChannel = "whatsapp" | "email" | "portal" | "rmm" | "manual" | "monitor";
 export type TicketPriority = "baja" | "media" | "alta" | "critica";
 export type VisitStatus = "confirmada" | "en_camino" | "en_sitio" | "hecha" | "no_show" | "cancelada";
@@ -97,6 +99,8 @@ export interface VisitView {
   sinCheckinAlertedAt: Iso | null;
   photos: PhotoView[];
   slot: { startAt: Iso; durationMin: number } | null;
+  /** A1 (§5.4): only on billable extra visits (`MeVisit.extraQuote`). */
+  extraQuote?: { status: ExtraQuoteStatus; number?: string | null | undefined; validUntil?: Iso | null | undefined } | undefined;
 }
 
 export interface QuotaView {

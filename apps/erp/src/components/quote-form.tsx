@@ -12,12 +12,18 @@ interface Props {
   plans: { code: string; name: string; type: string; price: string; maxUsers: number }[];
   promo: { available: boolean; fallbackPrice: string } | null;
   combo: { percent: string; active: boolean } | null;
+  /** ventas' add-on read model (A1): the extra-user price shown in the hint comes from here, never hand-written. */
+  addons: { code: string; name: string; price: string; billing?: "mensual" | "unico" | undefined }[];
   defaultUsers?: number | undefined;
   defaultPlan?: string | undefined;
 }
 
-/** The quoter: pick plan, users and internet sites; totals come from ventas (never computed here). */
-export function QuoteForm({ leadId, plans, promo, combo, defaultUsers, defaultPlan }: Props) {
+/** catalogo's add-on charged per user above the plan (ventas `quote.ts` `extraUserAddon`). */
+const EXTRA_USER_ADDON = "usuario_adicional";
+
+/** The quoter: pick plan, users and Conecta sites; totals come from ventas (never computed here). */
+export function QuoteForm({ leadId, plans, promo, combo, addons, defaultUsers, defaultPlan }: Props) {
+  const extraUser = addons.find((a) => a.code === EXTRA_USER_ADDON);
   const router = useRouter();
   const support = plans.filter((p) => p.type === "soporte");
   const hasInternet = plans.some((p) => p.type === "internet");
@@ -65,19 +71,19 @@ export function QuoteForm({ leadId, plans, promo, combo, defaultUsers, defaultPl
       <div className="space-y-4">
         <Field label="Plan de soporte" htmlFor="plan">
           <Select id="plan" value={plan} onChange={(e) => { setPlan(e.target.value); const p = support.find((x) => x.code === e.target.value); if (p) setUsers((u) => Math.max(u, 1) || p.maxUsers); }}>
-            <option value="">Sin soporte (solo internet)</option>
+            <option value="">Sin soporte (solo Conecta)</option>
             {support.map((p) => (
               <option key={p.code} value={p.code}>{p.name} · hasta {p.maxUsers} usuarios · {money(p.price)}/mes</option>
             ))}
           </Select>
         </Field>
         {plan ? (
-          <Field label="Usuarios" htmlFor="users" hint="Por encima del plan se cobra $15 por usuario">
+          <Field label="Usuarios" htmlFor="users" hint={extraUser ? `Por encima del plan se cobra ${money(extraUser.price)} más ITBMS por usuario` : undefined}>
             <Input id="users" type="number" min={1} max={500} value={users} onChange={(e) => setUsers(Number(e.target.value))} />
           </Field>
         ) : null}
         {hasInternet ? (
-          <Field label="Internet Conecta — sedes (una por línea)" htmlFor="sites" hint={combo?.active ? `Con internet, el plan de soporte lleva ${combo.percent} % de descuento` : undefined}>
+          <Field label="Conecta — sedes (una por línea)" htmlFor="sites" hint={combo?.active ? `Con Conecta, el plan de soporte lleva ${combo.percent} % de descuento` : undefined}>
             <textarea id="sites" className="block w-full rounded-lg border border-line px-3 py-2 text-sm" rows={2} value={sites} onChange={(e) => setSites(e.target.value)} placeholder="Sede principal" />
           </Field>
         ) : null}
@@ -105,7 +111,7 @@ export function QuoteForm({ leadId, plans, promo, combo, defaultUsers, defaultPl
             </dl>
           </>
         ) : (
-          <p className="text-muted">Elige un plan o agrega sedes de internet para ver el total.</p>
+          <p className="text-muted">Elige un plan o agrega sedes de Conecta para ver el total.</p>
         )}
         <div className="mt-4 flex gap-2">
           <Button size="sm" variant="secondary" disabled={pending || !totals} onClick={() => submit(false)}>Guardar borrador</Button>

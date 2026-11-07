@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { ClaimCell, CreditCell } from "@/components/monitoreo-tables";
 import { Panel, Pill, ServiceProblem } from "@/components/ui";
 import type { ApiResult } from "@/lib/api";
 import { ALERT_KIND, ALERT_SEVERITY, dateTime } from "@/lib/format";
@@ -9,7 +10,7 @@ import type { AlertView, BackupView, LinkIncidentView, TicketDetail } from "@/li
 export type MonitoringData =
   | { kind: "alert"; result: ApiResult<AlertView[]> }
   | { kind: "backup"; result: ApiResult<BackupView[]> | null }
-  | { kind: "link"; result: ApiResult<LinkIncidentView[]> };
+  | { kind: "link"; result: ApiResult<LinkIncidentView[]>; thresholdMin: number | null };
 
 const TITLE: Record<MonitoringData["kind"], string> = { alert: "Alerta de monitoreo", backup: "Respaldo", link: "Caída de internet" };
 
@@ -53,7 +54,7 @@ function Backups({ backups }: { backups: BackupView[] }) {
   );
 }
 
-function Incidents({ incidents }: { incidents: LinkIncidentView[] }) {
+function Incidents({ incidents, thresholdMin, canEdit, ticketId }: { incidents: LinkIncidentView[]; thresholdMin: number | null; canEdit: boolean; ticketId: string }) {
   if (incidents.length === 0) return <p className="mt-2 text-sm text-muted">Monitoreo no tiene un incidente vinculado a este ticket.</p>;
   return (
     <ul className="mt-3 space-y-2 text-sm">
@@ -65,6 +66,16 @@ function Incidents({ incidents }: { incidents: LinkIncidentView[] }) {
           </div>
           <p className="mt-1">Caído desde {dateTime(i.downAt)} (detectado {dateTime(i.detectedAt)}){i.upAt ? ` · arriba ${dateTime(i.upAt)}` : ""}</p>
           <p className="text-xs text-muted">Tiempo sin servicio: {i.upAt ? minutes(i.downtimeMin) : "sigue caído"}</p>
+          <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+            <div>
+              <dt className="text-xs text-muted">Reclamo del operador</dt>
+              <dd><ClaimCell i={i} canEdit={canEdit} ticketId={ticketId} /></dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Crédito</dt>
+              <dd><CreditCell i={i} thresholdMin={thresholdMin} /></dd>
+            </div>
+          </dl>
         </li>
       ))}
     </ul>
@@ -90,7 +101,7 @@ function Problem({ status }: { status: number | null }) {
   );
 }
 
-function Body({ data }: { data: MonitoringData }): ReactNode {
+function Body({ data, canEdit, ticketId }: { data: MonitoringData; canEdit: boolean; ticketId: string }): ReactNode {
   switch (data.kind) {
     case "alert":
       return data.result.ok ? <Alerts alerts={data.result.data} /> : <Problem status={data.result.status} />;
@@ -98,15 +109,19 @@ function Body({ data }: { data: MonitoringData }): ReactNode {
       if (data.result === null) return <Backups backups={[]} />;
       return data.result.ok ? <Backups backups={data.result.data} /> : <Problem status={data.result.status} />;
     case "link":
-      return data.result.ok ? <Incidents incidents={data.result.data} /> : <Problem status={data.result.status} />;
+      return data.result.ok ? (
+        <Incidents incidents={data.result.data} thresholdMin={data.thresholdMin} canEdit={canEdit} ticketId={ticketId} />
+      ) : (
+        <Problem status={data.result.status} />
+      );
   }
 }
 
-export function MonitoringPanel({ data, link }: { data: MonitoringData; link: TicketDetail["link"] }) {
+export function MonitoringPanel({ data, link, ticketId, canEdit }: { data: MonitoringData; link: TicketDetail["link"]; ticketId: string; canEdit: boolean }) {
   return (
     <Panel title={TITLE[data.kind]} testId="ticket-monitoring">
       {data.kind === "link" && link ? <LinkSummary link={link} /> : null}
-      <Body data={data} />
+      <Body data={data} canEdit={canEdit} ticketId={ticketId} />
     </Panel>
   );
 }

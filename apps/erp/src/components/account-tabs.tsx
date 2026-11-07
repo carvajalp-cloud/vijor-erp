@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ExtraQuotePill } from "@/components/extra-quote-pill";
 import { SlaCell } from "@/components/sla";
 import { Pill } from "@/components/ui";
 import { PRIORITY, TICKET_CHANNEL, TICKET_KIND, TICKET_STATUS, VISIT_KIND, VISIT_STATUS, dateTime, periodLabel } from "@/lib/format";
@@ -56,7 +57,7 @@ export function AccountTicketsTable({ rows }: { rows: TicketListItem[] }) {
               <td><Pill value={t.priority} label={PRIORITY[t.priority]} /></td>
               <td><Pill value={t.status} label={TICKET_STATUS[t.status]} /></td>
               <td>{t.assignee?.name ?? <span className="text-muted">Sin asignar</span>}</td>
-              <td className="min-w-40"><SlaCell sla={t.sla} /></td>
+              <td className="min-w-40"><SlaCell sla={t.sla} security={t.security} /></td>
             </tr>
           ))}
         </tbody>
@@ -77,8 +78,8 @@ export function QuotaSummary({ q }: { q: QuotaView }) {
       </p>
       {q.extra > 0 ? (
         <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-          <Pill value="extra" label="Visita extra: cotizar" />
-          {q.extra} visita(s) extra este mes
+          <Pill value="extra" label="Visitas extra" />
+          {q.extra} visita(s) extra este mes: cada una se cotiza al cliente antes de la visita
         </p>
       ) : null}
     </div>
@@ -103,7 +104,7 @@ export function AccountVisitsTable({ visits }: { visits: VisitView[] }) {
               <td>
                 <span className="flex flex-wrap gap-1">
                   <Pill value={v.status} label={VISIT_STATUS[v.status] ?? v.status} />
-                  {v.billableExtra ? <Pill value="extra" label="Visita extra: cotizar" /> : null}
+                  <ExtraQuotePill v={v} />
                   {v.sinCheckinAlertedAt && !v.checkinAt ? <Pill value="sin_llegada" label="Sin llegada marcada" /> : null}
                 </span>
               </td>

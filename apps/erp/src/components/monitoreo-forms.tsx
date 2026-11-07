@@ -47,6 +47,9 @@ export function NewMonitorForm({ account }: { account: MonitoreoAccountView }) {
           <Input id="lm-carrier-phone" name="carrierPhone" type="tel" minLength={6} maxLength={30} />
         </Field>
       </div>
+      <Field label="Cuenta o número de servicio del cliente con el operador" htmlFor="lm-carrier-account" hint="Va en el reclamo al operador.">
+        <Input id="lm-carrier-account" name="carrierAccountRef" maxLength={120} />
+      </Field>
     </ActionForm>
   );
 }

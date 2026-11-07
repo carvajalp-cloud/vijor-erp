@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { ApiError, api, apiResult } from "@/lib/api";
-import { RMM_REQUIRED, isRmmDependentFlag } from "@/lib/flags";
-import { LINK_STATE, dateTime, periodLabel } from "@/lib/format";
+import { NO_CONTROL, RMM_REQUIRED, isNoControlFlag, isRmmDependentFlag } from "@/lib/flags";
+import { LINK_STATE, dateTime, extraQuoteLabel, periodLabel } from "@/lib/format";
 import { isUuid } from "@/lib/params";
 import type {
   AgentView,
@@ -30,13 +30,23 @@ const DOMAIN_CODES: ReadonlySet<string> = new Set([
   "duplicate_serial", "monitor_exists", "rmm_client_taken", "email_taken", "holiday_exists", "site_not_in_account", "invalid_target",
   "technician_unknown", "account_unknown", "not_your_visit", "not_technician", "forbidden_field", "dev_only", "payload_too_large",
   "unsupported_media_type", "storage_unavailable", "session_expired",
+  // A1 (§5.9)
+  "security_exists", "security_unknown", "security_open", "security_closed", "use_security_endpoint", "known_at_invalid", "incident_unknown",
 ]);
+
+/**
+ * ventas answers Phase-2 style (`path` + Spanish `message`, no code) for these A1 paths (§3.9): the message is written
+ * for the user, so it is shown without the path.
+ */
+const SPANISH_PATHS: ReadonlySet<string> = new Set(["channel", "contract", "signerIdNumber"]);
 
 function fail(err: unknown): ActionResult {
   if (err instanceof ApiError) {
     const first = err.errors[0];
     // a domain code carries the service's Spanish detail; Zod issues are English, so they keep their field path
     if (first?.code && DOMAIN_CODES.has(first.code)) return { ok: false, message: first.message };
+    if (first && !first.code && SPANISH_PATHS.has(first.path)) return { ok: false, message: first.message };
+    if (err.status === 409 && !first && /^contract is /.test(err.message)) return { ok: false, message: "Este contrato ya no está esperando la firma." };
     if (first) return { ok: false, message: first.path ? `${first.path}: ${first.message}` : first.message };
     if (err.status === 401) return { ok: false, message: "Tu sesión venció. Sal y vuelve a entrar." };
     if (err.status === 403) return { ok: false, message: "Tu usuario no tiene permiso para esta acción." };
@@ -160,6 +170,21 @@ export async function sendQuoteAction(_prev: ActionResult | null, fd: FormData):
 }
 
 // ── contracts / customers ───────────────────────────────────────────────────
+/** A1 (D19): an admin allows the e-mail code for one contract whose signer has no usable WhatsApp (audited by ventas). */
+export async function allowEmailOtpAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  const reason = str(fd, "reason");
+  if (!isUuid(id)) return BAD_ID;
+  if (reason.length < 5 || reason.length > 300) return { ok: false, message: "Escribe el motivo (entre 5 y 300 caracteres)." };
+  try {
+    await api("ventas", `/contracts/${id}/allow-email-otp`, { method: "POST", body: { reason } });
+    revalidatePath(`/contratos/${id}`);
+    return { ok: true, message: "Listo: este contrato ya puede firmarse con un código por correo." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
 export async function resendContractAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
   const id = str(fd, "id");
   try {
@@ -200,6 +225,8 @@ export async function blockAgendaAction(_prev: ActionResult | null, fd: FormData
 export async function setFlagAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
   const key = str(fd, "key");
   const implemented = str(fd, "implemented") === "true";
+  // A1 §0.4: a promise without its control is never published (switching it OFF always works)
+  if (implemented && isNoControlFlag(key)) return { ok: false, message: `${NO_CONTROL}.` };
   try {
     // N35: an RMM-dependent promise is never switched ON while monitoreo is not connected to a real Tactical RMM
     if (implemented && isRmmDependentFlag(key)) {
@@ -344,7 +371,7 @@ export async function scheduleVisitAction(_prev: ActionResult | null, fd: FormDa
     });
     revalidateTicket(id);
     revalidatePath("/agenda");
-    return { ok: true, message: `Visita agendada para ${dateTime(r.visit.scheduledAt)}${r.billableExtra ? " · visita extra: cotizar" : ""}` };
+    return { ok: true, message: `Visita agendada para ${dateTime(r.visit.scheduledAt)}${r.billableExtra ? ` · ${extraQuoteLabel(r.visit.extraQuote)}` : ""}` };
   } catch (err) {
     // sin_cupo commits the attempt on the timeline before answering 409 (F4.2.4): show it
     revalidatePath(`/tickets/${id}`);
@@ -382,6 +409,110 @@ export async function cancelVisitAction(_prev: ActionResult | null, fd: FormData
     if (ticketId) revalidateTicket(ticketId);
     revalidatePath("/agenda");
     return { ok: true, message: "Visita cancelada" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** A1 (§5.4): "Cotizar visita extra" re-asks ventas for the quote of a billable extra visit that was never quoted. */
+export async function republishExtraVisitAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const visitId = str(fd, "visitId");
+  const ticketId = str(fd, "ticketId");
+  if (!isUuid(visitId)) return BAD_ID;
+  try {
+    const r = await api<{ emitted: number }>("mesa", "/admin/extra-visits/republish", { method: "POST", body: { visitId } });
+    if (isUuid(ticketId)) revalidateTicket(ticketId);
+    revalidatePath("/agenda");
+    if (r.emitted === 0) return { ok: false, message: "No había nada que cotizar: la visita ya tiene cotización, ya pasó o ya no está confirmada." };
+    return { ok: true, message: "Pedimos la cotización de la visita adicional." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+// ── security incident (mesa, A1 §5.2) ───────────────────────────────────────
+const SECURITY_DETECTED_BY = ["cliente", "personal", "pista", "monitoreo"] as const;
+const SECURITY_PERSONAL_DATA = ["por_determinar", "si", "no"] as const;
+
+/** "Tipos de datos afectados": a comma list → at most 20 labels of up to 60 characters (mesa's DTO). */
+function dataCategories(v: string): string[] {
+  return [...new Set(v.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean))].slice(0, 20).map((x) => x.slice(0, 60));
+}
+
+function affectedEstimate(v: string): number | null | "invalid" {
+  if (v === "") return null;
+  return /^\d{1,9}$/.test(v) ? Number(v) : "invalid";
+}
+
+export async function confirmSecurityAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_ID;
+  const knownRaw = str(fd, "knownAt");
+  const knownAt = knownRaw ? panamaInputToIso(knownRaw) : undefined;
+  if (knownRaw && !knownAt) return { ok: false, message: "Revisa «Cuándo lo conocimos»: indica día y hora." };
+  const estimate = affectedEstimate(str(fd, "affectedEstimate"));
+  if (estimate === "invalid") return { ok: false, message: "«Personas afectadas» debe ser un número entero." };
+  const categories = dataCategories(str(fd, "dataCategories"));
+  try {
+    await api("mesa", `/tickets/${id}/security`, {
+      method: "POST",
+      body: {
+        ...(knownAt ? { knownAt } : {}),
+        detectedBy: pick(str(fd, "detectedBy"), SECURITY_DETECTED_BY, "cliente"),
+        summary: opt(str(fd, "summary")),
+        measures: opt(str(fd, "measures")),
+        personalData: pick(str(fd, "personalData"), SECURITY_PERSONAL_DATA, "por_determinar"),
+        ...(categories.length > 0 ? { dataCategories: categories } : {}),
+        ...(estimate !== null ? { affectedEstimate: estimate } : {}),
+      },
+    });
+    revalidateTicket(id);
+    return { ok: true, message: "Incidente de seguridad confirmado: avisamos al cliente." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function updateSecurityAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_ID;
+  const estimate = affectedEstimate(str(fd, "affectedEstimate"));
+  if (estimate === "invalid") return { ok: false, message: "«Personas afectadas» debe ser un número entero." };
+  try {
+    await api("mesa", `/tickets/${id}/security`, {
+      method: "PATCH",
+      body: {
+        summary: opt(str(fd, "summary")),
+        measures: opt(str(fd, "measures")),
+        personalData: pick(str(fd, "personalData"), SECURITY_PERSONAL_DATA, "por_determinar"),
+        dataCategories: dataCategories(str(fd, "dataCategories")),
+        affectedEstimate: estimate,
+      },
+    });
+    revalidateTicket(id);
+    return { ok: true, message: "Detalle actualizado." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function closeSecurityAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_ID;
+  const reason = str(fd, "reason");
+  if (reason !== "notificado_por_cliente" && reason !== "no_aplica") return { ok: false, message: "Elige cómo se cerró el seguimiento." };
+  const note = str(fd, "note");
+  if (note.length < 3) return { ok: false, message: "Escribe una nota de cierre (al menos 3 caracteres)." };
+  const reportedRaw = reason === "notificado_por_cliente" ? str(fd, "customerReportedAt") : "";
+  const customerReportedAt = reportedRaw ? panamaInputToIso(reportedRaw) : undefined;
+  if (reportedRaw && !customerReportedAt) return { ok: false, message: "Revisa la fecha en que el cliente lo informó: indica día y hora." };
+  try {
+    await api("mesa", `/tickets/${id}/security/close`, {
+      method: "POST",
+      body: { reason, note, ...(customerReportedAt ? { customerReportedAt } : {}) },
+    });
+    revalidateTicket(id);
+    return { ok: true, message: "Seguimiento cerrado." };
   } catch (err) {
     return fail(err);
   }
@@ -459,6 +590,7 @@ export async function createLinkMonitorAction(_prev: ActionResult | null, fd: Fo
         carrierEmail: opt(str(fd, "carrierEmail")),
         carrierPhone: opt(str(fd, "carrierPhone")),
         circuitId: opt(str(fd, "circuitId")),
+        carrierAccountRef: opt(str(fd, "carrierAccountRef")),
       },
     });
     revalidateMonitoreo();
@@ -474,9 +606,28 @@ export async function updateLinkMonitorAction(_prev: ActionResult | null, fd: Fo
   if (!isUuid(id)) return BAD_ID;
   try {
     const target = str(fd, "target");
-    await api("monitoreo", `/link-monitors/${id}`, { method: "PATCH", body: { ...(target ? { target } : {}), active: checked(fd, "active") } });
+    // the account reference is in the edit form only: clearing it sends null (A1, linkMonitorPatch)
+    const accountRef = fd.has("carrierAccountRef") ? { carrierAccountRef: str(fd, "carrierAccountRef") || null } : {};
+    await api("monitoreo", `/link-monitors/${id}`, { method: "PATCH", body: { ...(target ? { target } : {}), ...accountRef, active: checked(fd, "active") } });
     revalidateMonitoreo();
     return { ok: true, message: "Monitor guardado" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** A1 (D30): the carrier's claim number on a link incident ("Reclamo del operador"); empty clears it. */
+export async function saveCarrierClaimAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_ID;
+  const n = str(fd, "carrierClaimNumber");
+  if (n.length > 80) return { ok: false, message: "El número de reclamo admite hasta 80 caracteres." };
+  try {
+    await api("monitoreo", `/link-incidents/${id}`, { method: "PATCH", body: { carrierClaimNumber: n || null } });
+    revalidateMonitoreo();
+    const ticketId = str(fd, "ticketId");
+    if (isUuid(ticketId)) revalidatePath(`/tickets/${ticketId}`);
+    return { ok: true, message: "Número de reclamo guardado" };
   } catch (err) {
     return fail(err);
   }

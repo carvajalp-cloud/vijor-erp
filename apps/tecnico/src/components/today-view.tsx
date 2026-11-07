@@ -3,7 +3,7 @@
 import { Button } from "@vijor/ui";
 import { useState } from "react";
 
-import { Empty, Loading, Notice, PageHeader, Pill } from "@/components/ui";
+import { Empty, ExtraQuoteBadge, Loading, Notice, PageHeader, Pill } from "@/components/ui";
 import { formatDateTime, formatDay, formatTime, panamaDay } from "@/lib/format";
 import type { QueueOp } from "@/lib/queue";
 import { type BootstrapStatus, queuedOps, scopes, syncNow, useSync } from "@/lib/sync";
@@ -35,6 +35,11 @@ function VisitCard({ visit, pending }: { visit: MeVisit; pending: string | null 
         {t.visitKind[visit.kind]}
         {visit.ticket ? ` · ${visit.ticket.number}` : ""}
       </p>
+      {visit.billableExtra ? (
+        <div className="mt-1">
+          <ExtraQuoteBadge visit={visit} />
+        </div>
+      ) : null}
       {pending ? <p className="mt-1 text-xs font-semibold text-amber-700">{pending}</p> : null}
     </a>
   );

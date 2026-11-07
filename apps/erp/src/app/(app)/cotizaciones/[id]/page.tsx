@@ -5,13 +5,15 @@ import { ActionForm } from "@/components/action-form";
 import { PageHeader, Pill } from "@/components/ui";
 import { sendQuoteAction } from "@/lib/actions";
 import { ApiError, api } from "@/lib/api";
-import { QUOTE_STATUS, dateTime, money } from "@/lib/format";
+import { QUOTE_KIND, QUOTE_STATUS, dateTime, money } from "@/lib/format";
 
 interface Quote {
   id: string; number: string; status: string; token: string; subtotal: string; discount: string; itbms: string; total: string; monthlyTotal: string; promoApplied: string | null; validUntil: string; sentAt: string | null; acceptedAt: string | null; pdfKey: string | null;
   lines: { description: string; qty: number; lineTotal: string; recurring: boolean }[];
   lead: { id: string; contactName: string; company: string | null; phone: string | null; email: string | null };
   contract: { id: string; number: string; status: string } | null;
+  // A1 (§3.12)
+  kind?: "plan" | "visita_extra" | undefined; rejectedAt?: string | null | undefined; voidedAt?: string | null | undefined; voidReason?: string | null | undefined;
 }
 
 export default async function QuotePage({ params }: { params: Promise<{ id: string }> }) {
@@ -43,9 +45,12 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
         </div>
         <aside className="space-y-4">
           <div className="rounded-xl border border-line bg-white p-5 text-sm">
-            <p><span className="text-muted">Válida hasta:</span> {dateTime(q.validUntil)}</p>
+            <p><span className="text-muted">Tipo:</span> {QUOTE_KIND[q.kind ?? "plan"]}</p>
+            <p><span className="text-muted">{q.kind === "visita_extra" ? "Aceptar hasta:" : "Válida hasta:"}</span> {dateTime(q.validUntil)}</p>
             <p><span className="text-muted">Enviada:</span> {dateTime(q.sentAt)}</p>
             <p><span className="text-muted">Aceptada:</span> {dateTime(q.acceptedAt)}</p>
+            {q.rejectedAt ? <p><span className="text-muted">Rechazada:</span> {dateTime(q.rejectedAt)}</p> : null}
+            {q.voidedAt ? <p><span className="text-muted">Anulada:</span> {dateTime(q.voidedAt)}{q.voidReason ? ` · ${q.voidReason}` : ""}</p> : null}
             {q.contract ? <p className="mt-2"><span className="text-muted">Contrato:</span> <Link href={`/contratos/${q.contract.id}`} className="text-brand hover:underline">{q.contract.number}</Link> ({q.contract.status})</p> : null}
             <p className="mt-2"><Link href={`/leads/${q.lead.id}`} className="text-brand hover:underline">Ver lead</Link></p>
           </div>

@@ -225,7 +225,9 @@ export default async function MonitoreoPage({ searchParams }: { searchParams: Pr
 
       <Panel title="Incidentes de enlace" testId="panel-incidents">
         <ResultRows result={incidents} what="Monitoreo" empty="Sin incidentes de enlace." limit={RECENT} more={`Se muestran los ${RECENT} más recientes.`}>
-          {(rows) => <IncidentsTable rows={rows} siteNames={siteNames} companies={companies} showCustomer={showCustomer} refs={refs} />}
+          {(rows) => (
+            <IncidentsTable rows={rows} siteNames={siteNames} companies={companies} showCustomer={showCustomer} refs={refs} canEdit={canCoordinate} thresholdMin={s.creditClaimThresholdMin ?? null} />
+          )}
         </ResultRows>
       </Panel>
 

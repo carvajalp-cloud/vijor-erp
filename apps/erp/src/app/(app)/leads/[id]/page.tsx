@@ -18,11 +18,11 @@ interface Lead {
 }
 type LeadCollections = Pick<Lead, "events" | "visitRequests" | "quotes" | "contracts">;
 type LeadResponse = Omit<Lead, keyof LeadCollections> & Partial<LeadCollections>;
-interface Catalog { plans: { code: string; name: string; type: string; price: string; maxUsers: number }[]; installationPromo: { available: boolean; fallbackPrice: string } | null; comboRule: { percent: string; active: boolean } | null }
+interface Catalog { plans: { code: string; name: string; type: string; price: string; maxUsers: number }[]; addons?: { code: string; name: string; price: string; billing?: "mensual" | "unico" | undefined }[] | undefined; installationPromo: { available: boolean; fallbackPrice: string } | null; comboRule: { percent: string; active: boolean } | null }
 
 const txt = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 
-const KIND: Record<string, string> = { creado: "Lead creado", etapa: "Cambio de etapa", asignado: "Asignado", nota: "Nota", visita_solicitada: "Visita solicitada", visita_confirmada: "Visita confirmada", visita_rechazada: "Visita sin cupo", visita_cancelada: "Visita cancelada", cotizacion_creada: "Cotización creada", cotizacion_enviada: "Cotización enviada", cotizacion_aceptada: "Cotización aceptada", contrato_enviado: "Contrato enviado a firma", contrato_reenviado: "Enlace reenviado", contrato_firmado: "Contrato firmado", ganado: "Cliente creado", whatsapp_recibido: "WhatsApp recibido" };
+const KIND: Record<string, string> = { creado: "Lead creado", etapa: "Cambio de etapa", asignado: "Asignado", nota: "Nota", visita_solicitada: "Visita solicitada", visita_confirmada: "Visita confirmada", visita_rechazada: "Visita sin cupo", visita_cancelada: "Visita cancelada", cotizacion_creada: "Cotización creada", cotizacion_enviada: "Cotización enviada", cotizacion_aceptada: "Cotización aceptada", contrato_enviado: "Contrato enviado a firma", contrato_reenviado: "Enlace reenviado", contrato_firmado: "Contrato firmado", ganado: "Cliente creado", whatsapp_recibido: "WhatsApp recibido", firma_correo_habilitada: "Código por correo habilitado" };
 
 export default async function LeadPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -35,7 +35,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   }
   // a lead without activity may come without the collections — never blank the page for that
   const lead: Lead = { events: [], visitRequests: [], quotes: [], contracts: [], ...raw };
-  const catalog = await tryApi<Catalog>("ventas", "/catalog", { plans: [], installationPromo: null, comboRule: null });
+  const catalog = await tryApi<Catalog>("ventas", "/catalog", { plans: [], addons: [], installationPromo: null, comboRule: null });
   const open = !["ganado", "perdido"].includes(lead.stage);
 
   return (
@@ -83,7 +83,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             {open ? (
               <div className="mt-5 border-t border-line pt-5">
                 <h3 className="font-semibold">Nueva cotización</h3>
-                <QuoteForm leadId={lead.id} plans={catalog.plans} promo={catalog.installationPromo} combo={catalog.comboRule} defaultUsers={Number(txt(lead.details["users"])) || undefined} defaultPlan={txt(lead.details["planCode"]) || undefined} />
+                <QuoteForm leadId={lead.id} plans={catalog.plans} promo={catalog.installationPromo} combo={catalog.comboRule} addons={catalog.addons ?? []} defaultUsers={Number(txt(lead.details["users"])) || undefined} defaultPlan={txt(lead.details["planCode"]) || undefined} />
               </div>
             ) : null}
           </div>

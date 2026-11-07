@@ -1,6 +1,6 @@
 import { Pill } from "@/components/ui";
-import { SLA_STATE, businessMinutes, dateTime, shortTime } from "@/lib/format";
-import type { SlaSummary } from "@/lib/types";
+import { SLA_STATE, businessMinutes, dateTime, securityListLabel, shortTime } from "@/lib/format";
+import type { SlaSummary, TicketListItem } from "@/lib/types";
 
 /** Every number here comes from mesa (slaDisplay): the ERP never does business-hours math. */
 function firedLevels(sla: SlaSummary): number[] {
@@ -8,11 +8,14 @@ function firedLevels(sla: SlaSummary): number[] {
 }
 
 /** Compact SLA cell of the queue: state, due time / remaining business minutes and the escalation badges. */
-export function SlaCell({ sla }: { sla: SlaSummary }) {
+export function SlaCell({ sla, security }: { sla: SlaSummary; security?: TicketListItem["security"] }) {
   const fired = firedLevels(sla);
   const running = sla.state === "en_curso" || sla.state === "en_riesgo";
+  // A1 (§5.8): the 72-hour clock of a confirmed security incident, as mesa computes it
+  const securityLabel = security ? securityListLabel(security.display, security.hoursLeft) : null;
   return (
     <div className="flex flex-wrap items-center gap-1" data-testid="sla-cell">
+      {security && securityLabel ? <Pill value={security.display} label={securityLabel} /> : null}
       <Pill value={sla.state} label={SLA_STATE[sla.state] ?? sla.state} />
       {fired.length > 0 ? <Pill value="en_riesgo" label={`Escalado ${fired.join("/")}`} /> : null}
       {sla.breached.sitio ? <Pill value="incumplido" label="Sitio vencido" /> : null}

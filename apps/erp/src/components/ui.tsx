@@ -78,6 +78,15 @@ const tones: Record<string, string> = {
   down: RED,
   critical: RED,
   sin_llegada: RED,
+  // A1: quotes, extra visits and the security incident clock
+  rechazada: RED,
+  anulada: SLATE,
+  pendiente: AMBER,
+  en_plazo: GREEN,
+  // por_vencer (AMBER) is already above: contracts and the security clock share it
+  vencido: RED,
+  incidente_seguridad: RED,
+  sospecha: AMBER,
 };
 
 export function Pill({ value, label }: { value: string; label?: string | undefined }) {

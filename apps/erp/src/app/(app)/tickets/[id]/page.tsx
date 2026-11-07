@@ -7,6 +7,7 @@ import { auth } from "@/auth";
 import { ActionForm } from "@/components/action-form";
 import { SlaBox } from "@/components/sla";
 import { type MonitoringData, MonitoringPanel } from "@/components/ticket-monitoring";
+import { TicketSecurity } from "@/components/ticket-security";
 import { TicketTimeline } from "@/components/ticket-timeline";
 import { TicketVisits } from "@/components/ticket-visits";
 import { PageHeader, Panel, Pill, ServiceProblem } from "@/components/ui";
@@ -22,8 +23,8 @@ import {
   ticketStatusAction,
 } from "@/lib/actions";
 import { ApiError, api, apiResult, isNextControlFlow, tryApi } from "@/lib/api";
-import { OPEN_TICKET_STATUSES, PRIORITY, RESOLUTION, TICKET_CHANNEL, TICKET_KIND, TICKET_STATUS, dateTime } from "@/lib/format";
-import type { AlertView, BackupView, LinkIncidentView, TechnicianView, TicketDetail } from "@/lib/types";
+import { MANUAL_TICKET_KINDS, OPEN_TICKET_STATUSES, PRIORITY, RESOLUTION, TICKET_CHANNEL, TICKET_KIND, TICKET_STATUS, dateTime } from "@/lib/format";
+import type { AlertView, BackupView, LinkIncidentView, MonitoreoStatus, TechnicianView, TicketDetail } from "@/lib/types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -48,7 +49,12 @@ async function loadMonitoring(t: TicketDetail): Promise<MonitoringData | null> {
     // `link:<incidentId>` ref), while monitoreo's link_incidents.ticket_ref keeps the first ticket's id
     const incidentId = ref.startsWith("link:") ? ref.slice("link:".length) : (t.link?.incidentId ?? "");
     const query = UUID.test(incidentId) ? `id=${incidentId}` : `ticketId=${t.id}`;
-    return { kind: "link", result: await apiResult<LinkIncidentView[]>("monitoreo", `/link-incidents?${query}`) };
+    // the credit threshold labels "No aplica (menos de 6 horas)" (A1 D30); without it the column says "—"
+    const [result, status] = await Promise.all([
+      apiResult<LinkIncidentView[]>("monitoreo", `/link-incidents?${query}`),
+      tryApi<MonitoreoStatus | null>("monitoreo", "/status", null),
+    ]);
+    return { kind: "link", result, thresholdMin: status?.creditClaimThresholdMin ?? null };
   }
   return null;
 }
@@ -135,7 +141,7 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
     );
   }
   // a ticket without activity may come without the collections: never blank the page for that
-  const t: TicketDetail = { ...raw, events: raw.events ?? [], visits: raw.visits ?? [] };
+  const t: TicketDetail = { ...raw, events: raw.events ?? [], visits: raw.visits ?? [], security: raw.security ?? null };
   const [session, technicians, monitoring] = await Promise.all([auth(), tryApi<TechnicianView[]>("mesa", "/technicians", []), loadMonitoring(t)]);
 
   const roles = session?.roles ?? [];
@@ -153,6 +159,10 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
   const statusDefault = t.status === "esperando_cliente" || t.status === "asignado" ? t.status : "en_proceso";
   const assignable = technicians.filter((x) => x.active || x.id === t.assignee?.id);
   const customer = t.account?.company ?? t.company;
+  const isAdmin = roles.includes("admin");
+  const isSecurity = t.kind === "incidente_seguridad";
+  // A1 (§5.2.4): mesa's hint, shown until the incident is confirmed (the kind then says it)
+  const suspected = !isSecurity && !t.security ? (t.classification?.suspectedSecurity ?? null) : null;
 
   return (
     <div className="space-y-6">
@@ -163,11 +173,17 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
           <>
             <Pill value={t.status} label={TICKET_STATUS[t.status]} />
             <Pill value={t.priority} label={`Prioridad ${PRIORITY[t.priority] ?? t.priority}`} />
-            <Pill value={t.kind} label={TICKET_KIND[t.kind]} />
-            <Pill value={t.channel} label={TICKET_CHANNEL[t.channel]} />
+            <Pill value={t.kind} label={TICKET_KIND[t.kind] ?? t.kind} />
+            <Pill value={t.channel} label={TICKET_CHANNEL[t.channel] ?? t.channel} />
           </>
         }
       />
+
+      {suspected ? (
+        <div data-testid="security-suspected">
+          <Pill value="sospecha" label={`Posible incidente de seguridad: «${suspected}»`} />
+        </div>
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -192,10 +208,12 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
             {closed ? <p className="mt-4 text-sm text-muted">Ticket cerrado: solo lectura.</p> : null}
           </Panel>
 
-          {monitoring ? <MonitoringPanel data={monitoring} link={t.link} /> : null}
+          <TicketSecurity t={t} canEdit={canCoordinate} open={open} />
+
+          {monitoring ? <MonitoringPanel data={monitoring} link={t.link} ticketId={t.id} canEdit={canCoordinate} /> : null}
 
           <Panel title="Visitas en sitio">
-            <TicketVisits visits={t.visits} ticketId={t.id} canCancel={canCoordinate} />
+            <TicketVisits visits={t.visits} ticketId={t.id} canCancel={canCoordinate} canQuote={isAdmin} />
           </Panel>
         </div>
 
@@ -279,13 +297,21 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
               <ActionForm action={classifyTicketAction} submitLabel="Corregir clasificación" variant="secondary" className="mt-4 space-y-3 border-t border-line pt-4" resetOnSuccess={false}>
                 <input type="hidden" name="id" value={t.id} />
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="Tipo" htmlFor="class-kind">
-                    <Select id="class-kind" name="kind" defaultValue={t.kind}>
-                      {Object.entries(TICKET_KIND).map(([k, v]) => (
-                        <option key={k} value={k}>{v}</option>
-                      ))}
-                    </Select>
-                  </Field>
+                  {isSecurity ? (
+                    // a security incident is set (and kept) by its own panel: mesa refuses the kind here (use_security_endpoint, security_open)
+                    <div className="text-sm">
+                      <p className="text-muted">Tipo</p>
+                      <p>{TICKET_KIND["incidente_seguridad"]}</p>
+                    </div>
+                  ) : (
+                    <Field label="Tipo" htmlFor="class-kind">
+                      <Select id="class-kind" name="kind" defaultValue={t.kind}>
+                        {MANUAL_TICKET_KINDS.map((k) => (
+                          <option key={k} value={k}>{TICKET_KIND[k] ?? k}</option>
+                        ))}
+                      </Select>
+                    </Field>
+                  )}
                   <Field label="Prioridad" htmlFor="class-priority">
                     <Select id="class-priority" name="priority" defaultValue={t.priority}>
                       {Object.entries(PRIORITY).map(([k, v]) => (

@@ -23,13 +23,77 @@ export function shortTime(iso: string | Date | null | undefined, now: Date = new
 }
 
 export const STAGES: Record<string, string> = { nuevo: "Nuevo", visita: "Visita", cotizado: "Cotizado", contrato: "Contrato", ganado: "Ganado", perdido: "Perdido" };
-export const QUOTE_STATUS: Record<string, string> = { borrador: "Borrador", enviada: "Enviada", aceptada: "Aceptada", vencida: "Vencida", rechazada: "Rechazada" };
+export const QUOTE_STATUS: Record<string, string> = { borrador: "Borrador", enviada: "Enviada", aceptada: "Aceptada", vencida: "Vencida", rechazada: "Rechazada", anulada: "Anulada" };
+/** A1 (§3.4): plan quotes and the automatic one-time quotes of billable extra visits. */
+export const QUOTE_KIND: Record<string, string> = { plan: "Plan", visita_extra: "Visita adicional" };
 export const CONTRACT_STATUS: Record<string, string> = { borrador: "Borrador", enviado: "Enviado para firma", firmado: "Firmado", anulado: "Anulado", activo: "Activo", por_vencer: "Por vencer", renovado: "Renovado", cancelado: "Cancelado" };
 export const MSG_STATUS: Record<string, string> = { queued: "En cola", sent: "Enviado", delivered: "Entregado", read: "Leído", failed: "Falló", received: "Recibido" };
 
 // ── Phase 3: help desk and monitoring (CONTRACT §9.2) ───────────────────────
 export const TICKET_STATUS: Record<string, string> = { nuevo: "Nuevo", asignado: "Asignado", en_proceso: "En proceso", esperando_cliente: "Esperando al cliente", en_sitio: "En sitio", resuelto: "Resuelto", cerrado: "Cerrado" };
-export const TICKET_KIND: Record<string, string> = { incidente: "Incidente", solicitud: "Solicitud", mantenimiento: "Mantenimiento", alerta_rmm: "Alerta de monitoreo", enlace: "Internet caído" };
+export const TICKET_KIND: Record<string, string> = { incidente: "Incidente", solicitud: "Solicitud", mantenimiento: "Mantenimiento", alerta_rmm: "Alerta de monitoreo", enlace: "Internet caído", incidente_seguridad: "Incidente de seguridad" };
+/** The kinds staff may pick in "Corregir clasificación": a security incident is only set by "Confirmar incidente de seguridad" (A1). */
+export const MANUAL_TICKET_KINDS: readonly string[] = Object.keys(TICKET_KIND).filter((k) => k !== "incidente_seguridad");
+
+// ── A1: extra visits, security incidents, signatures (CONTRACT A1 §5.8) ─────
+export const EXTRA_QUOTE_STATUS: Record<string, string> = {
+  pendiente: "Visita extra: sin cotizar",
+  enviada: "Visita extra: cotización enviada",
+  aceptada: "Visita extra: aceptada",
+  rechazada: "Visita extra: rechazada",
+  anulada: "Visita extra: anulada",
+};
+/** Pill label of a billable extra visit: its quote status, plus the quote number once there is one. */
+export function extraQuoteLabel(q: { status: string; number: string | null } | null | undefined): string {
+  const label = EXTRA_QUOTE_STATUS[q?.status ?? "pendiente"] ?? EXTRA_QUOTE_STATUS["pendiente"] ?? "";
+  return q?.number ? `${label} · ${q.number}` : label;
+}
+export const DETECTED_BY: Record<string, string> = { cliente: "El cliente", personal: "Nuestro personal", pista: "Mensaje del cliente (pista automática)", monitoreo: "Monitoreo" };
+export const PERSONAL_DATA: Record<string, string> = { por_determinar: "Aún no se sabe", si: "Sí", no: "No" };
+export const SECURITY_STAGE: Record<string, string> = {
+  confirmado: "Aviso inmediato al cliente",
+  recordatorio_24h: "Recordatorio de 24 h",
+  recordatorio_48h: "Recordatorio de 48 h",
+  alerta_66h: "Alerta interna de 66 h",
+  vencido: "Aviso de plazo vencido",
+};
+const hoursText = (h: number | null): string => `quedan ${Math.max(0, Math.floor(h ?? 0))} h`;
+/** The 72-hour pill of the ticket detail: "En plazo · quedan N h", "Por vencer · quedan N h", "Plazo vencido", "Cerrado". */
+export function securityDisplayLabel(display: string, hoursLeft: number | null): string {
+  switch (display) {
+    case "en_plazo":
+      return `En plazo · ${hoursText(hoursLeft)}`;
+    case "por_vencer":
+      return `Por vencer · ${hoursText(hoursLeft)}`;
+    case "vencido":
+      return "Plazo vencido";
+    default:
+      return "Cerrado";
+  }
+}
+/** The queue's SLA-cell pill: "72 h: quedan N h" or "Plazo vencido" (none once the follow-up is closed). */
+export function securityListLabel(display: string, hoursLeft: number | null): string | null {
+  if (display === "cerrado") return null;
+  return display === "vencido" ? "Plazo vencido" : `72 h: ${hoursText(hoursLeft)}`;
+}
+export const SIGNER_ID_TYPE: Record<string, string> = { cedula: "Cédula", pasaporte: "Pasaporte", ruc: "RUC" };
+export const BREACH_KIND: Record<string, string> = { respuesta: "Respuesta remota", sitio: "Atención en sitio" };
+export const ADDON_BILLING: Record<string, string> = { mensual: "Mensual", unico: "Único" };
+
+/** A threshold in minutes as people say it: "6 horas", "1 hora", "90 min". */
+export function hoursLabel(min: number): string {
+  if (min % 60 !== 0) return minutesLabel(min);
+  const h = min / 60;
+  return h === 1 ? "1 hora" : `${h} horas`;
+}
+
+/** The `datetime-local` value (Panamá wall-clock time, UTC-5 all year) of an instant. */
+export function panamaInputValue(iso: string | Date | null | undefined): string {
+  if (!iso) return "";
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "";
+  return new Date(at.getTime() - 5 * 3_600_000).toISOString().slice(0, 16);
+}
 export const TICKET_CHANNEL: Record<string, string> = { whatsapp: "WhatsApp", email: "Correo", portal: "Portal", rmm: "Monitoreo de equipos", manual: "Manual", monitor: "Monitoreo de enlace" };
 export const PRIORITY: Record<string, string> = { baja: "Baja", media: "Media", alta: "Alta", critica: "Crítica" };
 export const SLA_STATE: Record<string, string> = { exento: "Sin SLA", en_curso: "En plazo", en_riesgo: "En riesgo", pausado: "Pausado", cumplido: "Cumplido", incumplido: "Incumplido" };

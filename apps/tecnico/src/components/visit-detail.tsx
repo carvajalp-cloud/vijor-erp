@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { EquipmentSection } from "@/components/equipment-section";
 import { pendingVisitText } from "@/components/today-view";
-import { Loading, Notice, type NoticeTone, Panel, Pill } from "@/components/ui";
+import { ExtraQuoteBadge, Loading, Notice, type NoticeTone, Panel, Pill } from "@/components/ui";
 import { formatDateTime, mapLink, telLink, waLink } from "@/lib/format";
 import {
   captureGeo,
@@ -161,6 +161,7 @@ export function VisitDetail() {
         <div className="flex flex-wrap items-center gap-2">
           <Pill value={v.status} label={t.visitStatus[v.status]} />
           <span className="text-xs font-semibold uppercase tracking-wide text-muted">{t.visitKind[v.kind]}</span>
+          <ExtraQuoteBadge visit={v} />
         </div>
         <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-ink">{v.account?.company ?? v.company ?? t.visit.noCompany}</h1>
         <p className="mt-1 text-sm text-muted">

@@ -48,7 +48,24 @@ const tones: Record<string, string> = {
   blocked: "bg-slate-100 text-slate-700",
   failed: "bg-red-100 text-red-800",
   foreign: "bg-slate-200 text-slate-800",
+  // A1: extra-visit quote badge
+  extra_aceptada: "bg-green-100 text-green-800",
+  extra_esperando: "bg-amber-100 text-amber-800",
 };
+
+const extraQuoteLabels: Readonly<Record<string, string>> = t.visits.extraQuote;
+
+/**
+ * The extra-visit badge (A1 §5.8): accepted, or waiting for the customer's acceptance. Nothing for an included visit
+ * or a rejected/voided quote (the visit is then cancelled). Check-in stays possible either way (N34).
+ */
+export function ExtraQuoteBadge({ visit }: { visit: { billableExtra: boolean; extraQuote?: { status: string } | undefined } }) {
+  if (!visit.billableExtra) return null;
+  const status = visit.extraQuote?.status ?? "pendiente";
+  const label = extraQuoteLabels[status];
+  if (!label) return null;
+  return <Pill value={status === "aceptada" ? "extra_aceptada" : "extra_esperando"} label={label} />;
+}
 
 export function Pill({ value, label }: { value: string; label?: string | undefined }) {
   return <span className={`pill ${tones[value] ?? "bg-slate-100 text-slate-700"}`}>{label ?? value}</span>;

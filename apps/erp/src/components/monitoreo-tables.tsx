@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { ActionForm } from "@/components/action-form";
 import { Pill } from "@/components/ui";
-import { deactivateLinkMonitorAction, setAgentBillingAction, updateLinkMonitorAction } from "@/lib/actions";
+import { deactivateLinkMonitorAction, saveCarrierClaimAction, setAgentBillingAction, updateLinkMonitorAction } from "@/lib/actions";
 import {
   ALERT_KIND,
   ALERT_SEVERITY,
@@ -11,6 +11,7 @@ import {
   LINK_STATE,
   MONITORING_TYPE,
   dateTime,
+  hoursLabel,
   minutesLabel,
   periodLabel,
   shortTime,
@@ -184,8 +185,8 @@ export function BackupsTable({ rows, companies, showCustomer, refs }: { rows: Ba
   );
 }
 
-function Carrier({ c }: { c: LinkMonitorView["carrier"] }) {
-  const extra = [c.email, c.phone, c.circuitId ? `circuito ${c.circuitId}` : null].filter(Boolean).join(" · ");
+function Carrier({ c, accountRef }: { c: LinkMonitorView["carrier"]; accountRef: string | null }) {
+  const extra = [c.email, c.phone, c.circuitId ? `circuito ${c.circuitId}` : null, accountRef ? `cuenta ${accountRef}` : null].filter(Boolean).join(" · ");
   if (!c.name && !extra) return <span className="text-muted">—</span>;
   return (
     <>
@@ -236,6 +237,9 @@ export function MonitorsTable({
                       <Field label="Destino" htmlFor={`lm-target-${m.id}`}>
                         <Input id={`lm-target-${m.id}`} name="target" defaultValue={m.target} required minLength={3} maxLength={500} />
                       </Field>
+                      <Field label="Cuenta o número de servicio del cliente con el operador" htmlFor={`lm-account-${m.id}`}>
+                        <Input id={`lm-account-${m.id}`} name="carrierAccountRef" defaultValue={m.carrierAccountRef ?? ""} maxLength={120} />
+                      </Field>
                       <label className="flex items-center gap-2 text-sm">
                         <Checkbox name="active" defaultChecked={m.active} className="mt-0" />
                         Activo
@@ -276,12 +280,37 @@ export function MonitorsTable({
                 {m.lastLatencyMs !== null ? <span className="block text-xs text-muted">{m.lastLatencyMs} ms</span> : null}
               </td>
               <td className="max-w-48 break-words text-xs">{m.lastError ?? <span className="text-muted">—</span>}</td>
-              <td><Carrier c={m.carrier} /></td>
+              <td><Carrier c={m.carrier} accountRef={m.carrierAccountRef ?? null} /></td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** "Crédito" (A1 D30): monitoreo asks the carrier for the credit at the recovery of an outage over the threshold. */
+export function CreditCell({ i, thresholdMin }: { i: LinkIncidentView; thresholdMin: number | null }) {
+  if (i.creditClaimRequestedAt) return <span>Solicitado el {dateTime(i.creditClaimRequestedAt)}</span>;
+  if (i.upAt && thresholdMin !== null && (i.downtimeMin ?? 0) <= thresholdMin) {
+    return <span className="text-muted">No aplica (menos de {hoursLabel(thresholdMin)})</span>;
+  }
+  return <span className="text-muted">—</span>;
+}
+
+/** "Reclamo del operador" (A1 D30): the claim number staff type from the carrier's reply; R2 edit it inline. */
+export function ClaimCell({ i, canEdit, ticketId }: { i: LinkIncidentView; canEdit: boolean; ticketId?: string | undefined }) {
+  const current = i.carrierClaimNumber ?? null;
+  if (!canEdit) return current ? <span>{current}</span> : <span className="text-muted">—</span>;
+  return (
+    <ActionForm action={saveCarrierClaimAction} submitLabel="Guardar" variant="secondary" className="min-w-44" resetOnSuccess={false}>
+      <input type="hidden" name="id" value={i.id} />
+      {ticketId ? <input type="hidden" name="ticketId" value={ticketId} /> : null}
+      <Field label="Número de reclamo" htmlFor={`claim-${i.id}`}>
+        <Input id={`claim-${i.id}`} name="carrierClaimNumber" maxLength={80} defaultValue={current ?? ""} />
+      </Field>
+      {i.carrierClaimNumberAt ? <span className="mt-1 block text-xs text-muted">guardado {shortTime(i.carrierClaimNumberAt)}</span> : null}
+    </ActionForm>
   );
 }
 
@@ -291,18 +320,22 @@ export function IncidentsTable({
   companies,
   showCustomer,
   refs,
+  canEdit,
+  thresholdMin,
 }: {
   rows: LinkIncidentView[];
   siteNames: ReadonlyMap<string, string>;
   companies: Companies;
   showCustomer: boolean;
   refs: TicketRefs;
+  canEdit: boolean;
+  thresholdMin: number | null;
 }) {
   return (
     <div className={scroll}>
       <table className="data" data-testid="monitoreo-incidents">
         <thead>
-          <tr><th>Sede</th><th>Caído desde</th><th>Detectado</th><th>Recuperado</th><th>Sin servicio</th><th>Ticket</th></tr>
+          <tr><th>Sede</th><th>Caído desde</th><th>Detectado</th><th>Recuperado</th><th>Sin servicio</th><th>Reclamo del operador</th><th>Crédito</th><th>Ticket</th></tr>
         </thead>
         <tbody>
           {rows.map((i) => (
@@ -316,6 +349,8 @@ export function IncidentsTable({
               <td>{dateTime(i.detectedAt)}</td>
               <td>{i.upAt ? dateTime(i.upAt) : <Pill value="down" label="Sigue caído" />}</td>
               <td>{i.upAt ? minutesLabel(i.downtimeMin) : "—"}</td>
+              <td><ClaimCell i={i} canEdit={canEdit} /></td>
+              <td><CreditCell i={i} thresholdMin={thresholdMin} /></td>
               <td><TicketLink id={refs.get(`link:${i.id}`) ?? i.ticketRef} /></td>
             </tr>
           ))}

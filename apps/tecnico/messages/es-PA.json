@@ -177,7 +177,8 @@
       "solicitud": "Solicitud",
       "mantenimiento": "Mantenimiento",
       "alerta_rmm": "Alerta de monitoreo",
-      "enlace": "Enlace caído"
+      "enlace": "Enlace caído",
+      "incidente_seguridad": "Incidente de seguridad"
     },
     "resolutionCodes": {
       "resuelto_remoto": "Resuelto de forma remota",
@@ -188,6 +189,13 @@
       "alerta_resuelta": "Alerta resuelta",
       "recuperado": "Servicio recuperado",
       "mantenimiento_realizado": "Mantenimiento realizado"
+    }
+  },
+  "visits": {
+    "extraQuote": {
+      "aceptada": "Visita adicional: aceptada por el cliente",
+      "pendiente": "Visita adicional: esperando aceptación",
+      "enviada": "Visita adicional: esperando aceptación"
     }
   },
   "pending": {
