@@ -26,11 +26,14 @@ const consumer = await js.consumers.get("VIJOR_CATALOGO", durable);
 const codec = JSONCodec();
 
 step(4, "escritura admin — PUT /api/v1/plans/negocio (mismo precio: no abre versión nueva; emite el evento igual)");
+// A1 (trap T1): read the current plan first and PUT its own values back, so the demo never opens a price version.
+const current = await (await fetch(`${CATALOGO}/api/v1/plans/negocio`)).json();
 const res = await fetch(`${CATALOGO}/api/v1/plans/negocio`, {
   method: "PUT",
   headers: { "content-type": "application/json", ...(process.env.TOKEN ? { authorization: `Bearer ${process.env.TOKEN}` } : {}) },
-  body: JSON.stringify({ type: "soporte", name: "Negocio", price: "300.00", maxUsers: 15, visitsIncluded: 1, recommended: true, active: true }),
+  body: JSON.stringify({ type: current.type, name: current.name, price: current.price, maxUsers: current.maxUsers, visitsIncluded: current.visitsIncluded, recommended: current.recommended, active: current.active }),
 });
+console.log(`   precio actual de Negocio: $${current.price}/mes (se envía el mismo)`);
 console.log(`   HTTP ${res.status} ${res.status === 401 ? "(sin TOKEN y AUTH_DISABLED=false: esperado en un entorno con Keycloak; exporta TOKEN=...)" : ""}`);
 
 step(5, "esperando el evento en JetStream (relay del outbox, ≤ 5 s)…");

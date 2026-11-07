@@ -86,17 +86,17 @@ Full diagrams in `diagrams/modules-and-events.md`; every event with producer/con
 | Promise | Where the control lives | Where the automation lives |
 |---|---|---|
 | Free 2-h visit | `mesa`: technician slots (capacity) | saga above; `notificaciones` confirm + remind |
-| $150/$300/$450, +$15/user | `catalogo`: prices; `monitoreo`: monthly device count | `clientes` updates contracted users → `facturacion` adjusts next invoice |
+| $150/$300/$450, +$15/user (pricing v2 since A1: $150/$375/$550, +$20/user, extra visit $40 — ADR-0011) | `catalogo`: prices; `monitoreo`: monthly device count | `clientes` updates contracted users → `facturacion` adjusts next invoice |
 | Free installation with cap | `catalogo`: promotion counter + date | `ventas` consumes the promo on signature → `catalogo.promocion.agotada` → web ISR shows $200 |
 | 10% combo | `facturacion` read model of internet contracts | discount applied/removed on `clientes.contrato.activado/cancelado` |
 | Remote response in 2 business hours | `mesa`: SLA clock over business calendar (Mon–Fri 08–18, Sat 08–12 remote only, Panamá holidays) | BullMQ delayed jobs escalate at 60/90 min; `mesa.sla.incumplido` → `facturacion` credit |
 | On-site next business day | `mesa`: visit takes first slot; check-in/out from the PWA | missing check-in → alert |
-| Included visits (1–2/month) | `mesa`: counter per contract | preventive visit auto-booked; extras → `ventas` quote |
+| Included visits (1–2/month) | `mesa`: counter per contract | preventive visit auto-booked; extras → `ventas` quote (extras quoted by ventas, done only if accepted (A1)) |
 | Unlimited WhatsApp support | `notificaciones` inbox → `mesa` ticket per thread | auto-reply with ticket number; classification |
 | Monitoring / antivirus / patches / inventory | `monitoreo` ← Tactical RMM webhooks | critical alert → ticket; patches scheduled; inventory synced |
 | Cloud backup | `monitoreo`: backup status per device | failure → ticket; status → monthly report |
 | Microsoft 365 managed | `portal` → Microsoft Graph | changes logged as `mesa` tickets |
-| Internet down → we handle it | `monitoreo`: link monitors | outage → ticket + customer notice + carrier claim template |
+| Internet down → we handle it | `monitoreo`: link monitors | outage → ticket + customer notice + carrier claim template (claim number, carrier account, > 6 h credit request (A1)) |
 | Monthly report to the owner | `reportes` read models | PDF on day 1 (Gotenberg) → `notificaciones` |
 | 12-month contract | `ventas`: digital signature; `clientes`: term | 60-day notice; auto-renewal unless cancelled |
 | First-month guarantee | `facturacion`: first invoice flagged | cancellation ≤ 30 days → automatic credit note |
@@ -166,5 +166,33 @@ Until this is decided, Phases 0–2 run **on the server itself** (owner's decisi
 - **Object storage: Garage instead of MinIO** (ADR-0009). On the first `docker compose up` the pulls failed: `minio/minio` and `minio/mc` no longer exist on Docker Hub and `quay.io/minio/minio` answers 401 — MinIO stopped publishing community images in 2025. Garage (`dxflrs/garage:v2.1.0`) is S3-compatible, lighter (~50 MB RAM) and pinned; application code only uses the S3 API, so a later swap is a compose change. Read `MinIO` as `Garage` wherever this document and the diagrams say it. **Please confirm or veto at the Phase 0 gate.**
 - **Keycloak on Postgres in dev too** (database `keycloak` from `infra/postgres/init`), instead of the dev-mode H2 file: one less difference between dev and staging/prod.
 - **Repository and toolchain on the server** `20.1.179.127` (`/data/vijor-erp`), not on the PC (ADR-0008 amended).
+
+### Amendment A1 (market study, approved by the owner on 2026-11-07; built after Phase 3)
+
+- **Prices v2** (ADR-0011): Negocio $375, Empresa $550, extra user $20/month, extra on-site visit $40 (one-time,
+  quoted automatically, done only if the customer accepts it before the visit); Básico $150, Conecta $79/site,
+  combo −10 %, installation $200 after the capped promotion and ITBMS 7 % unchanged. Included visits 1/1/2 were
+  applied in Phase 3; the preventive visit counts as one of them. Prices are versions in `plan_prices` /
+  `addon_prices`, and every contract freezes its own (`price_terms`).
+- **Conecta = managed link** (no internet resale): the customer contracts and pays its ISP; Vijor manages the
+  equipment in comodato, monitors the link and claims before the ISP under an express mandate, including a
+  prorated-credit request for outages over 6 hours (ADR-0011).
+- **Contract template 2026-11-A1** (pending the owner's lawyer): early termination only as a prorated waived
+  installation and on the date the customer chooses, informed automatic renewal with a 60-day notice and a free
+  exit, penalty-free exit after repeated SLA breaches, price frozen for the term, no unilateral modification and
+  no liability limitation (Ley 45 arts. 74 and 77), data-processing annex (Ley 81 / DE 285 arts. 47–49),
+  remote-access authorization (Ley 478 de 2025). Signatures are "firma electrónica simple" with complete evidence
+  (document, role, three declarations, verified phone, two SHA-256, IP, browser, validated code) and the signed
+  copy is sent to the customer.
+- **Operations**: security-incident tickets with an immediate notice and a 72-hour clock; carrier claim number,
+  carrier account and credit request; KPI capture and the breach record; extra visits quoted by ventas.
+- **New promise flags, OFF until their controls exist**: `precio_congelado_12m`, `salida_por_sla`,
+  `respaldo_probado_mensual`, `mfa_cuentas` (locked), `aviso_incidentes_seguridad` and `visita_adicional_cotizada`
+  (switched by `pnpm demo:a1` when proven).
+- Not approved and therefore not built: managed server, extra site, Protección+, 4G failover, month-to-month,
+  vertical pages, renaming the free visit. Phase-4 notes: PAC, collection costs, never invoice the carrier, bill
+  from the contract snapshot (rules P1–P6 of the A1 contract).
+- Before the first real signature: lawyer review, password manager, real Tactical RMM with session audit, named
+  subprocessors, WhatsApp templates or real e-mail.
 
 Rough effort (one engineer, your approvals in between): Phase 0 ≈ 1 week · Phase 1 ≈ 2–3 weeks · Phase 2 ≈ 3–4 weeks · Phase 3 ≈ 4–5 weeks · Phase 4 ≈ 3–4 weeks · Phase 5 ≈ 2–3 weeks · Phase 6 ≈ 2–3 weeks · Phase 7 ≈ 1–2 weeks. This is a multi-month programme; the first visible result is the public site at the end of Phase 1.

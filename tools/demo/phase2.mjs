@@ -29,7 +29,7 @@ step(1, "lead manual desde el ERP — POST /api/v1/leads/manual (ventas)");
 const lead = await json(`${VENTAS}/api/v1/leads/manual`, { method: "POST", body: JSON.stringify({ name: `Demo Fase 2 ${stamp}`, company: `Demo Dos ${stamp}, S.A.`, phone: "6112-4242", email: `demo2+${stamp}@vijor.test`, need: "combo", users: 18 }) });
 console.log(`   lead ${lead.id}`);
 
-step(2, "cotización: Negocio con 18 usuarios + internet en 1 sede (combo −10 %, instalación por promoción) — POST /leads/:id/quotes + /send");
+step(2, "cotización: Negocio con 18 usuarios + Conecta en 1 sede (combo −10 %, instalación por promoción) — POST /leads/:id/quotes + /send");
 const quote = await json(`${VENTAS}/api/v1/leads/${lead.id}/quotes`, { method: "POST", body: JSON.stringify({ supportPlanCode: "negocio", users: 18, internetSites: ["Sede principal"] }) });
 const sent = await json(`${VENTAS}/api/v1/quotes/${quote.id}/send`, { method: "POST" });
 console.log(`   ${sent.number}: mensualidad $${sent.monthlyTotal} (ITBMS incluido) · primer pago $${sent.total} · PDF ${sent.pdfKey}`);
@@ -50,9 +50,16 @@ const otpMsg = await waitFor(async () => (await json(`${NOTIF}/api/v1/messages?l
 const code = /\b(\d{6})\b/.exec(otpMsg?.body ?? "")?.[1];
 console.log(`   mensaje: "${otpMsg?.body?.slice(0, 70) ?? "…"}" → código ${code}`);
 
-step(5, "firma — POST /contracts/:id/public/sign?token= {code, signerName, accepted}");
-const signed = await json(`${VENTAS}/api/v1/contracts/${contract.id}/public/sign?token=${accepted.contractToken}`, { method: "POST", body: JSON.stringify({ code, signerName: "Ana Pérez", accepted: true }) });
+step(5, "firma — POST /contracts/:id/public/sign?token= {code, firmante, documento, cargo, tres declaraciones}");
+const signed = await json(`${VENTAS}/api/v1/contracts/${contract.id}/public/sign?token=${accepted.contractToken}`, {
+  method: "POST",
+  body: JSON.stringify({ code, signerName: "Ana Pérez", signerIdType: "cedula", signerIdNumber: "8-123-4567", signerRole: "Gerente general", accepted: true, authorityDeclared: true, remoteAccessAuthorized: true }),
+});
 console.log(`   ${signed.status} ${signed.signedAt} → ventas.contrato.firmado + ventas.promocion.consumida`);
+const signedContract = await json(`${VENTAS}/api/v1/contracts/${contract.id}`);
+const signedHash = signedContract.signatures?.at(-1)?.signedPdfSha256 ?? signedContract.signature?.signedPdfSha256 ?? "—";
+const signedMsg = await waitFor(async () => (await json(`${NOTIF}/api/v1/messages?limit=30`)).find((m) => m.templateCode === "contrato_firmado" && m.body.includes(contract.number)), 20);
+console.log(`   contrato firmado: SHA-256 ${signedHash} · enlace enviado por WhatsApp y correo (contrato_firmado)${signedMsg ? "" : " — mensaje aún pendiente"}`);
 
 step(6, "clientes: alta automática de la cuenta (+ usuario del portal en Keycloak) — GET /api/v1/accounts");
 const account = await waitFor(async () => (await json(`${CLIENTES}/api/v1/accounts`)).find((a) => a.company === `Demo Dos ${stamp}, S.A.`));

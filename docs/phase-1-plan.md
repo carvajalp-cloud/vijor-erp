@@ -40,6 +40,17 @@ Turned **on** because their control exists and is tested in this phase:
 
 Everything else (`respuesta_remota_2h`, `en_sitio_siguiente_dia`, `visitas_incluidas`, `soporte_whatsapp_ilimitado`, `monitoreo_antivirus`, `respaldo_nube`, `m365_administrado`, `internet_lo_resolvemos`, `reporte_mensual`, `contrato_12_meses`, `garantia_primer_mes`, `cobro_automatico`, `confidencialidad`, `un_solo_responsable`, `combo_10`, new `usuario_adicional_automatico`) stays **off**: the site renders those blocks only when their phase ships. The plan cards therefore show price and users in Phase 1, and gain "visitas incluidas", SLA lines, guarantee and combo as Phases 3–4 land. This is exactly the rule the owner set; the old site keeps serving until Phase 7, so nothing is lost by shipping the honest subset.
 
+**Amendment A1 (2026-11-07, ADR-0011)** adds six flags, all **off** until their control exists: `precio_congelado_12m` and `salida_por_sla` (billing, Phase 4; locked in the ERP), `mfa_cuentas` (Microsoft 365 management, Phase 5; locked), `respaldo_probado_mensual` (needs the real Tactical RMM; locked while monitoreo is simulated), `aviso_incidentes_seguridad` and `visita_adicional_cotizada` (switched on in dev by `pnpm demo:a1` only when the chain that proves them passed in the same run; per environment by the owner).
+
+| A1 flag (seed `module`) | State | Control |
+|---|---|---|
+| `precio_congelado_12m` (`facturacion`) | off, locked | billing from the contract's `price_terms` snapshot (Phase 4) |
+| `salida_por_sla` (`facturacion`) | off, locked | Phase 4 counts the published breaches per contract over 90 days and cancels without any charge |
+| `respaldo_probado_mensual` (`monitoreo`) | off, locked while simulated | a monthly restore test per covered device from the real backup tool, failure → ticket |
+| `aviso_incidentes_seguridad` (`mesa`) | off; `demo:a1` step 10 after step 6 | 72-hour security-incident clock and notices |
+| `visita_adicional_cotizada` (`ventas`) | off; `demo:a1` step 10 after step 5 | automatic extra-visit quote, accept / reject / expiry / void |
+| `mfa_cuentas` (`portal`) | off, locked | MFA status per account read from Microsoft Graph (Phase 5) |
+
 ## 4. Security on the public forms (brief §3)
 
 - Honeypot field (`website`, must stay empty) and **Cloudflare Turnstile** verified server-side in `ventas`; dev/test use Cloudflare's always-pass test keys (`1x00000000000000000000AA` / `1x0000000000000000000000000000000AA`); real keys arrive with the staging credentials.

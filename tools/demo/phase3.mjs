@@ -412,7 +412,16 @@ await runStep(
     const code = need(/\b(\d{6})\b/.exec(otp?.body ?? "")?.[1], "el código de firma (mensaje firma_otp)");
     await post(
       `${VENTAS}/api/v1/contracts/${accepted.contractId}/public/sign?token=${accepted.contractToken}`,
-      { code, signerName: "Ana Pérez", accepted: true },
+      {
+        code,
+        signerName: "Ana Pérez",
+        signerIdType: "cedula",
+        signerIdNumber: "8-123-4567",
+        signerRole: "Gerente general",
+        accepted: true,
+        authorityDeclared: true,
+        remoteAccessAuthorized: true,
+      },
     );
     const listed = need(
       await waitFor(async () =>
@@ -772,6 +781,18 @@ await runStep(
       !extra || (extra.payload.visitsUsed === included && extra.payload.visitsIncluded === included),
       `el evento lleva el cupo del plan ${included}/${included} (es ${extra?.payload?.visitsUsed}/${extra?.payload?.visitsIncluded})`,
       8,
+    );
+    // Amendment A1 (non-blocking print, contract §6.5): ventas quotes the extra visit automatically from the
+    // contract's price snapshot; the quote is voided when step [13] cancels the visit (it is never billed, P2).
+    const auto = await waitFor(async () => {
+      const qs = await get(`${VENTAS}/api/v1/quotes?kind=visita_extra&visitId=${r3.visit.id}`);
+      const list = Array.isArray(qs) ? qs : (qs?.items ?? []);
+      return list[0];
+    }, 15);
+    say(
+      auto
+        ? `cotización automática ${auto.number ?? "COT-?"} (visita adicional, $${auto.total ?? "?"}) enviada; aceptación hasta ${pa(auto.validUntil)}`
+        : "cotización automática de la visita adicional: aún no aparece en ventas (informativo)",
     );
     if (S.more.length === 0) alert = await watch(r3.visit); // a 1-visit plan: the last booked (extra) visit is watched
     const period = nextPeriod(periodOfVisit(r3.visit)); // a month without committed visits
@@ -1269,6 +1290,7 @@ const RMM_FLAGS = [
   "respaldo_nube",
   "usuario_adicional_automatico",
   "confidencialidad_bitacora",
+  "respaldo_probado_mensual", // A1: also needs the real RMM (contract §0.4)
 ];
 
 await runStep(
@@ -1298,7 +1320,7 @@ await runStep(
     }
     const state = new Map((await get(`${CATALOGO}/api/v1/flags`)).map((f) => [f.key, f.implemented]));
     check(
-      RMM_FLAGS.every((k) => state.get(k) === false),
+      RMM_FLAGS.every((k) => state.get(k) !== true), // a flag the catalogue does not hold yet cannot show either
       "las promesas que dependen del RMM siguen apagadas",
       14,
     );

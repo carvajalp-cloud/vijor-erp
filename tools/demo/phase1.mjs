@@ -18,7 +18,14 @@ const fmt = new Intl.DateTimeFormat("es-PA", { timeZone: "America/Panama", weekd
 
 step(1, `el sitio lee el catálogo — GET ${WEB}/soporte-ti`);
 const html = await (await fetch(`${WEB}/soporte-ti`)).text();
-console.log(`   planes con precio en la página: ${["$150", "$300", "$450"].filter((p) => html.includes(p)).join(" ")}`);
+// A1: the expected prices come from the catalogue (never hand-written), formatted like the site ("$375" for whole amounts).
+const money = (amount) => {
+  const n = Number(amount);
+  return Number.isInteger(n) ? `$${n.toLocaleString("en-US")}` : `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
+const prices = (await (await fetch(`${CATALOGO}/api/v1/plans`)).json()).filter((p) => p.type === "soporte").map((p) => money(p.price));
+console.log(`   precios del catálogo: ${prices.join(" ")}`);
+console.log(`   planes con precio en la página: ${prices.filter((p) => html.includes(p)).join(" ") || "—"}`);
 console.log(`   bloque "visita sin costo" visible: ${html.includes('data-testid="booking-cta"') ? "sí" : "no (flag visita_gratis_2h apagado)"}`);
 
 step(2, "cupos reales de mesa, publicados por evento y servidos por ventas — GET /api/v1/visit-requests/availability");
