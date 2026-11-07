@@ -2,19 +2,34 @@ import { describe, expect, it } from "vitest";
 
 import {
   ALL_EVENTS,
+  AddonActualizado,
   AlertaCritica,
   ConteoEquiposMensual,
   ContratoActivado,
+  ContratoFirmado,
+  ContratoPorVencer,
+  CotizacionAceptada,
+  CotizacionEnviada,
   CuentaActualizada,
   EVENTS_BY_SUBJECT,
+  EnlaceCaido,
+  EnlaceRecuperado,
+  IncidenteSeguridadAviso,
   LeadCreado,
   PlanActualizado,
   MODULES,
+  SECURITY_CONTACT_ROLE,
   SlaIncumplido,
+  TicketActualizado,
   TicketCreado,
   VisitaCheckin,
   VisitaConfirmada,
+  VisitaExtraAnulada,
+  VisitaExtraRechazada,
+  VisitaExtraRequerida,
+  priceTermsSchema,
   streamNameFor,
+  ticketKindSchema,
 } from "./index.js";
 
 const base = {
@@ -179,9 +194,10 @@ function sample(subject: string): Record<string, unknown> {
 }
 
 describe("Phase 3 catalogue", () => {
-  it("knows 52 events: 28 of Phases 0–2 + 11 mesa + 11 monitoreo + 2 clientes", () => {
-    expect(ALL_EVENTS.length).toBe(52);
-    expect(ALL_EVENTS.filter((e) => e.producer === "mesa")).toHaveLength(14);
+  it("knows 55 events: 28 of Phases 0–2 + 11 mesa + 11 monitoreo + 2 clientes + 3 of A1 (mesa 2, ventas 1)", () => {
+    expect(ALL_EVENTS.length).toBe(55);
+    expect(ALL_EVENTS.filter((e) => e.producer === "mesa")).toHaveLength(16);
+    expect(ALL_EVENTS.filter((e) => e.producer === "ventas")).toHaveLength(11);
     expect(ALL_EVENTS.filter((e) => e.producer === "monitoreo")).toHaveLength(11);
     expect(ALL_EVENTS.filter((e) => e.producer === "clientes")).toHaveLength(7);
     expect(streamNameFor("monitoreo")).toBe("VIJOR_MONITOREO");
@@ -257,5 +273,224 @@ describe("Phase 2 payloads still parse (additive optional fields only)", () => {
     expect(parsed.payload).toMatchObject({ number: "CTR-2026-0007", planName: "Internet 100 Mbps", sites: ["Sede principal"] });
     const visit = VisitaConfirmada.parse(envelopeFor(VisitaConfirmada.subject, SAMPLES[VisitaConfirmada.subject]));
     expect(visit.payload).toMatchObject({ kind: "soporte", ticketNumber: "TK-2026-0042", billableExtra: false });
+  });
+});
+
+// ── Amendment A1 (AMENDMENT-A1-CONTRACT §5.1) ────────────────────────────────
+
+const Q = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b30";
+const V = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b31";
+const SHA = "a".repeat(64);
+const SHA2 = "b".repeat(64);
+const usd = (amount: string) => ({ amount, currency: "USD" as const });
+const EXTRA_VISIT = { accountId: A, ticketId: T, ticketNumber: "TK-2026-0042", visitId: V, scheduledAt: "2026-11-20T13:00:00.000Z", visitsIncluded: 1 };
+const ACCOUNT_DRAFT = {
+  company: "Cliente Demo SA",
+  ruc: "155612345-2-2026",
+  dv: "45",
+  legalRepresentative: "Ana Pérez",
+  billingEmail: "facturas@clientedemo.test",
+  whatsapp: "61234567",
+  contacts: [
+    { name: "Ana Pérez", role: "Gerente", phone: "61234567", email: "ana@clientedemo.test", portalAccess: true },
+    { name: "Luis Gómez", role: SECURITY_CONTACT_ROLE, email: "seguridad@clientedemo.test", portalAccess: false },
+  ],
+  sites: [{ name: "Sede principal", address: ADDRESS, onsiteCoverage: true }],
+};
+const PRICE_TERMS = {
+  pricedAt: "2026-11-07T15:00:00.000Z",
+  currency: "USD",
+  itbmsRate: "0.07",
+  supportPlan: { code: "negocio", name: "Negocio", price: "375.00", maxUsers: 15, visitsIncluded: 1 },
+  extraUserPrice: "20.00",
+  extraVisitPrice: "40.00",
+  installationValue: "150.00",
+  installationWaived: true,
+  comboPercent: "10",
+  slaCreditPercent: "5",
+  slaCreditCapPercent: "30",
+};
+
+/** Phase-2 / Phase-3 payloads (no A1 field) of the subjects A1 widened; they must parse and round-trip unchanged. */
+const PRE_A1: Record<string, unknown> = {
+  "catalogo.addon.actualizado.v1": { addonCode: "usuario_adicional", name: "Usuario adicional", price: usd("15.00"), active: true },
+  "ventas.cotizacion.enviada.v1": { quoteId: Q, number: "COT-2026-0010", leadId: T, contact: { name: "Ana Pérez", phone: "61234567" }, company: "Cliente Demo SA", lines: [{ code: "negocio", description: "Plan Negocio", qty: 1, unitPrice: usd("300.00"), lineTotal: usd("300.00") }], subtotal: usd("300.00"), discount: usd("0.00"), itbms: usd("21.00"), total: usd("321.00"), monthlyTotal: usd("321.00"), validUntil: "2026-11-22T05:00:00.000Z", pdfKey: "cotizaciones/COT-2026-0010.pdf", link: { url: "https://vijornetworks.com/cotizacion/abc" } },
+  "ventas.cotizacion.aceptada.v1": { quoteId: Q, leadId: T, acceptedAt: "2026-11-08T15:00:00.000Z" },
+  "ventas.contrato.firmado.v1": { contractId: T, number: "CTR-2026-0010", leadId: T, quoteId: Q, account: ACCOUNT_DRAFT, planCode: "negocio", planName: "Negocio", users: 10, visitsIncluded: 1, monthlyTotal: usd("401.25"), termMonths: 12, startAt: "2026-11-09T05:00:00.000Z", pdfKey: "contratos/CTR-2026-0010.pdf", ndaKey: "contratos/CTR-2026-0010-nda.pdf", signature: { method: "otp_whatsapp", signerName: "Ana Pérez", at: "2026-11-08T16:00:00.000Z", ip: "203.0.113.7", pdfSha256: SHA } },
+  "clientes.contrato.por_vencer.v1": { accountId: A, contractId: T, endAt: "2027-11-09T05:00:00.000Z", daysLeft: 60 },
+  "mesa.ticket.creado.v1": SAMPLES["mesa.ticket.creado.v1"],
+  "mesa.ticket.actualizado.v1": SAMPLES["mesa.ticket.actualizado.v1"],
+  "mesa.visita_extra.requerida.v1": SAMPLES["mesa.visita_extra.requerida.v1"],
+  "monitoreo.enlace.caido.v1": SAMPLES["monitoreo.enlace.caido.v1"],
+  "monitoreo.enlace.recuperado.v1": SAMPLES["monitoreo.enlace.recuperado.v1"],
+};
+
+const A1_SUBJECTS = [
+  "catalogo.addon.actualizado.v1",
+  "ventas.cotizacion.enviada.v1",
+  "ventas.cotizacion.aceptada.v1",
+  "ventas.contrato.firmado.v1",
+  "ventas.visita_extra.rechazada.v1",
+  "clientes.contrato.por_vencer.v1",
+  "mesa.ticket.creado.v1",
+  "mesa.ticket.actualizado.v1",
+  "mesa.visita_extra.requerida.v1",
+  "mesa.visita_extra.anulada.v1",
+  "mesa.incidente_seguridad.aviso.v1",
+  "monitoreo.enlace.caido.v1",
+  "monitoreo.enlace.recuperado.v1",
+] as const;
+
+const pre = (subject: string) => PRE_A1[subject] as Record<string, unknown>;
+
+/** One sample per A1 subject (kept apart from SAMPLES so the Phase-3 "one sample per subject" test is unchanged). */
+const A1_SAMPLES: Record<string, unknown> = {
+  "catalogo.addon.actualizado.v1": { addonCode: "visita_adicional", name: "Visita adicional", price: usd("40.00"), active: true, billing: "unico", effectiveFrom: "2026-11-07T05:00:00.000Z" },
+  "ventas.cotizacion.enviada.v1": {
+    ...pre("ventas.cotizacion.enviada.v1"),
+    number: "COT-2026-0011",
+    lines: [{ code: "visita_adicional", description: "Visita adicional en sitio (TK-2026-0042)", qty: 1, unitPrice: usd("40.00"), lineTotal: usd("40.00") }],
+    subtotal: usd("40.00"),
+    itbms: usd("2.80"),
+    total: usd("42.80"),
+    monthlyTotal: usd("0.00"),
+    kind: "visita_extra",
+    extraVisit: EXTRA_VISIT,
+  },
+  "ventas.cotizacion.aceptada.v1": { ...pre("ventas.cotizacion.aceptada.v1"), kind: "visita_extra", accountId: A, extraVisit: EXTRA_VISIT, total: usd("42.80") },
+  "ventas.contrato.firmado.v1": {
+    ...pre("ventas.contrato.firmado.v1"),
+    signature: { method: "otp_whatsapp", signerName: "Ana Pérez", at: "2026-11-08T16:00:00.000Z", ip: "203.0.113.7", pdfSha256: SHA, signerRole: "Representante legal", authorityDeclared: true, remoteAccessAuthorized: true, phoneVerified: true, userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", signedPdfSha256: SHA2 },
+    link: { url: "https://vijornetworks.com/contrato/abc" },
+    templateVersion: "2026-11-A1",
+    priceTerms: PRICE_TERMS,
+  },
+  "ventas.visita_extra.rechazada.v1": { quoteId: Q, number: "COT-2026-0011", accountId: A, ticketId: T, visitId: V, rejectedAt: "2026-11-19T14:00:00.000Z", reason: "Lo resolvemos nosotros" },
+  "clientes.contrato.por_vencer.v1": { ...pre("clientes.contrato.por_vencer.v1"), number: "CTR-2026-0010", kind: "soporte", termMonths: 12, autoRenew: true },
+  "mesa.ticket.creado.v1": { ...pre("mesa.ticket.creado.v1"), kind: "incidente", classification: { rule: "incidente:internet_caido|prioridad:critica", auto: true, suspectedSecurity: "nos hackearon" } },
+  "mesa.ticket.actualizado.v1": { ...pre("mesa.ticket.actualizado.v1"), change: "clasificacion", kind: "incidente_seguridad" },
+  "mesa.visita_extra.requerida.v1": { ...pre("mesa.visita_extra.requerida.v1"), ticketNumber: "TK-2026-0042" },
+  "mesa.visita_extra.anulada.v1": { visitId: V, ticketId: T, ticketNumber: "TK-2026-0042", accountId: A, quoteId: Q, scheduledAt: "2026-11-20T13:00:00.000Z", reason: "sin_aceptar", at: "2026-11-20T11:00:00.000Z" },
+  "mesa.incidente_seguridad.aviso.v1": { ticketId: T, number: "TK-2026-0042", accountId: A, company: "Cliente Demo SA", stage: "confirmado", knownAt: "2026-11-12T15:00:00.000Z", deadlineAt: "2026-11-15T15:00:00.000Z", hoursLeft: 72, personalData: "por_determinar", summary: "Acceso no autorizado a una cuenta de correo.", measures: "Cambiamos la contraseña y cerramos las sesiones abiertas.", contactName: "Luis Gómez", customerWhatsapp: "50761234567", confirmedBy: "Coordinación Vijor", simulated: true },
+  "monitoreo.enlace.caido.v1": { ...pre("monitoreo.enlace.caido.v1"), carrier: { name: "Operador Demo", email: "noc@operador.test", circuitId: "CIR-1", accountRef: "CTA-778899" } },
+  "monitoreo.enlace.recuperado.v1": {
+    ...pre("monitoreo.enlace.recuperado.v1"),
+    upAt: "2026-11-12T22:30:00.000Z",
+    downtimeMin: 450,
+    siteAddress: ADDRESS,
+    company: "Cliente Demo SA",
+    carrier: { name: "Operador Demo", email: "noc@operador.test", circuitId: "CIR-1", accountRef: "CTA-778899" },
+    carrierClaimNumber: "RCL-2026-5544",
+    creditClaim: { thresholdMin: 360 },
+  },
+};
+
+function a1(subject: string): Record<string, unknown> {
+  return { ...(A1_SAMPLES[subject] as Record<string, unknown>) };
+}
+
+function parses(subject: string, payload: unknown): boolean {
+  const def = EVENTS_BY_SUBJECT.get(subject);
+  if (!def) throw new Error(`unknown subject ${subject}`);
+  return def.safeParse(envelopeFor(subject, payload)).success;
+}
+
+describe("A1 catalogue", () => {
+  it("adds exactly three subjects", () => {
+    for (const ev of [IncidenteSeguridadAviso, VisitaExtraAnulada, VisitaExtraRechazada]) expect(EVENTS_BY_SUBJECT.get(ev.subject)).toBe(ev);
+    expect(IncidenteSeguridadAviso.subject).toBe("mesa.incidente_seguridad.aviso.v1");
+    expect(VisitaExtraAnulada.subject).toBe("mesa.visita_extra.anulada.v1");
+    expect(VisitaExtraRechazada.subject).toBe("ventas.visita_extra.rechazada.v1");
+  });
+
+  it("has one A1 sample per new or widened subject (3 + 10)", () => {
+    expect(A1_SUBJECTS).toHaveLength(13);
+    expect(Object.keys(A1_SAMPLES).sort()).toEqual([...A1_SUBJECTS].sort());
+  });
+
+  it.each(A1_SUBJECTS)("%s accepts its A1 sample and keeps every field", (subject) => {
+    const def = EVENTS_BY_SUBJECT.get(subject);
+    expect(def).toBeDefined();
+    const r = def?.safeParse(envelopeFor(subject, A1_SAMPLES[subject]));
+    expect(r && !r.success ? r.error.issues : []).toEqual([]);
+    expect(r?.success && r.data.payload).toEqual(A1_SAMPLES[subject]);
+  });
+
+  it("TicketActualizado carries suspectedSecurity on a customer message", () => {
+    const payload = { ...sample(TicketActualizado.subject), change: "mensaje_cliente", suspectedSecurity: "ransomware" };
+    const parsed = TicketActualizado.parse(envelopeFor(TicketActualizado.subject, payload));
+    expect(parsed.payload.suspectedSecurity).toBe("ransomware");
+  });
+
+  it("ticketKindSchema gains incidente_seguridad at the end", () => {
+    expect(ticketKindSchema.options).toEqual(["incidente", "solicitud", "mantenimiento", "alerta_rmm", "enlace", "incidente_seguridad"]);
+  });
+
+  it("exports the security contact role", () => {
+    expect(SECURITY_CONTACT_ROLE).toBe("Seguridad y datos personales");
+  });
+
+  it("priceTermsSchema accepts the v2 terms", () => {
+    expect(priceTermsSchema.safeParse(PRICE_TERMS).success).toBe(true);
+  });
+});
+
+describe("A1 negatives", () => {
+  it("IncidenteSeguridadAviso refuses stage recordatorio_12h", () => {
+    expect(parses(IncidenteSeguridadAviso.subject, { ...a1(IncidenteSeguridadAviso.subject), stage: "recordatorio_12h" })).toBe(false);
+  });
+
+  it("IncidenteSeguridadAviso refuses hoursLeft -1", () => {
+    expect(parses(IncidenteSeguridadAviso.subject, { ...a1(IncidenteSeguridadAviso.subject), hoursLeft: -1 })).toBe(false);
+  });
+
+  it("VisitaExtraAnulada refuses reason olvidada", () => {
+    expect(parses(VisitaExtraAnulada.subject, { ...a1(VisitaExtraAnulada.subject), reason: "olvidada" })).toBe(false);
+  });
+
+  it("ContratoFirmado refuses priceTerms.extraVisitPrice without 2 dp", () => {
+    expect(parses(ContratoFirmado.subject, { ...a1(ContratoFirmado.subject), priceTerms: { ...PRICE_TERMS, extraVisitPrice: "40" } })).toBe(false);
+    expect(priceTermsSchema.safeParse({ ...PRICE_TERMS, extraVisitPrice: "40" }).success).toBe(false);
+  });
+
+  it("TicketCreado refuses kind seguridad", () => {
+    expect(parses(TicketCreado.subject, { ...a1(TicketCreado.subject), kind: "seguridad" })).toBe(false);
+  });
+
+  it("an empty suspectedSecurity is refused on TicketCreado and TicketActualizado", () => {
+    expect(parses(TicketCreado.subject, { ...a1(TicketCreado.subject), classification: { rule: "x", auto: true, suspectedSecurity: "" } })).toBe(false);
+    expect(parses(TicketActualizado.subject, { ...a1(TicketActualizado.subject), suspectedSecurity: "" })).toBe(false);
+  });
+
+  it("CotizacionEnviada refuses an unknown kind", () => {
+    expect(parses(CotizacionEnviada.subject, { ...a1(CotizacionEnviada.subject), kind: "visita" })).toBe(false);
+  });
+
+  it("VisitaExtraRequerida refuses a ticketNumber that is not TK-YYYY-NNNN", () => {
+    expect(parses(VisitaExtraRequerida.subject, { ...a1(VisitaExtraRequerida.subject), ticketNumber: "T-1" })).toBe(false);
+  });
+
+  it("ContratoFirmado never carries the signer ID number: signerIdNumber is stripped", () => {
+    const s = a1(ContratoFirmado.subject);
+    const payload = { ...s, signature: { ...(s["signature"] as Record<string, unknown>), signerIdNumber: "8-888-8888" } };
+    const parsed = ContratoFirmado.parse(envelopeFor(ContratoFirmado.subject, payload));
+    expect(parsed.payload.signature).not.toHaveProperty("signerIdNumber");
+    expect(parsed.payload.signature).toEqual(s["signature"]);
+  });
+});
+
+describe("pre-A1 payloads still parse and round-trip (additive optional fields only)", () => {
+  it.each(Object.keys(PRE_A1))("%s without any A1 field", (subject) => {
+    const def = EVENTS_BY_SUBJECT.get(subject);
+    const r = def?.safeParse(envelopeFor(subject, PRE_A1[subject]));
+    expect(r && !r.success ? r.error.issues : []).toEqual([]);
+    expect(r?.success && r.data.payload).toEqual(PRE_A1[subject]);
+  });
+
+  it("the typed definitions of the widened subjects are the ones registered", () => {
+    for (const ev of [AddonActualizado, CotizacionEnviada, CotizacionAceptada, ContratoFirmado, ContratoPorVencer, TicketCreado, TicketActualizado, VisitaExtraRequerida, EnlaceCaido, EnlaceRecuperado]) {
+      expect(EVENTS_BY_SUBJECT.get(ev.subject)).toBe(ev);
+      expect(PRE_A1).toHaveProperty([ev.subject]);
+    }
   });
 });

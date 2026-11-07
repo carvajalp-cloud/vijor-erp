@@ -12,7 +12,7 @@ streamNameFor("catalogo") // "VIJOR_CATALOGO"
 
 Rules: subject `<module>.<entity>.<event>.v<N>` (the `type` regex forbids digits and hyphens: carry a level or a count in the payload, never in the subject); a breaking payload change is a new `v<N+1>` kept alongside the old one for one release; money is a decimal string with 2 dp (`moneySchema`), never a float; dates are ISO-8601 with offset.
 
-Files: one per producing module (`catalogo.ts`, `ventas.ts`, `clientes.ts`, `mesa.ts`, `monitoreo.ts`, `notificaciones.ts`); `common.ts` holds vocabulary shared by two producers (`equipmentTypeSchema`, used by `mesa.ts` and `monitoreo.ts`, which never import each other); `index.ts` exposes `ALL_EVENTS` (52 events after Phase 3) and `EVENTS_BY_SUBJECT` for tooling and tests. `EventMeta` (correlation and causation of the envelope a consumer handles) is a service-local type, not exported here.
+Files: one per producing module (`catalogo.ts`, `ventas.ts`, `clientes.ts`, `mesa.ts`, `monitoreo.ts`, `notificaciones.ts`); `common.ts` holds vocabulary shared by two producers (`equipmentTypeSchema`, used by `mesa.ts` and `monitoreo.ts`, which never import each other); `index.ts` exposes `ALL_EVENTS` (52 events after Phase 3, 55 after Amendment A1) and `EVENTS_BY_SUBJECT` for tooling and tests. `EventMeta` (correlation and causation of the envelope a consumer handles) is a service-local type, not exported here.
 
 ## Evolving a v1 payload: additive optional fields only
 
@@ -44,6 +44,39 @@ A consumer validates every message with the published schema; a mismatch goes to
 | `clientes.contrato.activado.v1` *(additive)* | clientes → + mesa, + monitoreo | + `number`, `planName`, `sites` (site names of an internet contract) |
 | `clientes.cuenta.actualizada.v1` | clientes → mesa, monitoreo, notificaciones | account snapshot (status, contacts without credentials, sites, contracts); on republish, status change or a new contract; nobody sends a welcome on it |
 | `clientes.usuarios.actualizados.v1` | clientes → — (Phase 4) | device count above the contracted users |
+
+## Amendment A1 events (market-study corrections, 2026-11-07)
+
+### The three additive rules
+
+1. A v1 payload only gains **optional** fields.
+2. An added enum value, or an optional field whose presence changes what a consumer does, is deployed **consumer first**: an added enum value is breaking for consumers on the old build (an old consumer dead-letters an unknown enum value, `packages/service-kit/src/events/consumer.ts`), so deploy consumers first.
+3. A new subject reaches a consumer only after its durable filter includes it, and a growing filter never replays — so the consumer is deployed before the producer emits, and every new chain has a back-fill path (the mesa extra-visit republish, `POST /api/v1/admin/extra-visits/republish`).
+
+Deploy order (D38): events → catalogo (migration, no seed) → notificaciones + clientes → mesa → ventas → catalogo seed → mesa extra-visit republish → monitoreo → apps.
+
+### New and widened subjects
+
+Event count 52 → **55** (mesa 14 → 16, ventas 10 → 11). New shared symbols: `SECURITY_CONTACT_ROLE` (`common.ts`, "Seguridad y datos personales", the role of the optional contact that receives security notices), `addonBillingSchema`, `priceTermsSchema` / `PriceTerms`, `quoteKindSchema`, `extraVisitRefSchema`, `extraVisitVoidReasonSchema`, `securityStageSchema`, `personalDataSchema`.
+
+| Subject | Producer → A1 consumers | A1 change |
+|---|---|---|
+| `mesa.incidente_seguridad.aviso.v1` *(new)* | mesa → notificaciones | stage of the 72-h clock of a confirmed security incident: `confirmado`, `recordatorio_24h`, `recordatorio_48h`, `alerta_66h`, `vencido`; `hoursLeft` never negative; never an SLA breach or credit |
+| `mesa.visita_extra.anulada.v1` *(new)* | mesa → ventas, notificaciones | billable extra visit not done: `reason` ∈ cancelada, no_show, rechazada, sin_aceptar; ventas voids its quote, notificaciones tells the customer on `sin_aceptar` |
+| `ventas.visita_extra.rechazada.v1` *(new)* | ventas → mesa | the customer declined the extra-visit quote; mesa cancels the visit |
+| `mesa.ticket.creado.v1` *(enum + additive)* | mesa → notificaciones | `kind` may be `incidente_seguridad`; + `classification.suspectedSecurity` (internal triage hint) |
+| `mesa.ticket.actualizado.v1` *(enum + additive)* | mesa → notificaciones | `kind` may be `incidente_seguridad`; + `suspectedSecurity` on the first matching customer message |
+| `mesa.ticket.resuelto.v1`, `mesa.sla.incumplido.v1` *(enum)* | mesa → notificaciones | `kind` / `ticketKind` may be `incidente_seguridad` (Phase 4 treats it like `incidente`) |
+| `mesa.visita_extra.requerida.v1` *(additive)* | mesa → + ventas | + `ticketNumber`; ventas quotes the extra visit automatically |
+| `ventas.cotizacion.enviada.v1` *(additive)* | ventas → notificaciones, + mesa | + `kind` (`plan` / `visita_extra`), `extraVisit`; for `visita_extra` `validUntil` is the acceptance deadline |
+| `ventas.cotizacion.aceptada.v1` *(additive)* | ventas → + mesa | + `kind`, `accountId`, `extraVisit`, `total` |
+| `ventas.contrato.firmado.v1` *(additive)* | ventas → clientes, + notificaciones | + `signature.{signerRole, authorityDeclared, remoteAccessAuthorized, phoneVerified, userAgent, signedPdfSha256}`, `link`, `templateVersion`, `priceTerms`; the signer's ID number is never carried (stripped by the schema, Ley 81) |
+| `catalogo.addon.actualizado.v1` *(additive)* | catalogo → ventas | + `billing` (`mensual` / `unico`, absent = `mensual`), `effectiveFrom` |
+| `clientes.contrato.por_vencer.v1` *(additive)* | clientes → + notificaciones | + `number`, `kind`, `termMonths`, `autoRenew`; renewal notice once per contract number |
+| `monitoreo.enlace.caido.v1` *(additive)* | monitoreo → mesa, notificaciones | + `carrier.accountRef` |
+| `monitoreo.enlace.recuperado.v1` *(additive)* | monitoreo → mesa, notificaciones | + `siteAddress`, `company`, `carrier`, `carrierClaimNumber`, `creditClaim.thresholdMin` (outage above `LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN`: notificaciones asks the carrier for the prorated credit) |
+
+`events.test.ts` keeps one `A1_SAMPLES` payload per A1 subject (apart from the Phase-3 `SAMPLES`), the A1 negatives, and the pre-A1 payloads of every widened subject parsing and round-tripping unchanged.
 
 ## Pre-allocated ticket ids (N1)
 

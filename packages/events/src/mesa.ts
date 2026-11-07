@@ -9,7 +9,8 @@ const dt = z.string().datetime({ offset: true });
 // ── shared vocabulary of the help desk (docs/data-model.md § mesa) ───────────
 export const visitKindSchema = z.enum(["preventa", "soporte", "preventiva"]);
 export const ticketChannelSchema = z.enum(["whatsapp", "email", "portal", "rmm", "manual", "monitor"]);
-export const ticketKindSchema = z.enum(["incidente", "solicitud", "mantenimiento", "alerta_rmm", "enlace"]);
+/** A1 widening (D27): "incidente_seguridad" — consumer-first (notificaciones before mesa). */
+export const ticketKindSchema = z.enum(["incidente", "solicitud", "mantenimiento", "alerta_rmm", "enlace", "incidente_seguridad"]);
 export const ticketStatusSchema = z.enum(["nuevo", "asignado", "en_proceso", "esperando_cliente", "en_sitio", "resuelto", "cerrado"]);
 export const ticketPrioritySchema = z.enum(["baja", "media", "alta", "critica"]);
 export const slaKindSchema = z.enum(["respuesta", "sitio"]);
@@ -134,7 +135,14 @@ export const TicketCreado = defineEvent({
     slaResponseDueAt: dt.optional(),
     /** Renamed from the catalogue's slaResolutionDueAt; set once a visit is scheduled. */
     slaOnsiteDueAt: dt.optional(),
-    classification: z.object({ rule: z.string().min(1).max(200), auto: z.boolean() }).optional(),
+    classification: z
+      .object({
+        rule: z.string().min(1).max(200),
+        auto: z.boolean(),
+        /** A1 (D28): the phrase that matched the security hint; internal triage only, never changes kind or priority. */
+        suspectedSecurity: z.string().min(1).max(60).optional(),
+      })
+      .optional(),
     notifyCustomer: z.boolean(),
   }),
 });
@@ -169,6 +177,8 @@ export const TicketActualizado = defineEvent({
     slaResponseDueAt: dt.optional(),
     firstResponseAt: dt.optional(),
     at: dt,
+    /** A1 (D28): change = "mensaje_cliente" and the security hint matched for the first time on this ticket. */
+    suspectedSecurity: z.string().min(1).max(60).optional(),
   }),
 });
 
@@ -346,7 +356,8 @@ export const VisitaSinCheckin = defineEvent({
 export const VisitaExtraRequerida = defineEvent({
   type: "mesa.visita_extra.requerida",
   version: 1,
-  description: "An on-site visit was scheduled beyond the plan's included visits of the month (billable_extra); it is quoted in Phase 4.",
+  description:
+    "An on-site visit was scheduled beyond the plan's included visits of the month (billable_extra); ventas quotes it automatically and the customer accepts or rejects it (A1); billing is Phase 4.",
   payload: z.object({
     accountId: uuid,
     contractId: uuid,
@@ -356,6 +367,57 @@ export const VisitaExtraRequerida = defineEvent({
     ticketId: uuid,
     visitId: uuid,
     scheduledAt: dt,
+    // A1, optional (v1 kept)
+    ticketNumber: z.string().regex(/^TK-\d{4}-\d{4,}$/).optional(),
+  }),
+});
+
+export const extraVisitVoidReasonSchema = z.enum(["cancelada", "no_show", "rechazada", "sin_aceptar"]);
+
+export const VisitaExtraAnulada = defineEvent({
+  type: "mesa.visita_extra.anulada",
+  version: 1,
+  description:
+    "A1: a billable extra visit ended without being done — cancelled by staff, customer absent, declined by the customer, or not accepted before the deadline. ventas voids its quote; notificaciones tells the customer when it was not accepted in time; billing never charges it.",
+  payload: z.object({
+    visitId: uuid,
+    ticketId: uuid.optional(),
+    ticketNumber: z.string().regex(/^TK-\d{4}-\d{4,}$/).optional(),
+    accountId: uuid,
+    quoteId: uuid.optional(),
+    scheduledAt: dt,
+    reason: extraVisitVoidReasonSchema,
+    at: dt,
+  }),
+});
+
+// ── security incidents (A1) ──────────────────────────────────────────────────
+export const securityStageSchema = z.enum(["confirmado", "recordatorio_24h", "recordatorio_48h", "alerta_66h", "vencido"]);
+export const personalDataSchema = z.enum(["si", "no", "por_determinar"]);
+
+export const IncidenteSeguridadAviso = defineEvent({
+  type: "mesa.incidente_seguridad.aviso",
+  version: 1,
+  description:
+    "A stage of the 72-hour clock of a confirmed security incident (DE 285/2021 arts. 37–38): confirmado (immediate notice, customer + internal), recordatorio_24h / recordatorio_48h (customer), alerta_66h / vencido (internal). Never an SLA breach, never a credit.",
+  payload: z.object({
+    ticketId: uuid,
+    number: z.string().regex(/^TK-\d{4}-\d{4,}$/),
+    accountId: uuid,
+    company: z.string().min(1).optional(),
+    stage: securityStageSchema,
+    knownAt: dt,
+    deadlineAt: dt,
+    /** Whole hours until deadlineAt, never negative. */
+    hoursLeft: z.number().int().nonnegative(),
+    personalData: personalDataSchema,
+    summary: z.string().min(1).max(2000).optional(),
+    measures: z.string().min(1).max(2000).optional(),
+    contactName: z.string().min(1).max(120).optional(),
+    /** Digits as stored; notificaciones normalizes with waId(). */
+    customerWhatsapp: z.string().min(6).max(20).optional(),
+    confirmedBy: z.string().min(1).max(120),
+    simulated: z.boolean(),
   }),
 });
 
@@ -386,4 +448,7 @@ export const mesaEvents = {
   VisitaSinCheckin,
   VisitaExtraRequerida,
   EquipoInventariado,
+  // A1 (14 → 16)
+  IncidenteSeguridadAviso,
+  VisitaExtraAnulada,
 } as const;

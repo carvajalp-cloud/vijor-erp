@@ -69,12 +69,17 @@ export const ContratoActivado = defineEvent({
 export const ContratoPorVencer = defineEvent({
   type: "clientes.contrato.por_vencer",
   version: 1,
-  description: "60 days before the end of the term.",
+  description: "60 days before the end of the term (notificaciones sends the renewal notice, A1; one per contract number).",
   payload: z.object({
     accountId: z.string().uuid(),
     contractId: z.string().uuid(),
     endAt: z.string().datetime({ offset: true }),
     daysLeft: z.number().int().nonnegative(),
+    // A1, optional (v1 kept)
+    number: z.string().min(1).optional(),
+    kind: contractKindSchema.optional(),
+    termMonths: z.number().int().positive().optional(),
+    autoRenew: z.boolean().optional(),
   }),
 });
 

@@ -87,10 +87,44 @@ export const quoteLineSchema = z.object({
 /** Where the customer reads/accepts a quote or signs a contract (public page on the site, token-protected). */
 export const publicLinkSchema = z.object({ url: z.string().url() });
 
+const decimal2 = z.string().regex(/^\d+\.\d{2}$/, "decimal string with 2 dp");
+const percentString = z.string().regex(/^\d+(\.\d{1,2})?$/);
+
+/** A1 (D2): the prices and terms a quote was priced with; the signed contract keeps them. Decimal strings, one currency. */
+export const priceTermsSchema = z.object({
+  pricedAt: z.string().datetime({ offset: true }),
+  currency: z.literal("USD"),
+  itbmsRate: z.string().regex(/^\d\.\d{2,4}$/),
+  supportPlan: z
+    .object({ code: z.string().min(1), name: z.string().min(1), price: decimal2, maxUsers: z.number().int().nonnegative(), visitsIncluded: z.number().int().nonnegative() })
+    .optional(),
+  internetPlan: z.object({ code: z.string().min(1), name: z.string().min(1), pricePerSite: decimal2 }).optional(),
+  extraUserPrice: decimal2.optional(),
+  extraVisitPrice: decimal2.optional(),
+  installationValue: decimal2.optional(),
+  installationWaived: z.boolean().optional(),
+  comboPercent: percentString.optional(),
+  slaCreditPercent: percentString.optional(),
+  slaCreditCapPercent: percentString.optional(),
+});
+export type PriceTerms = z.infer<typeof priceTermsSchema>;
+
+/** A1 (D10): a regular plan quote, or the automatic one-time quote of a billable extra visit. */
+export const quoteKindSchema = z.enum(["plan", "visita_extra"]);
+export const extraVisitRefSchema = z.object({
+  accountId: z.string().uuid(),
+  ticketId: z.string().uuid(),
+  ticketNumber: z.string().min(1).optional(),
+  visitId: z.string().uuid(),
+  scheduledAt: z.string().datetime({ offset: true }),
+  visitsIncluded: z.number().int().nonnegative(),
+});
+
 export const CotizacionEnviada = defineEvent({
   type: "ventas.cotizacion.enviada",
   version: 1,
-  description: "A quote was sent to the lead (PDF stored; notificaciones delivers the link).",
+  description:
+    "A quote was sent (PDF stored; notificaciones delivers the link). A1: kind visita_extra = an automatic one-time extra-visit quote whose validUntil is the acceptance deadline; mesa records it on the visit.",
   payload: z.object({
     quoteId: z.string().uuid(),
     number: z.string().min(1),
@@ -106,17 +140,26 @@ export const CotizacionEnviada = defineEvent({
     validUntil: z.string().datetime({ offset: true }),
     pdfKey: z.string().min(1),
     link: publicLinkSchema,
+    // A1, optional (v1 kept)
+    kind: quoteKindSchema.optional(),
+    extraVisit: extraVisitRefSchema.optional(),
   }),
 });
 
 export const CotizacionAceptada = defineEvent({
   type: "ventas.cotizacion.aceptada",
   version: 1,
-  description: "The customer accepted the quote on the public page and provided the legal data; a contract follows automatically.",
+  description:
+    "The customer accepted the quote on the public page. Plan quotes: legal data given, a contract follows. A1 visita_extra: mesa marks the visit accepted; Phase 4 bills it once the visit is checked out and the quote was not voided.",
   payload: z.object({
     quoteId: z.string().uuid(),
     leadId: z.string().uuid(),
     acceptedAt: z.string().datetime({ offset: true }),
+    // A1, optional (v1 kept)
+    kind: quoteKindSchema.optional(),
+    accountId: z.string().uuid().optional(),
+    extraVisit: extraVisitRefSchema.optional(),
+    total: moneySchema.optional(),
   }),
 });
 
@@ -164,7 +207,7 @@ export const FirmaOtpGenerado = defineEvent({
 export const ContratoFirmado = defineEvent({
   type: "ventas.contrato.firmado",
   version: 1,
-  description: "Digital signature completed. clientes creates the account; notificaciones sends the welcome message.",
+  description: "Electronic signature completed. clientes creates the account; notificaciones sends the signed-contract link (A1).",
   payload: z.object({
     contractId: z.string().uuid(),
     number: z.string().min(1),
@@ -188,7 +231,18 @@ export const ContratoFirmado = defineEvent({
       at: z.string().datetime({ offset: true }),
       ip: z.string().optional(),
       pdfSha256: z.string().regex(/^[0-9a-f]{64}$/),
+      // A1, optional (v1 kept); the signer's ID number is deliberately not carried (data minimization, Ley 81)
+      signerRole: z.string().min(1).max(80).optional(),
+      authorityDeclared: z.boolean().optional(),
+      remoteAccessAuthorized: z.boolean().optional(),
+      phoneVerified: z.boolean().optional(),
+      userAgent: z.string().min(1).max(300).optional(),
+      signedPdfSha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
     }),
+    // A1, optional (v1 kept)
+    link: publicLinkSchema.optional(),
+    templateVersion: z.string().min(1).max(40).optional(),
+    priceTerms: priceTermsSchema.optional(),
   }),
 });
 
@@ -199,6 +253,22 @@ export const PromocionConsumida = defineEvent({
   payload: z.object({
     promoCode: z.string().min(1),
     contractId: z.string().uuid(),
+  }),
+});
+
+export const VisitaExtraRechazada = defineEvent({
+  type: "ventas.visita_extra.rechazada",
+  version: 1,
+  description:
+    "A1: the customer declined an extra-visit quote on the public page. mesa cancels the visit and the on-site due counts as deferred by the customer; nothing is billed.",
+  payload: z.object({
+    quoteId: z.string().uuid(),
+    number: z.string().min(1),
+    accountId: z.string().uuid(),
+    ticketId: z.string().uuid(),
+    visitId: z.string().uuid(),
+    rejectedAt: z.string().datetime({ offset: true }),
+    reason: z.string().min(1).max(500).optional(),
   }),
 });
 
@@ -213,4 +283,5 @@ export const ventasEvents = {
   FirmaOtpGenerado,
   ContratoFirmado,
   PromocionConsumida,
+  VisitaExtraRechazada,
 } as const;

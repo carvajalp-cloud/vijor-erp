@@ -22,15 +22,20 @@ export const PlanActualizado = defineEvent({
   }),
 });
 
+export const addonBillingSchema = z.enum(["mensual", "unico"]);
+
 export const AddonActualizado = defineEvent({
   type: "catalogo.addon.actualizado",
   version: 1,
-  description: "An add-on (e.g. usuario_adicional) or its price was saved.",
+  description: "An add-on (usuario_adicional, visita_adicional, …) or its price was saved. A1: billing and effectiveFrom are optional.",
   payload: z.object({
     addonCode: z.string().min(1),
     name: z.string().min(1),
     price: moneySchema,
     active: z.boolean(),
+    // A1, optional (v1 kept); absent billing = "mensual"
+    billing: addonBillingSchema.optional(),
+    effectiveFrom: z.string().datetime({ offset: true }).optional(),
   }),
 });
 

@@ -15,6 +15,8 @@ export const carrierSchema = z.object({
   email: z.string().email().optional(),
   phone: z.string().min(6).max(30).optional(),
   circuitId: z.string().min(1).max(80).optional(),
+  // A1, optional: the customer's account or service number with the carrier (G13)
+  accountRef: z.string().min(1).max(120).optional(),
 });
 export const rmmInventoryItemSchema = z.object({
   agentId: uuid,
@@ -143,7 +145,8 @@ export const EnlaceCaido = defineEvent({
 export const EnlaceRecuperado = defineEvent({
   type: "monitoreo.enlace.recuperado",
   version: 1,
-  description: "The link answers again; mesa resolves ticket `ticketId` (resolution recuperado), notificaciones tells the customer.",
+  description:
+    "The link answers again; mesa resolves ticket `ticketId`, notificaciones tells the customer. A1: `creditClaim` when the outage exceeded LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN (notificaciones asks the carrier for the prorated credit on the customer's behalf).",
   payload: z.object({
     ticketId: uuid,
     incidentId: uuid,
@@ -155,6 +158,12 @@ export const EnlaceRecuperado = defineEvent({
     downAt: dt,
     upAt: dt,
     downtimeMin: z.number().int().nonnegative(),
+    // A1, optional (v1 kept)
+    siteAddress: z.string().min(1).optional(),
+    company: z.string().min(1).optional(),
+    carrier: carrierSchema.optional(),
+    carrierClaimNumber: z.string().min(1).max(80).optional(),
+    creditClaim: z.object({ thresholdMin: z.number().int().positive() }).optional(),
   }),
 });
 
