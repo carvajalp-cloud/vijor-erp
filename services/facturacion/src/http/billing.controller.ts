@@ -1,0 +1,177 @@
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Put, Query, StreamableFile } from "@nestjs/common";
+import { ApiOperation, ApiTags } from "@nestjs/swagger";
+import { type AuthUser, CurrentUser, DB, ENV, Public, Roles, ZodValidationPipe } from "@vijor/service-kit";
+import { eq } from "drizzle-orm";
+
+import { DunningService } from "../application/dunning.service.js";
+import { MethodsService } from "../application/methods.service.js";
+import { PacService } from "../application/pac.service.js";
+import { PaymentsService } from "../application/payments.service.js";
+import { SlaService } from "../application/sla.service.js";
+import { type FactDb, type FacturacionEnv, assertDev, fail, links } from "../application/support.js";
+import { TerminationService } from "../application/termination.service.js";
+import { ViewsService } from "../application/views.js";
+import * as schema from "../infrastructure/db/index.js";
+
+import {
+  type DunningBody,
+  type InvoicesQuery,
+  type ManualPaymentBody,
+  type NoticeEvidenceBody,
+  type TerminationQuery,
+  accountQuery,
+  dunningBody,
+  emptyBody,
+  invoicesQuery,
+  manualPaymentBody,
+  noticeEvidenceBody,
+  optionalAccountQuery,
+  orEmpty,
+  reactivateBody,
+  terminationQuery,
+  uuidParam,
+} from "./dto.js";
+
+/** RB = admin, contador, coordinador (read) · WB = admin, contador (write) · A = admin (`admin` always passes the kit's RolesGuard). */
+const RB = ["contador", "coordinador"] as const;
+
+export function pdfFile(buffer: Buffer, filename: string): StreamableFile {
+  return new StreamableFile(buffer, { type: "application/pdf", disposition: `inline; filename="${filename}"`, length: buffer.length });
+}
+
+/** Staff API of facturacion (CONTRACT §7.1). */
+@ApiTags("facturacion")
+@Controller()
+export class BillingController {
+  constructor(
+    @Inject(DB) private readonly db: FactDb,
+    @Inject(ENV) private readonly env: FacturacionEnv,
+    @Inject(ViewsService) private readonly views: ViewsService,
+    @Inject(PaymentsService) private readonly payments: PaymentsService,
+    @Inject(DunningService) private readonly dunning: DunningService,
+    @Inject(PacService) private readonly pac: PacService,
+    @Inject(MethodsService) private readonly methods: MethodsService,
+    @Inject(TerminationService) private readonly termination: TerminationService,
+    @Inject(SlaService) private readonly sla: SlaService,
+  ) {}
+
+  @Public()
+  @Get("status")
+  @ApiOperation({ summary: "Modes, gateways, cutover and the informational combo rule" })
+  status() {
+    return this.views.status();
+  }
+
+  @Roles(...RB)
+  @Get("accounts/:accountId/billing")
+  account(@Param("accountId", new ZodValidationPipe(uuidParam)) accountId: string) {
+    return this.views.accountBilling(accountId);
+  }
+
+  @Roles(...RB)
+  @Get("invoices")
+  list(@Query(new ZodValidationPipe(invoicesQuery)) q: InvoicesQuery) {
+    return this.views.listInvoices(q);
+  }
+
+  @Roles(...RB)
+  @Get("invoices/:id")
+  detail(@Param("id", new ZodValidationPipe(uuidParam)) id: string) {
+    return this.views.invoiceDetail(id);
+  }
+
+  @Roles(...RB)
+  @Get("invoices/:id/pdf")
+  async pdf(@Param("id", new ZodValidationPipe(uuidParam)) id: string): Promise<StreamableFile> {
+    const [inv] = await this.db.select().from(schema.invoices).where(eq(schema.invoices.id, id));
+    if (!inv) throw fail.notFound("No encontramos esa factura.");
+    return pdfFile(await this.pac.pdfOf(inv.pdfKey), `${inv.number}.pdf`);
+  }
+
+  @Roles("contador")
+  @Post("invoices/:id/charge")
+  @HttpCode(202)
+  charge(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @Body(new ZodValidationPipe(orEmpty(emptyBody))) _body: unknown) {
+    return this.payments.chargeNow(id);
+  }
+
+  @Roles("contador")
+  @Post("invoices/:id/manual-payments")
+  manualPayment(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @Body(new ZodValidationPipe(manualPaymentBody)) body: ManualPaymentBody, @CurrentUser() user: AuthUser | undefined) {
+    return this.payments.manualPayment(id, body, user);
+  }
+
+  @Roles("contador")
+  @Post("invoices/:id/dunning/notice-evidence")
+  @HttpCode(200)
+  noticeEvidence(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @Body(new ZodValidationPipe(noticeEvidenceBody)) body: NoticeEvidenceBody, @CurrentUser() user: AuthUser | undefined) {
+    return this.dunning.noticeEvidence(id, body, user);
+  }
+
+  @Roles("contador")
+  @Post("invoices/:id/pac/retry")
+  @HttpCode(202)
+  retry(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @Body(new ZodValidationPipe(orEmpty(emptyBody))) _body: unknown) {
+    return this.pac.retry(id);
+  }
+
+  @Roles("contador")
+  @Put("invoices/:id/dunning")
+  pause(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @Body(new ZodValidationPipe(dunningBody)) body: DunningBody, @CurrentUser() user: AuthUser | undefined) {
+    return this.dunning.setPaused(id, body.paused, body.reason, user);
+  }
+
+  @Roles(...RB)
+  @Get("credit-notes")
+  creditNotes(@Query(new ZodValidationPipe(optionalAccountQuery)) q: { accountId?: string | undefined }) {
+    return this.views.creditNotes(q.accountId);
+  }
+
+  @Roles(...RB)
+  @Get("credit-notes/:id/pdf")
+  async creditNotePdf(@Param("id", new ZodValidationPipe(uuidParam)) id: string): Promise<StreamableFile> {
+    const [cn] = await this.db.select().from(schema.creditNotes).where(eq(schema.creditNotes.id, id));
+    if (!cn) throw fail.notFound("No encontramos esa nota de crédito.");
+    return pdfFile(await this.pac.pdfOf(cn.pdfKey), `${cn.number}.pdf`);
+  }
+
+  @Roles("contador")
+  @Post("accounts/:accountId/payment-setups")
+  async createSetup(@Param("accountId", new ZodValidationPipe(uuidParam)) accountId: string, @Body(new ZodValidationPipe(orEmpty(emptyBody))) _body: unknown) {
+    const s = await this.db.transaction(async (tx) => {
+      await this.methods.customerOf(tx, accountId);
+      return this.methods.ensureSetup(tx, accountId, "manual", new Date());
+    });
+    if (!s) throw fail.notFound();
+    return { setupId: s.id, url: links.setup(this.env, s.id, s.publicToken).url, expiresAt: s.expiresAt.toISOString() };
+  }
+
+  @Roles("admin")
+  @Delete("payment-methods/:id")
+  async deactivate(@Param("id", new ZodValidationPipe(uuidParam)) id: string) {
+    const mth = await this.methods.deactivate(id);
+    return { id: mth.id, status: mth.status };
+  }
+
+  @Roles("admin")
+  @Post("accounts/:accountId/reactivate")
+  @HttpCode(200)
+  reactivate(@Param("accountId", new ZodValidationPipe(uuidParam)) accountId: string, @Body(new ZodValidationPipe(reactivateBody)) body: { reason: string }, @CurrentUser() user: AuthUser | undefined) {
+    return this.dunning.manualReactivate(accountId, body.reason, user);
+  }
+
+  @Roles(...RB)
+  @Get("contracts/:contractId/termination-preview")
+  preview(@Param("contractId", new ZodValidationPipe(uuidParam)) contractId: string, @Query(new ZodValidationPipe(terminationQuery)) q: TerminationQuery) {
+    if (q.at === undefined) return this.termination.preview(contractId, q.exit, q.effectiveDate);
+    // the simulated instant is a dev simulator input: refused outside dev|test
+    assertDev(this.env);
+    return this.termination.preview(contractId, q.exit, q.effectiveDate, new Date(q.at));
+  }
+
+  @Roles(...RB)
+  @Get("sla-breaches")
+  breaches(@Query(new ZodValidationPipe(accountQuery)) q: { accountId: string }) {
+    return this.sla.ledger(this.db, q.accountId);
+  }
+}
