@@ -2,6 +2,8 @@
   "extends": "@vijor/config/tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
     "jsx": "preserve",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "module": "ESNext",

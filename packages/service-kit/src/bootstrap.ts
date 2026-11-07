@@ -23,7 +23,8 @@ export interface BootstrapOptions {
  * graceful shutdown, and the event consumers started only once the app listens.
  */
 export async function bootstrapService(opts: BootstrapOptions): Promise<INestApplication> {
-  const app = await NestFactory.create(opts.module, { bufferLogs: true });
+  // rawBody: webhooks (WhatsApp, gateway, PAC) verify HMAC signatures over the exact bytes received
+  const app = await NestFactory.create(opts.module, { bufferLogs: true, rawBody: true });
   const log = app.get<Logger>(LOGGER);
   app.useLogger(new PinoNestLogger(log));
   app.setGlobalPrefix("api", { exclude: ["health/live", "health/ready"] });

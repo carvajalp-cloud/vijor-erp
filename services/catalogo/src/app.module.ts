@@ -5,6 +5,9 @@ import { ServiceKitModule, loadEnv } from "@vijor/service-kit";
 
 import { PlansService } from "./application/plans.service.js";
 import { ProductsService } from "./application/products.service.js";
+import { PromotionsService } from "./application/promotions.service.js";
+import { VentasConsumer } from "./events/ventas.consumer.js";
+import { AdminController } from "./http/admin.controller.js";
 import { CatalogoController } from "./http/catalogo.controller.js";
 import * as schema from "./infrastructure/db/index.js";
 
@@ -18,7 +21,7 @@ export const env = loadEnv();
       migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)),
     }),
   ],
-  controllers: [CatalogoController],
-  providers: [PlansService, ProductsService],
+  controllers: [CatalogoController, AdminController],
+  providers: [PlansService, ProductsService, PromotionsService, VentasConsumer],
 })
 export class AppModule {}

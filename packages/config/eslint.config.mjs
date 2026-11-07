@@ -43,7 +43,7 @@ export default tseslint.config(
   },
   // Tests drive HTTP with Supertest, whose responses are `any` by design.
   {
-    files: ["**/*.test.ts", "**/test/**/*.ts"],
+    files: ["**/*.test.ts", "**/test/**/*.ts", "**/*.spec.ts", "**/e2e/**/*.ts"],
     rules: {
       "@typescript-eslint/no-unsafe-argument": "off",
       "@typescript-eslint/no-unsafe-assignment": "off",

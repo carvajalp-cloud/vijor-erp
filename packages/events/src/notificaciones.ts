@@ -7,8 +7,11 @@ export const channelSchema = z.enum(["whatsapp", "email"]);
 export const correlationRefsSchema = z.object({
   ticketId: z.string().uuid().optional(),
   leadId: z.string().uuid().optional(),
+  accountId: z.string().uuid().optional(),
   invoiceId: z.string().uuid().optional(),
   visitId: z.string().uuid().optional(),
+  quoteId: z.string().uuid().optional(),
+  contractId: z.string().uuid().optional(),
 });
 
 export const MensajeEnviado = defineEvent({
@@ -37,4 +40,21 @@ export const MensajeFallido = defineEvent({
   }),
 });
 
-export const notificacionesEvents = { MensajeEnviado, MensajeFallido } as const;
+export const WhatsappRecibido = defineEvent({
+  type: "notificaciones.whatsapp.recibido",
+  version: 1,
+  description: "An inbound WhatsApp message (webhook, idempotent by Meta id). Known customer → mesa ticket; known lead → timeline; unknown → ventas lead.",
+  payload: z.object({
+    messageId: z.string().min(1),
+    conversationId: z.string().uuid(),
+    from: z.string().min(6),
+    profileName: z.string().optional(),
+    text: z.string().max(4000).optional(),
+    mediaType: z.string().optional(),
+    receivedAt: z.string().datetime({ offset: true }),
+    matchedAccountId: z.string().uuid().optional(),
+    matchedLeadId: z.string().uuid().optional(),
+  }),
+});
+
+export const notificacionesEvents = { MensajeEnviado, MensajeFallido, WhatsappRecibido } as const;

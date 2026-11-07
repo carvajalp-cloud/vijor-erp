@@ -1,18 +1,34 @@
-import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Inject, Ip, Param, Post, Query, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Inject, Ip, Param, Post, Query, StreamableFile, UseGuards } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import { LOGGER, type Logger, Public, ZodValidationPipe } from "@vijor/service-kit";
 import { v7 as uuidv7 } from "uuid";
 
+import { ContractsService } from "../application/contracts.service.js";
 import { LeadsService } from "../application/leads.service.js";
+import { QuotesService } from "../application/quotes.service.js";
 import { looksLikeSpam } from "../domain/lead.js";
 import { TurnstileService } from "../infrastructure/turnstile.js";
 
-import { type CreateLeadBody, type VisitRequestBody, cancelBody, createLeadBody, tokenQuery, uuidParam, visitRequestBody } from "./dto.js";
+import {
+  type AcceptQuoteBody,
+  acceptQuoteBody,
+  cancelBody,
+  type CreateLeadBody,
+  createLeadBody,
+  otpRequestBody,
+  type SignBody,
+  signBody,
+  tokenQuery,
+  uuidParam,
+  type VisitRequestBody,
+  visitRequestBody,
+} from "./dto.js";
 
 /**
- * The only endpoints the public host mounts (ADR-0006): forms and the free-visit
- * booking. Honeypot + Turnstile + throttling (brief §3). Bots get a 201 and nothing stored.
+ * The only endpoints the public host mounts (ADR-0006): forms, the free-visit
+ * booking, and the token-protected quote acceptance and contract signature.
+ * Honeypot + Turnstile + throttling (brief §3). Bots get a 201 and nothing stored.
  */
 @ApiTags("ventas · público")
 @Controller()
@@ -20,6 +36,8 @@ import { type CreateLeadBody, type VisitRequestBody, cancelBody, createLeadBody,
 export class PublicController {
   constructor(
     @Inject(LeadsService) private readonly leads: LeadsService,
+    @Inject(QuotesService) private readonly quotes: QuotesService,
+    @Inject(ContractsService) private readonly contracts: ContractsService,
     @Inject(TurnstileService) private readonly turnstile: TurnstileService,
     @Inject(LOGGER) private readonly log: Logger,
   ) {}
@@ -34,6 +52,12 @@ export class PublicController {
     }
     return true;
   }
+
+  private pdf(file: { buffer: Buffer; filename: string }): StreamableFile {
+    return new StreamableFile(file.buffer, { type: "application/pdf", disposition: `inline; filename="${file.filename}"`, length: file.buffer.length });
+  }
+
+  // ── leads and the free visit (Phase 1) ─────────────────────────────────────
 
   @Public()
   @Post("leads")
@@ -59,11 +83,7 @@ export class PublicController {
     if (!(await this.gate(body, ip))) return { ok: true, visitRequestId: uuidv7(), leadId: uuidv7(), token: "0".repeat(48), status: "solicitada" };
     const result = await this.leads.requestVisit(body, { ip, userAgent });
     if (!result.ok) {
-      throw new BadRequestException({
-        message: "slot not available",
-        errors: [{ path: "startAt", message: "ese horario ya no está disponible" }],
-        availability: result.availability,
-      });
+      throw new BadRequestException({ message: "slot not available", errors: [{ path: "startAt", message: "ese horario ya no está disponible" }], availability: result.availability });
     }
     return result;
   }
@@ -82,5 +102,67 @@ export class PublicController {
     @Body(new ZodValidationPipe(cancelBody)) body: { reason?: string } | undefined,
   ) {
     return this.leads.cancelVisitRequest(id, token, body?.reason);
+  }
+
+  // ── quotes (Phase 2) ───────────────────────────────────────────────────────
+
+  @Public()
+  @Get("quotes/:id/public")
+  quotePublic(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @Query("token", new ZodValidationPipe(tokenQuery)) token: string) {
+    return this.quotes.getPublic(id, token);
+  }
+
+  @Public()
+  @Get("quotes/:id/public/pdf")
+  async quotePdf(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @Query("token", new ZodValidationPipe(tokenQuery)) token: string) {
+    return this.pdf(await this.quotes.publicPdf(id, token));
+  }
+
+  @Public()
+  @Post("quotes/:id/public/accept")
+  @ApiOperation({ summary: "The customer accepts and gives the legal data; the contract is created and sent for signature" })
+  async acceptQuote(
+    @Param("id", new ZodValidationPipe(uuidParam)) id: string,
+    @Query("token", new ZodValidationPipe(tokenQuery)) token: string,
+    @Body(new ZodValidationPipe(acceptQuoteBody)) body: AcceptQuoteBody,
+    @Ip() ip: string,
+    @Headers("user-agent") userAgent: string | undefined,
+  ) {
+    if (!(await this.gate(body, ip))) return { contractId: uuidv7(), contractToken: "0".repeat(48), alreadyAccepted: false };
+    return this.quotes.accept(id, token, body, { ip, userAgent });
+  }
+
+  // ── contracts and the digital signature (Phase 2) ──────────────────────────
+
+  @Public()
+  @Get("contracts/:id/public")
+  contractPublic(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @Query("token", new ZodValidationPipe(tokenQuery)) token: string) {
+    return this.contracts.getPublic(id, token);
+  }
+
+  @Public()
+  @Get("contracts/:id/public/pdf")
+  async contractPdf(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @Query("token", new ZodValidationPipe(tokenQuery)) token: string) {
+    return this.pdf(await this.contracts.publicPdf(id, token));
+  }
+
+  @Public()
+  @Post("contracts/:id/public/otp")
+  @ApiOperation({ summary: "Send a one-time code to the signer's WhatsApp or email" })
+  requestOtp(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @Query("token", new ZodValidationPipe(tokenQuery)) token: string, @Body(new ZodValidationPipe(otpRequestBody)) body: { channel: "whatsapp" | "email" }) {
+    return this.contracts.requestOtp(id, token, body.channel);
+  }
+
+  @Public()
+  @Post("contracts/:id/public/sign")
+  @ApiOperation({ summary: "Sign with the code: evidence stored, signed PDF generated, clientes onboards the account" })
+  sign(
+    @Param("id", new ZodValidationPipe(uuidParam)) id: string,
+    @Query("token", new ZodValidationPipe(tokenQuery)) token: string,
+    @Body(new ZodValidationPipe(signBody)) body: SignBody,
+    @Ip() ip: string,
+    @Headers("user-agent") userAgent: string | undefined,
+  ) {
+    return this.contracts.sign(id, token, body, { ip, userAgent });
   }
 }

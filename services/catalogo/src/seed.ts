@@ -2,9 +2,10 @@ import "reflect-metadata";
 
 import { fileURLToPath } from "node:url";
 
-import { createDatabase, createLogger, loadEnv, runMigrations } from "@vijor/service-kit";
+import { OutboxWriter, createDatabase, createLogger, loadEnv, runMigrations } from "@vijor/service-kit";
 import { eq } from "drizzle-orm";
 
+import { republishAll } from "./application/republish.js";
 import * as schema from "./infrastructure/db/index.js";
 
 /**
@@ -79,9 +80,12 @@ const FLAGS: [string, string][] = [
   ["contrato_12_meses", "ventas"],
   ["garantia_primer_mes", "facturacion"],
   ["cobro_automatico", "facturacion"],
-  ["confidencialidad", "ventas"],
+  ["confidencialidad_nda", "ventas"],
+  ["confidencialidad_bitacora", "monitoreo"],
   ["un_solo_responsable", "mesa"],
 ];
+// Phase 2 split the confidentiality promise in two controls (NDA now, access log in Phase 5).
+await db.delete(schema.contentFlags).where(eq(schema.contentFlags.key, "confidencialidad"));
 await db
   .insert(schema.contentFlags)
   .values(FLAGS.map(([key, module]) => ({ key, module, implemented: false, createdBy: "seed", updatedBy: "seed" })))
@@ -114,5 +118,7 @@ await db
   .values(PRODUCTS.map((p) => ({ ...p, createdBy: "seed", updatedBy: "seed" })))
   .onConflictDoNothing();
 
-log.info({ plans: PLANS.length, flags: FLAGS.length + 1, products: PRODUCTS.length }, "catalogue seeded");
+// Phase 2: every entity leaves as an event so read models (ventas, web) can be built from the stream.
+const counts = await db.transaction((tx) => republishAll(tx, new OutboxWriter(env)));
+log.info({ plans: PLANS.length, flags: FLAGS.length + 1, products: PRODUCTS.length, republished: counts }, "catalogue seeded");
 await handle.pool.end();

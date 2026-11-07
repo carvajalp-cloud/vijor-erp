@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import type { INestApplication } from "@nestjs/common";
 import { DB, type Database, OutboxRelay, bootstrapService, loadEnv, outbox } from "@vijor/service-kit";
-import { desc, like } from "drizzle-orm";
+import { desc, eq, like } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -65,9 +65,10 @@ describe("catalogo API", () => {
     expect(row?.subject).toBe("catalogo.plan.actualizado.v1");
     expect((row?.envelope as { payload: { planCode: string } }).payload.planCode).toBe(code);
 
-    // the relay publishes it (JetStream de-duplicates on the event id)
-    const published = await app.get(OutboxRelay).tick();
-    expect(published).toBeGreaterThanOrEqual(1);
+    // the relay publishes it (JetStream de-duplicates on the event id); a running dev service may have relayed it first
+    await app.get(OutboxRelay).tick();
+    const [relayed] = await db.select().from(outbox).where(eq(outbox.id, row!.id));
+    expect(relayed?.publishedAt).not.toBeNull();
 
     // a second PUT with the same price does not open a new version
     await request(app.getHttpServer()).put(`/api/v1/plans/${code}`).send(body).expect(200);

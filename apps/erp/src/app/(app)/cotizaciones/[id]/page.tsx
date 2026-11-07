@@ -1,0 +1,70 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { ActionForm } from "@/components/action-form";
+import { PageHeader, Pill } from "@/components/ui";
+import { sendQuoteAction } from "@/lib/actions";
+import { ApiError, api } from "@/lib/api";
+import { QUOTE_STATUS, dateTime, money } from "@/lib/format";
+
+interface Quote {
+  id: string; number: string; status: string; token: string; subtotal: string; discount: string; itbms: string; total: string; monthlyTotal: string; promoApplied: string | null; validUntil: string; sentAt: string | null; acceptedAt: string | null; pdfKey: string | null;
+  lines: { description: string; qty: number; lineTotal: string; recurring: boolean }[];
+  lead: { id: string; contactName: string; company: string | null; phone: string | null; email: string | null };
+  contract: { id: string; number: string; status: string } | null;
+}
+
+export default async function QuotePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  let q: Quote;
+  try {
+    q = await api<Quote>("ventas", `/quotes/${id}`);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) notFound();
+    throw err;
+  }
+  const site = process.env["PUBLIC_SITE_URL"] ?? "http://localhost:3100";
+  const link = `${site}/cotizacion/${q.id}?token=${q.token}`;
+  return (
+    <div className="space-y-6">
+      <PageHeader title={`Cotización ${q.number}`} subtitle={`${q.lead.company ?? q.lead.contactName} · ${q.lead.phone ?? ""} ${q.lead.email ?? ""}`} actions={<Pill value={q.status} label={QUOTE_STATUS[q.status]} />} />
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="rounded-xl border border-line bg-white p-5 lg:col-span-2">
+          <table className="data"><thead><tr><th>Concepto</th><th>Cant.</th><th>Total</th><th>Cobro</th></tr></thead>
+            <tbody>{q.lines.map((l, i) => (<tr key={i}><td>{l.description}</td><td>{l.qty}</td><td>{money(l.lineTotal)}</td><td>{l.recurring ? "mensual" : "único"}</td></tr>))}</tbody>
+          </table>
+          <dl className="ml-auto mt-4 max-w-xs space-y-1 text-sm">
+            <div className="flex justify-between"><dt>Subtotal</dt><dd>{money(q.subtotal)}</dd></div>
+            {Number(q.discount) > 0 ? <div className="flex justify-between"><dt>Descuento combo</dt><dd>−{money(q.discount)}</dd></div> : null}
+            <div className="flex justify-between"><dt>ITBMS</dt><dd>{money(q.itbms)}</dd></div>
+            <div className="flex justify-between font-bold"><dt>Primer pago</dt><dd>{money(q.total)}</dd></div>
+            <div className="flex justify-between font-bold text-brand-dark"><dt>Mensualidad</dt><dd>{money(q.monthlyTotal)}</dd></div>
+          </dl>
+        </div>
+        <aside className="space-y-4">
+          <div className="rounded-xl border border-line bg-white p-5 text-sm">
+            <p><span className="text-muted">Válida hasta:</span> {dateTime(q.validUntil)}</p>
+            <p><span className="text-muted">Enviada:</span> {dateTime(q.sentAt)}</p>
+            <p><span className="text-muted">Aceptada:</span> {dateTime(q.acceptedAt)}</p>
+            {q.contract ? <p className="mt-2"><span className="text-muted">Contrato:</span> <Link href={`/contratos/${q.contract.id}`} className="text-brand hover:underline">{q.contract.number}</Link> ({q.contract.status})</p> : null}
+            <p className="mt-2"><Link href={`/leads/${q.lead.id}`} className="text-brand hover:underline">Ver lead</Link></p>
+          </div>
+          {q.status === "borrador" || q.status === "enviada" ? (
+            <div className="rounded-xl border border-line bg-white p-5">
+              <ActionForm action={sendQuoteAction} submitLabel={q.status === "borrador" ? "Enviar al cliente" : "Reenviar"}>
+                <input type="hidden" name="id" value={q.id} />
+                <p className="text-sm text-muted">Genera el PDF y manda el enlace por WhatsApp y correo.</p>
+              </ActionForm>
+            </div>
+          ) : null}
+          {q.status !== "borrador" ? (
+            <div className="rounded-xl border border-line bg-white p-5 text-sm">
+              <p className="font-semibold">Enlace público</p>
+              <a href={link} target="_blank" rel="noopener" className="break-all text-brand hover:underline" data-testid="quote-link">{link}</a>
+            </div>
+          ) : null}
+        </aside>
+      </div>
+    </div>
+  );
+}

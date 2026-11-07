@@ -16,3 +16,8 @@ export * from "./health/health.controller.js";
 export * from "./telemetry/otel.js";
 export * from "./kit.module.js";
 export * from "./bootstrap.js";
+export * from "./jobs/jobs.service.js";
+export * from "./storage/storage.service.js";
+export * from "./pdf/pdf.service.js";
+export * from "./auth/keycloak-admin.js";
+export * from "./extras.module.js";

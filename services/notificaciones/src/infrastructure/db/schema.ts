@@ -1,0 +1,96 @@
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+
+// Kit tables (outbox, inbox, webhook_inbox, audit_log) migrate with this module's tables (ADR-0004).
+export * from "@vijor/service-kit/schema";
+
+const common = {
+  tenantId: text("tenant_id").notNull().default("vijor"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  createdBy: text("created_by"),
+  updatedBy: text("updated_by"),
+};
+
+export const templates = pgTable(
+  "templates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    code: text("code").notNull(),
+    channel: text("channel", { enum: ["whatsapp", "email"] }).notNull(),
+    locale: text("locale").notNull().default("es-PA"),
+    subject: text("subject"),
+    body: text("body").notNull(),
+    /** Meta-approved template name for messages outside the 24-hour window (set when the real account is configured). */
+    waTemplateName: text("wa_template_name"),
+    version: integer("version").notNull().default(1),
+    active: boolean("active").notNull().default(true),
+    ...common,
+  },
+  (t) => [uniqueIndex("templates_code_channel_uq").on(t.tenantId, t.code, t.channel)],
+);
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").primaryKey(),
+    channel: text("channel", { enum: ["whatsapp", "email"] }).notNull(),
+    /** Phone (E.164 without +) for WhatsApp, address for email. */
+    waId: text("wa_id").notNull(),
+    profileName: text("profile_name"),
+    accountId: uuid("account_id"),
+    leadId: uuid("lead_id"),
+    openTicketId: uuid("open_ticket_id"),
+    lastInAt: timestamp("last_in_at", { withTimezone: true }),
+    lastOutAt: timestamp("last_out_at", { withTimezone: true }),
+    ...common,
+  },
+  (t) => [uniqueIndex("conversations_channel_waid_uq").on(t.channel, t.waId)],
+);
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").primaryKey(),
+    direction: text("direction", { enum: ["in", "out"] }).notNull(),
+    channel: text("channel", { enum: ["whatsapp", "email"] }).notNull(),
+    toAddr: text("to_addr").notNull(),
+    fromAddr: text("from_addr"),
+    conversationId: uuid("conversation_id").references(() => conversations.id),
+    templateCode: text("template_code"),
+    variables: jsonb("variables"),
+    subject: text("subject"),
+    body: text("body").notNull(),
+    status: text("status", { enum: ["queued", "sent", "delivered", "read", "failed", "received"] }).notNull(),
+    providerId: text("provider_id"),
+    error: text("error"),
+    attempts: integer("attempts").notNull().default(0),
+    correlation: jsonb("correlation").$type<Record<string, string>>().notNull().default({}),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (t) => [index("messages_status_idx").on(t.status, t.at), index("messages_conversation_idx").on(t.conversationId, t.at), uniqueIndex("messages_provider_uq").on(t.providerId)],
+);
+
+/** LEAD_RM: enough of a lead to address it (fed by ventas.lead.*). */
+export const leadRm = pgTable("lead_rm", {
+  leadId: uuid("lead_id").primaryKey(),
+  name: text("name").notNull(),
+  phone: text("phone"),
+  email: text("email"),
+  company: text("company"),
+  stage: text("stage").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** ACCOUNT_RM: enough of a customer to route inbound messages and address outbound ones (fed by clientes.*). */
+export const accountRm = pgTable("account_rm", {
+  accountId: uuid("account_id").primaryKey(),
+  company: text("company").notNull(),
+  whatsapp: text("whatsapp"),
+  billingEmail: text("billing_email"),
+  contacts: jsonb("contacts").notNull().default([]),
+  status: text("status").notNull().default("activo"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const notificacionesSchema = { templates, conversations, messages, leadRm, accountRm };

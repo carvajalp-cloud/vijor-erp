@@ -2,19 +2,29 @@ import { fileURLToPath } from "node:url";
 
 import { Module } from "@nestjs/common";
 import { ThrottlerModule } from "@nestjs/throttler";
-import { ServiceKitModule, loadEnv } from "@vijor/service-kit";
+import { ServiceExtrasModule, ServiceKitModule, loadEnv, pdfEnvSchema, storageEnvSchema } from "@vijor/service-kit";
 import { z } from "zod";
 
+import { CatalogRmService } from "./application/catalog-rm.service.js";
+import { ContractsService } from "./application/contracts.service.js";
 import { LeadsService } from "./application/leads.service.js";
+import { PipelineService } from "./application/pipeline.service.js";
+import { QuotesService } from "./application/quotes.service.js";
+import { CatalogoConsumer } from "./events/catalogo.consumer.js";
+import { PipelineConsumer } from "./events/clientes.consumer.js";
 import { MesaConsumer } from "./events/mesa.consumer.js";
-import { LeadsController } from "./http/leads.controller.js";
 import { PublicController } from "./http/public.controller.js";
+import { SalesController } from "./http/sales.controller.js";
 import * as schema from "./infrastructure/db/index.js";
 import { TurnstileService } from "./infrastructure/turnstile.js";
 
 export const env = loadEnv({
   TURNSTILE_SECRET: z.string().min(1).optional(),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(10),
+  /** Where the public quote/contract pages live (apps/web). */
+  PUBLIC_SITE_URL: z.string().url().default("http://localhost:3100"),
+  ...storageEnvSchema,
+  ...pdfEnvSchema,
 });
 if (!env.TURNSTILE_SECRET && env.ENV_NAME !== "dev" && env.ENV_NAME !== "test") {
   throw new Error("TURNSTILE_SECRET is required outside dev/test (public forms)");
@@ -23,9 +33,10 @@ if (!env.TURNSTILE_SECRET && env.ENV_NAME !== "dev" && env.ENV_NAME !== "test") 
 @Module({
   imports: [
     ServiceKitModule.forRoot({ env, schema, migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) }),
+    ServiceExtrasModule.with({ storage: true, pdf: true }),
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: env.THROTTLE_LIMIT }] }),
   ],
-  controllers: [PublicController, LeadsController],
-  providers: [LeadsService, TurnstileService, MesaConsumer],
+  controllers: [PublicController, SalesController],
+  providers: [LeadsService, PipelineService, CatalogRmService, QuotesService, ContractsService, TurnstileService, MesaConsumer, CatalogoConsumer, PipelineConsumer],
 })
 export class AppModule {}

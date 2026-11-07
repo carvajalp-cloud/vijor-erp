@@ -62,3 +62,79 @@ export const listLeadsQuery = z
     limit: z.coerce.number().int().min(1).max(200).default(50),
   })
   .strict();
+
+// ── Phase 2: pipeline, quotes, contracts, signature ───────────────────────────
+
+export const manualLeadBody = z
+  .object({
+    name: z.string().trim().min(2).max(120),
+    company: z.string().trim().max(160).optional(),
+    phone: z.string().trim().max(40).optional(),
+    email: z.string().trim().toLowerCase().max(160).optional(),
+    need: z.enum(["internet", "soporte", "combo", "otros"]).default("otros"),
+    source: z.enum(["whatsapp", "email", "manual"]).default("manual"),
+    message: z.string().trim().max(2000).optional(),
+    users: z.number().int().min(1).max(500).optional(),
+  })
+  .strict()
+  .refine((b) => !!b.email || !!b.phone, { message: "phone or email is required", path: ["phone"] });
+export type ManualLeadBody = z.infer<typeof manualLeadBody>;
+
+export const updateLeadBody = z
+  .object({
+    stage: z.enum(["nuevo", "visita", "cotizado", "contrato", "ganado", "perdido"]).optional(),
+    ownerId: z.string().max(120).nullable().optional(),
+    lostReason: z.string().trim().max(500).optional(),
+    company: z.string().trim().max(160).optional(),
+    contactName: z.string().trim().min(2).max(120).optional(),
+    phone: z.string().trim().max(40).optional(),
+    email: z.string().trim().toLowerCase().max(160).optional(),
+  })
+  .strict();
+export type UpdateLeadBody = z.infer<typeof updateLeadBody>;
+
+export const noteBody = z.object({ text: z.string().trim().min(1).max(2000) }).strict();
+
+export const quoteRequestBody = z
+  .object({
+    supportPlanCode: z.string().trim().max(40).optional(),
+    users: z.number().int().min(1).max(500).optional(),
+    internetSites: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
+    addons: z.array(z.object({ code: z.string().trim().min(1).max(40), qty: z.number().int().min(1).max(500) })).max(20).optional(),
+    includeInstallation: z.boolean().default(true),
+    validDays: z.number().int().min(1).max(90).optional(),
+    notes: z.string().trim().max(1000).optional(),
+  })
+  .strict()
+  .refine((b) => !!b.supportPlanCode || (b.internetSites?.length ?? 0) > 0, { message: "a support plan or at least one internet site is required", path: ["supportPlanCode"] });
+export type QuoteRequestBody = z.infer<typeof quoteRequestBody>;
+
+export const acceptQuoteBody = z
+  .object({
+    company: z.string().trim().min(2).max(160),
+    ruc: z.string().trim().min(3).max(40),
+    dv: z.string().trim().min(1).max(4),
+    legalRepresentative: z.string().trim().min(2).max(120),
+    billingEmail: z.string().trim().toLowerCase().email().max(160),
+    whatsapp: z.string().trim().min(6).max(40),
+    sites: z.array(z.object({ name: z.string().trim().min(1).max(120), address: z.string().trim().min(6).max(300) })).min(1).max(50),
+    contacts: z
+      .array(z.object({ name: z.string().trim().min(2).max(120), role: z.string().trim().max(80).optional(), phone: z.string().trim().max(40).optional(), email: z.string().trim().toLowerCase().email().max(160).optional(), portalAccess: z.boolean().default(true) }))
+      .max(10)
+      .optional(),
+    consent: z.literal(true),
+    website: z.string().max(200).optional(),
+    turnstileToken: z.string().max(4000).optional(),
+  })
+  .strict();
+export type AcceptQuoteBody = z.infer<typeof acceptQuoteBody>;
+
+export const otpRequestBody = z.object({ channel: z.enum(["whatsapp", "email"]).default("whatsapp") }).strict();
+export const signBody = z
+  .object({
+    code: z.string().regex(/^\d{6}$/),
+    signerName: z.string().trim().min(2).max(120),
+    accepted: z.literal(true),
+  })
+  .strict();
+export type SignBody = z.infer<typeof signBody>;

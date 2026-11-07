@@ -25,6 +25,10 @@ coverage/
 infra/**/data/
 *.log
 
+# playwright output (written by the e2e container; Lighthouse reports under docs/reports are kept)
+test-results/
+playwright-report/
+
 # OS
 .DS_Store
 Thumbs.db

@@ -5,6 +5,10 @@ const bool = z
   .default("false")
   .transform((v) => v === "true");
 
+/** `.env.example` files ship empty values (`SMTP_URL=`); an empty string means "not set". */
+export const optionalString = () => z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional());
+export const optionalUrl = () => z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional());
+
 /** Variables every service has. Fails fast at boot; never logs values. */
 export const baseEnvSchema = z.object({
   SERVICE_NAME: z.string().min(1),
@@ -13,12 +17,12 @@ export const baseEnvSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   DATABASE_URL: z.string().startsWith("postgres"),
   NATS_URL: z.string().min(1).default("nats://localhost:4222"),
-  REDIS_URL: z.string().min(1).optional(),
-  KEYCLOAK_ISSUER: z.string().url().optional(),
-  KEYCLOAK_JWKS_URL: z.string().url().optional(),
+  REDIS_URL: optionalString(),
+  KEYCLOAK_ISSUER: optionalUrl(),
+  KEYCLOAK_JWKS_URL: optionalUrl(),
   /** Only honoured when ENV_NAME is dev or test: every request is an `admin` dev user. */
   AUTH_DISABLED: bool,
-  OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url().optional(),
+  OTEL_EXPORTER_OTLP_ENDPOINT: optionalUrl(),
   LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error"]).default("info"),
 });
 export type BaseEnv = z.infer<typeof baseEnvSchema>;

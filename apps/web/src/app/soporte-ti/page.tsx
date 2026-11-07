@@ -33,14 +33,14 @@ export default async function SupportPage() {
   conditions.push(s.conditions.hours);
   if (on("garantia_primer_mes")) conditions.push(s.conditions.guarantee);
   conditions.push(s.conditions.coverage);
-  if (on("confidencialidad")) conditions.push(s.conditions.nda);
+  if (on("confidencialidad_nda")) conditions.push(s.conditions.nda);
 
   const faq = [
     s.faq.items.computers,
     ...(on("internet_lo_resolvemos") ? [s.faq.items.internetDown] : []),
     ...(on("contrato_12_meses") && on("garantia_primer_mes") ? [s.faq.items.cancel] : []),
     s.faq.items.outside,
-    ...(on("confidencialidad") ? [s.faq.items.security] : []),
+    ...(on("confidencialidad_nda") && on("confidencialidad_bitacora") ? [s.faq.items.security] : []),
   ];
 
   return (

@@ -44,7 +44,7 @@
       "redirectUris": ["${ERP_URL}/*"],
       "webOrigins": ["${ERP_URL}"],
       "attributes": { "pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "${ERP_URL}/*" },
-      "defaultClientScopes": ["openid", "profile", "email", "roles", "web-origins", "vijor-account"],
+      "defaultClientScopes": ["basic", "profile", "email", "roles", "web-origins", "acr"],
       "fullScopeAllowed": true
     },
     {
@@ -61,7 +61,7 @@
       "redirectUris": ["${PORTAL_URL}/*"],
       "webOrigins": ["${PORTAL_URL}"],
       "attributes": { "pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "${PORTAL_URL}/*" },
-      "defaultClientScopes": ["openid", "profile", "email", "roles", "web-origins", "vijor-account"],
+      "defaultClientScopes": ["basic", "profile", "email", "roles", "web-origins", "acr"],
       "fullScopeAllowed": true
     },
     {
@@ -78,7 +78,7 @@
       "redirectUris": ["${TECNICO_URL}/*"],
       "webOrigins": ["${TECNICO_URL}"],
       "attributes": { "pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "${TECNICO_URL}/*" },
-      "defaultClientScopes": ["openid", "profile", "email", "roles", "web-origins", "vijor-account"],
+      "defaultClientScopes": ["basic", "profile", "email", "roles", "web-origins", "acr"],
       "fullScopeAllowed": true
     },
     {
@@ -95,43 +95,9 @@
       "fullScopeAllowed": false
     }
   ],
-  "clientScopes": [
-    {
-      "name": "vijor-account",
-      "description": "Vijor: accountId del cliente y roles del realm en el token",
-      "protocol": "openid-connect",
-      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" },
-      "protocolMappers": [
-        {
-          "name": "accountId",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-attribute-mapper",
-          "consentRequired": false,
-          "config": {
-            "user.attribute": "accountId",
-            "claim.name": "accountId",
-            "jsonType.label": "String",
-            "id.token.claim": "true",
-            "access.token.claim": "true",
-            "userinfo.token.claim": "true"
-          }
-        },
-        {
-          "name": "realm roles",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-realm-role-mapper",
-          "consentRequired": false,
-          "config": {
-            "multivalued": "true",
-            "claim.name": "roles",
-            "jsonType.label": "String",
-            "id.token.claim": "true",
-            "access.token.claim": "true"
-          }
-        }
-      ]
-    }
-  ],
+  "clientScopeMappings": {
+    "realm-management": [{ "client": "clientes-service", "roles": ["manage-users", "view-users", "query-users", "view-realm"] }]
+  },
   "requiredActions": [
     { "alias": "CONFIGURE_TOTP", "name": "Configure OTP", "providerId": "CONFIGURE_TOTP", "enabled": true, "defaultAction": false, "priority": 10 },
     { "alias": "UPDATE_PASSWORD", "name": "Update Password", "providerId": "UPDATE_PASSWORD", "enabled": true, "defaultAction": false, "priority": 30 },

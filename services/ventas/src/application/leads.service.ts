@@ -190,7 +190,13 @@ export class LeadsService {
   async getLead(id: string) {
     const lead = await this.db.query.leads.findFirst({
       where: eq(schema.leads.id, id),
-      with: { events: { orderBy: [asc(schema.leadEvents.at)] }, visitRequests: true },
+      with: {
+        events: { orderBy: [asc(schema.leadEvents.at)] },
+        visitRequests: true,
+        // the ERP lead page lists them; keep the payload small (no lines, no PDF keys, no tokens)
+        quotes: { columns: { id: true, number: true, status: true, monthlyTotal: true, validUntil: true, createdAt: true }, orderBy: [desc(schema.quotes.createdAt)] },
+        contracts: { columns: { id: true, number: true, status: true, signedAt: true, createdAt: true }, orderBy: [desc(schema.contracts.createdAt)] },
+      },
     });
     if (!lead) throw new NotFoundException(`lead ${id} not found`);
     return lead;

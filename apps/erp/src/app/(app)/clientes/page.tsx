@@ -1,0 +1,33 @@
+import Link from "next/link";
+
+import { Empty, PageHeader, Pill } from "@/components/ui";
+import { tryApi } from "@/lib/api";
+import { CONTRACT_STATUS, dateTime, money } from "@/lib/format";
+
+interface Account { id: string; company: string; ruc: string; dv: string; status: string; billingEmail: string; whatsapp: string; createdAt: string; contracts: { id: string; kind: string; planName: string; users: number; status: string; endAt: string; monthlyTotal: string }[] }
+
+export default async function AccountsPage() {
+  const accounts = await tryApi<Account[]>("clientes", "/accounts", []);
+  return (
+    <div>
+      <PageHeader title="Clientes" subtitle="Se crean solos al firmar el contrato (módulo clientes)" />
+      {accounts.length === 0 ? <Empty text="Todavía no hay clientes. El primero aparece cuando alguien firma un contrato." /> : (
+        <table className="data" data-testid="accounts-table">
+          <thead><tr><th>Empresa</th><th>RUC</th><th>Contratos</th><th>Mensualidad</th><th>Estado</th><th>Desde</th></tr></thead>
+          <tbody>
+            {accounts.map((a) => (
+              <tr key={a.id}>
+                <td><Link href={`/clientes/${a.id}`} className="font-medium text-brand hover:underline">{a.company}</Link><span className="block text-xs text-muted">{a.whatsapp} · {a.billingEmail}</span></td>
+                <td>{a.ruc} DV {a.dv}</td>
+                <td>{a.contracts.map((c) => (<span key={c.id} className="mr-2 inline-block">{c.planName}{c.users ? ` (${c.users})` : ""} <Pill value={c.status} label={CONTRACT_STATUS[c.status]} /></span>))}</td>
+                <td>{money(a.contracts.filter((c) => c.status !== "cancelado").reduce((s, c) => s + Number(c.monthlyTotal), 0).toFixed(2))}</td>
+                <td><Pill value={a.status} label={CONTRACT_STATUS[a.status] ?? a.status} /></td>
+                <td>{dateTime(a.createdAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}

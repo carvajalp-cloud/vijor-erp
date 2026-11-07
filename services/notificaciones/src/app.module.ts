@@ -1,0 +1,23 @@
+import { fileURLToPath } from "node:url";
+
+import { Module } from "@nestjs/common";
+import { ServiceExtrasModule, ServiceKitModule, loadEnv } from "@vijor/service-kit";
+
+import { NotifyService } from "./application/notify.service.js";
+import { Consumers } from "./events/consumers.js";
+import { MessagesController } from "./http/messages.controller.js";
+import { WebhooksController } from "./http/webhooks.controller.js";
+import { EmailAdapter, WhatsappAdapter, notificacionesEnvSchema } from "./infrastructure/adapters.js";
+import * as schema from "./infrastructure/db/index.js";
+
+export const env = loadEnv({ ...notificacionesEnvSchema });
+if ((env.WHATSAPP_MODE === "simulated" || env.EMAIL_MODE === "simulated") && env.ENV_NAME !== "dev" && env.ENV_NAME !== "test" && env.ENV_NAME !== "staging") {
+  throw new Error("simulated adapters are not allowed in prod");
+}
+
+@Module({
+  imports: [ServiceKitModule.forRoot({ env, schema, migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) }), ServiceExtrasModule.with({ jobs: true })],
+  controllers: [WebhooksController, MessagesController],
+  providers: [WhatsappAdapter, EmailAdapter, NotifyService, Consumers],
+})
+export class AppModule {}
