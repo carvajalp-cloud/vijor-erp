@@ -2,15 +2,19 @@ import { Body, Controller, Get, Inject, Param, Put, Query } from "@nestjs/common
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { type AuthUser, CurrentUser, Public, Roles, ZodValidationPipe } from "@vijor/service-kit";
 
+import { AddonsService } from "../application/addons.service.js";
 import { PlansService } from "../application/plans.service.js";
 import { ProductsService } from "../application/products.service.js";
 
 import {
+  addonCodeParam,
   flagKeyParam,
   planCodeParam,
   productCategoryQuery,
   productSlugParam,
   setFlagBody,
+  upsertAddonBody,
+  type UpsertAddonBody,
   upsertPlanBody,
   type UpsertPlanBody,
   upsertProductBody,
@@ -23,6 +27,7 @@ export class CatalogoController {
   constructor(
     @Inject(PlansService) private readonly plans: PlansService,
     @Inject(ProductsService) private readonly products: ProductsService,
+    @Inject(AddonsService) private readonly addons: AddonsService,
   ) {}
 
   @Public()
@@ -82,12 +87,36 @@ export class CatalogoController {
     @Body(new ZodValidationPipe(upsertPlanBody)) body: UpsertPlanBody,
     @CurrentUser() user: AuthUser | undefined,
   ) {
-    const { effectiveFrom, itbmsRate, ...rest } = body;
+    const { effectiveFrom, itbmsRate, description, ...rest } = body;
     return this.plans.upsertPlan(
       code,
-      { ...rest, ...(itbmsRate !== undefined ? { itbmsRate } : {}), ...(effectiveFrom !== undefined ? { effectiveFrom } : {}) },
+      {
+        ...rest,
+        ...(itbmsRate !== undefined ? { itbmsRate } : {}),
+        ...(effectiveFrom !== undefined ? { effectiveFrom } : {}),
+        ...(description !== undefined ? { description } : {}),
+      },
       user,
     );
+  }
+
+  @Public()
+  @Get("addons")
+  @ApiOperation({ summary: "Active add-ons with the price in force and their billing (mensual | unico) — public: the site and the quoter read this" })
+  listAddons() {
+    return this.addons.listAddons();
+  }
+
+  @ApiBearerAuth()
+  @Roles("admin")
+  @Put("addons/:code")
+  @ApiOperation({ summary: "Create or update an add-on; a price change opens a new price version from now and emits catalogo.addon.actualizado" })
+  upsertAddon(
+    @Param("code", new ZodValidationPipe(addonCodeParam)) code: string,
+    @Body(new ZodValidationPipe(upsertAddonBody)) body: UpsertAddonBody,
+    @CurrentUser() user: AuthUser | undefined,
+  ) {
+    return this.addons.upsertAddon(code, body, user);
   }
 
   @Public()

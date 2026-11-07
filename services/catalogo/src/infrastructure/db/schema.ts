@@ -18,6 +18,8 @@ export const plans = pgTable(
     code: text("code").notNull(),
     type: text("type", { enum: ["soporte", "internet"] }).notNull(),
     name: text("name").notNull(),
+    /** A1: commercial definition shown in the ERP and the API (site copy stays in es-PA.json). */
+    description: text("description"),
     maxUsers: integer("max_users").notNull().default(0),
     visitsIncluded: integer("visits_included").notNull().default(0),
     recommended: boolean("recommended").notNull().default(false),
@@ -52,11 +54,31 @@ export const addons = pgTable(
     code: text("code").notNull(),
     name: text("name").notNull(),
     price: numeric("price", { precision: 12, scale: 2 }).notNull(),
+    /** A1: mensual = recurring line; unico = one-time line (e.g. visita_adicional). */
+    billing: text("billing", { enum: ["mensual", "unico"] }).notNull().default("mensual"),
     currency: text("currency").notNull().default("USD"),
     active: boolean("active").notNull().default(true),
     ...common,
   },
   (t) => [uniqueIndex("addons_tenant_code_uq").on(t.tenantId, t.code)],
+);
+
+/** A1 (D4): add-on price history, same shape as plan_prices; never rewritten. `addons.price` mirrors the open version. */
+export const addonPrices = pgTable(
+  "addon_prices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    addonId: uuid("addon_id")
+      .notNull()
+      .references(() => addons.id, { onDelete: "cascade" }),
+    price: numeric("price", { precision: 12, scale: 2 }).notNull(),
+    currency: text("currency").notNull().default("USD"),
+    effectiveFrom: timestamp("effective_from", { withTimezone: true }).notNull(),
+    effectiveTo: timestamp("effective_to", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdBy: text("created_by"),
+  },
+  (t) => [index("addon_prices_addon_from_idx").on(t.addonId, t.effectiveFrom)],
 );
 
 export const promotions = pgTable(
@@ -126,4 +148,4 @@ export const products = pgTable(
   (t) => [uniqueIndex("products_tenant_slug_uq").on(t.tenantId, t.slug), index("products_category_idx").on(t.category, t.sortOrder)],
 );
 
-export const catalogoSchema = { plans, planPrices, addons, promotions, discountRules, contentFlags, products };
+export const catalogoSchema = { plans, planPrices, addons, addonPrices, promotions, discountRules, contentFlags, products };

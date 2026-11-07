@@ -13,9 +13,23 @@ export const upsertPlanBody = z
     active: z.boolean().default(true),
     itbmsRate: z.string().regex(/^\d\.\d{2,4}$/).optional(),
     effectiveFrom: z.coerce.date().optional(),
+    // A1 (D6): omitted = unchanged, null clears
+    description: z.string().trim().max(500).nullable().optional(),
   })
   .strict();
 export type UpsertPlanBody = z.infer<typeof upsertPlanBody>;
+
+// A1 (D4, D5): add-ons. No effectiveFrom: a new add-on price is in force from the moment it is saved (D1, B-7).
+export const addonCodeParam = z.string().regex(/^[a-z0-9_]{2,40}$/);
+export const upsertAddonBody = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    price: z.string().regex(/^\d+\.\d{2}$/, "price must be a decimal string with 2 dp"),
+    billing: z.enum(["mensual", "unico"]),
+    active: z.boolean().default(true),
+  })
+  .strict();
+export type UpsertAddonBody = z.infer<typeof upsertAddonBody>;
 
 export const flagKeyParam = z.string().regex(/^[a-z0-9_]{2,60}$/);
 export const setFlagBody = z.object({ implemented: z.boolean() }).strict();

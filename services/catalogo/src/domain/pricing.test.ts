@@ -19,6 +19,14 @@ describe("priceAt", () => {
   it("returns null before any version exists", () => {
     expect(priceAt(versions, d("2025-12-31T00:00:00Z"))).toBeNull();
   });
+  it("A1: works the same over an add-on history (closed 15.00, open 20.00)", () => {
+    const addon = [
+      { price: "15.00", effectiveFrom: d("2026-11-01T00:00:00Z"), effectiveTo: d("2026-11-20T00:00:00Z") },
+      { price: "20.00", effectiveFrom: d("2026-11-20T00:00:00Z"), effectiveTo: null },
+    ];
+    expect(priceAt(addon, d("2026-11-19T00:00:00Z"))).toBe("15.00");
+    expect(priceAt(addon, d("2026-11-20T00:00:00Z"))).toBe("20.00");
+  });
 });
 
 describe("promotion: free installation for the first customers", () => {
@@ -38,15 +46,17 @@ describe("promotion: free installation for the first customers", () => {
 
 describe("tax and fees", () => {
   it("ITBMS 7 % rounds half-up to the cent", () => {
-    expect(tax("300.00", "0.07")).toBe("21.00");
+    expect(tax("375.00", "0.07")).toBe("26.25");
+    expect(tax("550.00", "0.07")).toBe("38.50");
     expect(tax("150.00", "0.07")).toBe("10.50");
     expect(tax("79.00", "0.07")).toBe("5.53");
     expect(tax("0.05", "0.07")).toBe("0.00");
     expect(tax("0.10", "0.07")).toBe("0.01");
   });
-  it("monthly support fee adds $15 per user above the plan", () => {
-    expect(monthlySupportFee("300.00", 15, 15, "15.00")).toBe("300.00");
-    expect(monthlySupportFee("300.00", 15, 18, "15.00")).toBe("345.00");
-    expect(monthlySupportFee("150.00", 5, 3, "15.00")).toBe("150.00");
+  it("monthly support fee adds the add-on price per user above the plan", () => {
+    expect(monthlySupportFee("375.00", 15, 15, "20.00")).toBe("375.00");
+    expect(monthlySupportFee("375.00", 15, 18, "20.00")).toBe("435.00");
+    expect(monthlySupportFee("150.00", 5, 3, "20.00")).toBe("150.00");
+    expect(monthlySupportFee("550.00", 25, 27, "20.00")).toBe("590.00");
   });
 });

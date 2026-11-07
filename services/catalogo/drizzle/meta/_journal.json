@@ -15,6 +15,13 @@
       "when": 1794000353110,
       "tag": "0001_normal_the_liberteens",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794070827992,
+      "tag": "0002_dizzy_roxanne_simpson",
+      "breakpoints": true
     }
   ]
 }

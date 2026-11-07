@@ -3,7 +3,7 @@ import "reflect-metadata";
 import { fileURLToPath } from "node:url";
 
 import { OutboxWriter, createDatabase, createLogger, loadEnv, runMigrations } from "@vijor/service-kit";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { republishAll } from "./application/republish.js";
 import * as schema from "./infrastructure/db/index.js";
@@ -20,11 +20,31 @@ await runMigrations(handle, fileURLToPath(new URL("../drizzle", import.meta.url)
 const db = handle.db;
 const now = new Date();
 
-const PLANS = [
+// Amendment A1 (2026-11-07): prices v2 as new versions from the moment this seed runs (D1); Conecta = management of the
+// customer's own link, never internet resale (D6, D7).
+const LEGACY_CONECTA_NAME = "Conecta — internet gestionado (por sede, enlace aparte)";
+const CONECTA_DESCRIPTION =
+  "Gestión del enlace de internet del cliente, por sede: router o firewall y punto de acceso wifi en comodato, monitoreo del enlace y gestión de reclamos ante el proveedor de internet. El servicio de internet lo contrata y lo paga el cliente directamente a su proveedor; Vijor Networks no lo vende ni lo factura.";
+
+const PLANS: readonly {
+  code: string;
+  type: "soporte" | "internet";
+  name: string;
+  description?: string;
+  price: string;
+  maxUsers: number;
+  visitsIncluded: number;
+  recommended: boolean;
+}[] = [
   { code: "basico", type: "soporte", name: "Básico", price: "150.00", maxUsers: 5, visitsIncluded: 1, recommended: false },
-  { code: "negocio", type: "soporte", name: "Negocio", price: "300.00", maxUsers: 15, visitsIncluded: 1, recommended: true },
-  { code: "empresa", type: "soporte", name: "Empresa", price: "450.00", maxUsers: 25, visitsIncluded: 2, recommended: false },
-  { code: "conecta", type: "internet", name: "Conecta — internet gestionado (por sede, enlace aparte)", price: "79.00", maxUsers: 0, visitsIncluded: 0, recommended: false },
+  { code: "negocio", type: "soporte", name: "Negocio", price: "375.00", maxUsers: 15, visitsIncluded: 1, recommended: true },
+  { code: "empresa", type: "soporte", name: "Empresa", price: "550.00", maxUsers: 25, visitsIncluded: 2, recommended: false },
+  { code: "conecta", type: "internet", name: "Conecta: gestión de enlace por sede", description: CONECTA_DESCRIPTION, price: "79.00", maxUsers: 0, visitsIncluded: 0, recommended: false },
+];
+
+const ADDONS = [
+  { code: "usuario_adicional", name: "Usuario adicional", price: "20.00", billing: "mensual" },
+  { code: "visita_adicional", name: "Visita adicional en sitio", price: "40.00", billing: "unico" },
 ] as const;
 
 for (const p of PLANS) {
@@ -33,9 +53,25 @@ for (const p of PLANS) {
   if (!planId) {
     const [row] = await db
       .insert(schema.plans)
-      .values({ code: p.code, type: p.type, name: p.name, maxUsers: p.maxUsers, visitsIncluded: p.visitsIncluded, recommended: p.recommended, createdBy: "seed", updatedBy: "seed" })
+      .values({
+        code: p.code,
+        type: p.type,
+        name: p.name,
+        description: p.description ?? null,
+        maxUsers: p.maxUsers,
+        visitsIncluded: p.visitsIncluded,
+        recommended: p.recommended,
+        createdBy: "seed",
+        updatedBy: "seed",
+      })
       .returning({ id: schema.plans.id });
     planId = row!.id;
+  } else if (p.code === "conecta" && existing?.name === LEGACY_CONECTA_NAME) {
+    // A1: one-time upgrade guarded by the legacy name, so a later owner edit is never overwritten
+    await db
+      .update(schema.plans)
+      .set({ name: p.name, description: p.description ?? null, updatedAt: now, updatedBy: "seed" })
+      .where(eq(schema.plans.id, planId));
   }
   const current = existing?.prices.find((v) => v.effectiveTo === null);
   if (!current || Number(current.price).toFixed(2) !== p.price) {
@@ -44,10 +80,36 @@ for (const p of PLANS) {
   }
 }
 
-await db
-  .insert(schema.addons)
-  .values({ code: "usuario_adicional", name: "Usuario adicional", price: "15.00", createdBy: "seed", updatedBy: "seed" })
-  .onConflictDoNothing();
+// A1 (D4, D5): add-ons with price history and billing. An add-on without any version gets one back-filled from its
+// stored price and creation time; then a different seed price closes it at "now" and opens a new version.
+for (const a of ADDONS) {
+  await db
+    .insert(schema.addons)
+    .values({ code: a.code, name: a.name, price: a.price, billing: a.billing, createdBy: "seed", updatedBy: "seed" })
+    .onConflictDoNothing();
+  const row = await db.query.addons.findFirst({ where: eq(schema.addons.code, a.code), with: { prices: true } });
+  if (!row) continue;
+  let open = row.prices.find((v) => v.effectiveTo === null);
+  if (row.prices.length === 0) {
+    const [first] = await db
+      .insert(schema.addonPrices)
+      .values({ addonId: row.id, price: row.price, effectiveFrom: row.createdAt, createdBy: "seed" })
+      .returning();
+    open = first;
+  }
+  if (!open || Number(open.price).toFixed(2) !== a.price) {
+    await db
+      .update(schema.addonPrices)
+      .set({ effectiveTo: now })
+      .where(and(eq(schema.addonPrices.addonId, row.id), isNull(schema.addonPrices.effectiveTo)));
+    await db.insert(schema.addonPrices).values({ addonId: row.id, price: a.price, effectiveFrom: now, createdBy: "seed" });
+    await db.update(schema.addons).set({ price: a.price, updatedAt: now, updatedBy: "seed" }).where(eq(schema.addons.id, row.id));
+  }
+  // billing of an existing row changes only from the column default to the seed's "unico", never otherwise
+  if (row.billing === "mensual" && a.billing === "unico") {
+    await db.update(schema.addons).set({ billing: "unico", updatedAt: now, updatedBy: "seed" }).where(eq(schema.addons.id, row.id));
+  }
+}
 
 await db
   .insert(schema.promotions)
@@ -83,6 +145,13 @@ const FLAGS: [string, string][] = [
   ["confidencialidad_nda", "ventas"],
   ["confidencialidad_bitacora", "monitoreo"],
   ["un_solo_responsable", "mesa"],
+  // Amendment A1 (2026-11-07): new promises, OFF until their controls exist (CONTRACT A1 §0.4)
+  ["precio_congelado_12m", "facturacion"],
+  ["salida_por_sla", "facturacion"],
+  ["respaldo_probado_mensual", "monitoreo"],
+  ["aviso_incidentes_seguridad", "mesa"],
+  ["visita_adicional_cotizada", "ventas"],
+  ["mfa_cuentas", "portal"],
 ];
 // Phase 2 split the confidentiality promise in two controls (NDA now, access log in Phase 5).
 await db.delete(schema.contentFlags).where(eq(schema.contentFlags.key, "confidencialidad"));
@@ -120,5 +189,5 @@ await db
 
 // Phase 2: every entity leaves as an event so read models (ventas, web) can be built from the stream.
 const counts = await db.transaction((tx) => republishAll(tx, new OutboxWriter(env)));
-log.info({ plans: PLANS.length, flags: FLAGS.length + 1, products: PRODUCTS.length, republished: counts }, "catalogue seeded");
+log.info({ plans: PLANS.length, addons: ADDONS.length, flags: FLAGS.length + 1, products: PRODUCTS.length, republished: counts }, "catalogue seeded");
 await handle.pool.end();

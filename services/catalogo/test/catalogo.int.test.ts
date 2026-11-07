@@ -5,7 +5,7 @@ import { and, eq, gte, isNull, like } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { plans, products } from "../src/infrastructure/db/schema.js";
+import { addonPrices, addons, plans, products } from "../src/infrastructure/db/schema.js";
 
 /**
  * Integration test against the dev stack (Postgres + NATS from docker compose).
@@ -38,8 +38,9 @@ afterAll(async () => {
   const db = app.get<Database<Record<string, unknown>>>(DB);
   // N31: nothing else this run wrote leaves through the relay when the service restarts
   await db.update(outbox).set({ publishedAt: new Date() }).where(and(isNull(outbox.publishedAt), gte(outbox.occurredAt, testStart)));
-  // the suite shares the dev database: leave no test plans behind (prices cascade)
+  // the suite shares the dev database: leave no test plans or add-ons behind (price versions cascade)
   await db.delete(plans).where(like(plans.code, "test\\_%"));
+  await db.delete(addons).where(like(addons.code, "test\\_%"));
   await app.close();
 });
 
@@ -58,7 +59,7 @@ describe("catalogo API", () => {
   it("PUT /api/v1/plans/:code validates with Zod and answers problem+json", async () => {
     const res = await request(app.getHttpServer())
       .put("/api/v1/plans/negocio")
-      .send({ type: "soporte", name: "Negocio", price: "300", maxUsers: 15, visitsIncluded: 2 })
+      .send({ type: "soporte", name: "Negocio", price: "375", maxUsers: 15, visitsIncluded: 1 })
       .expect(400);
     expect(res.headers["content-type"]).toMatch(/application\/problem\+json/);
     expect(res.body.errors[0].path).toBe("price");
@@ -111,5 +112,81 @@ describe("catalogo API", () => {
   it("OpenAPI is served for the SDK generator", async () => {
     const res = await request(app.getHttpServer()).get("/api/v1/openapi.json").expect(200);
     expect(res.body.paths["/api/v1/plans"]).toBeDefined();
+    expect(res.body.paths["/api/v1/addons"]).toBeDefined();
+    expect(res.body.paths["/api/v1/addons/{code}"]).toBeDefined();
+  });
+});
+
+/**
+ * Amendment A1 (CONTRACT A1 §2.7): versioned add-on prices with billing, plan description.
+ * The test add-on is never relayed (the running service is stopped and afterAll marks the rows published),
+ * so it never reaches ventas' read model; afterAll deletes it.
+ */
+describe("A1 add-ons and plan description", () => {
+  const addonCode = `test_extra_${Date.now().toString(36)}`;
+  const versionsOf = async (code: string) => {
+    const db = app.get<Database<Record<string, unknown>>>(DB);
+    const [row] = await db.select().from(addons).where(eq(addons.code, code));
+    const versions = row ? await db.select().from(addonPrices).where(eq(addonPrices.addonId, row.id)) : [];
+    return { row, versions: versions.sort((a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime()) };
+  };
+
+  it("A1-1 PUT /addons/:code creates a one-time add-on, GET /addons lists it, the outbox row carries billing", async () => {
+    const res = await request(app.getHttpServer())
+      .put(`/api/v1/addons/${addonCode}`)
+      .send({ name: "TEST Visita", price: "40.00", billing: "unico" })
+      .expect(200);
+    expect(res.body).toEqual({ code: addonCode, name: "TEST Visita", price: "40.00", currency: "USD", billing: "unico", active: true });
+
+    const list = await request(app.getHttpServer()).get("/api/v1/addons").expect(200);
+    expect(list.body.find((a: { code: string }) => a.code === addonCode)).toMatchObject({ price: "40.00", billing: "unico" });
+
+    const written = await rowsOf(
+      "catalogo.addon.actualizado.v1",
+      (p) => p["addonCode"] === addonCode && (p["price"] as { amount: string }).amount === "40.00" && p["billing"] === "unico",
+    );
+    expect(written).toHaveLength(1);
+    const payload = (written[0]!.envelope as { payload: { effectiveFrom?: string } }).payload;
+    expect(Number.isNaN(Date.parse(payload.effectiveFrom ?? ""))).toBe(false);
+  });
+
+  it("A1-2 a new price opens a version and closes the previous one; the same price adds none", async () => {
+    await request(app.getHttpServer()).put(`/api/v1/addons/${addonCode}`).send({ name: "TEST Visita", price: "45.00", billing: "unico" }).expect(200);
+    const first = await versionsOf(addonCode);
+    expect(first.versions).toHaveLength(2);
+    expect(Number(first.versions[0]!.price).toFixed(2)).toBe("40.00");
+    expect(first.versions[0]!.effectiveTo).not.toBeNull();
+    expect(Number(first.versions[1]!.price).toFixed(2)).toBe("45.00");
+    expect(first.versions[1]!.effectiveTo).toBeNull();
+    expect(Number(first.row!.price).toFixed(2)).toBe("45.00");
+
+    const same = await request(app.getHttpServer()).put(`/api/v1/addons/${addonCode}`).send({ name: "TEST Visita", price: "45.00", billing: "unico" }).expect(200);
+    expect(same.body.price).toBe("45.00");
+    expect((await versionsOf(addonCode)).versions).toHaveLength(2);
+  });
+
+  it("A1-3 PUT /plans/:code stores the description; omitted keeps it, null clears it; the event never carries it", async () => {
+    const code = `test_d${Date.now().toString(36)}`;
+    const body = { type: "internet", name: "TEST Plan descrito", price: "10.00", maxUsers: 0, visitsIncluded: 0, recommended: false, active: false };
+    await request(app.getHttpServer()).put(`/api/v1/plans/${code}`).send({ ...body, description: "Prueba" }).expect(200);
+    expect((await request(app.getHttpServer()).get(`/api/v1/plans/${code}`).expect(200)).body.description).toBe("Prueba");
+    await request(app.getHttpServer()).put(`/api/v1/plans/${code}`).send(body).expect(200);
+    expect((await request(app.getHttpServer()).get(`/api/v1/plans/${code}`).expect(200)).body.description).toBe("Prueba");
+    await request(app.getHttpServer()).put(`/api/v1/plans/${code}`).send({ ...body, description: null }).expect(200);
+    expect((await request(app.getHttpServer()).get(`/api/v1/plans/${code}`).expect(200)).body.description).toBeNull();
+    const evts = await rowsOf("catalogo.plan.actualizado.v1", (p) => p["planCode"] === code);
+    expect(evts).toHaveLength(3);
+    for (const e of evts) expect((e.envelope as { payload: Record<string, unknown> }).payload).not.toHaveProperty("description");
+  });
+
+  it("A1-4 PUT /addons/:code refuses effectiveFrom (strict body) and an invalid price or billing", async () => {
+    const strict = await request(app.getHttpServer())
+      .put(`/api/v1/addons/${addonCode}`)
+      .send({ name: "TEST Visita", price: "50.00", billing: "unico", effectiveFrom: "2027-01-01T00:00:00Z" })
+      .expect(400);
+    expect(strict.headers["content-type"]).toMatch(/application\/problem\+json/);
+    await request(app.getHttpServer()).put(`/api/v1/addons/${addonCode}`).send({ name: "TEST Visita", price: "50", billing: "unico" }).expect(400);
+    await request(app.getHttpServer()).put(`/api/v1/addons/${addonCode}`).send({ name: "TEST Visita", price: "50.00", billing: "anual" }).expect(400);
+    expect((await versionsOf(addonCode)).versions).toHaveLength(2);
   });
 });

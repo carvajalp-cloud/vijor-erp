@@ -12,6 +12,8 @@ export interface PlanView {
   code: string;
   type: "soporte" | "internet";
   name: string;
+  /** A1 (D6): commercial definition (ERP, API); null when none. */
+  description: string | null;
   price: string | null;
   currency: "USD";
   maxUsers: number;
@@ -31,6 +33,8 @@ export interface UpsertPlanInput {
   active: boolean;
   itbmsRate?: string;
   effectiveFrom?: Date;
+  /** A1: omitted = unchanged; null clears. */
+  description?: string | null | undefined;
 }
 
 @Injectable()
@@ -69,6 +73,7 @@ export class PlansService {
           .set({
             type: input.type,
             name: input.name,
+            ...(input.description !== undefined ? { description: input.description } : {}),
             maxUsers: input.maxUsers,
             visitsIncluded: input.visitsIncluded,
             recommended: input.recommended,
@@ -85,6 +90,7 @@ export class PlansService {
             code,
             type: input.type,
             name: input.name,
+            description: input.description ?? null,
             maxUsers: input.maxUsers,
             visitsIncluded: input.visitsIncluded,
             recommended: input.recommended,
@@ -158,6 +164,7 @@ export class PlansService {
       code: p.code,
       type: p.type,
       name: p.name,
+      description: p.description,
       price: priceAt(prices, at),
       currency: "USD",
       maxUsers: p.maxUsers,

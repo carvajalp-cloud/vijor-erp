@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { Module } from "@nestjs/common";
 import { ServiceKitModule, loadEnv } from "@vijor/service-kit";
 
+import { AddonsService } from "./application/addons.service.js";
 import { PlansService } from "./application/plans.service.js";
 import { ProductsService } from "./application/products.service.js";
 import { PromotionsService } from "./application/promotions.service.js";
@@ -22,6 +23,6 @@ export const env = loadEnv();
     }),
   ],
   controllers: [CatalogoController, AdminController],
-  providers: [PlansService, ProductsService, PromotionsService, VentasConsumer],
+  providers: [AddonsService, PlansService, ProductsService, PromotionsService, VentasConsumer],
 })
 export class AppModule {}

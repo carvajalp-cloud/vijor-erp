@@ -39,8 +39,18 @@ export async function republishAll(tx: CatalogoTx, outbox: OutboxWriter, at = ne
     });
     counts["plans"]!++;
   }
-  for (const a of await tx.select().from(schema.addons)) {
-    await outbox.enqueue(tx, AddonActualizado, { addonCode: a.code, name: a.name, price: { amount: Number(a.price).toFixed(2), currency: "USD" }, active: a.active });
+  // A1 (D4, D5): the add-on price comes from its history (skipped when no version is in force) and carries billing
+  for (const a of await tx.query.addons.findMany({ with: { prices: true } })) {
+    const price = priceAt(a.prices, at);
+    if (!price) continue;
+    await outbox.enqueue(tx, AddonActualizado, {
+      addonCode: a.code,
+      name: a.name,
+      price: { amount: price, currency: "USD" },
+      active: a.active,
+      billing: a.billing,
+      effectiveFrom: at.toISOString(),
+    });
     counts["addons"]!++;
   }
   for (const p of await tx.select().from(schema.promotions)) {
