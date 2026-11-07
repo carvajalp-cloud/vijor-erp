@@ -40,8 +40,8 @@ const CHANNEL_LABEL: Record<string, string> = {
 
 /**
  * Every outbound message driven by ventas, mesa and clientes events (one class per service for these producers, C14;
- * monitoreo has its own MonitoreoConsumer). Phase-3 handlers delegate to HelpdeskNotifier; BullMQ is never awaited
- * inside a handler (C6).
+ * monitoreo has its own MonitoreoConsumer and facturacion its FacturacionConsumer → BillingNotifier, Phase 4, both
+ * registered in app.module.ts). Phase-3 handlers delegate to HelpdeskNotifier; BullMQ is never awaited inside a handler (C6).
  */
 @Injectable()
 export class Consumers implements OnModuleInit {

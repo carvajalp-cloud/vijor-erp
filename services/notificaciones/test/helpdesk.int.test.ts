@@ -83,6 +83,17 @@ const EXPECTED_SUBJECTS = [
   "clientes.contrato.por_vencer.v1",
   "mesa.incidente_seguridad.aviso.v1",
   "mesa.visita_extra.anulada.v1",
+  // Phase 4 (CONTRACT §3.4, durable notificaciones-on-facturacion; pago.registrado is not consumed)
+  "facturacion.factura.emitida.v1",
+  "facturacion.factura.pagada.v1",
+  "facturacion.cobro.fallido.v1",
+  "facturacion.factura.vencida.v1",
+  "facturacion.cuenta.suspendida.v1",
+  "facturacion.cuenta.reactivada.v1",
+  "facturacion.nota_credito.emitida.v1",
+  "facturacion.medio_pago.solicitado.v1",
+  "facturacion.documento_fiscal.rechazado.v1",
+  "facturacion.reembolso.procesado.v1",
 ];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -208,7 +219,7 @@ describe("helpdesk notifications (CONTRACT §8, §12.3)", () => {
   /** The WhatsApp ticket of H1–H3 and H5–H6. */
   const h = { accountId: "", company: "", local: "", wa: "", ticketId: "", conversationId: "" };
 
-  it("C14: one handler per subject, the eight Phase-2 subjects plus the Phase-3 and the four A1 ones", () => {
+  it("C14: one handler per subject, the eight Phase-2 subjects plus the Phase-3, the four A1 and the ten Phase-4 ones", () => {
     expect([...app.get(EventBus).subjects].sort()).toEqual([...EXPECTED_SUBJECTS].sort());
   });
 

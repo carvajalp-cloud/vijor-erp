@@ -53,13 +53,35 @@ Security notices go out at any hour and ignore `notify_customer`; outside Meta's
 
 **Template versions (D34)**: `TemplateDef.version` (default 1). The boot seed inserts missing rows and upgrades a stored row only when its `version` is lower **and** `updated_by = 'system'` (nobody edited it in the ERP); a row a person edited is never overwritten — a text change for it needs a new code. Version 2: `bienvenida_cliente` (no internet resale, no "cobro automático", the signed copy comes by link), `contrato_para_firma` (code by WhatsApp only), `reclamo_operador` (account bullet).
 
+### Phase 4 (billing, CONTRACT §7.4, §9)
+`src/events/facturacion.consumer.ts` (`FacturacionConsumer`, durable `notificaciones-on-facturacion`) delegates every subject to `src/application/billing.notifier.ts` (`BillingNotifier.onInvoiceIssued|onInvoicePaid|onChargeFailed|onInvoiceOverdue|onAccountSuspended|onAccountReactivated|onCreditNoteIssued|onPaymentMethodRequested|onFiscalDocumentRejected|onRefundProcessed`, each `(tx, payload, meta)`). Customer messages go to `account_rm.whatsapp` **and** `account_rm.billing_email`; internal ones to `NOTIF_INTERNAL_*` without `accountId`, linking to `${ERP_URL}/facturacion/<invoiceId>` or `${ERP_URL}/clientes/<accountId>?tab=facturacion`.
+
+| Event | Template(s) | Dedupe key (`:<channel>` appended) | Correlation |
+|---|---|---|---|
+| `facturacion.factura.emitida` | `factura_emitida` (`periodText`, `chargeText` — none on a 0.00 invoice —, `testNote` when `pacSimulated`) | `factura_emitida:<invoiceId>` | `{accountId, invoiceId}` |
+| `facturacion.factura.pagada` | `pago_recibido` | `pago_recibido:<invoiceId>` | `{accountId, invoiceId, paymentId}` |
+| `facturacion.cobro.fallido` (only `attempt === 1` or `final`) | `cobro_fallido` (`nextText`: next attempt at 9:00 a. m., or no more attempts) | `cobro_fallido:<paymentId>` | `{accountId, invoiceId, paymentId}` |
+| `facturacion.factura.vencida` 3 / 7, or 15 with `serviceInForce false` | `factura_vencida` (the event's Panamá `dueDate`, never `dueAt`) | `factura_vencida:<invoiceId>:<days>` | `{accountId, invoiceId}` |
+| … 15 with `serviceInForce false` | + internal `cobro_sin_servicio` (never `aviso_suspension`, §17 H7) | `cobro_sin_servicio:<invoiceId>` | `{invoiceId}` |
+| … 15 with `serviceInForce true` and `suspensionAt` | `aviso_suspension` (the contract's prior notice; facturacion counts its `mensaje.enviado` per channel by `correlation.invoiceId`) | `aviso_suspension:<invoiceId>` | `{accountId, invoiceId}` |
+| `facturacion.cuenta.suspendida` | `cuenta_suspendida` + internal `cuenta_suspendida_interna` | `cuenta_suspendida:<suspensionId>` / `cuenta_suspendida_interna:<suspensionId>` | `{accountId, suspensionId}` / `{suspensionId}` |
+| `facturacion.cuenta.reactivada` | `cuenta_reactivada` | `cuenta_reactivada:<suspensionId>` | `{accountId, suspensionId}` |
+| `facturacion.nota_credito.emitida` | `nota_credito_emitida` (`reasonText` never names an SLA credit, `refundText`); a `manual` refund also → internal `reembolso_manual` | `nota_credito_emitida:<creditNoteId>` / `reembolso_manual:<creditNoteId>` | `{accountId, invoiceId, creditNoteId}` / `{invoiceId, creditNoteId}` |
+| `facturacion.medio_pago.solicitado` | `medio_pago_solicitud` (card or ACH only; Yappy is never an automatic method, §17 B4) | `medio_pago_solicitud:<setupId>` | `{accountId, setupId}` |
+| `facturacion.documento_fiscal.rechazado` | internal `documento_fiscal_rechazado` | `documento_fiscal_rechazado:<docId>:<code>` | `{invoiceId}` or `{creditNoteId}` |
+| `facturacion.reembolso.procesado` `status "rechazado"` (other outcomes: nothing) | internal `reembolso_fallido` | `reembolso_fallido:<refundId>` | `{creditNoteId, paymentId}` |
+| dispatcher: final failure of an `aviso_suspension` | internal `aviso_suspension_fallido` (the automatic suspension waits for a delivered notice) | `aviso_suspension_fallido:<messageId>` | `{invoiceId}` |
+| `mesa.ticket.creado` for an account with `account_rm.status = 'suspendido'` (kind not `incidente_seguridad`) | `ticket_abierto_suspendida` instead of `ticket_abierto` | `ticket_abierto:<ticketId>` | as Phase 3 |
+
+`facturacion.pago.registrado` is not consumed. Amounts are the event money's `.amount` with thousands separators (`1,234.56`). 16 new codes (10 customer, 6 internal), all `version: 1`; `wa_template_name` for the proactive ones (`vijor_medio_pago`, `vijor_factura_emitida`, `vijor_pago_recibido`, `vijor_cobro_fallido`, `vijor_factura_vencida`, `vijor_aviso_suspension`, `vijor_cuenta_suspendida`, `vijor_cuenta_reactivada`, `vijor_nota_credito`; Meta approval pending). The first boot writes `settings("facturacion_events_since")`; older facturacion events are skipped (the new durable replays its stream once). A suspended account still matches its inbound WhatsApp (mesa opens the SLA-exempt ticket); only cancelled accounts stop matching.
+
 ### Rules
 - **Dedupe**: every Phase-3 message carries `messages.dedupe_key` (unique). `queue()` returns the existing message id on a repeat, so a redelivered or replayed event never sends twice (C5).
 - **Correlation** (REQ-21): UUIDs only, validated by `queue()` before anything is written (a non-UUID throws inside the consumer transaction, so the failure is visible as a retry/DLQ instead of a re-send loop). Customer messages: `{ticketId, accountId}` (+ `visitId` for visit messages); carrier claim: `{ticketId, accountId}`; internal messages: `{ticketId?, visitId?}` **without `accountId`**, so the staff number is never linked to a customer conversation; `monitoreo_*`: `{}`.
 - **Internal recipients**: `NOTIF_INTERNAL_WHATSAPP` (a staff-only number, never the public business number; a `warn` at boot when it matches a customer phone) and `NOTIF_INTERNAL_EMAIL`. Unset → that channel is skipped with `warn "internal recipient not configured"`. Links point to `${ERP_URL}/tickets/<ticketId>`.
 - **Replay cutover (N2)**: the first boot writes `settings("monitoreo_events_since")`; monitoreo events whose envelope `occurredAt` is older are skipped (the new durable replays the stream once).
 - **Phone numbers (N24)**: `waId()` keeps digits and prefixes `507` to 7–8 digit Panamá numbers, so outbound and inbound share one conversation. `samePhone()` (inbound account, contact and lead matching; the internal-number warning) compares the `waId()` forms, so a contact stored as the landline `260-1234` matches Meta's `5072601234`; it also matches two numbers typed with at least 8 digits that share the last 8 (with or without `507`, `+`, `00`). The `507` added to a 7-digit number never takes part in that loose rule. mesa keeps an identical copy in `src/domain/phone.ts` (decision 18).
-- **Inbound matching** (trap #39, N41): among active `account_rm` rows, newest `updated_at` first, the account WhatsApp wins, then a contact phone, then the account of the number's existing conversation (set by an earlier customer-facing outbound of that account); else an open lead.
+- **Inbound matching** (trap #39, N41): among active (or, since Phase 4, suspended) `account_rm` rows, newest `updated_at` first, the account WhatsApp wins, then a contact phone, then the account of the number's existing conversation (set by an earlier customer-facing outbound of that account); else an open lead.
 - **Time texts**: Panamá time through `fmtDay`, `fmtRange`, `fmtTime` ("8:00 a. m."), `fmtWhen` ("el jueves, 12 de noviembre a las 10:30 a. m."), `fmtDuration` ("1 h 5 min"). A value that already ends with a period ("a. m.", "Cliente Demo, S.A.") absorbs the template's period, so a sentence never ends with "..".
 - **Meta's 24-hour window**: in real mode a business-initiated WhatsApp outside the 24-hour customer-service window needs an approved template. Every customer-facing Phase-3 template has its `wa_template_name` seeded (`vijor_ticket_abierto`, `vijor_ticket_mensaje_agregado`, `vijor_ticket_respuesta`, `vijor_ticket_resuelto`, `vijor_visita_soporte`, `vijor_visita_preventiva`, `vijor_enlace_caido`, `vijor_enlace_recuperado`); template sending itself comes with the real account. Email is the guaranteed internal channel in real mode.
 
@@ -81,7 +103,7 @@ Consumers queue a `messages` row inside their transaction; the dispatcher (every
 Phase 3 adds `NOTIF_INTERNAL_WHATSAPP` (dev `50769990000`), `NOTIF_INTERNAL_EMAIL` (dev `soporte@vijor.test`) and `ERP_URL` (default `http://localhost:3101`).
 
 ## Data
-Migrations: `0000_*` (Phase 2), `0001_*` (Phase 3: `messages.dedupe_key` + unique index `messages_dedupe_uq`, table `settings`).
+Migrations: `0000_*` (Phase 2), `0001_*` (Phase 3: `messages.dedupe_key` + unique index `messages_dedupe_uq`, table `settings`). Phase 4 adds none (templates are seeded rows; the cutover is a `settings` row).
 
 ## Run
 ```

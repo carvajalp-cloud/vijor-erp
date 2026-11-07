@@ -84,11 +84,14 @@ export class HelpdeskNotifier {
       return;
     }
     const account = p.accountId ? await this.notify.account(tx, p.accountId) : undefined;
+    const name = this.customerName(p.requester?.name, account, p.company);
+    // Phase 4 (§7.4, P16): a suspended account is told the ticket waits for the payment (security incidents are attended as usual)
+    const suspended = account?.status === "suspendido" && p.kind !== "incidente_seguridad";
     await this.notify.queue(tx, {
       channel: "whatsapp",
       to: p.customerWhatsapp,
-      templateCode: "ticket_abierto",
-      variables: { name: this.customerName(p.requester?.name, account, p.company), number: p.number, hoursNote: openedHoursNote(p.openedAt, p.slaClockStartsAt) },
+      templateCode: suspended ? "ticket_abierto_suspendida" : "ticket_abierto",
+      variables: suspended ? { name, number: p.number } : { name, number: p.number, hoursNote: openedHoursNote(p.openedAt, p.slaClockStartsAt) },
       correlation: customerCorrelation(p.ticketId, p.accountId),
       dedupeKey: `ticket_abierto:${p.ticketId}`,
     });

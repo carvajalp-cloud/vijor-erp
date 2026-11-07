@@ -330,7 +330,210 @@ const A1_TEMPLATES: TemplateDef[] = [
   },
 ];
 
-export const TEMPLATES: TemplateDef[] = [...PHASE2_TEMPLATES, ...PHASE3_TEMPLATES, ...A1_TEMPLATES];
+/**
+ * Phase 4 (CONTRACT §9): billing messages. 10 customer codes (WhatsApp + e-mail, except ticket_abierto_suspendida, a
+ * reply inside the 24-hour window) and 6 internal codes. Yappy is never offered as an automatic method (§17 B4).
+ */
+const PHASE4_TEMPLATES: TemplateDef[] = [
+  // ── customer (§9.1) ─────────────────────────────────────────────────────────
+  {
+    code: "medio_pago_solicitud",
+    channel: "whatsapp",
+    waTemplateName: "vijor_medio_pago",
+    body: "Hola, {{company}}: {{reasonText}} Regístralo aquí, en un enlace seguro: {{link}}\nPuedes usar tarjeta o débito a tu cuenta bancaria (ACH). El enlace vence el {{expires}}. Nunca te pediremos los datos de tu tarjeta por WhatsApp ni por correo.",
+  },
+  {
+    code: "medio_pago_solicitud",
+    channel: "email",
+    subject: "Registra tu medio de pago para Vijor Networks",
+    body: "Hola, {{company}}:\n\n{{reasonText}} Regístralo aquí, en un enlace seguro:\n{{link}}\n\nPuedes usar tarjeta o débito a tu cuenta bancaria (ACH). El enlace vence el {{expires}}. Nunca te pediremos los datos de tu tarjeta por WhatsApp ni por correo.\n\nVijor Networks",
+  },
+  {
+    code: "factura_emitida",
+    channel: "whatsapp",
+    waTemplateName: "vijor_factura_emitida",
+    body: "Hola, {{company}}: ya está tu factura {{number}}{{periodText}} por ${{total}} (ITBMS incluido). Puedes verla y descargarla aquí: {{link}}\n{{chargeText}}{{testNote}}",
+  },
+  {
+    code: "factura_emitida",
+    channel: "email",
+    subject: "Tu factura {{number}} de Vijor Networks",
+    body: "Hola, {{company}}:\n\nYa está tu factura {{number}}{{periodText}} por ${{total}} (ITBMS incluido).\n\nPuedes verla y descargarla aquí: {{link}}\n\n{{chargeText}}{{testNote}}\n\nVijor Networks",
+  },
+  {
+    code: "pago_recibido",
+    channel: "whatsapp",
+    waTemplateName: "vijor_pago_recibido",
+    body: "Recibimos tu pago de ${{amount}} de la factura {{number}}{{methodText}}. ¡Gracias, {{company}}! Tu factura pagada está aquí: {{link}}",
+  },
+  {
+    code: "pago_recibido",
+    channel: "email",
+    subject: "Recibimos tu pago de la factura {{number}}",
+    body: "Hola, {{company}}:\n\nRecibimos tu pago de ${{amount}} de la factura {{number}}{{methodText}}. ¡Gracias!\n\nTu factura pagada está aquí: {{link}}\n\nVijor Networks",
+  },
+  {
+    code: "cobro_fallido",
+    channel: "whatsapp",
+    waTemplateName: "vijor_cobro_fallido",
+    body: "Hola, {{company}}: no pudimos cobrar la factura {{number}} (${{amount}}) con tu {{methodLabel}}. {{nextText}} Si prefieres, págala ahora o cambia tu medio de pago aquí: {{link}}",
+  },
+  {
+    code: "cobro_fallido",
+    channel: "email",
+    subject: "No pudimos cobrar tu factura {{number}}",
+    body: "Hola, {{company}}:\n\nNo pudimos cobrar la factura {{number}} (${{amount}}) con tu {{methodLabel}}. {{nextText}}\n\nSi prefieres, págala ahora o cambia tu medio de pago aquí: {{link}}\n\nVijor Networks",
+  },
+  {
+    code: "factura_vencida",
+    channel: "whatsapp",
+    waTemplateName: "vijor_factura_vencida",
+    body: "Hola, {{company}}: tu factura {{number}} venció el {{dueDate}} y tiene un saldo pendiente de ${{balance}}. Puedes pagarla con Yappy o tarjeta aquí: {{link}}\nSi ya pagaste, escríbenos por aquí y lo revisamos.",
+  },
+  {
+    code: "factura_vencida",
+    channel: "email",
+    subject: "Tu factura {{number}} está vencida",
+    body: "Hola, {{company}}:\n\nTu factura {{number}} venció el {{dueDate}} y tiene un saldo pendiente de ${{balance}}.\n\nPuedes pagarla con Yappy o tarjeta aquí: {{link}}\n\nSi ya pagaste, responde este correo y lo revisamos.\n\nVijor Networks",
+  },
+  {
+    code: "aviso_suspension",
+    channel: "whatsapp",
+    waTemplateName: "vijor_aviso_suspension",
+    body: "Aviso de suspensión de Vijor Networks\nHola, {{company}}: tu factura {{number}} tiene {{days}} días de vencida, con un saldo de ${{balance}}. Si no se paga antes del {{suspensionDate}}, ese día suspenderemos el servicio, como indica la cláusula «Suspensión» de tu contrato: no atenderemos solicitudes ni haremos visitas hasta que se regularice el pago. Puedes pagar aquí: {{link}}\nEn cuanto se registre el pago, el servicio se reactiva de inmediato.",
+  },
+  {
+    code: "aviso_suspension",
+    channel: "email",
+    subject: "Aviso de suspensión del servicio: factura {{number}}",
+    body: "Hola, {{company}}:\n\nTu factura {{number}} tiene {{days}} días de vencida, con un saldo de ${{balance}}.\n\nSi no se paga antes del {{suspensionDate}}, ese día suspenderemos el servicio, como indica la cláusula «Suspensión» de tu contrato: no atenderemos solicitudes ni haremos visitas hasta que se regularice el pago.\n\nPuedes pagar aquí: {{link}}\n\nEn cuanto se registre el pago, el servicio se reactiva de inmediato.\n\nVijor Networks",
+  },
+  {
+    code: "cuenta_suspendida",
+    channel: "whatsapp",
+    waTemplateName: "vijor_cuenta_suspendida",
+    body: "Hola, {{company}}: suspendimos tu servicio de Vijor Networks por un saldo vencido de ${{balance}}. Lo reactivamos de inmediato en cuanto se registre el pago: {{link}}\nSi tienes una emergencia de seguridad, escríbenos igual por aquí.",
+  },
+  {
+    code: "cuenta_suspendida",
+    channel: "email",
+    subject: "Suspendimos tu servicio de Vijor Networks",
+    body: "Hola, {{company}}:\n\nSuspendimos tu servicio por un saldo vencido de ${{balance}}. Lo reactivamos de inmediato en cuanto se registre el pago:\n{{link}}\n\nSi tienes una emergencia de seguridad, escríbenos igual al +507 6112-4242.\n\nVijor Networks",
+  },
+  {
+    code: "cuenta_reactivada",
+    channel: "whatsapp",
+    waTemplateName: "vijor_cuenta_reactivada",
+    body: "¡Listo, {{company}}! Registramos tu pago y tu servicio de Vijor Networks está activo otra vez. Escríbenos por aquí para cualquier solicitud.",
+  },
+  {
+    code: "cuenta_reactivada",
+    channel: "email",
+    subject: "Tu servicio de Vijor Networks está activo otra vez",
+    body: "Hola, {{company}}:\n\nRegistramos tu pago y tu servicio está activo otra vez. Escríbenos por WhatsApp al +507 6112-4242 para cualquier solicitud.\n\nVijor Networks",
+  },
+  {
+    code: "nota_credito_emitida",
+    channel: "whatsapp",
+    waTemplateName: "vijor_nota_credito",
+    body: "Hola, {{company}}: emitimos la nota de crédito {{number}} por ${{total}} a tu factura {{invoiceNumber}} ({{reasonText}}). {{refundText}}Puedes verla aquí: {{link}}",
+  },
+  {
+    code: "nota_credito_emitida",
+    channel: "email",
+    subject: "Nota de crédito {{number}} de Vijor Networks",
+    body: "Hola, {{company}}:\n\nEmitimos la nota de crédito {{number}} por ${{total}} a tu factura {{invoiceNumber}} ({{reasonText}}).\n\n{{refundText}}Puedes verla aquí: {{link}}\n\nVijor Networks",
+  },
+  {
+    code: "ticket_abierto_suspendida",
+    channel: "whatsapp",
+    body: "Hola, {{name}}: recibimos tu mensaje y quedó en el ticket {{number}}. Tu servicio está suspendido por un saldo pendiente, así que por ahora no podemos atenderlo; lo retomamos en cuanto se registre el pago (usa el enlace de tu factura pendiente). Si es una emergencia de seguridad, dínoslo por aquí.",
+  },
+  // ── internal (§9.3) ─────────────────────────────────────────────────────────
+  {
+    code: "documento_fiscal_rechazado",
+    channel: "whatsapp",
+    body: "El proveedor de facturación electrónica rechazó la {{docLabel}} {{number}} de {{company}}: {{code}} — {{message}}. {{retryText}} {{link}}",
+  },
+  {
+    code: "documento_fiscal_rechazado",
+    channel: "email",
+    subject: "{{docLabelCap}} {{number}} rechazada por el proveedor de facturación electrónica",
+    body: "El proveedor de facturación electrónica rechazó la {{docLabel}} {{number}} de {{company}}: {{code}} — {{message}}.\n\n{{retryText}}\n\nÁbrela aquí: {{link}}\n\nFacturación de Vijor Networks",
+  },
+  {
+    code: "cuenta_suspendida_interna",
+    channel: "whatsapp",
+    body: "Se suspendió el servicio de {{company}} por un saldo vencido de ${{balance}} (facturas {{invoices}}). {{link}}",
+  },
+  {
+    code: "cuenta_suspendida_interna",
+    channel: "email",
+    subject: "Servicio suspendido: {{company}}",
+    body: "Se suspendió el servicio de {{company}} por un saldo vencido de ${{balance}} (facturas {{invoices}}).\n\nCuenta: {{link}}\n\nFacturación de Vijor Networks",
+  },
+  {
+    code: "aviso_suspension_fallido",
+    channel: "whatsapp",
+    body: "No pudimos entregar el aviso de suspensión de la factura {{number}} a {{company}} por {{channelLabel}} ({{to}}): {{error}}. La suspensión automática no se hará hasta que un aviso llegue: avísale por otro medio y deja constancia. {{link}}",
+  },
+  {
+    code: "aviso_suspension_fallido",
+    channel: "email",
+    subject: "Aviso de suspensión no entregado · factura {{number}}",
+    body: "No pudimos entregar el aviso de suspensión de la factura {{number}} a {{company}} por {{channelLabel}} ({{to}}): {{error}}.\n\nLa suspensión automática no se hará hasta que un aviso llegue: avísale por otro medio y deja constancia.\n\n{{link}}\n\nFacturación de Vijor Networks",
+  },
+  {
+    code: "reembolso_manual",
+    channel: "whatsapp",
+    body: "Hay que devolver ${{amount}} a {{company}} por transferencia (nota de crédito {{number}}): el pago original fue manual. {{link}}",
+  },
+  {
+    code: "reembolso_manual",
+    channel: "email",
+    subject: "Reembolso manual pendiente: {{company}}",
+    body: "Hay que devolver ${{amount}} a {{company}} por transferencia (nota de crédito {{number}}): el pago original fue manual.\n\n{{link}}\n\nFacturación de Vijor Networks",
+  },
+  {
+    code: "cobro_sin_servicio",
+    channel: "whatsapp",
+    body: "La factura {{number}} de {{company}} tiene 15 días de vencida (saldo ${{balance}}) y la cuenta ya no tiene servicio activo, así que no hay suspensión posible. Gestiona el cobro directamente. {{link}}",
+  },
+  {
+    code: "cobro_sin_servicio",
+    channel: "email",
+    subject: "Cobro pendiente sin servicio activo: {{company}}",
+    body: "La factura {{number}} de {{company}} tiene 15 días de vencida (saldo ${{balance}}) y la cuenta ya no tiene servicio activo, así que no hay suspensión posible.\n\nGestiona el cobro directamente: {{link}}\n\nFacturación de Vijor Networks",
+  },
+  {
+    code: "reembolso_fallido",
+    channel: "whatsapp",
+    body: "La pasarela rechazó el reembolso de ${{amount}} a {{company}} (nota de crédito {{number}}): {{error}}. Hay que devolverlo por transferencia. {{link}}",
+  },
+  {
+    code: "reembolso_fallido",
+    channel: "email",
+    subject: "Reembolso rechazado por la pasarela: {{company}}",
+    body: "La pasarela rechazó el reembolso de ${{amount}} a {{company}} (nota de crédito {{number}}): {{error}}.\n\nHay que devolverlo por transferencia: {{link}}\n\nFacturación de Vijor Networks",
+  },
+];
+
+/** The 16 Phase-4 codes (CONTRACT §9): 10 customer, 6 internal. */
+export const BILLING_CUSTOMER_CODES = [
+  "medio_pago_solicitud",
+  "factura_emitida",
+  "pago_recibido",
+  "cobro_fallido",
+  "factura_vencida",
+  "aviso_suspension",
+  "cuenta_suspendida",
+  "cuenta_reactivada",
+  "nota_credito_emitida",
+  "ticket_abierto_suspendida",
+] as const;
+export const BILLING_INTERNAL_CODES = ["documento_fiscal_rechazado", "cuenta_suspendida_interna", "aviso_suspension_fallido", "reembolso_manual", "cobro_sin_servicio", "reembolso_fallido"] as const;
+
+export const TEMPLATES: TemplateDef[] = [...PHASE2_TEMPLATES, ...PHASE3_TEMPLATES, ...A1_TEMPLATES, ...PHASE4_TEMPLATES];
 
 export function render(body: string, vars: Record<string, string | number | null | undefined>): string {
   return body.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}(\.?)/g, (_, key: string, dot: string) => {
@@ -485,4 +688,114 @@ export function thresholdText(thresholdMin: number): string {
     return hours === 1 ? "1 hora" : `${hours} horas`;
   }
   return fmtDuration(min);
+}
+
+// ── Phase 4 helpers (CONTRACT §9.2, §9.3) ────────────────────────────────────
+
+const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+/** Event money `.amount` ("1234.56", "-12.00") with thousands separators: "1,234.56" (§17 B2, as in A1). */
+export function fmtAmount(amount: string): string {
+  const negative = amount.startsWith("-");
+  const [int = "0", dec] = (negative ? amount.slice(1) : amount).split(".");
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${negative ? "-" : ""}${grouped}${dec === undefined ? "" : `.${dec}`}`;
+}
+
+/** "2026-11" → "noviembre de 2026". */
+export function periodLabel(period: string): string {
+  const [year = "", month = ""] = period.split("-");
+  return `${MONTHS[Number(month) - 1] ?? month} de ${year}`;
+}
+
+/** A Panamá calendar date "YYYY-MM-DD" (the event's `dueDate`, §17 H8) → "6 de enero de 2027"; never shifted by a time zone. */
+export function dayLabel(ymd: string): string {
+  const [year = "", month = "", day = ""] = ymd.split("-");
+  return `${Number(day)} de ${MONTHS[Number(month) - 1] ?? month} de ${year}`;
+}
+
+/** `periodText` of factura_emitida. */
+export function periodText(kind: "mensual" | "alta" | "cierre", period: string | undefined): string {
+  if (kind === "alta") return " de inicio de servicio";
+  if (kind === "cierre") return " de cierre de tu contrato";
+  return period ? ` de ${periodLabel(period)}` : "";
+}
+
+/** `chargeText`: automatic (card/ACH on file) or pay on the invoice page; there is no Yappy "solicitud" mode (§17 B4). */
+export function chargeText(mode: "automatico" | "manual", methodLabel: string, dueDateLabel: string): string {
+  return mode === "automatico" ? `Se cobrará de forma automática con tu ${methodLabel}.` : `Puedes pagarla con Yappy o tarjeta en el mismo enlace hasta el ${dueDateLabel}.`;
+}
+
+export const TEST_DOCUMENT_NOTE = "\n(Documento de prueba sin validez fiscal.)";
+
+export function testNote(pacSimulated: boolean): string {
+  return pacSimulated ? TEST_DOCUMENT_NOTE : "";
+}
+
+/** `methodText` of pago_recibido: " con tu {{methodLabel}}" or empty (manual payment). */
+export function methodText(methodLabel: string | undefined): string {
+  const text = methodLabel?.trim();
+  return text ? ` con tu ${text}` : "";
+}
+
+/** `nextText` of cobro_fallido; `nextAttempt` = dateLabel + " a las 9:00 a. m.". */
+export function nextText(final: boolean, nextAttemptAt: string | undefined): string {
+  if (final) return "Ya no haremos más intentos automáticos con ese medio de pago.";
+  return nextAttemptAt ? render("Lo intentaremos de nuevo el {{nextAttempt}}.", { nextAttempt: `${fmtDate(nextAttemptAt)} a las 9:00 a. m.` }) : "";
+}
+
+export const SETUP_REASON_TEXT: Record<"alta" | "fallo" | "manual", string> = {
+  alta: "para que tus facturas se cobren solas cada mes, necesitamos tu medio de pago.",
+  fallo: "no pudimos cobrar con tu medio de pago actual y necesitamos uno nuevo para tus próximas facturas.",
+  manual: "aquí tienes el enlace que pediste para registrar o cambiar tu medio de pago.",
+};
+
+/** Credit-note reason for the customer; never names an SLA credit (A1 rule). */
+export const CREDIT_NOTE_REASON_TEXT: Record<"garantia" | "terminacion" | "ajuste" | "credito_sla", string> = {
+  garantia: "garantía del primer mes",
+  terminacion: "días no prestados por la terminación del contrato",
+  ajuste: "ajuste de tu facturación",
+  credito_sla: "ajuste de tu facturación al cierre del contrato",
+};
+
+/** Fallback method label when the event carries none (`methodLabel` is optional on every billing event). */
+export const PAYMENT_CHANNEL_LABEL: Record<"tarjeta" | "ach" | "yappy" | "manual", string> = {
+  tarjeta: "tarjeta",
+  ach: "cuenta bancaria (ACH)",
+  yappy: "cuenta de Yappy",
+  manual: "medio de pago",
+};
+
+/** True for "0.00", "-0.00", "0". */
+export function isZeroAmount(amount: string): boolean {
+  return /^-?0+(\.0+)?$/.test(amount);
+}
+
+/** `refundText` of nota_credito_emitida ([LEGAL L5]); none or a zero refund → empty. */
+export function refundText(refund: { amount: string; status: "pendiente" | "aprobado" | "manual"; methodLabel: string } | undefined): string {
+  if (!refund || isZeroAmount(refund.amount)) return "";
+  const amount = fmtAmount(refund.amount);
+  return refund.status === "manual"
+    ? `Te devolveremos $${amount} por transferencia; te escribimos para coordinarlo. `
+    : `Devolvimos $${amount} a tu ${refund.methodLabel}; puede tardar unos días en reflejarse. `;
+}
+
+export const DOC_LABEL: Record<"factura" | "nota_credito", string> = { factura: "factura", nota_credito: "nota de crédito" };
+
+export function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function retryText(retryable: boolean): string {
+  return retryable ? "Seguimos reintentando; revisa la conexión con el proveedor." : "Corrige los datos y reenvíala desde el ERP.";
+}
+
+/** ERP invoice page for internal billing messages. */
+export function invoiceLink(erpUrl: string, invoiceId: string): string {
+  return `${erpUrl.replace(/\/+$/, "")}/facturacion/${invoiceId}`;
+}
+
+/** ERP account page, billing tab (suspensions, credit notes, refunds). */
+export function accountBillingLink(erpUrl: string, accountId: string): string {
+  return `${erpUrl.replace(/\/+$/, "")}/clientes/${accountId}?tab=facturacion`;
 }

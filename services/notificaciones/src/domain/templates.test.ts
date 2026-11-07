@@ -3,31 +3,52 @@ import { describe, expect, it } from "vitest";
 import {
   ACK_OUTSIDE_HOURS_NOTE,
   ACK_WITHIN_HOURS_NOTE,
+  BILLING_CUSTOMER_CODES,
+  BILLING_INTERNAL_CODES,
+  CREDIT_NOTE_REASON_TEXT,
+  DOC_LABEL,
   MEASURES_FALLBACK,
   NO_CARRIER_EMAIL_PREFIX,
+  PAYMENT_CHANNEL_LABEL,
   PERSONAL_DATA_LABEL,
   PRIORITY_LABEL,
   SECURITY_INTERNAL_STAGE_LABEL,
+  SETUP_REASON_TEXT,
   SLA_KIND_LABEL,
   SUMMARY_FALLBACK,
   TEMPLATES,
+  TEST_DOCUMENT_NOTE,
+  accountBillingLink,
   accountItem,
   accountLine,
   ackHoursNote,
+  capitalize,
+  chargeText,
   claimLine,
+  dayLabel,
   deadlineText,
   endSentence,
   firstText,
+  fmtAmount,
   fmtDate,
   fmtDay,
   fmtDuration,
   fmtRange,
   fmtTime,
   fmtWhen,
+  invoiceLink,
+  isZeroAmount,
+  methodText,
+  nextText,
   openedHoursNote,
+  periodLabel,
+  periodText,
+  refundText,
   render,
+  retryText,
   securityPlazo,
   summaryLine,
+  testNote,
   thresholdText,
   ticketLink,
   waId,
@@ -99,6 +120,16 @@ describe("Phase-3 templates (CONTRACT §8.1)", () => {
       incidente_seguridad_aviso: "vijor_incidente_seguridad",
       incidente_seguridad_recordatorio: "vijor_incidente_seguridad_recordatorio",
       enlace_recuperado_credito: "vijor_enlace_recuperado_credito",
+      // Phase 4 proactive billing codes (§9.3)
+      medio_pago_solicitud: "vijor_medio_pago",
+      factura_emitida: "vijor_factura_emitida",
+      pago_recibido: "vijor_pago_recibido",
+      cobro_fallido: "vijor_cobro_fallido",
+      factura_vencida: "vijor_factura_vencida",
+      aviso_suspension: "vijor_aviso_suspension",
+      cuenta_suspendida: "vijor_cuenta_suspendida",
+      cuenta_reactivada: "vijor_cuenta_reactivada",
+      nota_credito_emitida: "vijor_nota_credito",
     });
     // every email template has a subject; codes + channels are unique (the seed's unique index)
     expect(TEMPLATES.filter((t) => t.channel === "email" && !t.subject)).toEqual([]);
@@ -278,7 +309,8 @@ describe("A1 templates (CONTRACT A1 §5.6)", () => {
     expect(channels("reclamo_operador_credito")).toEqual(["email"]);
     expect(channels("enlace_recuperado_credito")).toEqual(["whatsapp"]);
     expect(new Set(TEMPLATES.map((t) => `${t.code}/${t.channel}`)).size).toBe(TEMPLATES.length);
-    expect(TEMPLATES).toHaveLength(52);
+    // 52 up to A1 + 31 Phase-4 rows (9 customer codes × 2 channels + ticket_abierto_suspendida + 6 internal × 2)
+    expect(TEMPLATES).toHaveLength(83);
   });
 
   it("every A1 code renders with all its variables without {{, undefined or usted", () => {
@@ -404,5 +436,220 @@ describe("A1 helpers", () => {
     expect(PERSONAL_DATA_LABEL).toEqual({ si: "Sí", no: "No, según lo que sabemos hasta ahora", por_determinar: "Aún no lo sabemos; te avisaremos" });
     expect(SUMMARY_FALLBACK).toBe("Lo estamos investigando.");
     expect(MEASURES_FALLBACK).toBe("Estamos conteniendo el incidente y te avisaremos de cada avance.");
+  });
+});
+
+// ── Phase 4 (CONTRACT §9) ─────────────────────────────────────────────────────
+
+const ERP = "http://localhost:3101";
+const INV = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b2f";
+const ACC = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b30";
+const PAY_LINK = "https://vijor.test/factura/018f3b1e?t=tok";
+const VISA = "tarjeta Visa terminada en 4242";
+
+/** Variables per Phase-4 code, built with the same helpers BillingNotifier uses. */
+const P4_SAMPLES: Record<string, Record<string, string | number>> = {
+  medio_pago_solicitud: { company, reasonText: SETUP_REASON_TEXT.alta, link: PAY_LINK, expires: fmtDate("2027-01-06T17:00:00.000Z") },
+  factura_emitida: { company, number: "FAC-2026-000123", periodText: periodText("mensual", "2026-11"), total: fmtAmount("1234.56"), link: PAY_LINK, chargeText: chargeText("automatico", VISA, dayLabel("2026-11-06")), testNote: testNote(true) },
+  pago_recibido: { company, amount: fmtAmount("401.25"), number: "FAC-2026-000123", methodText: methodText(VISA), link: PAY_LINK },
+  cobro_fallido: { company, number: "FAC-2026-000123", amount: fmtAmount("401.25"), methodLabel: VISA, nextText: nextText(false, "2026-11-13T14:00:00.000Z"), link: PAY_LINK },
+  factura_vencida: { company, number: "FAC-2026-000123", dueDate: dayLabel("2027-01-06"), balance: fmtAmount("401.25"), link: PAY_LINK },
+  aviso_suspension: { company, number: "FAC-2026-000123", days: 15, balance: fmtAmount("401.25"), suspensionDate: fmtDate("2027-01-24T14:00:00.000Z"), link: PAY_LINK },
+  cuenta_suspendida: { company, balance: fmtAmount("401.25"), link: PAY_LINK },
+  cuenta_reactivada: { company },
+  nota_credito_emitida: {
+    company,
+    number: "NC-2026-000007",
+    total: fmtAmount("387.34"),
+    invoiceNumber: "FAC-2026-000123",
+    reasonText: CREDIT_NOTE_REASON_TEXT.garantia,
+    refundText: refundText({ amount: "387.34", status: "aprobado", methodLabel: VISA }),
+    link: PAY_LINK,
+  },
+  ticket_abierto_suspendida: { name: "Ana Pérez", number },
+  documento_fiscal_rechazado: { docLabel: DOC_LABEL.factura, docLabelCap: capitalize(DOC_LABEL.factura), number: "FAC-2026-000123", company, code: "RECHAZO", message: "RUC del receptor inválido", retryText: retryText(false), link: invoiceLink(ERP, INV) },
+  cuenta_suspendida_interna: { company, balance: fmtAmount("802.50"), invoices: "FAC-2026-000123, FAC-2026-000140", link: accountBillingLink(ERP, ACC) },
+  aviso_suspension_fallido: { number: "FAC-2026-000123", company, channelLabel: "correo", to: "pagos@cliente.test", error: "550 mailbox unavailable", link: invoiceLink(ERP, INV) },
+  reembolso_manual: { amount: fmtAmount("387.34"), company, number: "NC-2026-000007", link: invoiceLink(ERP, INV) },
+  cobro_sin_servicio: { number: "FAC-2026-000140", company, balance: fmtAmount("120.00"), link: invoiceLink(ERP, INV) },
+  reembolso_fallido: { amount: fmtAmount("387.34"), company, number: "NC-2026-000007", error: "tarjeta vencida", link: accountBillingLink(ERP, ACC) },
+};
+
+describe("Phase-4 billing templates (CONTRACT §9)", () => {
+  const channels = (code: string) => TEMPLATES.filter((t) => t.code === code).map((t) => t.channel).sort();
+  const p4 = TEMPLATES.filter((t) => (BILLING_CUSTOMER_CODES as readonly string[]).includes(t.code) || (BILLING_INTERNAL_CODES as readonly string[]).includes(t.code));
+
+  it("16 codes (10 customer, 6 internal) on their channels, all version 1, codes unique per channel", () => {
+    expect(BILLING_CUSTOMER_CODES).toHaveLength(10);
+    expect(BILLING_INTERNAL_CODES).toHaveLength(6);
+    expect(new Set([...BILLING_CUSTOMER_CODES, ...BILLING_INTERNAL_CODES]).size).toBe(16);
+    for (const code of [...BILLING_CUSTOMER_CODES, ...BILLING_INTERNAL_CODES]) {
+      expect(channels(code), code).toEqual(code === "ticket_abierto_suspendida" ? ["whatsapp"] : ["email", "whatsapp"]);
+    }
+    expect(p4).toHaveLength(31);
+    for (const t of p4) expect(t.version ?? 1, `${t.code}/${t.channel}`).toBe(1);
+    // internal and in-window replies carry no Meta template name
+    for (const t of p4.filter((x) => (BILLING_INTERNAL_CODES as readonly string[]).includes(x.code) || x.code === "ticket_abierto_suspendida")) expect(t.waTemplateName).toBeUndefined();
+    expect(new Set(TEMPLATES.map((t) => `${t.code}/${t.channel}`)).size).toBe(TEMPLATES.length);
+  });
+
+  it("every Phase-4 code renders with all its variables without {{, undefined, usted or a double period", () => {
+    expect(Object.keys(P4_SAMPLES).sort()).toEqual([...BILLING_CUSTOMER_CODES, ...BILLING_INTERNAL_CODES].sort());
+    for (const t of p4) {
+      const vars = P4_SAMPLES[t.code] ?? {};
+      const used = variablesOf(`${t.subject ?? ""} ${t.body}`);
+      expect(used.filter((v) => !(v in vars)), `${t.code}/${t.channel}`).toEqual([]);
+      for (const text of [render(t.body, vars), render(t.subject ?? "", vars)]) {
+        expect(text, `${t.code}/${t.channel}`).not.toContain("{{");
+        expect(text, `${t.code}/${t.channel}`).not.toContain("undefined");
+        expect(text, `${t.code}/${t.channel}`).not.toMatch(/usted/i);
+        expect(plain(text), `${t.code}/${t.channel}`).not.toMatch(/\.\./);
+      }
+    }
+  });
+
+  it("renders the exact customer texts (§9.1)", () => {
+    const r = (code: string, channel: "whatsapp" | "email" = "whatsapp") => plain(render(tplOf(code, channel).body, P4_SAMPLES[code] ?? {}));
+    expect(r("factura_emitida")).toBe(
+      `Hola, Cliente Demo, S.A.: ya está tu factura FAC-2026-000123 de noviembre de 2026 por $1,234.56 (ITBMS incluido). Puedes verla y descargarla aquí: ${PAY_LINK}\nSe cobrará de forma automática con tu tarjeta Visa terminada en 4242.\n(Documento de prueba sin validez fiscal.)`,
+    );
+    expect(r("factura_emitida", "email")).toBe(
+      `Hola, Cliente Demo, S.A.:\n\nYa está tu factura FAC-2026-000123 de noviembre de 2026 por $1,234.56 (ITBMS incluido).\n\nPuedes verla y descargarla aquí: ${PAY_LINK}\n\nSe cobrará de forma automática con tu tarjeta Visa terminada en 4242.\n(Documento de prueba sin validez fiscal.)\n\nVijor Networks`,
+    );
+    expect(render(tplOf("factura_emitida", "email").subject ?? "", P4_SAMPLES["factura_emitida"] ?? {})).toBe("Tu factura FAC-2026-000123 de Vijor Networks");
+    expect(r("pago_recibido")).toBe(`Recibimos tu pago de $401.25 de la factura FAC-2026-000123 con tu tarjeta Visa terminada en 4242. ¡Gracias, Cliente Demo, S.A.! Tu factura pagada está aquí: ${PAY_LINK}`);
+    expect(plain(render(tplOf("pago_recibido", "whatsapp").body, { ...P4_SAMPLES["pago_recibido"], methodText: methodText(undefined) }))).toContain("de la factura FAC-2026-000123. ¡Gracias");
+    expect(r("cobro_fallido")).toBe(
+      `Hola, Cliente Demo, S.A.: no pudimos cobrar la factura FAC-2026-000123 ($401.25) con tu tarjeta Visa terminada en 4242. Lo intentaremos de nuevo el 13 de noviembre de 2026 a las 9:00 a. m. Si prefieres, págala ahora o cambia tu medio de pago aquí: ${PAY_LINK}`,
+    );
+    expect(plain(render(tplOf("cobro_fallido", "whatsapp").body, { ...P4_SAMPLES["cobro_fallido"], nextText: nextText(true, undefined) }))).toContain(
+      "con tu tarjeta Visa terminada en 4242. Ya no haremos más intentos automáticos con ese medio de pago. Si prefieres",
+    );
+    expect(r("factura_vencida")).toBe(
+      `Hola, Cliente Demo, S.A.: tu factura FAC-2026-000123 venció el 6 de enero de 2027 y tiene un saldo pendiente de $401.25. Puedes pagarla con Yappy o tarjeta aquí: ${PAY_LINK}\nSi ya pagaste, escríbenos por aquí y lo revisamos.`,
+    );
+    expect(r("aviso_suspension")).toBe(
+      `Aviso de suspensión de Vijor Networks\nHola, Cliente Demo, S.A.: tu factura FAC-2026-000123 tiene 15 días de vencida, con un saldo de $401.25. Si no se paga antes del 24 de enero de 2027, ese día suspenderemos el servicio, como indica la cláusula «Suspensión» de tu contrato: no atenderemos solicitudes ni haremos visitas hasta que se regularice el pago. Puedes pagar aquí: ${PAY_LINK}\nEn cuanto se registre el pago, el servicio se reactiva de inmediato.`,
+    );
+    expect(render(tplOf("aviso_suspension", "email").subject ?? "", P4_SAMPLES["aviso_suspension"] ?? {})).toBe("Aviso de suspensión del servicio: factura FAC-2026-000123");
+    expect(r("cuenta_suspendida")).toBe(
+      `Hola, Cliente Demo, S.A.: suspendimos tu servicio de Vijor Networks por un saldo vencido de $401.25. Lo reactivamos de inmediato en cuanto se registre el pago: ${PAY_LINK}\nSi tienes una emergencia de seguridad, escríbenos igual por aquí.`,
+    );
+    expect(r("cuenta_reactivada")).toBe("¡Listo, Cliente Demo, S.A.! Registramos tu pago y tu servicio de Vijor Networks está activo otra vez. Escríbenos por aquí para cualquier solicitud.");
+    expect(r("nota_credito_emitida")).toBe(
+      `Hola, Cliente Demo, S.A.: emitimos la nota de crédito NC-2026-000007 por $387.34 a tu factura FAC-2026-000123 (garantía del primer mes). Devolvimos $387.34 a tu tarjeta Visa terminada en 4242; puede tardar unos días en reflejarse. Puedes verla aquí: ${PAY_LINK}`,
+    );
+    expect(r("medio_pago_solicitud")).toBe(
+      `Hola, Cliente Demo, S.A.: para que tus facturas se cobren solas cada mes, necesitamos tu medio de pago. Regístralo aquí, en un enlace seguro: ${PAY_LINK}\nPuedes usar tarjeta o débito a tu cuenta bancaria (ACH). El enlace vence el 6 de enero de 2027. Nunca te pediremos los datos de tu tarjeta por WhatsApp ni por correo.`,
+    );
+    expect(r("ticket_abierto_suspendida")).toBe(
+      "Hola, Ana Pérez: recibimos tu mensaje y quedó en el ticket TK-2026-0042. Tu servicio está suspendido por un saldo pendiente, así que por ahora no podemos atenderlo; lo retomamos en cuanto se registre el pago (usa el enlace de tu factura pendiente). Si es una emergencia de seguridad, dínoslo por aquí.",
+    );
+  });
+
+  it("renders the exact internal texts (§9.3) with ERP links", () => {
+    const r = (code: string, channel: "whatsapp" | "email" = "whatsapp") => plain(render(tplOf(code, channel).body, P4_SAMPLES[code] ?? {}));
+    expect(r("documento_fiscal_rechazado")).toBe(
+      `El proveedor de facturación electrónica rechazó la factura FAC-2026-000123 de Cliente Demo, S.A.: RECHAZO — RUC del receptor inválido. Corrige los datos y reenvíala desde el ERP. ${ERP}/facturacion/${INV}`,
+    );
+    expect(render(tplOf("documento_fiscal_rechazado", "email").subject ?? "", { ...P4_SAMPLES["documento_fiscal_rechazado"], docLabelCap: capitalize(DOC_LABEL.nota_credito), number: "NC-2026-000007" })).toBe(
+      "Nota de crédito NC-2026-000007 rechazada por el proveedor de facturación electrónica",
+    );
+    expect(r("cuenta_suspendida_interna")).toBe(`Se suspendió el servicio de Cliente Demo, S.A. por un saldo vencido de $802.50 (facturas FAC-2026-000123, FAC-2026-000140). ${ERP}/clientes/${ACC}?tab=facturacion`);
+    expect(r("aviso_suspension_fallido")).toBe(
+      `No pudimos entregar el aviso de suspensión de la factura FAC-2026-000123 a Cliente Demo, S.A. por correo (pagos@cliente.test): 550 mailbox unavailable. La suspensión automática no se hará hasta que un aviso llegue: avísale por otro medio y deja constancia. ${ERP}/facturacion/${INV}`,
+    );
+    expect(r("reembolso_manual")).toBe(`Hay que devolver $387.34 a Cliente Demo, S.A. por transferencia (nota de crédito NC-2026-000007): el pago original fue manual. ${ERP}/facturacion/${INV}`);
+    expect(r("cobro_sin_servicio")).toBe(
+      `La factura FAC-2026-000140 de Cliente Demo, S.A. tiene 15 días de vencida (saldo $120.00) y la cuenta ya no tiene servicio activo, así que no hay suspensión posible. Gestiona el cobro directamente. ${ERP}/facturacion/${INV}`,
+    );
+    expect(r("reembolso_fallido", "email")).toBe(
+      `La pasarela rechazó el reembolso de $387.34 a Cliente Demo, S.A. (nota de crédito NC-2026-000007): tarjeta vencida.\n\nHay que devolverlo por transferencia: ${ERP}/clientes/${ACC}?tab=facturacion\n\nFacturación de Vijor Networks`,
+    );
+  });
+
+  it("no customer template offers Yappy as an automatic method or names an SLA credit (§17 B4, A1)", () => {
+    for (const t of TEMPLATES.filter((x) => x.code === "medio_pago_solicitud")) {
+      expect(t.body).not.toMatch(/yappy/i);
+      expect(t.body).toContain("Puedes usar tarjeta o débito a tu cuenta bancaria (ACH).");
+    }
+    expect(chargeText("automatico", "tarjeta", "6 de enero de 2027")).not.toMatch(/yappy/i);
+    expect(chargeText("manual", "tarjeta", "6 de enero de 2027")).toBe("Puedes pagarla con Yappy o tarjeta en el mismo enlace hasta el 6 de enero de 2027.");
+    for (const t of TEMPLATES) {
+      expect(t.body, `${t.code}/${t.channel}`).not.toContain("solicitud de Yappy");
+      if ((BILLING_CUSTOMER_CODES as readonly string[]).includes(t.code)) {
+        expect(t.body, `${t.code}/${t.channel}`).not.toMatch(/crédito por incumplimiento|incumplimiento del SLA/i);
+      }
+    }
+    for (const text of Object.values(CREDIT_NOTE_REASON_TEXT)) expect(text).not.toMatch(/sla|incumplimiento|tiempo de atención/i);
+    for (const t of TEMPLATES.filter((x) => x.code === "bienvenida_cliente")) {
+      expect(t.version).toBe(2);
+      expect(t.body).not.toContain("cobro automático");
+    }
+  });
+});
+
+describe("Phase-4 helpers (§9.2)", () => {
+  it("money with thousands separators, period and Panamá date labels", () => {
+    expect(fmtAmount("1234.56")).toBe("1,234.56");
+    expect(fmtAmount("1234567.00")).toBe("1,234,567.00");
+    expect(fmtAmount("999.99")).toBe("999.99");
+    expect(fmtAmount("-12.00")).toBe("-12.00");
+    expect(fmtAmount("-1500.50")).toBe("-1,500.50");
+    expect(fmtAmount("7")).toBe("7");
+    expect(periodLabel("2026-11")).toBe("noviembre de 2026");
+    expect(periodLabel("2027-01")).toBe("enero de 2027");
+    // the event's Panamá dueDate is a calendar date: never shifted to the previous day by UTC parsing (§17 H8)
+    expect(dayLabel("2027-01-06")).toBe("6 de enero de 2027");
+    expect(dayLabel("2026-12-31")).toBe("31 de diciembre de 2026");
+    expect(plain(fmtDate("2027-01-07T04:59:59.999Z"))).toBe("6 de enero de 2027");
+  });
+
+  it("periodText, chargeText, testNote, methodText, nextText", () => {
+    expect(periodText("mensual", "2026-11")).toBe(" de noviembre de 2026");
+    expect(periodText("mensual", undefined)).toBe("");
+    expect(periodText("alta", undefined)).toBe(" de inicio de servicio");
+    expect(periodText("cierre", "2027-03")).toBe(" de cierre de tu contrato");
+    expect(chargeText("automatico", "cuenta bancaria (ACH)", "x")).toBe("Se cobrará de forma automática con tu cuenta bancaria (ACH).");
+    expect(chargeText("manual", "x", "6 de enero de 2027")).not.toContain("solicitud");
+    expect(testNote(true)).toBe(TEST_DOCUMENT_NOTE);
+    expect(TEST_DOCUMENT_NOTE).toBe("\n(Documento de prueba sin validez fiscal.)");
+    expect(testNote(false)).toBe("");
+    expect(methodText(" tarjeta ")).toBe(" con tu tarjeta");
+    expect(methodText(undefined)).toBe("");
+    expect(methodText("  ")).toBe("");
+    expect(plain(nextText(false, "2026-11-13T14:00:00.000Z"))).toBe("Lo intentaremos de nuevo el 13 de noviembre de 2026 a las 9:00 a. m.");
+    expect(nextText(false, undefined)).toBe("");
+    expect(nextText(true, "2026-11-13T14:00:00.000Z")).toBe("Ya no haremos más intentos automáticos con ese medio de pago.");
+  });
+
+  it("reason texts, refundText variants, labels and links", () => {
+    expect(SETUP_REASON_TEXT).toEqual({
+      alta: "para que tus facturas se cobren solas cada mes, necesitamos tu medio de pago.",
+      fallo: "no pudimos cobrar con tu medio de pago actual y necesitamos uno nuevo para tus próximas facturas.",
+      manual: "aquí tienes el enlace que pediste para registrar o cambiar tu medio de pago.",
+    });
+    expect(CREDIT_NOTE_REASON_TEXT).toEqual({
+      garantia: "garantía del primer mes",
+      terminacion: "días no prestados por la terminación del contrato",
+      ajuste: "ajuste de tu facturación",
+      credito_sla: "ajuste de tu facturación al cierre del contrato",
+    });
+    expect(refundText(undefined)).toBe("");
+    expect(refundText({ amount: "0.00", status: "aprobado", methodLabel: "tarjeta" })).toBe("");
+    expect(refundText({ amount: "1200.00", status: "aprobado", methodLabel: "tarjeta" })).toBe("Devolvimos $1,200.00 a tu tarjeta; puede tardar unos días en reflejarse. ");
+    expect(refundText({ amount: "10.00", status: "pendiente", methodLabel: "cuenta bancaria (ACH)" })).toBe("Devolvimos $10.00 a tu cuenta bancaria (ACH); puede tardar unos días en reflejarse. ");
+    expect(refundText({ amount: "10.00", status: "manual", methodLabel: "medio de pago" })).toBe("Te devolveremos $10.00 por transferencia; te escribimos para coordinarlo. ");
+    expect(isZeroAmount("0.00")).toBe(true);
+    expect(isZeroAmount("-0.00")).toBe(true);
+    expect(isZeroAmount("0.01")).toBe(false);
+    expect(DOC_LABEL).toEqual({ factura: "factura", nota_credito: "nota de crédito" });
+    expect(capitalize("nota de crédito")).toBe("Nota de crédito");
+    expect(capitalize("")).toBe("");
+    expect(retryText(true)).toBe("Seguimos reintentando; revisa la conexión con el proveedor.");
+    expect(retryText(false)).toBe("Corrige los datos y reenvíala desde el ERP.");
+    expect(PAYMENT_CHANNEL_LABEL.tarjeta).toBe("tarjeta");
+    expect(invoiceLink("http://erp.test/", INV)).toBe(`http://erp.test/facturacion/${INV}`);
+    expect(accountBillingLink("http://erp.test//", ACC)).toBe(`http://erp.test/clientes/${ACC}?tab=facturacion`);
   });
 });

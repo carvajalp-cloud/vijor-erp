@@ -3,9 +3,11 @@ import { fileURLToPath } from "node:url";
 import { Module } from "@nestjs/common";
 import { ServiceExtrasModule, ServiceKitModule, loadEnv } from "@vijor/service-kit";
 
+import { BillingNotifier } from "./application/billing.notifier.js";
 import { HelpdeskNotifier } from "./application/helpdesk.notifier.js";
 import { NotifyService } from "./application/notify.service.js";
 import { Consumers } from "./events/consumers.js";
+import { FacturacionConsumer } from "./events/facturacion.consumer.js";
 import { MonitoreoConsumer } from "./events/monitoreo.consumer.js";
 import { MessagesController } from "./http/messages.controller.js";
 import { WebhooksController } from "./http/webhooks.controller.js";
@@ -20,6 +22,6 @@ if ((env.WHATSAPP_MODE === "simulated" || env.EMAIL_MODE === "simulated") && env
 @Module({
   imports: [ServiceKitModule.forRoot({ env, schema, migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) }), ServiceExtrasModule.with({ jobs: true })],
   controllers: [WebhooksController, MessagesController],
-  providers: [WhatsappAdapter, EmailAdapter, NotifyService, HelpdeskNotifier, Consumers, MonitoreoConsumer],
+  providers: [WhatsappAdapter, EmailAdapter, NotifyService, HelpdeskNotifier, BillingNotifier, Consumers, MonitoreoConsumer, FacturacionConsumer],
 })
 export class AppModule {}

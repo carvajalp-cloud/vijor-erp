@@ -4,7 +4,7 @@ import { DB, type Database, ENV, LOGGER, type Logger, OutboxWriter, type Tx } fr
 import { type SQL, and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
-import { TEMPLATES, render, ticketLink, waId } from "../domain/templates.js";
+import { TEMPLATES, invoiceLink, render, ticketLink, waId } from "../domain/templates.js";
 import { type InboundMessage, type StatusUpdate, samePhone } from "../domain/webhook.js";
 import { EmailAdapter, type NotificacionesEnv, WhatsappAdapter } from "../infrastructure/adapters.js";
 import * as schema from "../infrastructure/db/index.js";
@@ -15,7 +15,9 @@ type Db = Database<typeof schema>;
 export type NotifTx = Tx<typeof schema>;
 export type AccountRmRow = typeof schema.accountRm.$inferSelect;
 
-export type Correlation = Partial<Record<"ticketId" | "leadId" | "accountId" | "invoiceId" | "visitId" | "quoteId" | "contractId", string>>;
+export type Correlation = Partial<
+  Record<"ticketId" | "leadId" | "accountId" | "invoiceId" | "visitId" | "quoteId" | "contractId" | "creditNoteId" | "setupId" | "paymentId" | "suspensionId", string>
+>;
 
 export interface QueueInput {
   channel: "whatsapp" | "email";
@@ -298,6 +300,20 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
               };
               await this.queueInternal(tx, "incidente_seguridad_aviso_fallido", vars, (ch) => `incidente_seguridad_aviso_fallido:${m.id}:${ch}`, ticketId ? { ticketId } : {});
             }
+            // Phase 4 (§7.4): an undelivered prior notice of suspension blocks the automatic suspension; the staff are told
+            if (final && m.templateCode === "aviso_suspension") {
+              const v = (m.variables ?? {}) as Record<string, string | undefined>;
+              const invoiceId = m.correlation["invoiceId"];
+              const vars = {
+                number: v["number"] ?? "",
+                company: v["company"] ?? "el cliente",
+                channelLabel: m.channel === "whatsapp" ? "WhatsApp" : "correo",
+                to: m.toAddr,
+                error: errMessage.slice(0, 200),
+                link: invoiceId ? invoiceLink(this.env.ERP_URL, invoiceId) : "",
+              };
+              await this.queueInternal(tx, "aviso_suspension_fallido", vars, (ch) => `aviso_suspension_fallido:${m.id}:${ch}`, invoiceId ? { invoiceId } : {});
+            }
           });
           this.log.warn({ id: m.id, attempts, err }, "message send failed");
         }
@@ -349,12 +365,14 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Customer of an inbound number (trap #39, N41): active accounts, newest `updated_at` first; the account WhatsApp wins
+   * Customer of an inbound number (trap #39, N41): active (or suspended, Phase 4) accounts, newest `updated_at` first; the account WhatsApp wins
    * over a contact phone; an unknown number falls back to the account of its conversation (set by an earlier
    * customer-facing outbound of that account) when that account is active.
    */
   async matchAccount(tx: NotifTx, from: string): Promise<AccountRmRow | undefined> {
-    const accounts = await tx.select().from(schema.accountRm).where(eq(schema.accountRm.status, "activo")).orderBy(desc(schema.accountRm.updatedAt));
+    // Phase 4 (P16): a suspended account is still the customer of its number (mesa opens the exempt ticket and the reply
+    // is ticket_abierto_suspendida); only cancelled accounts stop matching
+    const accounts = await tx.select().from(schema.accountRm).where(inArray(schema.accountRm.status, ["activo", "suspendido"])).orderBy(desc(schema.accountRm.updatedAt));
     const byWhatsapp = accounts.find((a) => samePhone(a.whatsapp, from));
     if (byWhatsapp) return byWhatsapp;
     const byContact = accounts.find((a) => contactsOf(a.contacts).some((c) => samePhone(c.phone, from)));
