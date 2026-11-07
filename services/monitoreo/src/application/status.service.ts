@@ -43,6 +43,7 @@ export class StatusService {
       lastProbeControlOk: control.lastOk,
       controlBlindSince: control.blindSince,
       activeMonitors,
+      creditClaimThresholdMin: this.env.LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN,
       unmonitoredInternetSites,
       rmmSyncError,
     };

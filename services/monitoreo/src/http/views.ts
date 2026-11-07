@@ -69,6 +69,8 @@ export interface LinkMonitorView {
   lastError: string | null;
   lastLatencyMs: number | null;
   carrier: { name: string | null; email: string | null; phone: string | null; circuitId: string | null };
+  /** A1 (G13): the customer's account or service number with the carrier. */
+  carrierAccountRef: string | null;
   active: boolean;
   openIncident: { id: string; downAt: Iso; ticketRef: string } | null;
 }
@@ -83,6 +85,11 @@ export interface LinkIncidentView {
   downtimeMin: number | null;
   ticketRef: string;
   reopenedCount: number;
+  /** A1 (D30): the carrier's claim number typed by staff, and when. */
+  carrierClaimNumber: string | null;
+  carrierClaimNumberAt: Iso | null;
+  /** A1 (D30): set at the recovery whose downtime exceeded the threshold (one request per incident). */
+  creditClaimRequestedAt: Iso | null;
 }
 export interface ProbeResultView {
   monitorId: string;
@@ -110,6 +117,8 @@ export interface MonitoreoStatus {
   lastProbeControlOk: boolean | null;
   controlBlindSince: Iso | null;
   activeMonitors: number;
+  /** A1 (D30): LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN (the ERP labels "No aplica (menos de 6 horas)"). */
+  creditClaimThresholdMin: number;
   unmonitoredInternetSites: { accountId: string; company: string; site: string }[];
   rmmSyncError: string | null;
 }
@@ -227,6 +236,7 @@ export function linkMonitorView(m: LinkMonitorRow, open: LinkIncidentRow | null)
     lastError: m.lastError,
     lastLatencyMs: m.lastLatencyMs,
     carrier: { name: m.carrierName, email: m.carrierEmail, phone: m.carrierPhone, circuitId: m.circuitId },
+    carrierAccountRef: m.carrierAccountRef,
     active: m.active,
     openIncident: open ? { id: open.id, downAt: open.downAt.toISOString(), ticketRef: open.ticketRef } : null,
   };
@@ -244,5 +254,8 @@ export function linkIncidentView(i: LinkIncidentRow): LinkIncidentView {
     downtimeMin: i.downtimeMin,
     ticketRef: i.ticketRef,
     reopenedCount: i.reopenedCount,
+    carrierClaimNumber: i.carrierClaimNumber,
+    carrierClaimNumberAt: iso(i.carrierClaimNumberAt),
+    creditClaimRequestedAt: iso(i.creditClaimRequestedAt),
   };
 }

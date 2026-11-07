@@ -50,7 +50,10 @@ export const devBackupBody = z
     detail: z.string().trim().max(2000).optional(),
   })
   .strict();
-export const devForceLinkBody = z.object({ status: z.enum(["down", "up"]) }).strict();
+/** A1: `at` backdates the synthetic outcomes (a demo or a test can stage a long outage); default now. */
+export const devForceLinkBody = z
+  .object({ status: z.enum(["down", "up"]), at: z.coerce.date().optional() })
+  .strict();
 export const linkMonitorBody = z
   .object({
     accountId: uuid,
@@ -64,6 +67,8 @@ export const linkMonitorBody = z
     carrierEmail: z.string().trim().email().optional(),
     carrierPhone: z.string().trim().min(6).max(30).optional(),
     circuitId: z.string().trim().min(1).max(80).optional(),
+    /** A1 (G13): the customer's account or service number with the carrier. */
+    carrierAccountRef: z.string().trim().min(1).max(120).optional(),
   })
   .strict(); // the service validates (method, target): http → http(s):// URL, tcp → host:port (HOST_PORT) → else 400 invalid_target
 export const linkMonitorPatch = z
@@ -77,10 +82,15 @@ export const linkMonitorPatch = z
     carrierEmail: z.string().trim().email().nullable().optional(),
     carrierPhone: z.string().trim().min(6).max(30).nullable().optional(),
     circuitId: z.string().trim().min(1).max(80).nullable().optional(),
+    carrierAccountRef: z.string().trim().min(1).max(120).nullable().optional(),
     active: z.boolean().optional(),
   })
   .strict()
   .refine((b) => Object.keys(b).length > 0, { message: "nada que cambiar" });
+/** A1 (D30): staff type the carrier's claim number from its reply; `null` clears it. */
+export const linkIncidentPatch = z
+  .object({ carrierClaimNumber: z.string().trim().min(1).max(80).nullable() })
+  .strict();
 export const probeBody = z.object({ monitorId: uuid.optional() }).strict();
 export const deviceCountBody = z.object({ period: periodSchema.optional() }).strict();
 export const rmmMappingBody = z.object({ rmmClientId: z.string().trim().min(1).max(40).nullable() }).strict();
@@ -126,6 +136,8 @@ export type DevAlertBody = z.infer<typeof devAlertBody>;
 export type DevBackupBody = z.infer<typeof devBackupBody>;
 export type LinkMonitorBody = z.infer<typeof linkMonitorBody>;
 export type LinkMonitorPatch = z.infer<typeof linkMonitorPatch>;
+export type LinkIncidentPatch = z.infer<typeof linkIncidentPatch>;
+export type DevForceLinkBody = z.infer<typeof devForceLinkBody>;
 export type AgentPatchBody = z.infer<typeof agentPatchBody>;
 export type ListQuery = z.infer<typeof listQuery>;
 export type DevOutboxQuery = z.infer<typeof devOutboxQuery>;

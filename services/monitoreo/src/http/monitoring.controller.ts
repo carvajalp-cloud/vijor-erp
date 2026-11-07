@@ -14,11 +14,13 @@ import type { MonitoreoEnv } from "../infrastructure/env.js";
 
 import {
   type AgentPatchBody,
+  type LinkIncidentPatch,
   type LinkMonitorBody,
   type LinkMonitorPatch,
   type ListQuery,
   agentPatchBody,
   idParam,
+  linkIncidentPatch,
   linkMonitorBody,
   linkMonitorPatch,
   listQuery,
@@ -181,5 +183,19 @@ export class MonitoringController {
       ticketId: q.ticketId,
       limit: q.limit,
     });
+  }
+
+  /** A1 (D30): the carrier's claim number on an incident (`null` clears it). 404 `incident_unknown`. */
+  @Roles(...R2)
+  @Patch("link-incidents/:id")
+  @ApiOperation({ summary: "Record or clear the carrier's claim number of a link incident" })
+  patchLinkIncident(
+    @Param("id", new ZodValidationPipe(idParam)) id: string,
+    @Body(new ZodValidationPipe(linkIncidentPatch)) body: LinkIncidentPatch,
+    @CurrentUser() user: AuthUser | undefined,
+  ) {
+    return this.db.transaction((tx) =>
+      this.links.setCarrierClaimNumber(tx, id, body.carrierClaimNumber, user),
+    );
   }
 }

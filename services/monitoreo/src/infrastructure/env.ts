@@ -18,6 +18,8 @@ export const monitoreoEnvSchema = {
   LINK_CONTROL_TARGET: z.string().url().default("https://dns.google"),
   LINK_CONTROL_BLIND_RUNS: z.coerce.number().int().min(1).default(5),
   DEVICE_ACTIVE_DAYS: z.coerce.number().int().positive().default(30),
+  /** A1 (D30): an outage strictly longer than this (minutes) asks the carrier for the prorated credit at recovery. */
+  LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN: z.coerce.number().int().min(1).max(10_080).default(360),
 };
 
 export type MonitoreoEnv = BaseEnv & z.infer<z.ZodObject<typeof monitoreoEnvSchema>>;

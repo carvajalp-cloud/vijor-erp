@@ -59,6 +59,14 @@ export function downtimeMinutes(downAt: Date, upAt: Date): number {
   return Math.max(0, Math.ceil((upAt.getTime() - downAt.getTime()) / 60_000));
 }
 
+/**
+ * A1 (D30): "si el corte pasa de 6 h" = strictly more than the threshold (LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN, default
+ * 360). When due, the recovery flags the incident once and `monitoreo.enlace.recuperado.v1` carries `creditClaim`.
+ */
+export function creditClaimDue(downtimeMin: number, thresholdMin: number): boolean {
+  return downtimeMin > thresholdMin;
+}
+
 /** A new down within `flapWindowMin` of the last recovery reopens the previous incident (N19). */
 export function shouldReopen(lastUpAt: Date | null, now: Date, flapWindowMin: number): boolean {
   return lastUpAt !== null && now.getTime() - lastUpAt.getTime() <= flapWindowMin * 60_000;

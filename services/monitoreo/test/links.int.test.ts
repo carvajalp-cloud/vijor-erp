@@ -16,7 +16,10 @@ import { downtimeMinutes } from "../src/domain/link.js";
 import type { ProbeRunResult } from "../src/http/views.js";
 import * as schema from "../src/infrastructure/db/index.js";
 
-/** CONTRACT §12.3 L1–L5: native link probes, flap reopen, control target blindness, single runner, N36 gate (+ L6–L7). */
+/**
+ * CONTRACT §12.3 L1–L5: native link probes, flap reopen, control target blindness, single runner, N36 gate (+ L6–L7);
+ * amendment A1 §6.2 L6–L9 (named A1-L6…A1-L9 here): carrier claim number, account reference, > 6 h credit request.
+ */
 process.env["SERVICE_NAME"] ??= "monitoreo";
 process.env["ENV_NAME"] = "test";
 process.env["AUTH_DISABLED"] = "true";
@@ -27,6 +30,7 @@ process.env["LINK_FAILURE_THRESHOLD"] = "3";
 process.env["LINK_RECOVERY_THRESHOLD"] = "2";
 process.env["LINK_FLAP_WINDOW_MIN"] = "30";
 process.env["LINK_CONTROL_BLIND_RUNS"] = "5";
+process.env["LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN"] = "360";
 delete process.env["REDIS_URL"]; // jobs disabled in tests
 process.env["DATABASE_URL"] ??=
   "postgresql://monitoreo:monitoreo_dev_password@localhost:5432/vijor_monitoreo";
@@ -793,5 +797,217 @@ describe("L7 a pause is never continued (reactivation, N36 gate)", () => {
     expect(await events("monitoreo.enlace.recuperado.v1", (p) => p["incidentId"] === incident)).toHaveLength(
       0,
     );
+  });
+});
+
+describe("A1 carrier claim number, account reference and the > 6 h credit request (D30)", () => {
+  const H7 = 7 * 60 * 60_000;
+  let creditMonitor = "";
+  let creditIncident = "";
+  let creditTicket = "";
+  let creditAt = "";
+
+  it("A1-L6 PATCH /link-incidents/:id records and clears the carrier claim number; unknown → 404 incident_unknown", async () => {
+    const status = await http().get("/api/v1/status").expect(200);
+    expect(status.body.creditClaimThresholdMin).toBe(360);
+
+    const res = await http()
+      .post("/api/v1/link-monitors")
+      .send({
+        accountId: ACTIVE,
+        siteId: SITE,
+        target: "a1-credito.test.invalid:443",
+        method: "tcp",
+        carrierName: "TEST Operador",
+        carrierEmail: "noc@operador.test",
+        circuitId: `CIR-A1-${RUN}`,
+        carrierAccountRef: "CTA-TEST-1",
+      })
+      .expect(201);
+    creditMonitor = res.body.id as string;
+    expect(res.body).toMatchObject({ carrierAccountRef: "CTA-TEST-1" });
+    await http()
+      .post("/api/v1/link-monitors")
+      .send({
+        accountId: ACTIVE,
+        siteId: SITE,
+        target: "a1-vacio.test.invalid:443",
+        method: "tcp",
+        carrierAccountRef: "",
+      })
+      .expect(400);
+
+    // the outage started 7 hours ago (dev backdate, A1)
+    const downAt = new Date(Date.now() - H7);
+    await http()
+      .post(`/api/v1/dev/links/${creditMonitor}/force`)
+      .send({ status: "down", at: "ayer" })
+      .expect(400);
+    const down = await http()
+      .post(`/api/v1/dev/links/${creditMonitor}/force`)
+      .send({ status: "down", at: downAt.toISOString() })
+      .expect(200);
+    expect(down.body.at).toBe(downAt.toISOString());
+    const last = down.body.results.at(-1) as { transition: string; incidentId: string; ticketRef: string };
+    expect(last.transition).toBe("down");
+    creditIncident = last.incidentId;
+    creditTicket = last.ticketRef;
+    expect((await incidentRow(creditIncident)).downAt.toISOString()).toBe(downAt.toISOString());
+
+    const set = await http()
+      .patch(`/api/v1/link-incidents/${creditIncident}`)
+      .send({ carrierClaimNumber: " R-TEST-1 " })
+      .expect(200);
+    expect(set.body).toMatchObject({
+      id: creditIncident,
+      ticketRef: creditTicket,
+      upAt: null,
+      carrierClaimNumber: "R-TEST-1",
+      creditClaimRequestedAt: null,
+    });
+    expect(Date.parse(set.body.carrierClaimNumberAt as string)).toBeGreaterThanOrEqual(testStart.getTime());
+
+    const cleared = await http()
+      .patch(`/api/v1/link-incidents/${creditIncident}`)
+      .send({ carrierClaimNumber: null })
+      .expect(200);
+    expect(cleared.body).toMatchObject({ carrierClaimNumber: null, carrierClaimNumberAt: null });
+    expect(await incidentRow(creditIncident)).toMatchObject({
+      carrierClaimNumber: null,
+      carrierClaimNumberAt: null,
+    });
+
+    await http()
+      .patch(`/api/v1/link-incidents/${creditIncident}`)
+      .send({ carrierClaimNumber: "" })
+      .expect(400);
+    await http().patch(`/api/v1/link-incidents/${creditIncident}`).send({}).expect(400);
+    await http()
+      .patch(`/api/v1/link-incidents/${creditIncident}`)
+      .send({ carrierClaimNumber: "R-1", downtimeMin: 0 })
+      .expect(400);
+    const unknown = await http()
+      .patch(`/api/v1/link-incidents/${uuidv7()}`)
+      .send({ carrierClaimNumber: "R-TEST-X" })
+      .expect(404);
+    expect(unknown.body.errors[0]).toMatchObject({
+      code: "incident_unknown",
+      message: "No encontramos esa caída del enlace",
+    });
+
+    await http()
+      .patch(`/api/v1/link-incidents/${creditIncident}`)
+      .send({ carrierClaimNumber: "R-TEST-1" })
+      .expect(200);
+    const listed = await http().get(`/api/v1/link-incidents?id=${creditIncident}`).expect(200);
+    expect(listed.body[0]).toMatchObject({ carrierClaimNumber: "R-TEST-1", creditClaimRequestedAt: null });
+  });
+
+  it("A1-L7 the account reference travels in enlace.caido; a 7-hour outage flags one credit request at recovery", async () => {
+    const caido = await events("monitoreo.enlace.caido.v1", (p) => p["monitorId"] === creditMonitor);
+    expect(caido).toHaveLength(1);
+    expect(caido[0]).toMatchObject({
+      incidentId: creditIncident,
+      reopened: false,
+      company: COMPANY,
+      carrier: {
+        name: "TEST Operador",
+        email: "noc@operador.test",
+        circuitId: `CIR-A1-${RUN}`,
+        accountRef: "CTA-TEST-1",
+      },
+    });
+
+    const up = await http()
+      .post(`/api/v1/dev/links/${creditMonitor}/force`)
+      .send({ status: "up" })
+      .expect(200);
+    expect(up.body.results.at(-1)).toMatchObject({ transition: "up", incidentId: creditIncident });
+    creditAt = up.body.at as string;
+    const incident = await incidentRow(creditIncident);
+    expect(incident.downtimeMin).toBeGreaterThanOrEqual(420);
+    expect(incident.creditClaimRequestedAt?.toISOString()).toBe(creditAt);
+
+    const recovered = await events(
+      "monitoreo.enlace.recuperado.v1",
+      (p) => p["incidentId"] === creditIncident,
+    );
+    expect(recovered).toHaveLength(1);
+    expect(recovered[0]).toMatchObject({
+      ticketId: creditTicket,
+      monitorId: creditMonitor,
+      accountId: ACTIVE,
+      siteName: "Sede principal",
+      siteAddress: "Calle 50, San Francisco",
+      company: COMPANY,
+      downtimeMin: incident.downtimeMin,
+      carrier: { name: "TEST Operador", email: "noc@operador.test", accountRef: "CTA-TEST-1" },
+      carrierClaimNumber: "R-TEST-1",
+      creditClaim: { thresholdMin: 360 },
+    });
+
+    const view = await http().get(`/api/v1/link-incidents?id=${creditIncident}`).expect(200);
+    expect(view.body[0]).toMatchObject({ creditClaimRequestedAt: creditAt, carrierClaimNumber: "R-TEST-1" });
+  });
+
+  it("A1-L9 a flap after the credit request and a second recovery → no second creditClaim", async () => {
+    const down = await http()
+      .post(`/api/v1/dev/links/${creditMonitor}/force`)
+      .send({ status: "down" })
+      .expect(200);
+    expect(down.body.results.at(-1)).toMatchObject({ transition: "down", incidentId: creditIncident });
+    const reopened = await events("monitoreo.enlace.caido.v1", (p) => p["monitorId"] === creditMonitor);
+    expect(reopened).toHaveLength(2);
+    expect(reopened[1]).toMatchObject({ incidentId: creditIncident, reopened: true });
+    expect(await incidentRow(creditIncident)).toMatchObject({ upAt: null, reopenedCount: 1 });
+
+    await http().post(`/api/v1/dev/links/${creditMonitor}/force`).send({ status: "up" }).expect(200);
+    const incident = await incidentRow(creditIncident);
+    // counted from the original down_at: still over the threshold, but the request was already made
+    expect(incident.downtimeMin).toBeGreaterThanOrEqual(420);
+    expect(incident.creditClaimRequestedAt?.toISOString()).toBe(creditAt);
+    const recovered = await events(
+      "monitoreo.enlace.recuperado.v1",
+      (p) => p["incidentId"] === creditIncident,
+    );
+    expect(recovered).toHaveLength(2);
+    expect(recovered[1]).toMatchObject({
+      carrierClaimNumber: "R-TEST-1",
+      carrier: { accountRef: "CTA-TEST-1" },
+    });
+    expect(recovered[1]!["creditClaim"]).toBeUndefined();
+
+    // the account reference can be changed and cleared like the other carrier fields
+    const patched = await http()
+      .patch(`/api/v1/link-monitors/${creditMonitor}`)
+      .send({ carrierAccountRef: null })
+      .expect(200);
+    expect(patched.body.carrierAccountRef).toBeNull();
+    await http().patch(`/api/v1/link-monitors/${creditMonitor}`).send({ carrierAccountRef: "" }).expect(400);
+  });
+
+  it("A1-L8 a 30-minute outage → no creditClaim and no credit flag", async () => {
+    const res = await http()
+      .post("/api/v1/link-monitors")
+      .send({ accountId: ACTIVE, siteId: SITE, target: "a1-corto.test.invalid:443", method: "tcp" })
+      .expect(201);
+    const id = res.body.id as string;
+    expect(res.body.carrierAccountRef).toBeNull();
+    const down = await http()
+      .post(`/api/v1/dev/links/${id}/force`)
+      .send({ status: "down", at: new Date(Date.now() - 30 * 60_000).toISOString() })
+      .expect(200);
+    const incidentId = (down.body.results.at(-1) as { incidentId: string }).incidentId;
+    await http().post(`/api/v1/dev/links/${id}/force`).send({ status: "up" }).expect(200);
+    const incident = await incidentRow(incidentId);
+    expect(incident.downtimeMin).toBeGreaterThanOrEqual(30);
+    expect(incident.downtimeMin).toBeLessThanOrEqual(31);
+    expect(incident.creditClaimRequestedAt).toBeNull();
+    const recovered = await events("monitoreo.enlace.recuperado.v1", (p) => p["incidentId"] === incidentId);
+    expect(recovered).toHaveLength(1);
+    expect(recovered[0]).toMatchObject({ company: COMPANY, siteAddress: "Calle 50, San Francisco" });
+    expect(recovered[0]!["creditClaim"]).toBeUndefined();
+    expect(recovered[0]!["carrierClaimNumber"]).toBeUndefined();
+    expect(recovered[0]!["carrier"]).toBeUndefined();
   });
 });

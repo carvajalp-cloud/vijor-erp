@@ -31,6 +31,7 @@ import {
   type DevAgentsBody,
   type DevAlertBody,
   type DevBackupBody,
+  type DevForceLinkBody,
   type DevOutboxQuery,
   devAgentsBody,
   devAlertBody,
@@ -226,10 +227,10 @@ export class DevController {
   @ApiOperation({ summary: "DEV ONLY: force a link monitor down or up through the state machine" })
   forceLink(
     @Param("id", new ZodValidationPipe(idParam)) id: string,
-    @Body(new ZodValidationPipe(devForceLinkBody)) body: { status: "down" | "up" },
+    @Body(new ZodValidationPipe(devForceLinkBody)) body: DevForceLinkBody,
   ) {
     this.devOnly(true);
-    return this.links.force(id, body.status);
+    return this.links.force(id, body.status, body.at ?? new Date());
   }
 
   @Roles("admin")

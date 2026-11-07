@@ -27,6 +27,7 @@ describe("monitoreoEnvSchema", () => {
       LINK_CONTROL_TARGET: "https://dns.google",
       LINK_CONTROL_BLIND_RUNS: 5,
       DEVICE_ACTIVE_DAYS: 30,
+      LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN: 360,
     });
     expect(env.RMM_BASE_URL).toBeUndefined();
     expect(env.RMM_API_KEY).toBeUndefined();
@@ -42,6 +43,19 @@ describe("monitoreoEnvSchema", () => {
     expect(() => parse({ LINK_PROBE_TIMEOUT_MS: "100" })).toThrow();
     expect(() => parse({ RMM_WEBHOOK_SECRET: "corta" })).toThrow();
     expect(() => parse({ RMM_MODE: "fake" })).toThrow();
+  });
+});
+
+describe("LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN (A1, D30)", () => {
+  it("defaults to 360, coerces and keeps 1..10 080", () => {
+    expect(parse().LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN).toBe(360);
+    expect(parse({ LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN: "1" }).LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN).toBe(1);
+    expect(parse({ LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN: "10080" }).LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN).toBe(
+      10_080,
+    );
+    expect(() => parse({ LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN: "0" })).toThrow();
+    expect(() => parse({ LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN: "10081" })).toThrow();
+    expect(() => parse({ LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN: "6.5" })).toThrow();
   });
 });
 

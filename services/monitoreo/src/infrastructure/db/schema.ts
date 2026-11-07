@@ -193,6 +193,8 @@ export const linkMonitors = pgTable(
     carrierEmail: text("carrier_email"),
     carrierPhone: text("carrier_phone"),
     circuitId: text("circuit_id"),
+    /** A1 (G13): the customer's account or service number with the carrier, printed in the carrier e-mails. */
+    carrierAccountRef: text("carrier_account_ref"),
     active: boolean("active").notNull().default(true),
     ...common,
   },
@@ -222,6 +224,11 @@ export const linkIncidents = pgTable(
     /** The carrier claim was requested (to the carrier or the internal fallback, N22). */
     carrierClaimSent: boolean("carrier_claim_sent").notNull().default(false),
     reopenedCount: integer("reopened_count").notNull().default(0),
+    /** A1: the carrier's claim number, typed by staff from the carrier's reply. */
+    carrierClaimNumber: text("carrier_claim_number"),
+    carrierClaimNumberAt: tstz("carrier_claim_number_at"),
+    /** A1: set once, at the recovery whose downtime exceeded LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN. */
+    creditClaimRequestedAt: tstz("credit_claim_requested_at"),
     ...common,
   },
   (t) => [

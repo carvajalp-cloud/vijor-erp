@@ -13,6 +13,7 @@ import { v7 as uuidv7 } from "uuid";
 import { blindMinutes, nextControlState } from "../domain/control.js";
 import {
   type ProbeOutcome,
+  creditClaimDue,
   downtimeMinutes,
   nextLinkState,
   parseTarget,
@@ -73,6 +74,7 @@ export interface MonitorInput {
   carrierEmail?: string | undefined;
   carrierPhone?: string | undefined;
   circuitId?: string | undefined;
+  carrierAccountRef?: string | undefined;
 }
 
 export interface MonitorPatch {
@@ -85,6 +87,7 @@ export interface MonitorPatch {
   carrierEmail?: string | null | undefined;
   carrierPhone?: string | null | undefined;
   circuitId?: string | null | undefined;
+  carrierAccountRef?: string | null | undefined;
   active?: boolean | undefined;
 }
 
@@ -111,6 +114,7 @@ function carrierOf(m: LinkMonitorRow): { carrier?: Carrier } {
     ...(m.carrierEmail ? { email: m.carrierEmail } : {}),
     ...(m.carrierPhone ? { phone: m.carrierPhone } : {}),
     ...(m.circuitId ? { circuitId: m.circuitId } : {}),
+    ...(m.carrierAccountRef ? { accountRef: m.carrierAccountRef } : {}),
   };
   return Object.keys(carrier).length > 0 ? { carrier } : {};
 }
@@ -186,6 +190,7 @@ export class LinksService {
             carrierEmail: input.carrierEmail ?? null,
             carrierPhone: input.carrierPhone ?? null,
             circuitId: input.circuitId ?? null,
+            carrierAccountRef: input.carrierAccountRef ?? null,
             createdAt: now,
             updatedAt: now,
             createdBy: by,
@@ -240,6 +245,7 @@ export class LinksService {
             ...(patch.carrierEmail !== undefined ? { carrierEmail: patch.carrierEmail } : {}),
             ...(patch.carrierPhone !== undefined ? { carrierPhone: patch.carrierPhone } : {}),
             ...(patch.circuitId !== undefined ? { circuitId: patch.circuitId } : {}),
+            ...(patch.carrierAccountRef !== undefined ? { carrierAccountRef: patch.carrierAccountRef } : {}),
             active,
             updatedAt: now,
             updatedBy: by,
@@ -324,6 +330,34 @@ export class LinksService {
       .orderBy(desc(schema.linkIncidents.downAt))
       .limit(q.limit);
     return rows.map(linkIncidentView);
+  }
+
+  /**
+   * `PATCH /link-incidents/:id` (A1, D30): staff type the carrier's claim number from its reply; `null` clears both
+   * the number and its time. No event: the ERP reads it from here and the recovery carries it to notificaciones; the
+   * kit's AuditInterceptor records who did it.
+   */
+  async setCarrierClaimNumber(
+    tx: MonitoreoTx,
+    id: string,
+    carrierClaimNumber: string | null,
+    user: AuthUser | undefined,
+    now = new Date(),
+  ): Promise<LinkIncidentView> {
+    const [row] = await tx
+      .update(schema.linkIncidents)
+      .set({
+        carrierClaimNumber,
+        carrierClaimNumberAt: carrierClaimNumber === null ? null : now,
+        updatedAt: now,
+        updatedBy: user?.sub ?? "system",
+      })
+      .where(eq(schema.linkIncidents.id, id))
+      .returning();
+    if (!row) {
+      throw new NotFoundException(problem("incident_unknown", "No encontramos esa caída del enlace", "id"));
+    }
+    return linkIncidentView(row);
   }
 
   async activeMonitors(): Promise<number> {
@@ -757,16 +791,24 @@ export class LinksService {
     return incident;
   }
 
-  /** Recovery (F11.6): closes the open incident with its downtime and emits `enlace.recuperado`. */
+  /**
+   * Recovery (F11.6): closes the open incident with its downtime and emits `enlace.recuperado`. A1 (D30): an outage
+   * strictly longer than LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN (counted from the original `down_at`, also after a flap)
+   * flags `credit_claim_requested_at` once per incident and the event carries `creditClaim`; a reopened incident
+   * keeps the flag, so there is at most one automatic request per incident.
+   */
   private async cameUp(tx: MonitoreoTx, m: LinkMonitorRow, at: Date): Promise<LinkIncidentRow | null> {
     const open = await this.openIncident(tx, m.id);
     if (!open) return null;
     const downtimeMin = downtimeMinutes(open.downAt, at);
+    const threshold = this.env.LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN;
+    const credit = creditClaimDue(downtimeMin, threshold) && open.creditClaimRequestedAt === null;
     const [closed] = await tx
       .update(schema.linkIncidents)
-      .set({ upAt: at, downtimeMin, updatedAt: at })
+      .set({ upAt: at, downtimeMin, ...(credit ? { creditClaimRequestedAt: at } : {}), updatedAt: at })
       .where(eq(schema.linkIncidents.id, open.id))
       .returning();
+    const account = await this.readModel.account(tx, m.accountId);
     await this.outbox.enqueue(
       tx,
       EnlaceRecuperado,
@@ -781,10 +823,18 @@ export class LinksService {
         downAt: open.downAt.toISOString(),
         upAt: at.toISOString(),
         downtimeMin,
+        ...(m.siteAddress ? { siteAddress: m.siteAddress } : {}),
+        ...(account?.company ? { company: account.company } : {}),
+        ...carrierOf(m),
+        ...(open.carrierClaimNumber ? { carrierClaimNumber: open.carrierClaimNumber } : {}),
+        ...(credit ? { creditClaim: { thresholdMin: threshold } } : {}),
       },
       { correlationId: open.ticketRef },
     );
-    this.log.info({ monitorId: m.id, incidentId: open.id, downtimeMin }, "link recovered");
+    this.log.info(
+      { monitorId: m.id, incidentId: open.id, downtimeMin, creditClaim: credit },
+      "link recovered",
+    );
     return closed ?? open;
   }
 

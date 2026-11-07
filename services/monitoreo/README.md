@@ -18,7 +18,7 @@ adapters, prober, `safely`) → `src/http` controllers + Zod DTOs + views → `s
 | Method | Path | Roles | Purpose |
 |---|---|---|---|
 | POST | `/webhooks/rmm` | public + `Authorization: Bearer <RMM_WEBHOOK_SECRET>` | Tactical RMM alert failure / resolved (idempotent by `<alertId>:failure\|resolved`); 401 bad secret, 400 unparseable or no `agent.agent_id` |
-| GET | `/status` | R1 | `mode`, `devTools`, `jobsEnabled`, control target state (`lastProbeRunAt`, `lastProbeControlOk`, `controlBlindSince`), `activeMonitors`, `unmonitoredInternetSites`, `rmmSyncError` |
+| GET | `/status` | R1 | `mode`, `devTools`, `jobsEnabled`, control target state (`lastProbeRunAt`, `lastProbeControlOk`, `controlBlindSince`), `activeMonitors`, `creditClaimThresholdMin` (A1), `unmonitoredInternetSites`, `rmmSyncError` |
 | GET | `/accounts` | R1 | accounts of the read model with `internetSites`, `unmonitoredInternetSites`, agent / open-alert / monitor counts |
 | PUT | `/accounts/:id/rmm` | R2 | `{rmmClientId}`: the Tactical RMM client pk of the account (409 `account_not_synced`, `rmm_client_taken`) |
 | GET | `/agents` | R1 | `?accountId=&unmapped=true` |
@@ -27,10 +27,11 @@ adapters, prober, `safely`) → `src/http` controllers + Zod DTOs + views → `s
 | GET | `/backups` | R1 | `?accountId=&agentId=` |
 | GET | `/device-counts` | R1 | `?accountId=&period=` (period desc) |
 | GET | `/link-monitors` | R1 | `?accountId=` (active first, with the open incident) |
-| POST | `/link-monitors` | R2 | `{accountId, siteId, target, method, intervalSec?, failureThreshold?, recoveryThreshold?, carrierName?, carrierEmail?, carrierPhone?, circuitId?}` → 201; 400 `invalid_target` / `site_not_in_account`, 409 `account_not_synced` / `monitor_exists` |
+| POST | `/link-monitors` | R2 | `{accountId, siteId, target, method, intervalSec?, failureThreshold?, recoveryThreshold?, carrierName?, carrierEmail?, carrierPhone?, circuitId?, carrierAccountRef?}` → 201; 400 `invalid_target` / `site_not_in_account`, 409 `account_not_synced` / `monitor_exists` |
 | PATCH | `/link-monitors/:id` | R2 | any monitor field or `active`; a target change keeps the counters and the open incident; `active: true` on an inactive monitor starts afresh (see "Link monitors") |
 | DELETE | `/link-monitors/:id` | R2 | soft delete → `{active: false}`; the monitor keeps its last known state while inactive |
-| GET | `/link-incidents` | R1 | `?accountId=&monitorId=&open=&id=&ticketId=` (downAt desc) |
+| GET | `/link-incidents` | R1 | `?accountId=&monitorId=&open=&id=&ticketId=` (downAt desc); each with `carrierClaimNumber`, `carrierClaimNumberAt`, `creditClaimRequestedAt` (A1) |
+| PATCH | `/link-incidents/:id` | R2 | A1: `{carrierClaimNumber: string \| null}` (strict, 1–80 chars) → `LinkIncidentView`; `null` clears the number and its time; 404 `incident_unknown` ("No encontramos esa caída del enlace"); no event, the kit's audit log records who did it |
 | POST | `/jobs/device-count` | admin | `{period?}` (default previous Panamá month) → `{period, accounts: [{accountId, count, emitted}]}` |
 | POST | `/jobs/backup-check` | admin | manual check (always runs: it waits up to 5 s for a concurrent cron or catch-up run, then `skipped: "busy"`) → `{checkId, checked, failing, unmapped, events: [{agentId, ticketId}]}` |
 | POST | `/jobs/link-probe` | admin | `{monitorId?}` → `ProbeRunResult` (`skipped: "busy"` when another pass runs: call again) |
@@ -39,7 +40,7 @@ adapters, prober, `safely`) → `src/http` controllers + Zod DTOs + views → `s
 | POST | `/dev/rmm/alerts` | dev gate | `{agentId \| rmmAgentId, severity, kind?, message}` → 201 `{alertId, duplicate: false, ticketId?}` |
 | POST | `/dev/rmm/alerts/:alertId/resolve` | dev gate | `:alertId` = the RMM alert id (`AlertView.rmmAlertId`, the `alertId` returned by `POST /dev/rmm/alerts`, `sim-…`), URL-encoded, no body → `{alertId, duplicate, ticketId?}` (404 unknown) |
 | POST | `/dev/rmm/backups` | dev gate | `{agentId, ok, lastOkAt?, detail?}` → `BackupView` |
-| POST | `/dev/links/:id/force` | dev gate | `{status: "down" \| "up"}` → synthetic outcomes through the state machine |
+| POST | `/dev/links/:id/force` | dev gate | `{status: "down" \| "up", at?}` → synthetic outcomes through the state machine; `at` (A1, default now) backdates them, so a demo can stage a long outage (`down` at now − 7 h, then `up`) |
 | GET | `/dev/outbox` | admin + dev gate | `?subject=monitoreo.…&limit=` → this service's outbox rows (`monitoreo.*` only) |
 
 Dev gate (C8): `@Public()`, 403 `dev_only` unless `ENV_NAME` is `dev`/`test`, and also when `RMM_MODE=real`. The
@@ -96,6 +97,19 @@ come from `contrato.activado.sites` or from the snapshot's `contracts[].sites` (
   for a person. After the pause the link needs `failureThreshold` new consecutive failures to go down again (a down
   within `LINK_FLAP_WINDOW_MIN` of that last probe still reopens the same incident). While inactive (`DELETE` or
   `active: false`) a monitor keeps its last known state, which the ERP shows.
+- **Carrier claim, account reference and credit request (A1, D30).** The monitor keeps the customer's account or
+  service number with the carrier (`carrierAccountRef`, `carrier_account_ref`); it travels as `carrier.accountRef` in
+  `monitoreo.enlace.caido.v1` and `…recuperado.v1`, and notificaciones prints it in the carrier e-mails. Staff type the
+  carrier's claim number from its reply on the incident (`PATCH /link-incidents/:id`); the recovery event carries it
+  (`carrierClaimNumber`). The outage duration is `downtime_min`, counted from the first failed probe and, after a flap,
+  from the original `down_at`. At the recovery whose `downtime_min` is **strictly greater** than
+  `LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN` (default 360 = 6 h; domain `creditClaimDue`), the incident gets
+  `credit_claim_requested_at` and `monitoreo.enlace.recuperado.v1` carries `creditClaim {thresholdMin}`:
+  notificaciones asks the carrier for the prorated credit **on the customer's behalf** and tells the customer the
+  decision is the carrier's. A reopened incident keeps the flag, so there is at most one automatic request per
+  incident; an incident whose first recovery was under the threshold gets it at the later recovery that is over it.
+  The carrier's own measurement of the outage prevails over ours; ours is the figure the customer and the carrier are
+  told. The threshold changes without code (env) once the final rule is verified. No site copy mentions the credit.
 - **SSRF note:** the probes reach any URL or `host:port` from this host, including private addresses. Only admin and
   coordinador can create or change monitors (accepted risk, trap #71); never open these endpoints to customers.
 
@@ -114,7 +128,7 @@ come from `contrato.activado.sites` or from the snapshot's `contracts[].sites` (
 Base keys of the kit plus `REDIS_URL` (`/5`), `RMM_MODE` (`simulated`), `RMM_BASE_URL`, `RMM_API_KEY`,
 `RMM_WEBHOOK_SECRET` (≥ 24 chars), `RMM_BACKUP_MAX_AGE_HOURS` (36), `LINK_PROBE_INTERVAL_SEC` (60),
 `LINK_FAILURE_THRESHOLD` (3), `LINK_RECOVERY_THRESHOLD` (2), `LINK_PROBE_TIMEOUT_MS` (5000), `LINK_FLAP_WINDOW_MIN`
-(30), `LINK_CONTROL_TARGET` (`https://dns.google`), `LINK_CONTROL_BLIND_RUNS` (5), `DEVICE_ACTIVE_DAYS` (30). Boot
+(30), `LINK_CONTROL_TARGET` (`https://dns.google`), `LINK_CONTROL_BLIND_RUNS` (5), `DEVICE_ACTIVE_DAYS` (30), `LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN` (360, 1–10 080; A1). Boot
 guards: `RMM_MODE=simulated` is refused in prod; real mode needs `RMM_BASE_URL` and `RMM_API_KEY`; a `change-me…`
 webhook secret is refused in real mode, staging and prod; `LINK_CONTROL_TARGET` must be http(s).
 

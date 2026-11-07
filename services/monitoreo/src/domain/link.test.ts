@@ -5,6 +5,7 @@ import {
   type LinkStatus,
   type LinkThresholds,
   type ProbeOutcome,
+  creditClaimDue,
   downtimeMinutes,
   nextLinkState,
   parseTarget,
@@ -269,5 +270,15 @@ describe("parseTarget", () => {
     expect(parseTarget("-router:80", "tcp").ok).toBe(false);
     expect(parseTarget("router.:80", "tcp").ok).toBe(false);
     expect(parseTarget(":80", "tcp").ok).toBe(false);
+  });
+});
+
+describe("creditClaimDue (A1, D30)", () => {
+  it("is due only when the outage is strictly longer than the threshold", () => {
+    expect(creditClaimDue(360, 360)).toBe(false);
+    expect(creditClaimDue(361, 360)).toBe(true);
+    expect(creditClaimDue(0, 360)).toBe(false);
+    expect(creditClaimDue(1, 1)).toBe(false);
+    expect(creditClaimDue(2, 1)).toBe(true);
   });
 });
