@@ -12,6 +12,8 @@ const services = {
   catalogo: process.env.CATALOGO_URL ?? "http://localhost:3010",
   ventas: process.env.VENTAS_URL ?? "http://localhost:3011",
   mesa: process.env.MESA_URL ?? "http://localhost:3013",
+  // Phase 4: billing (invoices, credit notes, payment methods, termination preview) for the ERP and Phase-5 portal
+  facturacion: process.env.FACTURACION_URL ?? "http://localhost:3016",
 };
 mkdirSync(join(here, "src", "generated"), { recursive: true });
 mkdirSync(join(here, "openapi"), { recursive: true });

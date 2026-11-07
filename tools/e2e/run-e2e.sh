@@ -9,6 +9,9 @@
 # The e2e, erp and tecnico suites run only while notificaciones sends nothing for real (CONTRACT N30): their numbers
 # (6112-4242, 6112-0000, …) are valid Panamá mobiles, so the script stops with exit 2 unless GET /api/v1/status
 # reports whatsappMode and emailMode "simulated".
+# Phase 4: the web and erp suites also create billing fixtures (POST facturacion /dev/fixtures/billing), so they run
+# only while facturacion charges and invoices nothing for real: GET :3016/api/v1/status must report paymentsMode and
+# pacMode "simulated" (exit 2 otherwise).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 IMAGE="mcr.microsoft.com/playwright:v1.52.0-noble"
@@ -30,18 +33,36 @@ require_simulated() {
   echo "notificaciones en modo simulado (WhatsApp y correo): las pruebas no envían nada real"
 }
 
+require_billing_simulated() {
+  local url="${FACTURACION_URL:-http://localhost:3016}/api/v1/status" body mode
+  if ! body="$(curl -fsS --max-time 10 "$url" 2>/dev/null)"; then
+    echo "e2e detenido: no se pudo leer $url; las pruebas de facturación corren solo con facturacion en modo simulado" >&2
+    exit 2
+  fi
+  for mode in paymentsMode pacMode; do
+    if ! grep -Eq "\"$mode\"[[:space:]]*:[[:space:]]*\"simulated\"" <<<"$body"; then
+      echo "e2e detenido: facturacion no está en modo simulado ($mode no es simulated); las pruebas no deben cobrar ni" \
+        "emitir facturas electrónicas de verdad" >&2
+      exit 2
+    fi
+  done
+  echo "facturacion en modo simulado (pagos y PAC): las pruebas no cobran ni emiten nada real"
+}
+
 run_pw() {
   local app="$1" base="$2"
   docker run --rm --network host --ipc=host -v "$ROOT:$ROOT" -w "$ROOT/apps/$app" -e E2E_BASE_URL="$base" -e CI=1 \
     -e VENTAS_URL="${VENTAS_URL:-http://localhost:3011}" -e NOTIFICACIONES_URL="${NOTIFICACIONES_URL:-http://localhost:3015}" \
     -e MESA_URL="${MESA_URL:-http://localhost:3013}" -e CLIENTES_URL="${CLIENTES_URL:-http://localhost:3012}" \
-    -e MONITOREO_URL="${MONITOREO_URL:-http://localhost:3014}" -e E2E_MONITOREO_DOWN="${E2E_MONITOREO_DOWN:-}" "$IMAGE" \
+    -e MONITOREO_URL="${MONITOREO_URL:-http://localhost:3014}" \
+    -e FACTURACION_URL="${FACTURACION_URL:-http://localhost:3016}" -e E2E_MONITOREO_DOWN="${E2E_MONITOREO_DOWN:-}" \
+    -e E2E_USER -e E2E_DESK_USER -e E2E_ADMIN_USER -e E2E_PASSWORD "$IMAGE" \
     bash -lc 'corepack enable >/dev/null 2>&1; corepack pnpm exec playwright test'
 }
 
 case "$MODE" in
-  e2e) require_simulated; run_pw web "${E2E_BASE_URL:-http://localhost:3100}" ;;
-  erp) require_simulated; run_pw erp "${E2E_BASE_URL:-http://localhost:3101}" ;;
+  e2e) require_simulated; require_billing_simulated; run_pw web "${E2E_BASE_URL:-http://localhost:3100}" ;;
+  erp) require_simulated; require_billing_simulated; run_pw erp "${E2E_BASE_URL:-http://localhost:3101}" ;;
   tecnico) require_simulated; run_pw tecnico "${E2E_BASE_URL:-http://localhost:3103}" ;;
   lighthouse)
     mkdir -p "$ROOT/docs/reports"

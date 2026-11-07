@@ -77,10 +77,14 @@ console.log(`   HTTP ${cancel.status} · el horario ${fmt.format(new Date(chosen
 
 step(8, "la regla de oro: encender un flag en catálogo hace aparecer la promesa en el sitio");
 const flag = "combo_10";
+// Phase 4 (§17 M12): the flag's state is read first and restored at the end, so this demo never undoes what
+// demo:phase4 proved (combo_10 may be ON in dev since Phase 4).
+const flagsBefore = await json(`${CATALOGO}/api/v1/flags`);
+const previous = (Array.isArray(flagsBefore.body) ? flagsBefore.body : []).find((f) => f.key === flag)?.implemented === true;
 const before = (await (await fetch(`${WEB}/`)).text()).includes('data-testid="promise-combo_10"');
 const on = await json(`${CATALOGO}/api/v1/flags/${flag}`, { method: "PUT", headers: { "content-type": "application/json", ...auth }, body: JSON.stringify({ implemented: true }) });
 console.log(`   PUT /flags/${flag} → HTTP ${on.status}; el sitio revalida cada ${process.env.REVALIDATE_SECONDS ?? 300} s (ISR); antes: ${before ? "visible" : "oculto"}`);
-await json(`${CATALOGO}/api/v1/flags/${flag}`, { method: "PUT", headers: { "content-type": "application/json", ...auth }, body: JSON.stringify({ implemented: false }) });
-console.log("   (flag devuelto a false: el combo llega con facturación en la Fase 4)");
+const restored = await json(`${CATALOGO}/api/v1/flags/${flag}`, { method: "PUT", headers: { "content-type": "application/json", ...auth }, body: JSON.stringify({ implemented: previous }) });
+console.log(`   (flag devuelto a su estado anterior: ${previous ? "ON" : "OFF"} · HTTP ${restored.status})`);
 
 console.log("\nFase 1: sitio + catálogo + leads + agenda real, de punta a punta.\n");

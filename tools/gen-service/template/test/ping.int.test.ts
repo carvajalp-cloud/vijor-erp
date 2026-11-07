@@ -2,7 +2,7 @@ import "reflect-metadata";
 import type { INestApplication } from "@nestjs/common";
 import { bootstrapService, loadEnv } from "@vijor/service-kit";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, it } from "vitest";
 
 process.env["SERVICE_NAME"] ??= "__NAME__";
 process.env["ENV_NAME"] = "test";

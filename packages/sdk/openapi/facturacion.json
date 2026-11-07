@@ -1,0 +1,723 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/status": {
+      "get": {
+        "operationId": "BillingController_status_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Modes, gateways, cutover and the informational combo rule",
+        "tags": [
+          "facturacion"
+        ]
+      }
+    },
+    "/api/v1/accounts/{accountId}/billing": {
+      "get": {
+        "operationId": "BillingController_account_v1",
+        "parameters": [
+          {
+            "name": "accountId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion"
+        ]
+      }
+    },
+    "/api/v1/invoices": {
+      "get": {
+        "operationId": "BillingController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion"
+        ]
+      }
+    },
+    "/api/v1/invoices/{id}": {
+      "get": {
+        "operationId": "BillingController_detail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion"
+        ]
+      }
+    },
+    "/api/v1/invoices/{id}/pdf": {
+      "get": {
+        "operationId": "BillingController_pdf_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion"
+        ]
+      }
+    },
+    "/api/v1/invoices/{id}/charge": {
+      "post": {
+        "operationId": "BillingController_charge_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion"
+        ]
+      }
+    },
+    "/api/v1/invoices/{id}/manual-payments": {
+      "post": {
+        "operationId": "BillingController_manualPayment_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion"
+        ]
+      }
+    },
+    "/api/v1/invoices/{id}/dunning/notice-evidence": {
+      "post": {
+        "operationId": "BillingController_noticeEvidence_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion"
+        ]
+      }
+    },
+    "/api/v1/invoices/{id}/pac/retry": {
+      "post": {
+        "operationId": "BillingController_retry_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion"
+        ]
+      }
+    },
+    "/api/v1/invoices/{id}/dunning": {
+      "put": {
+        "operationId": "BillingController_pause_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion"
+        ]
+      }
+    },
+    "/api/v1/credit-notes": {
+      "get": {
+        "operationId": "BillingController_creditNotes_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion"
+        ]
+      }
+    },
+    "/api/v1/credit-notes/{id}/pdf": {
+      "get": {
+        "operationId": "BillingController_creditNotePdf_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion"
+        ]
+      }
+    },
+    "/api/v1/accounts/{accountId}/payment-setups": {
+      "post": {
+        "operationId": "BillingController_createSetup_v1",
+        "parameters": [
+          {
+            "name": "accountId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion"
+        ]
+      }
+    },
+    "/api/v1/payment-methods/{id}": {
+      "delete": {
+        "operationId": "BillingController_deactivate_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion"
+        ]
+      }
+    },
+    "/api/v1/accounts/{accountId}/reactivate": {
+      "post": {
+        "operationId": "BillingController_reactivate_v1",
+        "parameters": [
+          {
+            "name": "accountId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion"
+        ]
+      }
+    },
+    "/api/v1/contracts/{contractId}/termination-preview": {
+      "get": {
+        "operationId": "BillingController_preview_v1",
+        "parameters": [
+          {
+            "name": "contractId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion"
+        ]
+      }
+    },
+    "/api/v1/sla-breaches": {
+      "get": {
+        "operationId": "BillingController_breaches_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion"
+        ]
+      }
+    },
+    "/api/v1/public/invoices/{id}": {
+      "get": {
+        "operationId": "PublicController_invoice_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Customer view of an invoice (token)",
+        "tags": [
+          "facturacion · público"
+        ]
+      }
+    },
+    "/api/v1/public/invoices/{id}/pdf": {
+      "get": {
+        "operationId": "PublicController_invoicePdf_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion · público"
+        ]
+      }
+    },
+    "/api/v1/public/credit-notes/{id}/pdf": {
+      "get": {
+        "operationId": "PublicController_creditNotePdf_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion · público"
+        ]
+      }
+    },
+    "/api/v1/public/invoices/{id}/pay": {
+      "post": {
+        "operationId": "PublicController_pay_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Pay now (Yappy or tarjeta): a provider session",
+        "tags": [
+          "facturacion · público"
+        ]
+      }
+    },
+    "/api/v1/public/payment-setups/{id}": {
+      "get": {
+        "operationId": "PublicController_setup_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "facturacion · público"
+        ]
+      }
+    },
+    "/api/v1/public/payment-setups/{id}/start": {
+      "post": {
+        "operationId": "PublicController_start_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Start the registration of an automatic method (tarjeta or ACH) with the customer's consent",
+        "tags": [
+          "facturacion · público"
+        ]
+      }
+    },
+    "/api/v1/webhooks/pagos/{gateway}": {
+      "get": {
+        "operationId": "WebhooksController_paymentGet_v1",
+        "parameters": [
+          {
+            "name": "gateway",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Gateway notification by GET (Yappy Botón de Pago: query hash, §17 M14)",
+        "tags": [
+          "facturacion · webhooks"
+        ]
+      },
+      "post": {
+        "operationId": "WebhooksController_paymentPost_v1",
+        "parameters": [
+          {
+            "name": "gateway",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Gateway notification by POST (header HMAC over the raw body)",
+        "tags": [
+          "facturacion · webhooks"
+        ]
+      }
+    },
+    "/api/v1/webhooks/pac": {
+      "post": {
+        "operationId": "WebhooksController_pacWebhook_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "PAC asynchronous answer (signed)",
+        "tags": [
+          "facturacion · webhooks"
+        ]
+      }
+    },
+    "/api/v1/dev/billing/run": {
+      "post": {
+        "operationId": "DevController_run_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Run the sweep as of `at` for one account (held accounts included)",
+        "tags": [
+          "facturacion · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/dev/billing/hold": {
+      "post": {
+        "operationId": "DevController_hold_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Keep the interval sweep and /jobs/billing/run off an account or a company prefix (§17 H1b)",
+        "tags": [
+          "facturacion · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/dev/fixtures/billing": {
+      "post": {
+        "operationId": "DevController_fixture_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "A held TEST account with the S1 subscription, an emitted simulated invoice and an open setup (§17 M13)",
+        "tags": [
+          "facturacion · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/dev/pagos/sessions/{sessionId}/complete": {
+      "post": {
+        "operationId": "DevController_complete_v1",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Complete a simulated provider session (setup or payment), optionally as of `at` (§17 H2)",
+        "tags": [
+          "facturacion · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/dev/sla-breaches": {
+      "post": {
+        "operationId": "DevController_breach_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Record a NON-simulated mesa.sla.incumplido (the demo's only way to a credited breach)",
+        "tags": [
+          "facturacion · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/dev/outbox": {
+      "get": {
+        "operationId": "DevController_outbox_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Newest outbox rows of facturacion.* subjects (demo and e2e checks)",
+        "tags": [
+          "facturacion · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/jobs/billing/run": {
+      "post": {
+        "operationId": "JobsController_run_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Run the billing sweep now",
+        "tags": [
+          "facturacion · tareas"
+        ]
+      }
+    },
+    "/health/live": {
+      "get": {
+        "operationId": "HealthController_live",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "HealthController_ready",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Vijor — facturacion",
+    "description": "Billing: subscriptions from the signed snapshot, invoices with e-invoicing (PAC), charges, dunning, suspension, credit notes and refunds. Phase 4.",
+    "version": "1",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {}
+  }
+}
