@@ -195,4 +195,14 @@ Until this is decided, Phases 0–2 run **on the server itself** (owner's decisi
 - Before the first real signature: lawyer review, password manager, real Tactical RMM with session audit, named
   subprocessors, WhatsApp templates or real e-mail.
 
+### Phase 4 delivered (billing and collections, 2026-11-07; ADR-0012, `docs/phase-4-plan.md`)
+
+Checklist note, not an amendment: nothing approved in this proposal changes. `services/facturacion` (port 3016) bills
+from each contract's signed snapshot (never the catalogue, never the carrier's service), with the combo, the
+installation promotion, counted users, accepted extra visits, SLA credits, the first-month guarantee, early
+termination, retries, reminders 3/7/15, suspension with a notice on both channels, and simulated gateway (Yappy, card,
+ACH) and PAC adapters behind real interfaces. The §8 checklist item on the SLA credit (10 % of the month's support
+fee per breached ticket, cap 100 %) is implemented as proposed. The owner decisions in force by default (O1–O13), the lawyer items (L1–L5) and the flags
+are listed in the Phase-4 plan; real providers and their credentials remain for the credentials phase.
+
 Rough effort (one engineer, your approvals in between): Phase 0 ≈ 1 week · Phase 1 ≈ 2–3 weeks · Phase 2 ≈ 3–4 weeks · Phase 3 ≈ 4–5 weeks · Phase 4 ≈ 3–4 weeks · Phase 5 ≈ 2–3 weeks · Phase 6 ≈ 2–3 weeks · Phase 7 ≈ 1–2 weeks. This is a multi-month programme; the first visible result is the public site at the end of Phase 1.
