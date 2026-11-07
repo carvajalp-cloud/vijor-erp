@@ -249,6 +249,10 @@ describe("tickets (§12.3)", () => {
       [
         "ventas.visita.solicitada.v1",
         "ventas.visita.cancelada.v1",
+        // A1 (§5.4)
+        "ventas.cotizacion.enviada.v1",
+        "ventas.cotizacion.aceptada.v1",
+        "ventas.visita_extra.rechazada.v1",
         "clientes.cuenta.creada.v1",
         "clientes.cuenta.actualizada.v1",
         "clientes.contrato.activado.v1",

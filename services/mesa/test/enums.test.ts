@@ -5,6 +5,7 @@ import {
   equipmentItemSchema,
   equipmentStatusSchema,
   equipmentTypeSchema,
+  personalDataSchema,
   ticketChannelSchema,
   ticketKindSchema,
   ticketPrioritySchema,
@@ -16,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import { SLOT_KINDS, SLOT_STATUSES } from "../src/domain/agenda.js";
 import { ACCOUNT_STATUSES, CONTRACT_KINDS, CONTRACT_STATUSES } from "../src/domain/contract.js";
 import { EQUIPMENT_SOURCES, EQUIPMENT_STATUSES, EQUIPMENT_TYPES } from "../src/domain/equipment.js";
+import { CLOSE_REASONS, DETECTED_BY, PERSONAL_DATA, SECURITY_STATUSES } from "../src/domain/security.js";
 import {
   TICKET_CHANNELS,
   TICKET_EVENT_AUTHORS,
@@ -25,7 +27,7 @@ import {
   TICKET_PRIORITIES,
   TICKET_STATUSES,
 } from "../src/domain/ticket.js";
-import { CLIENT_COMMAND_OPS, VISIT_KINDS, VISIT_STATUSES } from "../src/domain/visit.js";
+import { CLIENT_COMMAND_OPS, EXTRA_QUOTE_STATUSES, VISIT_KINDS, VISIT_STATUSES } from "../src/domain/visit.js";
 import * as schema from "../src/infrastructure/db/schema.js";
 
 /**
@@ -51,12 +53,23 @@ const CASES: [string, readonly string[], readonly string[], readonly string[] | 
   ["equipment.status", schema.equipment.status.enumValues, EQUIPMENT_STATUSES, equipmentStatusSchema.options],
   ["equipment.source", schema.equipment.source.enumValues, EQUIPMENT_SOURCES, equipmentItemSchema.shape.source.options],
   ["client_commands.op", schema.clientCommands.op.enumValues, CLIENT_COMMAND_OPS, null],
+  // A1
+  ["visits.extra_quote_status", schema.visits.extraQuoteStatus.enumValues, EXTRA_QUOTE_STATUSES, null],
+  ["security_incidents.status", schema.securityIncidents.status.enumValues, SECURITY_STATUSES, null],
+  ["security_incidents.detected_by", schema.securityIncidents.detectedBy.enumValues, DETECTED_BY, null],
+  ["security_incidents.personal_data", schema.securityIncidents.personalData.enumValues, PERSONAL_DATA, personalDataSchema.options],
+  ["security_incidents.closed_reason", schema.securityIncidents.closedReason.enumValues, CLOSE_REASONS, null],
 ];
 
 describe("schema enums = domain constants = event vocabularies (C11)", () => {
   it.each(CASES)("%s", (_name, column, domain, events) => {
     expect([...column]).toEqual([...domain]);
     if (events !== null) expect([...events]).toEqual([...domain]);
+  });
+
+  it("tickets.kind has the six kinds of A1 (incidente_seguridad last)", () => {
+    expect(schema.tickets.kind.enumValues).toHaveLength(6);
+    expect(schema.tickets.kind.enumValues.at(-1)).toBe("incidente_seguridad");
   });
 
   it("covers every table of the module", () => {
@@ -69,7 +82,9 @@ describe("schema enums = domain constants = event vocabularies (C11)", () => {
         "counters",
         "equipment",
         "holidays",
+        "kpiSnapshots",
         "mesaSettings",
+        "securityIncidents",
         "slaPolicies",
         "techSlots",
         "technicians",

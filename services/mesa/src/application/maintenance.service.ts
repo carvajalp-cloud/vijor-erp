@@ -10,7 +10,9 @@ import type { SweepResult } from "../http/views.js";
 import * as schema from "../infrastructure/db/index.js";
 import { safely } from "../infrastructure/jobs.js";
 
+import { KpiService } from "./kpi.service.js";
 import { PreventiveService } from "./preventive.service.js";
+import { SecurityService } from "./security.service.js";
 import { SlaService } from "./sla.service.js";
 import type { MesaDb } from "./support.js";
 import { VisitsService } from "./visits.service.js";
@@ -38,6 +40,8 @@ export class MaintenanceService {
     @Inject(SlaService) private readonly sla: SlaService,
     @Inject(VisitsService) private readonly visits: VisitsService,
     @Inject(PreventiveService) private readonly preventive: PreventiveService,
+    @Inject(SecurityService) private readonly security: SecurityService,
+    @Inject(KpiService) private readonly kpi: KpiService,
     @Inject(JobsService) private readonly jobs: JobsService,
     @Inject(ENV) private readonly env: MesaEnv,
     @Inject(LOGGER) private readonly log: Logger,
@@ -52,7 +56,16 @@ export class MaintenanceService {
    * short transaction per row (`FOR UPDATE` inside). A failing ticket is retried in 5 minutes.
    */
   async sweep(now = new Date(), opts: { simulated?: boolean | undefined } = {}): Promise<SweepResult> {
-    const result: SweepResult = { at: now.toISOString(), evaluated: 0, escalated: 0, breached: 0, watched: 0, alerted: 0 };
+    const result: SweepResult = {
+      at: now.toISOString(),
+      evaluated: 0,
+      escalated: 0,
+      breached: 0,
+      watched: 0,
+      alerted: 0,
+      securityNotices: 0,
+      extraVisitsExpired: 0,
+    };
     const due = await this.db
       .select({ id: schema.tickets.id })
       .from(schema.tickets)
@@ -99,6 +112,48 @@ export class MaintenanceService {
         this.log.error({ err, visitId: id }, "check-in watch failed");
       }
     }
+    // A1 (§5.2.5): the stages of the 72-hour clock of open security incidents.
+    const security = await this.db
+      .select({ id: schema.securityIncidents.ticketId })
+      .from(schema.securityIncidents)
+      .where(and(eq(schema.securityIncidents.status, "abierto"), lte(schema.securityIncidents.nextCheckAt, now)))
+      .orderBy(asc(schema.securityIncidents.nextCheckAt))
+      .limit(SWEEP_BATCH);
+    for (const { id } of security) {
+      try {
+        const r = await this.db.transaction((tx) => this.security.evaluate(tx, id, now, { simulated: opts.simulated }));
+        result.securityNotices += r?.emitted.length ?? 0;
+      } catch (err) {
+        this.log.error({ err, ticketId: id }, "security clock evaluation failed; retried in 5 minutes");
+        await this.db
+          .update(schema.securityIncidents)
+          .set({ nextCheckAt: new Date(Date.now() + POISON_RETRY_MS) })
+          .where(eq(schema.securityIncidents.ticketId, id))
+          .catch((e: unknown) => this.log.error({ err: e, ticketId: id }, "could not postpone the security check"));
+      }
+    }
+    // A1 (§5.4): extra visits whose quote was sent and not accepted before the deadline are cancelled.
+    const expired = await this.db
+      .select({ id: schema.visits.id })
+      .from(schema.visits)
+      .where(
+        and(
+          eq(schema.visits.billableExtra, true),
+          inArray(schema.visits.status, ["confirmada", "en_camino"]),
+          eq(schema.visits.extraQuoteStatus, "enviada"),
+          lte(schema.visits.extraQuoteValidUntil, now),
+        ),
+      )
+      .orderBy(asc(schema.visits.extraQuoteValidUntil))
+      .limit(SWEEP_BATCH);
+    for (const { id } of expired) {
+      try {
+        const r = await this.db.transaction((tx) => this.visits.expireExtraVisit(tx, id, now));
+        if (r?.expired) result.extraVisitsExpired++;
+      } catch (err) {
+        this.log.error({ err, visitId: id }, "extra-visit expiry failed");
+      }
+    }
     this.lastSweep = new Date();
     return result;
   }
@@ -117,10 +172,16 @@ export class MaintenanceService {
     }
   }
 
-  /** Hourly: preventive catch-up on Panamá days 1–7 of the current period, scheduler re-registration. */
+  /** Hourly: on Panamá days 1–7 the previous period's KPI snapshot (A1) and the preventive catch-up; scheduler re-registration. */
   async hourly(now = new Date()): Promise<void> {
     this.registerSchedulers();
     if (toPanama(now).day > PREVENTIVE_CATCH_UP_DAYS) return;
+    // A1 (D31): freeze the previous period's KPIs once, before the preventive catch-up.
+    try {
+      await this.kpi.snapshotPrevious(now);
+    } catch (err) {
+      this.log.error({ err }, "KPI snapshot failed");
+    }
     try {
       await this.preventive.run(quotaPeriod(now), now);
     } catch (err) {

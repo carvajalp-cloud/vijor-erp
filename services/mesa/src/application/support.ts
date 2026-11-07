@@ -57,7 +57,14 @@ export type ErrorCode =
   | "payload_too_large"
   | "unsupported_media_type"
   | "storage_unavailable"
-  | "not_found";
+  | "not_found"
+  // A1 (§5.9)
+  | "security_exists"
+  | "security_unknown"
+  | "security_open"
+  | "security_closed"
+  | "use_security_endpoint"
+  | "known_at_invalid";
 
 /** Spanish of Panamá, "tú" (C4). */
 const MESSAGES: Readonly<Record<ErrorCode, string>> = {
@@ -89,6 +96,12 @@ const MESSAGES: Readonly<Record<ErrorCode, string>> = {
   unsupported_media_type: "Formato de foto no admitido: usa JPG, PNG o WebP",
   storage_unavailable: "El almacenamiento de fotos no está disponible; se reintentará",
   not_found: "No encontramos ese registro",
+  security_exists: "Este ticket ya tiene un incidente de seguridad confirmado",
+  security_unknown: "Este ticket no tiene un incidente de seguridad confirmado",
+  security_open: "El seguimiento del incidente de seguridad sigue abierto: regístralo como cerrado primero",
+  security_closed: "El seguimiento del incidente de seguridad ya está cerrado",
+  use_security_endpoint: "Para marcar un incidente de seguridad usa «Confirmar incidente de seguridad»",
+  known_at_invalid: "La fecha no puede ser futura ni más de 30 días anterior a la apertura del ticket",
 };
 
 export interface ProblemBody {

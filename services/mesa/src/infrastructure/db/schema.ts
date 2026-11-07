@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import { boolean, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
+import type { KpiReport } from "../../domain/kpi.js";
+import type { SecurityState } from "../../domain/security.js";
 import type { SlaState } from "../../domain/sla.js";
 
 // Kit tables (outbox, inbox, webhook_inbox, audit_log) migrate with this module's tables (ADR-0004).
@@ -46,6 +48,8 @@ export interface Classification {
   rule: string;
   auto: boolean;
   overriddenBy?: string | undefined;
+  /** A1 (D28): the phrase that matched the security hint; internal triage only. */
+  suspectedSecurity?: string | undefined;
 }
 export interface TicketLinkInfo {
   monitorId: string;
@@ -179,7 +183,7 @@ export const tickets = pgTable(
     leadId: uuid("lead_id"),
     siteId: uuid("site_id"),
     channel: text("channel", { enum: ["whatsapp", "email", "portal", "rmm", "manual", "monitor"] }).notNull(),
-    kind: text("kind", { enum: ["incidente", "solicitud", "mantenimiento", "alerta_rmm", "enlace"] }).notNull(),
+    kind: text("kind", { enum: ["incidente", "solicitud", "mantenimiento", "alerta_rmm", "enlace", "incidente_seguridad"] }).notNull(),
     priority: text("priority", { enum: ["baja", "media", "alta", "critica"] }).notNull(),
     status: text("status", { enum: ["nuevo", "asignado", "en_proceso", "esperando_cliente", "en_sitio", "resuelto", "cerrado"] })
       .notNull()
@@ -246,7 +250,7 @@ export const ticketEvents = pgTable(
     authorKind: text("author_kind", { enum: ["cliente", "staff", "sistema"] }).notNull(),
     authorId: text("author_id"),
     authorName: text("author_name"),
-    /** wa:<messageId> | pwa:<clientEventId> | sla:<ticketId>:e<level> | sla:<ticketId>:breach:<kind> | backup:<agentId>:<checkId> | watch:<visitId> */
+    /** wa:<messageId> | pwa:<clientEventId> | sla:<ticketId>:e<level> | sla:<ticketId>:breach:<kind> | backup:<agentId>:<checkId> | watch:<visitId> | sec:<ticketId>:<stage|hint|cerrado> | xq:<quoteId|visitId>:<state> */
     dedupeKey: text("dedupe_key"),
     at: tstz("at").notNull().defaultNow(),
     ...stamps,
@@ -287,6 +291,12 @@ export const visits = pgTable(
     billableExtra: boolean("billable_extra").notNull().default(false),
     sinCheckinAlertedAt: tstz("sin_checkin_alerted_at"),
     cancelReason: text("cancel_reason"),
+    /** A1 (D10): quote of a billable extra visit, from ventas' events; null = never quoted (shown as "pendiente"). */
+    extraQuoteStatus: text("extra_quote_status", { enum: ["pendiente", "enviada", "aceptada", "rechazada", "anulada"] }),
+    extraQuoteId: uuid("extra_quote_id"),
+    extraQuoteNumber: text("extra_quote_number"),
+    /** The quote's validUntil = the acceptance deadline; the sweep cancels a visit still `enviada` at this instant. */
+    extraQuoteValidUntil: tstz("extra_quote_valid_until"),
     ...common,
   },
   (t) => [
@@ -296,6 +306,7 @@ export const visits = pgTable(
     index("visits_ticket_idx").on(t.ticketId),
     index("visits_technician_idx").on(t.technicianId, t.scheduledAt),
     index("visits_account_period_idx").on(t.accountId, t.period),
+    index("visits_extra_quote_idx").on(t.extraQuoteStatus, t.extraQuoteValidUntil),
   ],
 );
 
@@ -390,6 +401,52 @@ export const clientCommands = pgTable(
   (t) => [index("client_commands_target_idx").on(t.targetId)],
 );
 
+/** A1 (D27): one row per confirmed security incident: the 72-h clock and the incident register (DE 285 art. 38). Outlives the ticket. */
+export const securityIncidents = pgTable(
+  "security_incidents",
+  {
+    ticketId: uuid("ticket_id")
+      .primaryKey()
+      .references(() => tickets.id),
+    accountId: uuid("account_id").notNull(),
+    /** When Vijor learned of it (≤ now, ≥ ticket opening − 30 days); the 72 calendar hours run from here [LEGAL]. */
+    knownAt: tstz("known_at").notNull(),
+    deadlineAt: tstz("deadline_at").notNull(),
+    status: text("status", { enum: ["abierto", "cerrado"] }).notNull().default("abierto"),
+    detectedBy: text("detected_by", { enum: ["cliente", "personal", "pista", "monitoreo"] }).notNull(),
+    personalData: text("personal_data", { enum: ["si", "no", "por_determinar"] }).notNull().default("por_determinar"),
+    /** Customer-facing: what happened, as far as we know. */
+    summary: text("summary"),
+    /** Customer-facing: what we are doing. */
+    measures: text("measures"),
+    /** Register: categories of personal data possibly affected (free labels, ≤ 20). */
+    dataCategories: jsonb("data_categories").$type<string[]>().notNull().default([]),
+    /** Register: estimated number of people affected, when known. */
+    affectedEstimate: integer("affected_estimate"),
+    confirmedBy: text("confirmed_by").notNull(),
+    confirmedAt: tstz("confirmed_at").notNull(),
+    /** The customer says it informed ANTAI and the data subjects. */
+    customerReportedAt: tstz("customer_reported_at"),
+    closedReason: text("closed_reason", { enum: ["notificado_por_cliente", "no_aplica"] }),
+    closeNote: text("close_note"),
+    closedAt: tstz("closed_at"),
+    closedBy: text("closed_by"),
+    state: jsonb("state").$type<SecurityState>().notNull().default({ sent: {}, skipped: [] }),
+    /** Earliest pending stage instant; the 60-s sweep reads `<= now()`; null when closed or nothing pending. */
+    nextCheckAt: tstz("next_check_at"),
+    ...common,
+  },
+  (t) => [index("security_incidents_check_idx").on(t.nextCheckAt), index("security_incidents_account_idx").on(t.accountId, t.knownAt)],
+);
+
+/** A1 (D31): frozen KPIs of a closed Panamá month (point-in-time values such as endpoints per technician). */
+export const kpiSnapshots = pgTable("kpi_snapshots", {
+  period: text("period").primaryKey(),
+  computedAt: tstz("computed_at").notNull(),
+  report: jsonb("report").$type<KpiReport>().notNull(),
+  ...stamps,
+});
+
 export const mesaSchema = {
   technicians,
   businessCalendar,
@@ -407,4 +464,6 @@ export const mesaSchema = {
   visitQuotas,
   equipment,
   clientCommands,
+  securityIncidents,
+  kpiSnapshots,
 };

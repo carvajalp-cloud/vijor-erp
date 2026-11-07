@@ -3,9 +3,15 @@
  * their own `src/lib/types.ts`; nothing imports this file across packages.
  */
 
+import type { SecurityStage } from "../domain/security.js";
+
+export type { KpiReport } from "../domain/kpi.js";
+
 export type Iso = string;
 export type TicketStatus = "nuevo" | "asignado" | "en_proceso" | "esperando_cliente" | "en_sitio" | "resuelto" | "cerrado";
-export type TicketKind = "incidente" | "solicitud" | "mantenimiento" | "alerta_rmm" | "enlace";
+export type TicketKind = "incidente" | "solicitud" | "mantenimiento" | "alerta_rmm" | "enlace" | "incidente_seguridad";
+export type ExtraQuoteStatus = "pendiente" | "enviada" | "aceptada" | "rechazada" | "anulada";
+export type SecurityDisplayState = "en_plazo" | "por_vencer" | "vencido" | "cerrado";
 export type TicketChannel = "whatsapp" | "email" | "portal" | "rmm" | "manual" | "monitor";
 export type TicketPriority = "baja" | "media" | "alta" | "critica";
 export type VisitStatus = "confirmada" | "en_camino" | "en_sitio" | "hecha" | "no_show" | "cancelada";
@@ -48,6 +54,8 @@ export interface TicketListItem {
   updatedAt: Iso;
   resolvedAt: Iso | null;
   sla: SlaSummary;
+  /** A1: present on tickets with a confirmed security incident (the ERP list pill "72 h: quedan N h"). */
+  security?: { display: SecurityDisplayState; deadlineAt: Iso; hoursLeft: number | null } | undefined;
 }
 export interface TicketEventView {
   id: string;
@@ -95,8 +103,11 @@ export interface VisitView {
   photos: PhotoView[];
   /** Phase-1 shape kept for /agenda. */
   slot: { startAt: Iso; durationMin: number } | null;
+  /** A1 (D10): only on billable extra visits; a never-quoted visit shows "pendiente". */
+  extraQuote?: { status: ExtraQuoteStatus; number: string | null; validUntil: Iso | null } | undefined;
 }
-export interface TicketDetail extends TicketListItem {
+/** The list's short `security` summary is replaced by the full record (A1). */
+export interface TicketDetail extends Omit<TicketListItem, "security"> {
   description: string | null;
   contractId: string | null;
   siteId: string | null;
@@ -104,7 +115,9 @@ export interface TicketDetail extends TicketListItem {
   customerWhatsapp: string | null;
   conversationId: string | null;
   notifyCustomer: boolean;
-  classification: { rule: string; auto: boolean; overriddenBy?: string | undefined } | null;
+  classification: { rule: string; auto: boolean; overriddenBy?: string | undefined; suspectedSecurity?: string | undefined } | null;
+  /** A1: the security incident record (72-h clock and register), null when none was confirmed. */
+  security: SecurityIncidentView | null;
   resolutionCode: string | null;
   resolutionNote: string | null;
   customerSummary: string | null;
@@ -216,6 +229,10 @@ export interface SweepResult {
   breached: number;
   watched: number;
   alerted: number;
+  /** A1: security incident stages emitted by this sweep. */
+  securityNotices: number;
+  /** A1: extra visits cancelled because their quote was not accepted in time. */
+  extraVisitsExpired: number;
 }
 export interface PreventiveRunResult {
   period: string;
@@ -257,6 +274,48 @@ export interface SlaPolicyView {
   escalateAtMinutes1: number;
   escalateAtMinutes2: number;
 }
+/** A1 (§5.2.6): the security incident of a ticket. */
+export interface SecurityIncidentView {
+  knownAt: Iso;
+  deadlineAt: Iso;
+  status: "abierto" | "cerrado";
+  display: SecurityDisplayState;
+  hoursLeft: number | null;
+  detectedBy: "cliente" | "personal" | "pista" | "monitoreo";
+  personalData: "si" | "no" | "por_determinar";
+  summary: string | null;
+  measures: string | null;
+  dataCategories: string[];
+  affectedEstimate: number | null;
+  confirmedBy: string;
+  confirmedAt: Iso;
+  customerReportedAt: Iso | null;
+  closedReason: "notificado_por_cliente" | "no_aplica" | null;
+  closeNote: string | null;
+  closedAt: Iso | null;
+  notices: { stage: SecurityStage; at: Iso | null; skipped: boolean }[];
+  simulated: boolean;
+}
+/** `POST /dev/tickets/:id/security/evaluate`. */
+export interface SecurityEvaluation {
+  ticketId: string;
+  at: Iso;
+  emitted: SecurityStage[];
+  nextCheckAt: Iso | null;
+  security: SecurityIncidentView;
+}
+/** A1 (§5.5): `GET /sla-breaches`. */
+export interface SlaBreachView {
+  ticketId: string;
+  number: string;
+  kind: "respuesta" | "sitio";
+  dueAt: Iso;
+  breachedAt: Iso;
+  period: string;
+  published: boolean;
+  simulated: boolean;
+}
+
 /** `POST /dev/visits/seed` (N39). */
 export interface DevSeedVisitResult {
   visitId: string;

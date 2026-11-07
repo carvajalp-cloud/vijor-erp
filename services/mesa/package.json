@@ -12,7 +12,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:seed": "tsx src/seed.ts"
+    "db:seed": "tsx --env-file-if-exists=.env src/seed.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",

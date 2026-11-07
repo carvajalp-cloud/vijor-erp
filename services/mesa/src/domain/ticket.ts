@@ -8,7 +8,8 @@ export type TicketStatus = (typeof TICKET_STATUSES)[number];
 export const OPEN_STATUSES: readonly TicketStatus[] = ["nuevo", "asignado", "en_proceso", "esperando_cliente", "en_sitio"];
 export const TICKET_CHANNELS = ["whatsapp", "email", "portal", "rmm", "manual", "monitor"] as const;
 export type TicketChannel = (typeof TICKET_CHANNELS)[number];
-export const TICKET_KINDS = ["incidente", "solicitud", "mantenimiento", "alerta_rmm", "enlace"] as const;
+/** A1 (D27): `incidente_seguridad` is set only by the security confirmation (never by classify() or a manual ticket). */
+export const TICKET_KINDS = ["incidente", "solicitud", "mantenimiento", "alerta_rmm", "enlace", "incidente_seguridad"] as const;
 export type TicketKind = (typeof TICKET_KINDS)[number];
 export const TICKET_PRIORITIES = ["baja", "media", "alta", "critica"] as const;
 export type TicketPriority = (typeof TICKET_PRIORITIES)[number];
@@ -45,6 +46,7 @@ export const KIND_LABEL: Readonly<Record<TicketKind, string>> = {
   mantenimiento: "mantenimiento",
   alerta_rmm: "alerta de monitoreo",
   enlace: "internet caído",
+  incidente_seguridad: "incidente de seguridad",
 };
 export const PRIORITY_LABEL: Readonly<Record<TicketPriority, string>> = { baja: "baja", media: "media", alta: "alta", critica: "crítica" };
 
@@ -210,4 +212,8 @@ export const dedupeKeys = {
   breach: (ticketId: string, kind: "respuesta" | "sitio"): string => `sla:${ticketId}:breach:${kind}`,
   backup: (agentId: string, checkId: string): string => `backup:${agentId}:${checkId}`,
   watch: (visitId: string): string => `watch:${visitId}`,
+  /** A1: security incident stages, the hint and the closing (`sec:<ticketId>:<stage|hint|cerrado>`). */
+  security: (ticketId: string, what: string): string => `sec:${ticketId}:${what}`,
+  /** A1: extra-visit quote outcomes (`xq:<quoteId|visitId>:<state>`). */
+  extraQuote: (id: string, what: string): string => `xq:${id}:${what}`,
 } as const;

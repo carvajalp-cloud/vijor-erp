@@ -8,10 +8,12 @@ import { AgendaService } from "./application/agenda.service.js";
 import { CalendarService } from "./application/calendar.service.js";
 import { ClientCommandsService } from "./application/client-commands.service.js";
 import { EquipmentService } from "./application/equipment.service.js";
+import { KpiService } from "./application/kpi.service.js";
 import { MaintenanceService } from "./application/maintenance.service.js";
 import { PreventiveService } from "./application/preventive.service.js";
 import { QuotaService } from "./application/quota.service.js";
 import { ReadModelService } from "./application/read-model.service.js";
+import { SecurityService } from "./application/security.service.js";
 import { SettingsService } from "./application/settings.service.js";
 import { SlaService } from "./application/sla.service.js";
 import { TechniciansService } from "./application/technicians.service.js";
@@ -27,6 +29,7 @@ import { AgendaController } from "./http/agenda.controller.js";
 import { DevController } from "./http/dev.controller.js";
 import { EquipmentController } from "./http/equipment.controller.js";
 import { MeController } from "./http/me.controller.js";
+import { StatsController } from "./http/stats.controller.js";
 import { TicketsController } from "./http/tickets.controller.js";
 import { VisitsController } from "./http/visits.controller.js";
 import * as schema from "./infrastructure/db/index.js";
@@ -52,7 +55,7 @@ export type MesaEnv = StorageEnv & {
     ServiceKitModule.forRoot({ env, schema, migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) }),
     ServiceExtrasModule.with({ jobs: true, storage: true }),
   ],
-  controllers: [AgendaController, TicketsController, VisitsController, MeController, EquipmentController, AdminController, DevController],
+  controllers: [AgendaController, TicketsController, VisitsController, MeController, EquipmentController, AdminController, DevController, StatsController],
   providers: [
     AgendaService,
     SettingsService,
@@ -64,6 +67,8 @@ export type MesaEnv = StorageEnv & {
     CalendarService,
     TicketsService,
     VisitsService,
+    SecurityService,
+    KpiService,
     EquipmentService,
     PreventiveService,
     MaintenanceService,

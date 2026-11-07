@@ -1,7 +1,16 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { VisitaCheckin, VisitaCheckout, VisitaExtraRequerida, VisitaSinCheckin } from "@vijor/events";
+import {
+  type CotizacionAceptada,
+  type CotizacionEnviada,
+  type PayloadOf,
+  VisitaCheckin,
+  VisitaCheckout,
+  VisitaExtraRequerida,
+  type VisitaExtraRechazada,
+  VisitaSinCheckin,
+} from "@vijor/events";
 import { type AuthUser, ENV, JobsService, LOGGER, type Logger, OutboxWriter, StorageService } from "@vijor/service-kit";
-import { and, asc, count, eq, gte, inArray, isNotNull, lt, ne } from "drizzle-orm";
+import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
 import type { MesaEnv } from "../app.module.js";
@@ -32,7 +41,7 @@ import { type CommandOutcome, ClientCommandsService } from "./client-commands.se
 import { QuotaService } from "./quota.service.js";
 import { ReadModelService } from "./read-model.service.js";
 import { SlaService, type TicketRow } from "./sla.service.js";
-import { fail, isUniqueViolation, iso, staffName } from "./support.js";
+import { type EventMeta, fail, isUniqueViolation, iso, staffName } from "./support.js";
 import { type TechnicianRow, TechniciansService } from "./technicians.service.js";
 import { TicketsService } from "./tickets.service.js";
 import { equipmentView, loadVisitViews } from "./views.js";
@@ -49,6 +58,14 @@ const NO_SLOT_SEARCH_DAYS = 120;
 const MINUTE_MS = 60_000;
 
 const unique = (values: readonly (string | null)[]): string[] => [...new Set(values.filter((v): v is string => v !== null))];
+/** The `ticketNumber` format the A1 events accept. */
+const TICKET_NUMBER = /^TK-\d{4}-\d{4,}$/;
+/** At most this many visits per manual republish (§5.4). */
+const REPUBLISH_LIMIT = 100;
+
+type QuoteSent = PayloadOf<typeof CotizacionEnviada>;
+type QuoteAccepted = PayloadOf<typeof CotizacionAceptada>;
+type QuoteRejected = PayloadOf<typeof VisitaExtraRechazada>;
 
 /**
  * On-site visits of tickets (F4–F6, N3, N4, N32, N34): scheduling for the next on-site business day
@@ -170,6 +187,7 @@ export class VisitsService {
               ticketId: t.id,
               visitId: r.visitId,
               scheduledAt: r.startAt.toISOString(),
+              ...(TICKET_NUMBER.test(t.number) ? { ticketNumber: t.number } : {}),
             },
             { correlationId: t.correlationId },
           );
@@ -418,6 +436,15 @@ export class VisitsService {
             receivedAt,
           )
         : null;
+      if (visit.billableExtra) {
+        // A1 (D10): a no-show extra visit is never billed; ventas voids its quote.
+        const [voided] = await tx
+          .update(schema.visits)
+          .set({ extraQuoteStatus: "anulada" })
+          .where(eq(schema.visits.id, visitId))
+          .returning();
+        await this.agenda.emitExtraVoided(tx, voided ?? visit, "no_show", receivedAt);
+      }
       this.cancelWatch(visitId);
       return { body: await this.commandResult(tx, visit, ticket), technicianId: tech?.id ?? null };
     });
@@ -617,6 +644,245 @@ export class VisitsService {
     this.cancelWatch(visitId);
     const [view] = await loadVisitViews(tx, [r.visit]);
     return view!;
+  }
+
+  // ── extra-visit quotes (A1, D10, §5.4) ───────────────────────────────────
+
+  /** `ventas.cotizacion.enviada.v1 {kind visita_extra}`: the visit records its quote and the acceptance deadline. */
+  async onExtraQuoteSent(tx: MesaTx, p: QuoteSent, meta: EventMeta, now = new Date()): Promise<void> {
+    const ref = p.extraVisit;
+    if (!ref) return;
+    const v = await this.findVisitForUpdate(tx, ref.visitId);
+    if (!v || !v.billableExtra) {
+      this.log.warn({ visitId: ref.visitId, quoteId: p.quoteId, causationId: meta.causationId }, "extra-visit quote for an unknown or non-extra visit: ignored");
+      return;
+    }
+    const sendable = (v.status === "confirmada" || v.status === "en_camino") && (v.extraQuoteStatus === null || v.extraQuoteStatus === "pendiente");
+    await tx
+      .update(schema.visits)
+      .set({
+        extraQuoteId: p.quoteId,
+        extraQuoteNumber: p.number,
+        extraQuoteValidUntil: new Date(p.validUntil),
+        ...(sendable ? { extraQuoteStatus: "enviada" as const } : {}),
+        updatedAt: now,
+        updatedBy: "ventas",
+      })
+      .where(eq(schema.visits.id, v.id));
+    if (v.ticketId) {
+      await this.tickets.addSystemEvent(
+        tx,
+        v.ticketId,
+        {
+          kind: "visita",
+          body: `Visita adicional cotizada al cliente: ${p.number} ($${p.total.amount}), aceptación hasta el ${fmtWhen(new Date(p.validUntil))}`,
+          data: { visitId: v.id, quoteId: p.quoteId, number: p.number, validUntil: p.validUntil },
+          dedupeKey: dedupeKeys.extraQuote(p.quoteId, "enviada"),
+        },
+        now,
+      );
+    }
+  }
+
+  /** `ventas.cotizacion.aceptada.v1 {kind visita_extra}`: the visit is accepted (Phase 4 bills it once checked out). */
+  async onExtraQuoteAccepted(tx: MesaTx, p: QuoteAccepted, meta: EventMeta, now = new Date()): Promise<void> {
+    const ref = p.extraVisit;
+    if (!ref) return;
+    const v = await this.findVisitForUpdate(tx, ref.visitId);
+    if (!v || !v.billableExtra) {
+      this.log.warn({ visitId: ref.visitId, quoteId: p.quoteId, causationId: meta.causationId }, "extra-visit acceptance for an unknown or non-extra visit: ignored");
+      return;
+    }
+    const number = v.extraQuoteNumber ?? p.quoteId;
+    if (v.status === "cancelada" || v.status === "no_show") {
+      if (v.ticketId) {
+        await this.tickets.addSystemEvent(
+          tx,
+          v.ticketId,
+          {
+            kind: "visita",
+            body: "La aceptación de la visita adicional llegó con la visita ya cancelada: no se cobra",
+            data: { visitId: v.id, quoteId: p.quoteId },
+            dedupeKey: dedupeKeys.extraQuote(p.quoteId, "aceptada_tarde"),
+          },
+          now,
+        );
+      }
+      return;
+    }
+    await tx
+      .update(schema.visits)
+      .set({ extraQuoteStatus: "aceptada", extraQuoteId: v.extraQuoteId ?? p.quoteId, updatedAt: now, updatedBy: "ventas" })
+      .where(eq(schema.visits.id, v.id));
+    if (v.ticketId) {
+      await this.tickets.addSystemEvent(
+        tx,
+        v.ticketId,
+        {
+          kind: "visita",
+          body: `El cliente aceptó la visita adicional (${number})`,
+          data: { visitId: v.id, quoteId: p.quoteId },
+          dedupeKey: dedupeKeys.extraQuote(p.quoteId, "aceptada"),
+        },
+        now,
+      );
+    }
+  }
+
+  /** `ventas.visita_extra.rechazada.v1`: the visit is cancelled (or marked rechazada when already under way); never billed. */
+  async onExtraQuoteRejected(tx: MesaTx, p: QuoteRejected, meta: EventMeta, now = new Date()): Promise<void> {
+    const v = await this.findVisitForUpdate(tx, p.visitId);
+    if (!v || !v.billableExtra) {
+      this.log.warn({ visitId: p.visitId, quoteId: p.quoteId, causationId: meta.causationId }, "extra-visit rejection for an unknown or non-extra visit: ignored");
+      return;
+    }
+    if (v.status === "cancelada" || v.status === "no_show") return;
+    if (v.extraQuoteId === null) {
+      await tx.update(schema.visits).set({ extraQuoteId: p.quoteId, extraQuoteNumber: v.extraQuoteNumber ?? p.number }).where(eq(schema.visits.id, v.id));
+    }
+    if (v.status === "confirmada" || v.status === "en_camino") {
+      const r = await this.agenda.cancelVisit(tx, v.id, "Visita adicional no aceptada por el cliente", undefined, now, { extraReason: "rechazada" });
+      if (!r.ok) return;
+      this.cancelWatch(v.id);
+      if (v.ticketId) {
+        await this.tickets.deferOnsiteByCustomer(tx, v.ticketId, now);
+        await this.tickets.addSystemEvent(
+          tx,
+          v.ticketId,
+          {
+            kind: "visita",
+            body: "El cliente no necesita la visita adicional: seguimos de forma remota",
+            data: { visitId: v.id, quoteId: p.quoteId, ...(p.reason ? { reason: p.reason } : {}) },
+            dedupeKey: dedupeKeys.extraQuote(p.quoteId, "rechazada"),
+          },
+          now,
+        );
+      }
+      return;
+    }
+    // en_sitio | hecha: the visit is already under way or done; it is simply not billed (P2).
+    await tx.update(schema.visits).set({ extraQuoteStatus: "rechazada", updatedAt: now, updatedBy: "ventas" }).where(eq(schema.visits.id, v.id));
+    if (v.ticketId) {
+      await this.tickets.addSystemEvent(
+        tx,
+        v.ticketId,
+        {
+          kind: "visita",
+          body: "El cliente rechazó la visita adicional cuando ya estaba en curso: no se cobra",
+          data: { visitId: v.id, quoteId: p.quoteId },
+          dedupeKey: dedupeKeys.extraQuote(p.quoteId, "rechazada"),
+        },
+        now,
+      );
+    }
+  }
+
+  /**
+   * Sweep (and `POST /dev/visits/:id/extra-quote/expire`): a billable extra visit still `enviada` at its
+   * acceptance deadline is cancelled and the customer is told (ventas voids the quote, notificaciones sends
+   * `visita_extra_no_aceptada`). A visit never quoted (`pendiente`) is never auto-cancelled. Null when missing.
+   */
+  async expireExtraVisit(tx: MesaTx, visitId: string, now: Date): Promise<{ expired: boolean; visit: VisitRow } | null> {
+    const v = await this.findVisitForUpdate(tx, visitId);
+    if (!v) return null;
+    const due =
+      v.billableExtra &&
+      (v.status === "confirmada" || v.status === "en_camino") &&
+      v.extraQuoteStatus === "enviada" &&
+      v.extraQuoteValidUntil !== null &&
+      v.extraQuoteValidUntil.getTime() <= now.getTime();
+    if (!due) return { expired: false, visit: v };
+    const r = await this.agenda.cancelVisit(tx, v.id, "Visita adicional no aceptada a tiempo", undefined, now, { extraReason: "sin_aceptar" });
+    if (!r.ok) return { expired: false, visit: v };
+    this.cancelWatch(v.id);
+    if (v.ticketId) {
+      await this.tickets.deferOnsiteByCustomer(tx, v.ticketId, now);
+      await this.tickets.addSystemEvent(
+        tx,
+        v.ticketId,
+        {
+          kind: "visita",
+          body: "La visita adicional no fue aceptada antes del plazo: la cancelamos y seguimos de forma remota",
+          data: { visitId: v.id, quoteId: v.extraQuoteId },
+          dedupeKey: dedupeKeys.extraQuote(v.id, "sin_aceptar"),
+        },
+        now,
+      );
+    }
+    return { expired: true, visit: r.visit };
+  }
+
+  /** `POST /dev/visits/:id/extra-quote/expire {at?}`: the sweep's method as of `at` (default: the acceptance deadline). */
+  async devExpireExtraVisit(tx: MesaTx, visitId: string, at?: Date): Promise<VisitView> {
+    const [v] = await tx.select().from(schema.visits).where(eq(schema.visits.id, visitId));
+    if (!v) throw fail.notFound("not_found", "No encontramos esa visita");
+    const when = at ?? v.extraQuoteValidUntil ?? new Date();
+    const r = await this.expireExtraVisit(tx, visitId, when);
+    const [row] = await tx.select().from(schema.visits).where(eq(schema.visits.id, visitId));
+    const [view] = await loadVisitViews(tx, [row ?? r?.visit ?? v]);
+    return view!;
+  }
+
+  /**
+   * `POST /admin/extra-visits/republish`: re-emits `mesa.visita_extra.requerida.v1` for future billable visits
+   * never quoted (null or `pendiente`), at most 100; ventas is idempotent by `visit_id` (back-fill path, A-16).
+   */
+  async republishExtraVisits(tx: MesaTx, f: { visitId?: string | undefined; period?: string | undefined }, now = new Date()): Promise<{ emitted: number }> {
+    const rows = await tx
+      .select()
+      .from(schema.visits)
+      .where(
+        and(
+          eq(schema.visits.billableExtra, true),
+          inArray(schema.visits.status, ["confirmada", "en_camino"]),
+          gt(schema.visits.scheduledAt, now),
+          or(isNull(schema.visits.extraQuoteStatus), eq(schema.visits.extraQuoteStatus, "pendiente")),
+          f.visitId ? eq(schema.visits.id, f.visitId) : undefined,
+          f.period ? eq(schema.visits.period, f.period) : undefined,
+        ),
+      )
+      .orderBy(asc(schema.visits.scheduledAt))
+      .limit(REPUBLISH_LIMIT);
+    let emitted = 0;
+    for (const v of rows) {
+      if (!v.accountId || !v.ticketId || !v.period) continue;
+      const [t] = await tx.select().from(schema.tickets).where(eq(schema.tickets.id, v.ticketId));
+      const [q] = await tx
+        .select()
+        .from(schema.visitQuotas)
+        .where(and(eq(schema.visitQuotas.accountId, v.accountId), eq(schema.visitQuotas.period, v.period)));
+      const contractId = q?.contractId ?? null;
+      if (!t || !q || !contractId) {
+        this.log.warn({ visitId: v.id, period: v.period }, "extra visit without a contract in its month: not republished");
+        continue;
+      }
+      await this.outbox.enqueue(
+        tx,
+        VisitaExtraRequerida,
+        {
+          accountId: v.accountId,
+          contractId,
+          period: v.period,
+          visitsUsed: await this.quota.committed(tx, v.accountId, v.period),
+          visitsIncluded: q.included,
+          ticketId: t.id,
+          visitId: v.id,
+          scheduledAt: v.scheduledAt.toISOString(),
+          ...(TICKET_NUMBER.test(t.number) ? { ticketNumber: t.number } : {}),
+        },
+        { correlationId: t.correlationId },
+      );
+      if (v.extraQuoteStatus === null) {
+        await tx.update(schema.visits).set({ extraQuoteStatus: "pendiente", updatedAt: now }).where(eq(schema.visits.id, v.id));
+      }
+      emitted++;
+    }
+    return { emitted };
+  }
+
+  private async findVisitForUpdate(tx: MesaTx, id: string): Promise<VisitRow | undefined> {
+    const [v] = await tx.select().from(schema.visits).where(eq(schema.visits.id, id)).for("update");
+    return v;
   }
 
   // ── reads ────────────────────────────────────────────────────────────────

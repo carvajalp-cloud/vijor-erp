@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type ClassificationResult, classify, normalize, subjectFrom } from "./classify.js";
+import { type ClassificationResult, SECURITY_HINT, classify, normalize, securityHint, subjectFrom } from "./classify.js";
 
 type Kind = ClassificationResult["kind"];
 type Priority = ClassificationResult["priority"];
@@ -63,6 +63,36 @@ describe("classify (§6.3, REQ-5)", () => {
 
   it("media with a caption is classified by its text", () => {
     expect(classify({ text: "la impresora no imprime", mediaType: "image" })).toMatchObject({ kind: "incidente", priority: "alta" });
+  });
+});
+
+/** A1 §5.2.4: the security hint is internal triage only and never changes classify(). */
+const HINTS: [string, string | null][] = [
+  ["Nos hackearon el correo y están enviando correos falsos", "nos hackearon"],
+  ["Nos secuestraron los archivos y piden un rescate", "secuestraron los archivos"],
+  ["Me robaron la contraseña del correo", "robaron la contrasena"],
+  ["Hubo una filtración de datos de clientes", "filtracion de datos"],
+  ["Los archivos aparecen cifrados", "archivos aparecen cifrados"],
+  ["Entraron a mi cuenta sin permiso", "entraron a mi cuenta"],
+  ["Caímos en un phishing", "caimos en un phishing"],
+  ["Creo que tengo un virus en la laptop", null],
+  ["Necesito cambiar la contraseña", null],
+  ["Quiero cifrar el disco de la laptop nueva", null],
+  ["¿Cómo evito el phishing?", null],
+  ["No tenemos internet en la oficina, nadie puede trabajar", null],
+];
+
+describe("securityHint (A1 §5.2.4)", () => {
+  it.each(HINTS)("%s → %s", (text, hint) => {
+    expect(securityHint(text)).toBe(hint);
+  });
+
+  it("never changes the classification; empty text has no hint", () => {
+    expect(classify({ text: "Creo que tengo un virus en la laptop" })).toMatchObject({ kind: "incidente", priority: "alta" });
+    expect(classify({ text: "Nos hackearon el correo y están enviando correos falsos" })).toMatchObject({ kind: "incidente", priority: "alta" });
+    expect(securityHint(undefined)).toBeNull();
+    expect(securityHint("")).toBeNull();
+    expect(SECURITY_HINT.test("ransomware")).toBe(true);
   });
 });
 

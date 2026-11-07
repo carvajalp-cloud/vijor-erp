@@ -1,6 +1,7 @@
 import { asc, inArray } from "drizzle-orm";
 
-import type { EquipmentView, PhotoView, TicketEventView, VisitView } from "../http/views.js";
+import { SECURITY_STAGES, securityDisplay } from "../domain/security.js";
+import type { EquipmentView, PhotoView, SecurityIncidentView, TicketEventView, VisitView } from "../http/views.js";
 import * as schema from "../infrastructure/db/index.js";
 
 import type { MesaTx, VisitRow } from "./agenda.service.js";
@@ -127,6 +128,40 @@ export async function loadVisitViews(tx: MesaTx, rows: readonly VisitRow[]): Pro
       sinCheckinAlertedAt: iso(v.sinCheckinAlertedAt),
       photos: photos.filter((p) => p.visitId === v.id).map(photoView),
       slot: slot ? { startAt: slot.startAt.toISOString(), durationMin: slot.durationMin } : null,
+      ...(v.billableExtra ? { extraQuote: extraQuoteView(v) } : {}),
     };
   });
+}
+
+/** A1 (§5.4): the quote tracking of a billable extra visit (null status → "pendiente"). */
+export function extraQuoteView(v: VisitRow): NonNullable<VisitView["extraQuote"]> {
+  return { status: v.extraQuoteStatus ?? "pendiente", number: v.extraQuoteNumber, validUntil: iso(v.extraQuoteValidUntil) };
+}
+
+export type SecurityIncidentRow = typeof schema.securityIncidents.$inferSelect;
+
+/** A1 (§5.2.6): the record as the ERP reads it, with the clock display as of `now`. */
+export function securityIncidentView(r: SecurityIncidentRow, now: Date): SecurityIncidentView {
+  const display = securityDisplay({ knownAt: r.knownAt, status: r.status }, now);
+  return {
+    knownAt: r.knownAt.toISOString(),
+    deadlineAt: r.deadlineAt.toISOString(),
+    status: r.status,
+    display: display.state,
+    hoursLeft: display.hoursLeft,
+    detectedBy: r.detectedBy,
+    personalData: r.personalData,
+    summary: r.summary,
+    measures: r.measures,
+    dataCategories: r.dataCategories,
+    affectedEstimate: r.affectedEstimate,
+    confirmedBy: r.confirmedBy,
+    confirmedAt: r.confirmedAt.toISOString(),
+    customerReportedAt: iso(r.customerReportedAt),
+    closedReason: r.closedReason,
+    closeNote: r.closeNote,
+    closedAt: iso(r.closedAt),
+    notices: SECURITY_STAGES.map((stage) => ({ stage, at: r.state.sent[stage] ?? null, skipped: r.state.skipped.includes(stage) })),
+    simulated: r.state.simulated === true,
+  };
 }

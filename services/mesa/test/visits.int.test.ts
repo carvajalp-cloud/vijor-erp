@@ -1,4 +1,5 @@
 import type { INestApplication } from "@nestjs/common";
+import { EventBus } from "@vijor/service-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import request from "supertest";
 import { v7 as uuidv7 } from "uuid";
@@ -250,6 +251,11 @@ describe("visits (§12.3)", () => {
     const extra = await outboxPayloads(db, "mesa.visita_extra.requerida.v1", testStart, (p) => p["visitId"] === v3.visit.id);
     expect(extra).toHaveLength(1);
     expect(extra[0]).toMatchObject({ visitsUsed: 2, visitsIncluded: 2, accountId: a.accountId, contractId: a.contractId, period: "2027-04", ticketId: v3.ticketId });
+    // A1: the requerida carries the ticket number and the visit waits for the automatic quote
+    expect(extra[0]?.["ticketNumber"]).toMatch(/^TK-\d{4}-\d{4,}$/);
+    expect((await db.query.visits.findFirst({ where: eq(schema.visits.id, v3.visit.id) }))?.extraQuoteStatus).toBe("pendiente");
+    expect(v3.visit.extraQuote).toEqual({ status: "pendiente", number: null, validUntil: null });
+    expect(v1.visit.extraQuote).toBeUndefined();
 
     const presale = await db.transaction((tx) =>
       agenda.reserve(tx, { kind: "preventa", visitRequestId: uuidv7(), leadId: uuidv7(), accountId: a.accountId, address: "TEST preventa", durationMin: 120 }, now),
@@ -507,5 +513,168 @@ describe("visits (§12.3)", () => {
     expect(cancelled.body).toMatchObject({ id: v.visit.id, status: "cancelada" });
     const timeline = await db.select().from(schema.ticketEvents).where(eq(schema.ticketEvents.ticketId, v.ticketId));
     expect(timeline.some((e) => e.kind === "visita" && e.body === "Visita cancelada")).toBe(true);
+  });
+});
+
+// ── A1 (§5.4, §6.2 V-A1-1…7): the extra-visit quote loop, mesa side ─────────────────────────────
+
+const money = (amount: string) => ({ amount, currency: "USD" as const });
+let quoteSeq = 0;
+
+/** An account with no included visit: its first booking is a billable extra visit. */
+async function extraVisit(now: Date) {
+  const a = await account({ visitsIncluded: 0 });
+  const v = await book(a, now);
+  expect(v.billableExtra).toBe(true);
+  return { a, ...v };
+}
+
+function extraRef(a: TestAccount, v: { ticketId: string; visit: { id: string; scheduledAt: string } }) {
+  return { accountId: a.accountId, ticketId: v.ticketId, visitId: v.visit.id, scheduledAt: v.visit.scheduledAt, visitsIncluded: 0 };
+}
+
+function quoteSent(a: TestAccount, v: { ticketId: string; visit: { id: string; scheduledAt: string } }, validUntil: Date) {
+  quoteSeq++;
+  return {
+    quoteId: uuidv7(),
+    number: `COT-2027-9${String(quoteSeq).padStart(3, "0")}`,
+    leadId: uuidv7(),
+    contact: { name: "TEST Ana Pérez", phone: a.whatsapp },
+    lines: [{ code: "visita_adicional", description: "Visita adicional en sitio — ticket TEST", qty: 1, unitPrice: money("40.00"), lineTotal: money("40.00") }],
+    subtotal: money("40.00"),
+    discount: money("0.00"),
+    itbms: money("2.80"),
+    total: money("42.80"),
+    monthlyTotal: money("0.00"),
+    validUntil: validUntil.toISOString(),
+    pdfKey: "cotizaciones/TEST.pdf",
+    link: { url: "http://localhost:3100/cotizacion/test?token=x" },
+    kind: "visita_extra" as const,
+    extraVisit: extraRef(a, v),
+  };
+}
+
+async function visitRow(id: string) {
+  const row = await db.query.visits.findFirst({ where: eq(schema.visits.id, id) });
+  if (!row) throw new Error("visit missing");
+  return row;
+}
+
+describe("extra-visit quotes (A1 §5.4)", () => {
+  it("V-A1-1 onExtraQuoteSent → enviada with number and deadline; V-A1-2 onExtraQuoteAccepted → aceptada", async () => {
+    const now = fromPanama(2027, 6, 9, 10, 0); // Wednesday → Thursday 10-Jun-2027 08:00
+    const x = await extraVisit(now);
+    const deadline = new Date(at(x.visit.scheduledAt) - 2 * 3_600_000);
+    const q = quoteSent(x.a, x, deadline);
+    await db.transaction((tx) => visits.onExtraQuoteSent(tx, q, { correlationId: uuidv7(), causationId: uuidv7(), occurredAt: now.toISOString() }, now));
+    let row = await visitRow(x.visit.id);
+    expect(row).toMatchObject({ extraQuoteStatus: "enviada", extraQuoteId: q.quoteId, extraQuoteNumber: q.number });
+    expect(row.extraQuoteValidUntil?.getTime()).toBe(deadline.getTime());
+    const view = await request(app.getHttpServer()).get(`/api/v1/visits/${x.visit.id}`).expect(200);
+    expect(view.body.extraQuote).toEqual({ status: "enviada", number: q.number, validUntil: deadline.toISOString() });
+    const timeline = await db.select().from(schema.ticketEvents).where(eq(schema.ticketEvents.ticketId, x.ticketId));
+    expect(timeline.some((e) => e.dedupeKey === `xq:${q.quoteId}:enviada` && e.body?.includes(q.number) && e.body.includes("$42.80"))).toBe(true);
+    expect(timeline.some((e) => e.body === "Visita extra: la cotizamos al cliente")).toBe(true);
+
+    const accepted = { quoteId: q.quoteId, leadId: q.leadId, acceptedAt: now.toISOString(), kind: "visita_extra" as const, accountId: x.a.accountId, extraVisit: q.extraVisit, total: money("42.80") };
+    await db.transaction((tx) => visits.onExtraQuoteAccepted(tx, accepted, { correlationId: uuidv7(), causationId: uuidv7(), occurredAt: now.toISOString() }, now));
+    row = await visitRow(x.visit.id);
+    expect(row.extraQuoteStatus).toBe("aceptada");
+    // an accepted visit is never expired by the deadline
+    const r = await db.transaction((tx) => visits.expireExtraVisit(tx, x.visit.id, new Date(deadline.getTime() + 60_000)));
+    expect(r?.expired).toBe(false);
+  });
+
+  it("V-A1-3 onExtraQuoteRejected on a confirmada visit → cancelada, deferred by the customer, anulada {reason rechazada}", async () => {
+    const now = fromPanama(2027, 6, 16, 10, 0);
+    const x = await extraVisit(now);
+    const q = quoteSent(x.a, x, new Date(at(x.visit.scheduledAt) - 2 * 3_600_000));
+    const m = { correlationId: uuidv7(), causationId: uuidv7(), occurredAt: now.toISOString() };
+    await db.transaction((tx) => visits.onExtraQuoteSent(tx, q, m, now));
+    const t0 = new Date();
+    await db.transaction((tx) =>
+      visits.onExtraQuoteRejected(
+        tx,
+        { quoteId: q.quoteId, number: q.number, accountId: x.a.accountId, ticketId: x.ticketId, visitId: x.visit.id, rejectedAt: now.toISOString(), reason: "TEST lo resolvimos" },
+        m,
+        now,
+      ),
+    );
+    const row = await visitRow(x.visit.id);
+    expect(row).toMatchObject({ status: "cancelada", extraQuoteStatus: "rechazada", slotId: null });
+    const ticket = await db.query.tickets.findFirst({ where: eq(schema.tickets.id, x.ticketId) });
+    expect(ticket?.slaState.onsiteDeferredByCustomer).toBe(true);
+    const voided = await outboxPayloads(db, "mesa.visita_extra.anulada.v1", t0, (p) => p["visitId"] === x.visit.id);
+    expect(voided).toHaveLength(1);
+    expect(voided[0]).toMatchObject({ reason: "rechazada", quoteId: q.quoteId, accountId: x.a.accountId, ticketId: x.ticketId });
+    expect(voided[0]?.["ticketNumber"]).toMatch(/^TK-/);
+  });
+
+  it("V-A1-4 dev expire of an enviada visit → cancelada, anulada {reason sin_aceptar}, deferred; a pendiente visit is never expired", async () => {
+    const now = fromPanama(2027, 6, 23, 10, 0);
+    const x = await extraVisit(now);
+    const deadline = new Date(at(x.visit.scheduledAt) - 2 * 3_600_000);
+    const q = quoteSent(x.a, x, deadline);
+    await db.transaction((tx) => visits.onExtraQuoteSent(tx, q, { correlationId: uuidv7(), causationId: uuidv7(), occurredAt: now.toISOString() }, now));
+    const t0 = new Date();
+    const res = await request(app.getHttpServer()).post(`/api/v1/dev/visits/${x.visit.id}/extra-quote/expire`).send({}).expect(200);
+    expect(res.body).toMatchObject({ id: x.visit.id, status: "cancelada", extraQuote: { status: "anulada", number: q.number } });
+    const voided = await outboxPayloads(db, "mesa.visita_extra.anulada.v1", t0, (p) => p["visitId"] === x.visit.id);
+    expect(voided).toHaveLength(1);
+    expect(voided[0]).toMatchObject({ reason: "sin_aceptar", quoteId: q.quoteId });
+    const ticket = await db.query.tickets.findFirst({ where: eq(schema.tickets.id, x.ticketId) });
+    expect(ticket?.slaState.onsiteDeferredByCustomer).toBe(true);
+    const timeline = await db.select().from(schema.ticketEvents).where(eq(schema.ticketEvents.ticketId, x.ticketId));
+    expect(timeline.some((e) => e.dedupeKey === `xq:${x.visit.id}:sin_aceptar`)).toBe(true);
+
+    const p = await extraVisit(fromPanama(2027, 6, 30, 10, 0));
+    const r = await db.transaction((tx) => visits.expireExtraVisit(tx, p.visit.id, new Date(at(p.visit.scheduledAt) + 3_600_000)));
+    expect(r?.expired).toBe(false);
+    expect((await visitRow(p.visit.id)).status).toBe("confirmada");
+    await request(app.getHttpServer()).post(`/api/v1/visits/${p.visit.id}/cancel`).send({ reason: "TEST limpieza" }).expect(200);
+  });
+
+  it("V-A1-5 a staff cancel → anulada {cancelada}; a no-show → anulada {no_show}; a non-extra visit cancelled → no anulada", async () => {
+    const t0 = new Date();
+    const c = await extraVisit(fromPanama(2027, 7, 7, 10, 0));
+    await request(app.getHttpServer()).post(`/api/v1/visits/${c.visit.id}/cancel`).send({}).expect(200);
+    expect(await outboxPayloads(db, "mesa.visita_extra.anulada.v1", t0, (p) => p["visitId"] === c.visit.id && p["reason"] === "cancelada")).toHaveLength(1);
+    expect((await visitRow(c.visit.id)).extraQuoteStatus).toBe("anulada");
+
+    const n = await extraVisit(fromPanama(2027, 7, 14, 10, 0));
+    await db.transaction((tx) => visits.noShow(tx, n.visit.id, { clientEventId: uuidv7(), at: new Date(at(n.visit.scheduledAt) + 20 * 60_000) }, desk));
+    expect(await outboxPayloads(db, "mesa.visita_extra.anulada.v1", t0, (p) => p["visitId"] === n.visit.id && p["reason"] === "no_show")).toHaveLength(1);
+    expect((await visitRow(n.visit.id)).extraQuoteStatus).toBe("anulada");
+
+    const a = await account();
+    const plain = await book(a, fromPanama(2027, 7, 21, 10, 0));
+    expect(plain.billableExtra).toBe(false);
+    await request(app.getHttpServer()).post(`/api/v1/visits/${plain.visit.id}/cancel`).send({}).expect(200);
+    expect(await outboxPayloads(db, "mesa.visita_extra.anulada.v1", t0, (p) => p["visitId"] === plain.visit.id)).toHaveLength(0);
+  });
+
+  it("V-A1-6 republish re-emits only future pendiente billable visits", async () => {
+    const x = await extraVisit(fromPanama(2027, 8, 4, 10, 0)); // a future pendiente billable visit
+    const sent = await extraVisit(fromPanama(2027, 8, 11, 10, 0));
+    const q = quoteSent(sent.a, sent, new Date(at(sent.visit.scheduledAt) - 2 * 3_600_000));
+    await db.transaction((tx) => visits.onExtraQuoteSent(tx, q, { correlationId: uuidv7(), causationId: uuidv7(), occurredAt: new Date().toISOString() }));
+    const t0 = new Date();
+    const res = await request(app.getHttpServer()).post("/api/v1/admin/extra-visits/republish").send({ visitId: x.visit.id }).expect(200);
+    expect(res.body).toEqual({ emitted: 1 });
+    const again = await request(app.getHttpServer()).post("/api/v1/admin/extra-visits/republish").send({ visitId: sent.visit.id }).expect(200);
+    expect(again.body).toEqual({ emitted: 0 });
+    const events = await outboxPayloads(db, "mesa.visita_extra.requerida.v1", t0, (p) => p["visitId"] === x.visit.id || p["visitId"] === sent.visit.id);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ visitId: x.visit.id, accountId: x.a.accountId, contractId: x.a.contractId, visitsIncluded: 0, visitsUsed: 0, period: "2027-08" });
+    expect(events[0]?.["ticketNumber"]).toMatch(/^TK-/);
+    // the period filter narrows the same way (the quoted visit of August is never re-emitted)
+    const byPeriod = await request(app.getHttpServer()).post("/api/v1/admin/extra-visits/republish").send({ visitId: sent.visit.id, period: "2027-08" }).expect(200);
+    expect(byPeriod.body).toEqual({ emitted: 0 });
+    await request(app.getHttpServer()).post("/api/v1/admin/extra-visits/republish").send({ period: "13-2027" }).expect(400);
+  });
+
+  it("V-A1-7 the durable mesa-on-ventas includes the three ventas subjects", () => {
+    const subjects = [...app.get(EventBus).subjects];
+    for (const s of ["ventas.cotizacion.enviada.v1", "ventas.cotizacion.aceptada.v1", "ventas.visita_extra.rechazada.v1"]) expect(subjects).toContain(s);
   });
 });

@@ -16,10 +16,11 @@ import { type AuthUser, type EnqueueOptions, LOGGER, type Logger, OutboxWriter }
 import { type SQL, and, asc, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
-import { classify, subjectFrom } from "../domain/classify.js";
+import { classify, securityHint, subjectFrom } from "../domain/classify.js";
 import { contactByPhone, samePhone } from "../domain/phone.js";
 import { compareQueue } from "../domain/queue.js";
 import { periodEnd, periodStart, quotaPeriod } from "../domain/quota.js";
+import { securityDisplay } from "../domain/security.js";
 import { type SlaState, initialSlaState, isOpenAt, nextOnsiteDay, onsiteDueAt, slaDecision, slaDisplay } from "../domain/sla.js";
 import { clip, fmtDateTime, fmtWhen, whatsappDigits } from "../domain/text.js";
 import {
@@ -56,7 +57,7 @@ import { SettingsService } from "./settings.service.js";
 import { type SlaContext, SlaService, type TicketRow } from "./sla.service.js";
 import { type EventMeta, LOCK_TICKET_REF, actorOf, fail, iso, notAfter, staffName, xactLock } from "./support.js";
 import { type NewTicketEvent, hasTicketEvent, insertTicketEvent } from "./ticket-events.js";
-import { loadVisitViews, ticketEventView } from "./views.js";
+import { loadVisitViews, securityIncidentView, ticketEventView } from "./views.js";
 
 type TicketPatch = Partial<typeof schema.tickets.$inferInsert>;
 type Actor = NonNullable<EnqueueOptions["actor"]>;
@@ -244,6 +245,8 @@ export class TicketsService {
     }
     const contract = account ? await this.readModel.activeContract(tx, account.accountId, now) : null;
     const auto = classify({ text: `${body.subject}\n${body.description ?? ""}` });
+    const hint = securityHint(`${body.subject}\n${body.description ?? ""}`);
+    const id = uuidv7();
     const manual = body.kind !== undefined && body.priority !== undefined;
     const phone = body.requester?.phone;
     const customerWhatsapp = whatsappDigits(phone) ?? (body.notifyCustomer ? whatsappDigits(account?.whatsapp) : null);
@@ -254,7 +257,7 @@ export class TicketsService {
     const t = await this.createTicket(
       tx,
       {
-        id: uuidv7(),
+        id,
         channel: body.channel,
         kind: body.kind ?? auto.kind,
         priority: body.priority ?? auto.priority,
@@ -272,7 +275,10 @@ export class TicketsService {
         customerWhatsapp,
         assigneeId: body.assigneeId ?? null,
         notifyCustomer,
-        classification: manual ? { rule: "manual", auto: false } : { rule: contract ? auto.rule : `${auto.rule}+sin_contrato`, auto: true },
+        classification: {
+          ...(manual ? { rule: "manual", auto: false } : { rule: contract ? auto.rule : `${auto.rule}+sin_contrato`, auto: true }),
+          ...(hint ? { suspectedSecurity: hint } : {}),
+        },
         openedAt: now,
         slaExempt: false,
         correlationId: uuidv7(),
@@ -284,6 +290,7 @@ export class TicketsService {
       [
         { kind: "sistema", body: `Ticket creado por ${name}${assigneeName ? ` y asignado a ${assigneeName}` : ""}`, ...author },
         ...(body.description ? [{ kind: "nota" as const, body: body.description, ...author }] : []),
+        ...(hint ? [this.hintEvent(id, hint)] : []),
       ],
       { actor: actorOf(user) },
       now,
@@ -407,12 +414,14 @@ export class TicketsService {
     const openedAt = notAfter(new Date(p.receivedAt), now);
     const contract = await this.readModel.activeContract(tx, accountId, openedAt);
     const c = classify({ text: p.text, mediaType: p.mediaType });
+    const hint = securityHint(p.text);
+    const id = uuidv7();
     const contact = account ? contactByPhone(account.contacts, p.from) : undefined;
     const requesterName = contact?.name ?? p.profileName ?? account?.company ?? null;
     const t = await this.createTicket(
       tx,
       {
-        id: uuidv7(),
+        id,
         channel: "whatsapp",
         kind: c.kind,
         priority: c.priority,
@@ -427,7 +436,7 @@ export class TicketsService {
         conversationId: p.conversationId,
         externalRef: ticketRefs.conversation(p.conversationId),
         notifyCustomer: true,
-        classification: { rule: contract ? c.rule : `${c.rule}+sin_contrato`, auto: true },
+        classification: { rule: contract ? c.rule : `${c.rule}+sin_contrato`, auto: true, ...(hint ? { suspectedSecurity: hint } : {}) },
         openedAt,
         slaExempt: false,
         correlationId: meta.correlationId,
@@ -445,6 +454,7 @@ export class TicketsService {
           dedupeKey: dedupeKeys.whatsapp(p.messageId),
           at: openedAt,
         },
+        ...(hint ? [this.hintEvent(id, hint)] : []),
       ],
       { meta, actor: { kind: "webhook" } },
       now,
@@ -489,6 +499,12 @@ export class TicketsService {
     const ackCustomer = shouldAck({ now, lastMessageAt: last?.at ?? null, lastAckAt }, cal);
     let patch: TicketPatch = { updatedAt: now, updatedBy: "cliente" };
     if (adopted) patch = { ...patch, conversationId: p.conversationId, externalRef: ticketRefs.conversation(p.conversationId) };
+    // A1 (D28): the first follow-up that matches the security hint marks the ticket for the staff; kind and priority never change.
+    const hint = !t.classification?.suspectedSecurity && t.kind !== "incidente_seguridad" ? securityHint(p.text) : null;
+    if (hint) {
+      patch.classification = { ...(t.classification ?? { rule: "sin_clasificar", auto: false }), suspectedSecurity: hint };
+      await insertTicketEvent(tx, t.id, this.hintEvent(t.id, hint), now);
+    }
     let ctx: SlaContext | undefined;
     let state = t.slaState;
     if (t.status === "esperando_cliente") {
@@ -513,6 +529,7 @@ export class TicketsService {
         withinBusinessHours: isOpenAt(now, cal),
         ...(ctx ? { previousStatus: t.status } : {}),
         ...(row.conversationId ? {} : { conversationId: p.conversationId }),
+        ...(hint ? { suspectedSecurity: hint } : {}),
       }),
       this.envelope(row, meta),
     );
@@ -706,8 +723,10 @@ export class TicketsService {
     if (body.accountId !== undefined && !(user?.roles.includes("admin") || user?.roles.includes("coordinador"))) {
       throw fail.forbidden("forbidden_field");
     }
+    if (body.kind === "incidente_seguridad") throw fail.badRequest("use_security_endpoint");
     const t = await this.lock(tx, id);
     if (t.status === "cerrado") throw fail.conflict("ticket_closed");
+    if (body.kind !== undefined && body.kind !== t.kind && (await this.openSecurityIncident(tx, id))) throw fail.conflict("security_open");
     const patch: TicketPatch = { updatedAt: now, updatedBy: user?.sub ?? "system" };
     let accountId = t.accountId;
     let account: AccountRow | undefined;
@@ -788,6 +807,8 @@ export class TicketsService {
   async close(tx: MesaTx, id: string, note: string | undefined, user: AuthUser | undefined, now = new Date()): Promise<TicketDetail> {
     const t = await this.lock(tx, id);
     if (t.status !== "resuelto") throw fail.conflict("invalid_transition");
+    // A1 (§5.2.5): resolving is allowed (containing is not notifying); closing waits for the security follow-up.
+    if (await this.openSecurityIncident(tx, id)) throw fail.conflict("security_open");
     const [u] = await tx
       .update(schema.tickets)
       .set({ status: "cerrado", closedAt: now, nextSlaCheckAt: null, updatedAt: now, updatedBy: user?.sub ?? "system" })
@@ -1304,7 +1325,9 @@ export class TicketsService {
       },
       now,
     );
-    if (v.billableExtra) await insertTicketEvent(tx, t.id, { kind: "visita", body: "Visita extra: cotizar", data: { visitId: v.visitId } }, now);
+    if (v.billableExtra) {
+      await insertTicketEvent(tx, t.id, { kind: "visita", body: "Visita extra: la cotizamos al cliente", data: { visitId: v.visitId } }, now);
+    }
     return applied.ticket;
   }
 
@@ -1465,6 +1488,43 @@ export class TicketsService {
     return insertTicketEvent(tx, ticketId, e, now);
   }
 
+  /**
+   * A1 (D10): the customer declined an extra visit, or did not accept it in time: its on-site due counts as
+   * deferred by the customer (no `sitio` breach) and the SLA check is re-planned. The caller holds the visit lock.
+   */
+  async deferOnsiteByCustomer(tx: MesaTx, ticketId: string, now: Date): Promise<TicketRow | null> {
+    const [t] = await tx.select().from(schema.tickets).where(eq(schema.tickets.id, ticketId)).for("update");
+    if (!t || !isOpen(t.status) || t.slaState.onsiteDeferredByCustomer === true) return t ?? null;
+    const [u] = await tx
+      .update(schema.tickets)
+      .set({ slaState: { ...t.slaState, onsiteDeferredByCustomer: true }, updatedAt: now, updatedBy: "sistema" })
+      .where(eq(schema.tickets.id, t.id))
+      .returning();
+    const ctx = await this.sla.context(tx, u!);
+    const applied = await this.sla.apply(tx, u!, now, { ctx });
+    this.sla.schedule(applied.ticket, ctx);
+    return applied.ticket;
+  }
+
+  /** A1: is the ticket's security follow-up still open? */
+  async openSecurityIncident(tx: MesaTx, ticketId: string): Promise<boolean> {
+    const [r] = await tx
+      .select({ status: schema.securityIncidents.status })
+      .from(schema.securityIncidents)
+      .where(eq(schema.securityIncidents.ticketId, ticketId));
+    return r?.status === "abierto";
+  }
+
+  /** A1 (D28): the internal timeline row of a security hint (once per ticket). */
+  private hintEvent(ticketId: string, hint: string): NewTicketEvent {
+    return {
+      kind: "sistema",
+      body: `Posible incidente de seguridad: «${hint}»`,
+      data: { suspectedSecurity: hint },
+      dedupeKey: dedupeKeys.security(ticketId, "hint"),
+    };
+  }
+
   // ── reads ────────────────────────────────────────────────────────────────
 
   async lock(tx: MesaTx, id: string): Promise<TicketRow> {
@@ -1490,8 +1550,16 @@ export class TicketsService {
             .where(inArray(schema.technicians.id, techIds))
         : [];
     const techById = new Map(techs.map((t) => [t.id, t]));
+    const securityIds = rows.filter((r) => r.kind === "incidente_seguridad").map((r) => r.id);
+    const records =
+      securityIds.length > 0
+        ? await tx.select().from(schema.securityIncidents).where(inArray(schema.securityIncidents.ticketId, securityIds))
+        : [];
+    const recordById = new Map(records.map((r) => [r.ticketId, r]));
     return rows.map((t) => {
       const tech = t.assigneeId ? techById.get(t.assigneeId) : undefined;
+      const record = recordById.get(t.id);
+      const security = record ? securityDisplay({ knownAt: record.knownAt, status: record.status }, now) : undefined;
       return {
         id: t.id,
         number: t.number,
@@ -1509,6 +1577,7 @@ export class TicketsService {
         updatedAt: t.updatedAt.toISOString(),
         resolvedAt: iso(t.resolvedAt),
         sla: this.sla.summary(t, policyOf(t), cal, now),
+        ...(record && security ? { security: { display: security.state, deadlineAt: record.deadlineAt.toISOString(), hoursLeft: security.hoursLeft } } : {}),
       };
     });
   }
@@ -1524,6 +1593,7 @@ export class TicketsService {
       .where(eq(schema.ticketEvents.ticketId, t.id))
       .orderBy(asc(schema.ticketEvents.at), asc(schema.ticketEvents.createdAt));
     const visitRows = await tx.select().from(schema.visits).where(eq(schema.visits.ticketId, t.id)).orderBy(asc(schema.visits.scheduledAt));
+    const [record] = await tx.select().from(schema.securityIncidents).where(eq(schema.securityIncidents.ticketId, t.id));
     return {
       ...item!,
       description: t.description,
@@ -1534,6 +1604,7 @@ export class TicketsService {
       conversationId: t.conversationId,
       notifyCustomer: t.notifyCustomer,
       classification: t.classification ?? null,
+      security: record ? securityIncidentView(record, now) : null,
       resolutionCode: t.resolutionCode,
       resolutionNote: t.resolutionNote,
       customerSummary: t.customerSummary,
@@ -1670,7 +1741,7 @@ export class TicketsService {
 
   // ── event payloads (C2: optional fields by spread) ───────────────────────
 
-  private envelope(t: { correlationId: string }, meta?: EventMeta, actor?: Actor): EnqueueOptions {
+  envelope(t: { correlationId: string }, meta?: EventMeta, actor?: Actor): EnqueueOptions {
     return { correlationId: t.correlationId, ...(meta ? { causationId: meta.causationId } : {}), ...(actor ? { actor } : {}) };
   }
 
@@ -1713,12 +1784,21 @@ export class TicketsService {
       ...(t.slaClockStartsAt ? { slaClockStartsAt: t.slaClockStartsAt.toISOString() } : {}),
       ...(t.firstResponseDueAt ? { slaResponseDueAt: t.firstResponseDueAt.toISOString() } : {}),
       ...(t.onsiteDueAt ? { slaOnsiteDueAt: t.onsiteDueAt.toISOString() } : {}),
-      ...(t.classification ? { classification: { rule: clip(t.classification.rule, 200), auto: t.classification.auto } } : {}),
+      ...(t.classification
+        ? {
+            classification: {
+              rule: clip(t.classification.rule, 200),
+              auto: t.classification.auto,
+              // A1 (§5.6): the hint is only an alert while the ticket is not yet a confirmed security incident.
+              ...(t.classification.suspectedSecurity && t.kind !== "incidente_seguridad" ? { suspectedSecurity: t.classification.suspectedSecurity.slice(0, 60) } : {}),
+            },
+          }
+        : {}),
       notifyCustomer: t.notifyCustomer,
     };
   }
 
-  private updatedPayload(
+  updatedPayload(
     t: TicketRow,
     change: TicketChange,
     now: Date,

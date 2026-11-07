@@ -114,6 +114,9 @@ describe("numbers, refs and dedupe keys", () => {
     expect(dedupeKeys.breach("t1", "sitio")).toBe("sla:t1:breach:sitio");
     expect(dedupeKeys.backup("a1", "k1")).toBe("backup:a1:k1");
     expect(dedupeKeys.watch("v1")).toBe("watch:v1");
+    expect(dedupeKeys.security("t1", "hint")).toBe("sec:t1:hint");
+    expect(dedupeKeys.extraQuote("q1", "enviada")).toBe("xq:q1:enviada");
+    expect(KIND_LABEL.incidente_seguridad).toBe("incidente de seguridad");
   });
 });
 

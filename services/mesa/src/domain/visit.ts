@@ -5,6 +5,9 @@ import { toPanama } from "./time.js";
 export const VISIT_STATUSES = ["confirmada", "en_camino", "en_sitio", "hecha", "no_show", "cancelada"] as const;
 export const VISIT_KINDS = ["preventa", "soporte", "preventiva"] as const;
 export type VisitStatus = (typeof VISIT_STATUSES)[number];
+/** A1 (D10): quote status of a billable extra visit (`visits.extra_quote_status`; null on old rows = "pendiente"). */
+export const EXTRA_QUOTE_STATUSES = ["pendiente", "enviada", "aceptada", "rechazada", "anulada"] as const;
+export type ExtraQuoteStatus = (typeof EXTRA_QUOTE_STATUSES)[number];
 export type VisitKind = (typeof VISIT_KINDS)[number];
 /** `client_commands.op`: every command that carries a clientEventId (N3). */
 export const CLIENT_COMMAND_OPS = [

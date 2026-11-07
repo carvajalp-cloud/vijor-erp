@@ -9,12 +9,14 @@ import { PreventiveService } from "../application/preventive.service.js";
 import { SettingsService } from "../application/settings.service.js";
 import { type MesaDb, iso } from "../application/support.js";
 import { TechniciansService } from "../application/technicians.service.js";
+import { VisitsService } from "../application/visits.service.js";
 import { quotaPeriod } from "../domain/quota.js";
 
 import {
   type HolidayBody,
   type JobAtBody,
   type PreventiveBody,
+  type RepublishExtraVisitsBody,
   type TechnicianBody,
   type TechnicianPutBody,
   holidayBody,
@@ -22,6 +24,7 @@ import {
   jobAtBody,
   orEmpty,
   preventiveBody,
+  republishExtraVisitsBody,
   technicianBody,
   technicianPutBody,
   uuidParam,
@@ -43,6 +46,7 @@ export class AdminController {
     @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(MaintenanceService) private readonly maintenance: MaintenanceService,
     @Inject(PreventiveService) private readonly preventive: PreventiveService,
+    @Inject(VisitsService) private readonly visits: VisitsService,
     @Inject(JobsService) private readonly jobs: JobsService,
     @Inject(ENV) private readonly env: MesaEnv,
   ) {}
@@ -110,6 +114,14 @@ export class AdminController {
   sweep(@Body(new ZodValidationPipe(orEmpty(jobAtBody))) body: JobAtBody): Promise<SweepResult> {
     const at = this.devTools ? body.at : undefined;
     return this.maintenance.sweep(at ?? new Date(), { simulated: at !== undefined });
+  }
+
+  @Roles("admin")
+  @Post("admin/extra-visits/republish")
+  @HttpCode(200)
+  @ApiOperation({ summary: "A1: re-emit mesa.visita_extra.requerida for future billable visits never quoted (≤ 100; ventas is idempotent by visit)" })
+  republishExtraVisits(@Body(new ZodValidationPipe(orEmpty(republishExtraVisitsBody))) body: RepublishExtraVisitsBody): Promise<{ emitted: number }> {
+    return this.db.transaction((tx) => this.visits.republishExtraVisits(tx, { visitId: body.visitId, period: body.period }, new Date()));
   }
 
   @Roles("admin")

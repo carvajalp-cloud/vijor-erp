@@ -2,12 +2,15 @@ import { Body, ConflictException, Controller, Get, HttpCode, Inject, Param, Patc
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { type AuthUser, CurrentUser, DB, Roles, ZodValidationPipe } from "@vijor/service-kit";
 
+import { SecurityService } from "../application/security.service.js";
 import { type MesaDb, problem } from "../application/support.js";
 import { TicketsService } from "../application/tickets.service.js";
 import { VisitsService } from "../application/visits.service.js";
 
 import {
   type AssignBody,
+  type CloseSecurityBody,
+  type ConfirmSecurityBody,
   type CreateTicketBody,
   type NoteOnlyBody,
   type PatchTicketBody,
@@ -16,7 +19,10 @@ import {
   type StatusBody,
   type TicketEventBody,
   type TicketListQuery,
+  type UpdateSecurityBody,
   assignBody,
+  closeSecurityBody,
+  confirmSecurityBody,
   createTicketBody,
   noteOnlyBody,
   orEmpty,
@@ -26,6 +32,7 @@ import {
   statusBody,
   ticketEventBody,
   ticketListQuery,
+  updateSecurityBody,
   uuidParam,
 } from "./dto.js";
 import { type ReplyHeaders, respond } from "./support.js";
@@ -40,6 +47,7 @@ export class TicketsController {
     @Inject(DB) private readonly db: MesaDb,
     @Inject(TicketsService) private readonly tickets: TicketsService,
     @Inject(VisitsService) private readonly visits: VisitsService,
+    @Inject(SecurityService) private readonly security: SecurityService,
   ) {}
 
   @Roles("admin", "coordinador", "tecnico", "ventas")
@@ -146,6 +154,41 @@ export class TicketsController {
     // F4.2.4: the transaction above committed the ticket event; the 409 is raised outside it.
     if (!outcome.ok) throw new ConflictException(problem("sin_cupo", outcome.message));
     return outcome.result;
+  }
+
+  // ── A1: security incident (§5.2.6) ─────────────────────────────────────
+
+  @Roles("admin", "coordinador")
+  @Post("tickets/:id/security")
+  @ApiOperation({ summary: "Confirm a security incident: kind incidente_seguridad, the 72-hour clock and the immediate notice" })
+  confirmSecurity(
+    @Param("id", new ZodValidationPipe(uuidParam)) id: string,
+    @Body(new ZodValidationPipe(confirmSecurityBody)) body: ConfirmSecurityBody,
+    @CurrentUser() user: AuthUser | undefined,
+  ): Promise<TicketDetail> {
+    return this.db.transaction((tx) => this.security.confirm(tx, id, body, user));
+  }
+
+  @Roles("admin", "coordinador")
+  @Patch("tickets/:id/security")
+  updateSecurity(
+    @Param("id", new ZodValidationPipe(uuidParam)) id: string,
+    @Body(new ZodValidationPipe(updateSecurityBody)) body: UpdateSecurityBody,
+    @CurrentUser() user: AuthUser | undefined,
+  ): Promise<TicketDetail> {
+    return this.db.transaction((tx) => this.security.update(tx, id, body, user));
+  }
+
+  @Roles("admin", "coordinador")
+  @Post("tickets/:id/security/close")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Close the security follow-up (the customer informed ANTAI, or no personal data); a note is required" })
+  closeSecurity(
+    @Param("id", new ZodValidationPipe(uuidParam)) id: string,
+    @Body(new ZodValidationPipe(closeSecurityBody)) body: CloseSecurityBody,
+    @CurrentUser() user: AuthUser | undefined,
+  ): Promise<TicketDetail> {
+    return this.db.transaction((tx) => this.security.close(tx, id, body, user));
   }
 
   @Roles("admin", "coordinador", "tecnico", "ventas")

@@ -1,7 +1,8 @@
 import { Inject, Injectable, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import { AgendaCupos, VisitaConfirmada, VisitaRechazada } from "@vijor/events";
+import { AgendaCupos, VisitaConfirmada, VisitaExtraAnulada, VisitaRechazada } from "@vijor/events";
 import { type AuthUser, DB, type Database, ENV, LOGGER, type Logger, OutboxWriter, type Tx } from "@vijor/service-kit";
 import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { v7 as uuidv7 } from "uuid";
 
 import type { MesaEnv } from "../app.module.js";
 import {
@@ -301,6 +302,8 @@ export class AgendaService implements OnModuleInit, OnModuleDestroy {
             status: "confirmada",
             address: input.address,
             billableExtra: input.billableExtra ?? false,
+            // A1 (D10): a billable extra visit waits for ventas' automatic quote.
+            extraQuoteStatus: input.billableExtra ? "pendiente" : null,
             createdBy: "system",
             updatedBy: "system",
           })
@@ -347,20 +350,58 @@ export class AgendaService implements OnModuleInit, OnModuleDestroy {
    * history) and the pre-sale snapshot republished. Used by the ventas cancellation and by
    * `POST /visits/:id/cancel`; the caller maps a refusal to its error (C4).
    */
-  async cancelVisit(tx: MesaTx, visitId: string, reason: string | undefined, actor: AuthUser | undefined, now = new Date()): Promise<CancelVisitResult> {
+  async cancelVisit(
+    tx: MesaTx,
+    visitId: string,
+    reason: string | undefined,
+    actor: AuthUser | undefined,
+    now = new Date(),
+    opts: { extraReason?: "cancelada" | "rechazada" | "sin_aceptar" | undefined } = {},
+  ): Promise<CancelVisitResult> {
     const [visit] = await tx.select().from(schema.visits).where(eq(schema.visits.id, visitId)).for("update");
     if (!visit) return { ok: false, code: "not_found" };
     const t = visitTransition(visit.status, "cancel");
     if (!t.ok) return { ok: false, code: t.code === "already_done" ? "already_done" : "visit_closed" };
     if (visit.slotId) await tx.delete(schema.techSlots).where(eq(schema.techSlots.id, visit.slotId)); // FK sets visits.slot_id to null
+    const extraStatus = visit.billableExtra ? (opts.extraReason === "rechazada" ? "rechazada" : "anulada") : visit.extraQuoteStatus;
     const [updated] = await tx
       .update(schema.visits)
-      .set({ status: t.to, cancelReason: reason ?? null, updatedAt: now, updatedBy: actor?.sub ?? "system" })
+      .set({ status: t.to, cancelReason: reason ?? null, extraQuoteStatus: extraStatus, updatedAt: now, updatedBy: actor?.sub ?? "system" })
       .where(eq(schema.visits.id, visit.id))
       .returning();
     this.log.info({ visitId, kind: visit.kind, reason }, "visit cancelled, slot freed");
+    if (updated!.billableExtra) await this.emitExtraVoided(tx, updated!, opts.extraReason ?? "cancelada", now);
     await this.publishSnapshot(tx);
     return { ok: true, visit: updated! };
+  }
+
+  /**
+   * A1 (D10): ⇒ `mesa.visita_extra.anulada.v1` for a billable extra visit that ended without being done
+   * (ventas voids its quote; billing never charges it). The ticket's correlation, or a fresh one.
+   */
+  async emitExtraVoided(tx: MesaTx, v: VisitRow, reason: "cancelada" | "no_show" | "rechazada" | "sin_aceptar", now: Date): Promise<void> {
+    if (!v.accountId) {
+      this.log.warn({ visitId: v.id }, "billable extra visit without an account: no anulada event");
+      return;
+    }
+    const [ticket] = v.ticketId
+      ? await tx.select({ number: schema.tickets.number, correlationId: schema.tickets.correlationId }).from(schema.tickets).where(eq(schema.tickets.id, v.ticketId))
+      : [];
+    await this.outbox.enqueue(
+      tx,
+      VisitaExtraAnulada,
+      {
+        visitId: v.id,
+        ...(v.ticketId ? { ticketId: v.ticketId } : {}),
+        ...(ticket && /^TK-\d{4}-\d{4,}$/.test(ticket.number) ? { ticketNumber: ticket.number } : {}),
+        accountId: v.accountId,
+        ...(v.extraQuoteId ? { quoteId: v.extraQuoteId } : {}),
+        scheduledAt: v.scheduledAt.toISOString(),
+        reason,
+        at: now.toISOString(),
+      },
+      { correlationId: ticket?.correlationId ?? uuidv7() },
+    );
   }
 
   /** The lead cancelled: the visit is cancelled and its slot offered again. */

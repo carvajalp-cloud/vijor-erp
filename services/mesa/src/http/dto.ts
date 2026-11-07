@@ -246,6 +246,57 @@ export const devSeedVisitBody = z
   })
   .strict();
 export type DevSeedVisitBody = z.infer<typeof devSeedVisitBody>;
+// ── A1 (§5.2.6, §5.4, §5.5) ─────────────────────────────────────────────────
+
+const dataCategories = z.array(z.string().trim().min(1).max(60)).max(20);
+export const confirmSecurityBody = z
+  .object({
+    knownAt: z.coerce.date().optional(),
+    detectedBy: z.enum(["cliente", "personal", "pista", "monitoreo"]),
+    summary: z.string().trim().min(1).max(2000).optional(),
+    measures: z.string().trim().min(1).max(2000).optional(),
+    personalData: z.enum(["si", "no", "por_determinar"]).default("por_determinar"),
+    dataCategories: dataCategories.optional(),
+    affectedEstimate: z.number().int().nonnegative().optional(),
+  })
+  .strict();
+export type ConfirmSecurityBody = z.infer<typeof confirmSecurityBody>;
+export const updateSecurityBody = z
+  .object({
+    summary: z.string().trim().min(1).max(2000).optional(),
+    measures: z.string().trim().min(1).max(2000).optional(),
+    personalData: z.enum(["si", "no", "por_determinar"]).optional(),
+    dataCategories: dataCategories.optional(),
+    affectedEstimate: z.number().int().nonnegative().nullable().optional(),
+  })
+  .strict()
+  .refine((b) => Object.keys(b).length > 0, { message: "nothing to update", path: ["summary"] });
+export type UpdateSecurityBody = z.infer<typeof updateSecurityBody>;
+export const closeSecurityBody = z
+  .object({
+    reason: z.enum(["notificado_por_cliente", "no_aplica"]),
+    customerReportedAt: z.coerce.date().optional(),
+    note: z.string().trim().min(3).max(2000),
+  })
+  .strict();
+export type CloseSecurityBody = z.infer<typeof closeSecurityBody>;
+export const devSecurityEvaluateBody = z.object({ at: z.coerce.date() }).strict();
+export type DevSecurityEvaluateBody = z.infer<typeof devSecurityEvaluateBody>;
+
+export const republishExtraVisitsBody = z.object({ visitId: uuid.optional(), period: periodSchema.optional() }).strict();
+export type RepublishExtraVisitsBody = z.infer<typeof republishExtraVisitsBody>;
+export const devExtraQuoteExpireBody = z.object({ at: z.coerce.date().optional() }).strict();
+export type DevExtraQuoteExpireBody = z.infer<typeof devExtraQuoteExpireBody>;
+
+export const kpiQuery = z
+  .object({ period: periodSchema.optional(), includeSimulated: flag.optional(), includeTest: flag.optional() })
+  .strict();
+export type KpiQuery = z.infer<typeof kpiQuery>;
+export const slaBreachesQuery = z
+  .object({ accountId: uuid.optional(), from: z.coerce.date().optional(), to: z.coerce.date().optional(), includeSimulated: flag.optional() })
+  .strict();
+export type SlaBreachesQuery = z.infer<typeof slaBreachesQuery>;
+
 export const devOutboxQuery = z
   .object({ subject: z.string().min(3).max(120).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) })
   .strict();

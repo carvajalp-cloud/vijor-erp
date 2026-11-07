@@ -4,6 +4,7 @@ import { DB, ENV, Public, Roles, ZodValidationPipe } from "@vijor/service-kit";
 import { desc, eq, like } from "drizzle-orm";
 
 import type { MesaEnv } from "../app.module.js";
+import { SecurityService } from "../application/security.service.js";
 import { SlaService } from "../application/sla.service.js";
 import { type MesaDb, fail, iso } from "../application/support.js";
 import { VisitsService } from "../application/visits.service.js";
@@ -11,17 +12,21 @@ import * as schema from "../infrastructure/db/index.js";
 
 import {
   type DevEvaluateBody,
+  type DevExtraQuoteExpireBody,
   type DevOutboxQuery,
+  type DevSecurityEvaluateBody,
   type DevSeedVisitBody,
   type DevWatchBody,
   devEvaluateBody,
+  devExtraQuoteExpireBody,
   devOutboxQuery,
+  devSecurityEvaluateBody,
   devSeedVisitBody,
   devWatchBody,
   orEmpty,
   uuidParam,
 } from "./dto.js";
-import type { DevOutboxRow, DevSeedVisitResult, SlaEvaluation, WatchResult } from "./views.js";
+import type { DevOutboxRow, DevSeedVisitResult, SecurityEvaluation, SlaEvaluation, VisitView, WatchResult } from "./views.js";
 
 /** N23: the only subjects `GET /dev/outbox` returns. */
 const OUTBOX_PREFIX = "mesa.";
@@ -37,6 +42,7 @@ export class DevController {
     @Inject(DB) private readonly db: MesaDb,
     @Inject(SlaService) private readonly sla: SlaService,
     @Inject(VisitsService) private readonly visits: VisitsService,
+    @Inject(SecurityService) private readonly security: SecurityService,
     @Inject(ENV) private readonly env: MesaEnv,
   ) {}
 
@@ -66,6 +72,36 @@ export class DevController {
   seed(@Body(new ZodValidationPipe(devSeedVisitBody)) body: DevSeedVisitBody): Promise<DevSeedVisitResult> {
     if (this.env.ENV_NAME !== "dev" && this.env.ENV_NAME !== "test") throw new ForbiddenException({ message: "solo en desarrollo", errors: [{ path: "", code: "dev_only", message: "solo en desarrollo" }] });
     return this.db.transaction((tx) => this.visits.devSeed(tx, body));
+  }
+
+  @Public()
+  @Post("dev/tickets/:id/security/evaluate")
+  @HttpCode(200)
+  @ApiOperation({ summary: "A1: evaluate the 72-hour security clock of a ticket as of `at` (simulated: true)" })
+  async evaluateSecurity(
+    @Param("id", new ZodValidationPipe(uuidParam)) id: string,
+    @Body(new ZodValidationPipe(devSecurityEvaluateBody)) body: DevSecurityEvaluateBody,
+  ): Promise<SecurityEvaluation> {
+    this.devOnly();
+    const r = await this.db.transaction((tx) => this.security.evaluate(tx, id, body.at, { simulated: true }));
+    if (!r) throw fail.notFound("security_unknown");
+    return r;
+  }
+
+  @Public()
+  @Post("dev/visits/:id/extra-quote/expire")
+  @HttpCode(200)
+  @ApiOperation({ summary: "A1: run the extra-visit acceptance deadline of a visit as of `at` (default: its deadline)" })
+  expireExtraQuote(
+    @Param("id", new ZodValidationPipe(uuidParam)) id: string,
+    @Body(new ZodValidationPipe(orEmpty(devExtraQuoteExpireBody))) body: DevExtraQuoteExpireBody,
+  ): Promise<VisitView> {
+    this.devOnly();
+    return this.db.transaction((tx) => this.visits.devExpireExtraVisit(tx, id, body.at));
+  }
+
+  private devOnly(): void {
+    if (this.env.ENV_NAME !== "dev" && this.env.ENV_NAME !== "test") throw fail.forbidden("dev_only");
   }
 
   @Roles("admin")

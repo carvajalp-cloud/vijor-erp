@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { fromPanama } from "./time.js";
 import {
   CLIENT_COMMAND_OPS,
+  EXTRA_QUOTE_STATUSES,
   VISIT_KINDS,
   VISIT_STATUSES,
   type VisitOp,
@@ -27,6 +28,12 @@ const MATRIX: Record<VisitOp, Record<VisitStatus, string>> = {
   no_show: { confirmada: "no_show", en_camino: "no_show", en_sitio: "visit_closed", hecha: "visit_closed", no_show: "already_done", cancelada: "visit_closed" },
   cancel: { confirmada: "cancelada", en_camino: "cancelada", en_sitio: "visit_closed", hecha: "visit_closed", no_show: "visit_closed", cancelada: "already_done" },
 };
+
+describe("extra-visit quote statuses (A1 §5.4)", () => {
+  it("are the five statuses of the quote tracking, pendiente first", () => {
+    expect([...EXTRA_QUOTE_STATUSES]).toEqual(["pendiente", "enviada", "aceptada", "rechazada", "anulada"]);
+  });
+});
 
 describe("visitTransition (§6.5)", () => {
   it("covers every op × status", () => {

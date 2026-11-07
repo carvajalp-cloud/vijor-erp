@@ -67,6 +67,39 @@ export function classify(input: { text?: string | undefined; mediaType?: string 
   return { kind, priority, rule: `${kind}:${ruleName}|prioridad:${priority}` };
 }
 
+/** A1 (D28): strong signals of a security incident in a normalized customer message. Internal triage only: never changes kind or priority. */
+export const SECURITY_HINT = new RegExp(
+  "\\b(" +
+    [
+      "nos hackearon",
+      "hackearon",
+      "hackeo",
+      "hackead[oa]s?",
+      "ransomware",
+      "piden (?:un )?rescate",
+      "secuestr\\w* (?:los |nuestros |mis )?(?:archivos|datos|equipos|servidor)",
+      "cifraron",
+      "encriptaron",
+      "archivos? (?:\\w+ )?(?:cifrad|encriptad)\\w*",
+      "robaron (?:la |las |mi |mis |nuestra |nuestras )?(?:clave|claves|contrasena|contrasenas|informacion|datos|cuenta|cuentas)",
+      "filtracion de (?:datos|informacion)",
+      "se filtr\\w* (?:los |la |nuestros |nuestra )?(?:datos|informacion)",
+      "acceso no autorizado",
+      "entraron a (?:la |mi |nuestra )?cuentas?",
+      "suplant\\w+",
+      "cai(?:mos)? en (?:un |el )?(?:phishing|enlace|link|correo)",
+    ].join("|") +
+    ")\\b",
+);
+const SECURITY_HINT_MAX = 60;
+
+/** The matched phrase of the normalized text (the same normalize() classify() uses), ≤ 60 chars; null when nothing matches. */
+export function securityHint(text: string | undefined): string | null {
+  const m = SECURITY_HINT.exec(normalize(text ?? ""));
+  if (!m) return null;
+  return m[1]!.slice(0, SECURITY_HINT_MAX).trim();
+}
+
 const MEDIA_SUBJECT: Readonly<Record<string, string>> = {
   image: "[imagen]",
   audio: "[audio]",
