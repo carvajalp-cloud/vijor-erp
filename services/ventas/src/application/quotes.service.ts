@@ -264,7 +264,7 @@ export class QuotesService {
         pdfKey,
         link: { url: this.publicLink(q.id, q.token) },
         kind: q.kind,
-        ...(x ? { extraVisit: this.extraRef(x) } : {}),
+        ...(x ? { extraVisit: this.extraRef(x, q.priceTerms) } : {}),
       },
       {
         actor: actor ? { kind: "user", id: actor.sub } : { kind: "system" },
@@ -275,8 +275,18 @@ export class QuotesService {
     return row!;
   }
 
-  private extraRef(x: ExtraVisitRequest) {
-    return { accountId: x.accountId, ticketId: x.ticketId, ...(x.ticketNumber ? { ticketNumber: x.ticketNumber } : {}), visitId: x.visitId, scheduledAt: x.scheduledAt, visitsIncluded: x.visitsIncluded };
+  /** Phase 4 (§17 H9): `unitPrice` is the pre-ITBMS price the customer was offered/accepted (the quote's own snapshot), so billing never re-prices the visit. */
+  private extraRef(x: ExtraVisitRequest, terms: QuoteRow["priceTerms"]) {
+    const unitPrice = terms?.extraVisitPrice;
+    return {
+      accountId: x.accountId,
+      ticketId: x.ticketId,
+      ...(x.ticketNumber ? { ticketNumber: x.ticketNumber } : {}),
+      visitId: x.visitId,
+      scheduledAt: x.scheduledAt,
+      visitsIncluded: x.visitsIncluded,
+      ...(unitPrice ? { unitPrice: usd(unitPrice) } : {}),
+    };
   }
 
   // ── extra-visit quotes (A1, D10) ───────────────────────────────────────────
@@ -405,7 +415,7 @@ export class QuotesService {
       await this.outbox.enqueue(
         tx,
         CotizacionAceptada,
-        { quoteId: id, leadId: q.leadId, acceptedAt: now.toISOString(), kind: "visita_extra", accountId: x.accountId, extraVisit: this.extraRef(x), total: usd(q.total) },
+        { quoteId: id, leadId: q.leadId, acceptedAt: now.toISOString(), kind: "visita_extra", accountId: x.accountId, extraVisit: this.extraRef(x, q.priceTerms), total: usd(q.total) },
         { correlationId: x.correlationId },
       );
       return true;

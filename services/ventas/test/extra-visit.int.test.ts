@@ -188,7 +188,7 @@ describe("extra-visit quotes (A1, D10)", () => {
     expect(rows[0]!.causationId).toBe(meta.causationId);
     expect(payloadOf(rows[0]!)).toMatchObject({
       kind: "visita_extra",
-      extraVisit: { accountId, ticketId, ticketNumber: "TK-2026-9001", visitId: v1, visitsIncluded: 1 },
+      extraVisit: { accountId, ticketId, ticketNumber: "TK-2026-9001", visitId: v1, visitsIncluded: 1, unitPrice: { amount: "40.00", currency: "USD" } },
       validUntil: q.validUntil.toISOString(),
       monthlyTotal: { amount: "0.00" },
       total: { amount: "42.80" },
@@ -228,6 +228,15 @@ describe("extra-visit quotes (A1, D10)", () => {
     const q = await quoteOfVisit(v);
     expect(q).toMatchObject({ total: "48.15" });
     expect((q!.request as ExtraVisitRequest).priceSource).toBe("catalogo");
+    // §17 H9: the catalogue-sourced quote also carries the price the customer is offered
+    const sent = await outboxBy("ventas.cotizacion.enviada.v1", "quoteId", q!.id);
+    expect(sent).toHaveLength(1);
+    expect(payloadOf<{ extraVisit: { unitPrice?: unknown } }>(sent[0]!).extraVisit.unitPrice).toEqual({ amount: "45.00", currency: "USD" });
+    expect(q!.priceTerms).toMatchObject({ extraVisitPrice: "45.00" });
+    await http().post(`/api/v1/quotes/${q!.id}/public/accept-extra-visit?token=${q!.token}`).send({ consent: true }).expect(200);
+    const accepted = await outboxBy("ventas.cotizacion.aceptada.v1", "quoteId", q!.id);
+    expect(accepted).toHaveLength(1);
+    expect(payloadOf(accepted[0]!)).toMatchObject({ kind: "visita_extra", accountId: accountNoTerms, total: { amount: "48.15" }, extraVisit: { visitId: v, unitPrice: { amount: "45.00", currency: "USD" } } });
   });
 
   it("X5 the signed snapshot wins over the catalogue", async () => {
@@ -245,7 +254,7 @@ describe("extra-visit quotes (A1, D10)", () => {
     const rows = await outboxBy("ventas.cotizacion.aceptada.v1", "quoteId", q.id);
     expect(rows).toHaveLength(1);
     expect(rows[0]!.correlationId).toBe(meta.correlationId);
-    expect(payloadOf(rows[0]!)).toMatchObject({ kind: "visita_extra", accountId, total: { amount: "42.80" }, extraVisit: { visitId: v1, ticketId } });
+    expect(payloadOf(rows[0]!)).toMatchObject({ kind: "visita_extra", accountId, total: { amount: "42.80" }, extraVisit: { visitId: v1, ticketId, unitPrice: { amount: "40.00", currency: "USD" } } });
     expect((await quoteOfVisit(v1))!.acceptedFrom).toMatchObject({ ip: "203.0.113.9" });
     const again = await http().post(`/api/v1/quotes/${q.id}/public/accept-extra-visit?token=${q.token}`).send({ consent: true }).expect(200);
     expect(again.body).toEqual({ status: "aceptada", alreadyAnswered: true });
