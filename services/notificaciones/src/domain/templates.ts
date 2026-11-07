@@ -11,6 +11,8 @@ export interface TemplateDef {
   body: string;
   /** Meta-approved template name for messages outside the 24-hour window (seeded into templates.wa_template_name). */
   waTemplateName?: string | undefined;
+  /** Text version (D34): the boot seed upgrades a stored row only to a higher version and only when nobody edited it. Default 1. */
+  version?: number | undefined;
 }
 
 const PHASE2_TEMPLATES: TemplateDef[] = [
@@ -43,13 +45,15 @@ const PHASE2_TEMPLATES: TemplateDef[] = [
   {
     code: "contrato_para_firma",
     channel: "whatsapp",
-    body: "{{name}}, tu contrato {{number}} con Vijor Networks está listo para firmar: {{link}}\nLa firma es con un código que te enviamos por WhatsApp o correo. Toma 2 minutos.",
+    version: 2,
+    body: "{{name}}, tu contrato {{number}} con Vijor Networks está listo para firmar: {{link}}\nLa firma es con un código que te enviamos por WhatsApp. Toma 2 minutos.",
   },
   {
     code: "contrato_para_firma",
     channel: "email",
+    version: 2,
     subject: "Tu contrato {{number}} está listo para firmar",
-    body: "Hola {{name}},\n\nTu contrato {{number}} con Vijor Networks está listo para firmar: {{link}}\n\nLa firma es con un código que te enviamos por WhatsApp o correo. Toma 2 minutos.\n\nVijor Networks",
+    body: "Hola {{name}},\n\nTu contrato {{number}} con Vijor Networks está listo para firmar: {{link}}\n\nLa firma es con un código que te enviamos por WhatsApp. Toma 2 minutos.\n\nVijor Networks",
   },
   {
     code: "firma_otp",
@@ -65,13 +69,15 @@ const PHASE2_TEMPLATES: TemplateDef[] = [
   {
     code: "bienvenida_cliente",
     channel: "whatsapp",
-    body: "¡Bienvenido a Vijor Networks, {{company}}! Desde hoy somos tu proveedor de internet y tu departamento de TI.\n\nEsto es lo que puedes hacer desde ahora:\n• Escribirnos por este WhatsApp para cualquier solicitud o problema: cada mensaje queda registrado con un número de seguimiento.\n• Llamarnos al +507 6112-4242 en horario hábil (lunes a viernes de 8:00 a. m. a 6:00 p. m., sábados de 8:00 a. m. a 12:00 m. solo remoto).\n• Coordinar por aquí la instalación y las visitas en sitio incluidas en tu plan.\n• Recibir tus facturas por correo, con cobro automático.\n• Entrar al portal del cliente con tu usuario (te lo enviamos por separado) para ver tus tickets, facturas y equipos a medida que lo vayamos activando.\n\nTu contrato firmado quedó guardado; puedes pedirlo por aquí cuando quieras. Gracias por confiar en nosotros.",
+    version: 2,
+    body: "¡Bienvenido a Vijor Networks, {{company}}! Desde hoy somos tu departamento de TI.\n\nEsto es lo que puedes hacer desde ahora:\n• Escribirnos por este WhatsApp para cualquier solicitud o problema: cada mensaje queda registrado con un número de seguimiento.\n• Llamarnos al +507 6112-4242 en horario hábil (lunes a viernes de 8:00 a. m. a 6:00 p. m., sábados de 8:00 a. m. a 12:00 m. solo remoto).\n• Coordinar por aquí la instalación y las visitas en sitio incluidas en tu plan.\n• Recibir tus facturas por correo.\n• Entrar al portal del cliente con tu usuario (te lo enviamos por separado) para ver tus tickets, facturas y equipos a medida que lo vayamos activando.\n\nTe enviamos por separado el enlace para descargar tu contrato firmado. Gracias por confiar en nosotros.",
   },
   {
     code: "bienvenida_cliente",
     channel: "email",
+    version: 2,
     subject: "Bienvenido a Vijor Networks",
-    body: "¡Bienvenido a Vijor Networks, {{company}}!\n\nDesde hoy somos tu proveedor de internet y tu departamento de TI. Esto es lo que puedes hacer desde ahora:\n\n- Escribirnos por WhatsApp al +507 6112-4242 para cualquier solicitud o problema: cada mensaje queda registrado con un número de seguimiento.\n- Llamarnos en horario hábil (lunes a viernes de 8:00 a. m. a 6:00 p. m., sábados de 8:00 a. m. a 12:00 m. solo remoto).\n- Coordinar la instalación y las visitas en sitio incluidas en tu plan.\n- Recibir tus facturas por correo, con cobro automático.\n- Entrar al portal del cliente con tu usuario (te lo enviamos por separado).\n\nTu contrato firmado quedó guardado; puedes pedirlo cuando quieras.\n\nVijor Networks",
+    body: "¡Bienvenido a Vijor Networks, {{company}}!\n\nDesde hoy somos tu departamento de TI. Esto es lo que puedes hacer desde ahora:\n\n- Escribirnos por WhatsApp al +507 6112-4242 para cualquier solicitud o problema: cada mensaje queda registrado con un número de seguimiento.\n- Llamarnos en horario hábil (lunes a viernes de 8:00 a. m. a 6:00 p. m., sábados de 8:00 a. m. a 12:00 m. solo remoto).\n- Coordinar la instalación y las visitas en sitio incluidas en tu plan.\n- Recibir tus facturas por correo.\n- Entrar al portal del cliente con tu usuario (te lo enviamos por separado).\n\nTe enviamos por separado el enlace para descargar tu contrato firmado.\n\nVijor Networks",
   },
   {
     code: "bienvenida_portal",
@@ -166,8 +172,9 @@ const PHASE3_TEMPLATES: TemplateDef[] = [
   {
     code: "reclamo_operador",
     channel: "email",
+    version: 2,
     subject: "{{prefix}}Reclamo por caída del servicio · circuito {{circuit}} · {{company}}",
-    body: "Buen día, equipo de soporte de {{carrier}}:\n\nReportamos la caída del servicio de internet de nuestro cliente {{company}}.\n\n- Circuito: {{circuit}}\n- Sede: {{site}}, {{address}}\n- Sin servicio desde {{since}} (hora de Panamá)\n- Detectado por el monitoreo de Vijor Networks hacia {{target}}\n\nSolicitamos revisar el enlace y responder a este correo con el número de reclamo y el tiempo estimado de solución. Para coordinar, escríbenos o llámanos al +507 6112-4242.\n\nGracias,\nCentro de soporte de Vijor Networks",
+    body: "Buen día, equipo de soporte de {{carrier}}:\n\nReportamos la caída del servicio de internet de nuestro cliente {{company}}.\n\n- Circuito: {{circuit}}\n- Sede: {{site}}, {{address}}{{accountItem}}\n- Sin servicio desde {{since}} (hora de Panamá)\n- Detectado por el monitoreo de Vijor Networks hacia {{target}}\n\nSolicitamos revisar el enlace y responder a este correo con el número de reclamo y el tiempo estimado de solución. Para coordinar, escríbenos o llámanos al +507 6112-4242.\n\nGracias,\nCentro de soporte de Vijor Networks",
   },
   {
     code: "enlace_recuperado",
@@ -199,7 +206,131 @@ const PHASE3_TEMPLATES: TemplateDef[] = [
   },
 ];
 
-export const TEMPLATES: TemplateDef[] = [...PHASE2_TEMPLATES, ...PHASE3_TEMPLATES];
+/**
+ * Amendment A1 (CONTRACT A1 §5.6): signed copy, renewal notice, extra-visit messages, security notices and the carrier
+ * credit request. Every text that states a legal duty is "pendiente revisión de abogado".
+ */
+const A1_TEMPLATES: TemplateDef[] = [
+  {
+    code: "cotizacion_visita_extra",
+    channel: "whatsapp",
+    waTemplateName: "vijor_cotizacion_visita_extra",
+    body: "Hola, {{name}}: la visita en sitio de tu ticket {{ticket}}, agendada {{when}}, es adicional a las {{included}} visita(s) incluida(s) en tu plan este mes. Cuesta ${{price}} más ITBMS (total ${{total}}) y solo la hacemos si la aceptas antes del {{deadline}}. Para aceptarla o decirnos que no la necesitas, entra aquí: {{link}}",
+  },
+  {
+    code: "cotizacion_visita_extra",
+    channel: "email",
+    subject: "Visita adicional para tu ticket {{ticket}}: cotización {{number}}",
+    body: "Hola, {{name}}:\n\nLa visita en sitio de tu ticket {{ticket}}, agendada {{when}}, es adicional a las {{included}} visita(s) incluida(s) en tu plan este mes.\n\nCosto: ${{price}} más ITBMS (total ${{total}}), cotización {{number}}. Es un pago único y solo hacemos la visita si la aceptas antes del {{deadline}}. Si se cancela o no se puede hacer, no se cobra.\n\nPara aceptarla o decirnos que no la necesitas, entra aquí: {{link}}\n\nSi no la necesitas, seguimos atendiendo tu ticket de forma remota.\n\nVijor Networks",
+  },
+  {
+    code: "visita_extra_no_aceptada",
+    channel: "whatsapp",
+    waTemplateName: "vijor_visita_extra_no_aceptada",
+    body: "Hola, {{name}}: como no recibimos tu aceptación a tiempo, no haremos la visita adicional de tu ticket {{ticket}} que estaba agendada {{when}}. No tiene ningún costo y seguimos atendiendo tu ticket de forma remota. Si todavía necesitas la visita, respóndenos por aquí y la agendamos de nuevo.",
+  },
+  {
+    code: "visita_extra_no_aceptada",
+    channel: "email",
+    subject: "No haremos la visita adicional de tu ticket {{ticket}}",
+    body: "Hola, {{name}}:\n\nComo no recibimos tu aceptación a tiempo, no haremos la visita adicional de tu ticket {{ticket}} que estaba agendada {{when}}. No tiene ningún costo.\n\nSeguimos atendiendo tu ticket de forma remota. Si todavía necesitas la visita, responde este correo o escríbenos por WhatsApp al +507 6112-4242 y la agendamos de nuevo.\n\nVijor Networks",
+  },
+  {
+    code: "contrato_firmado",
+    channel: "whatsapp",
+    waTemplateName: "vijor_contrato_firmado",
+    body: "Listo, {{name}}: tu contrato {{number}} con Vijor Networks quedó firmado {{when}}. Descarga tu copia firmada aquí: {{link}}\nHuella SHA-256 del documento: {{sha256}}",
+  },
+  {
+    code: "contrato_firmado",
+    channel: "email",
+    subject: "Tu contrato {{number}} firmado",
+    body: "Hola, {{name}}:\n\nTu contrato {{number}} con Vijor Networks quedó firmado {{when}}.\n\nDescarga tu copia firmada aquí: {{link}}\n\nPara comprobar que el archivo no fue modificado, su huella SHA-256 es:\n{{sha256}}\n\nGuarda este correo junto con el contrato. Si tienes dudas, respóndenos por aquí o escríbenos al +507 6112-4242.\n\nVijor Networks",
+  },
+  {
+    code: "contrato_por_vencer",
+    channel: "whatsapp",
+    waTemplateName: "vijor_contrato_por_vencer",
+    body: "Hola, {{name}}: tu contrato {{number}} con Vijor Networks vence el {{endDate}} y se renueva automáticamente por {{termMonths}} meses más, con las mismas condiciones y precios. Si no quieres renovarlo, respóndenos por aquí antes de esa fecha: no tiene ningún cargo.",
+  },
+  {
+    code: "contrato_por_vencer",
+    channel: "email",
+    subject: "Tu contrato {{number}} se renueva el {{endDate}}",
+    body: "Hola, {{name}}:\n\nTu contrato {{number}} con Vijor Networks vence el {{endDate}} y se renueva automáticamente por {{termMonths}} meses más, con las mismas condiciones y precios.\n\nSi no quieres renovarlo, responde este correo o escríbenos por WhatsApp al +507 6112-4242 antes de esa fecha. No renovar no tiene ningún cargo.\n\nGracias por confiar en nosotros.\n\nVijor Networks",
+  },
+  {
+    code: "incidente_seguridad_aviso",
+    channel: "whatsapp",
+    waTemplateName: "vijor_incidente_seguridad",
+    body: "Hola, {{name}}: te avisamos de inmediato que detectamos un posible incidente de seguridad en los sistemas de {{company}} (ticket {{number}}). Ya estamos trabajando para contenerlo. Si afecta datos personales, tu empresa debe informarlo a la Autoridad Nacional de Transparencia y Acceso a la Información (ANTAI) y a las personas afectadas {{plazo}}. Te enviamos el detalle por correo y te damos la información que necesites para ese aviso.",
+  },
+  {
+    code: "incidente_seguridad_aviso",
+    channel: "email",
+    subject: "Aviso de incidente de seguridad · ticket {{number}}",
+    body: "Hola, {{name}}:\n\nComo custodio de los datos que tratamos para prestarte el servicio, te avisamos de inmediato de un posible incidente de seguridad en los sistemas de {{company}}.\n\n- Ticket: {{number}}\n- Lo conocimos: {{knownAt}}\n- Qué pasó, hasta donde sabemos: {{summary}}\n- Qué estamos haciendo: {{measures}}\n- ¿Hay datos personales afectados?: {{personalData}}\n\nSi el incidente afecta datos personales, la Ley 81 de 2019 y el Decreto Ejecutivo 285 de 2021 piden que tu empresa, como responsable de esos datos, lo informe a la Autoridad Nacional de Transparencia y Acceso a la Información (ANTAI) y a las personas afectadas dentro de las 72 horas siguientes a conocerlo: {{plazo}}.\n\nTe iremos enviando lo que sepamos para ese aviso. Cuando lo hayas informado, o si concluyes que no hubo datos personales afectados, responde este correo o escríbenos por WhatsApp y cerramos el seguimiento.\n\nMesa de ayuda de Vijor Networks",
+  },
+  {
+    code: "incidente_seguridad_recordatorio",
+    channel: "whatsapp",
+    waTemplateName: "vijor_incidente_seguridad_recordatorio",
+    body: "Recordatorio del ticket {{number}}: si el incidente de seguridad afecta datos personales, el plazo para informarlo a la ANTAI y a las personas afectadas vence {{deadline}} (quedan unas {{hoursLeft}} horas). Si ya lo informaste, o si no hubo datos personales afectados, respóndenos por aquí y cerramos el seguimiento.",
+  },
+  {
+    code: "incidente_seguridad_recordatorio",
+    channel: "email",
+    subject: "Recordatorio: el plazo del incidente del ticket {{number}} vence {{deadline}}",
+    body: "Hola, {{name}}:\n\nTe recordamos que, si el incidente de seguridad del ticket {{number}} afecta datos personales, el plazo para informarlo a la Autoridad Nacional de Transparencia y Acceso a la Información (ANTAI) y a las personas afectadas vence {{deadline}} (quedan unas {{hoursLeft}} horas).\n\nSi ya lo informaste, o si concluyes que no hubo datos personales afectados, responde este correo y cerramos el seguimiento. Si necesitas información nuestra para ese aviso, pídela por este medio.\n\nMesa de ayuda de Vijor Networks",
+  },
+  {
+    code: "incidente_seguridad_interno",
+    channel: "whatsapp",
+    body: "Incidente de seguridad del ticket {{number}} de {{company}}: {{stage}}. Plazo del cliente para informar a la ANTAI: {{deadline}}. Seguimiento: {{link}}",
+  },
+  {
+    code: "incidente_seguridad_interno",
+    channel: "email",
+    subject: "Incidente de seguridad · ticket {{number}} · {{stage}}",
+    body: "Incidente de seguridad del ticket {{number}} de {{company}}: {{stage}}.\n\nPlazo del cliente para informar a la ANTAI y a las personas afectadas: {{deadline}}.\n\nRevisa el seguimiento y registra el cierre cuando el cliente confirme: {{link}}\n\nMesa de ayuda de Vijor Networks",
+  },
+  {
+    code: "incidente_seguridad_posible",
+    channel: "whatsapp",
+    body: "Posible incidente de seguridad en el ticket {{number}} de {{company}}: el mensaje menciona «{{matched}}». Revísalo ya y, si se confirma, márcalo como incidente de seguridad para avisar al cliente y empezar el plazo de 72 horas: {{link}}",
+  },
+  {
+    code: "incidente_seguridad_posible",
+    channel: "email",
+    subject: "Posible incidente de seguridad · ticket {{number}}",
+    body: "El ticket {{number}} de {{company}} menciona «{{matched}}».\n\nRevísalo ya y, si se confirma, márcalo como incidente de seguridad para avisar al cliente y empezar el plazo de 72 horas: {{link}}\n\nMesa de ayuda de Vijor Networks",
+  },
+  {
+    code: "incidente_seguridad_aviso_fallido",
+    channel: "whatsapp",
+    body: "No pudimos entregar el aviso de incidente de seguridad del ticket {{number}} a {{company}} por {{channelLabel}} ({{to}}): {{error}}. Avísale por otro medio de inmediato y deja constancia en el ticket: {{link}}",
+  },
+  {
+    code: "incidente_seguridad_aviso_fallido",
+    channel: "email",
+    subject: "Aviso de incidente no entregado · ticket {{number}}",
+    body: "No pudimos entregar el aviso de incidente de seguridad del ticket {{number}} a {{company}} por {{channelLabel}} ({{to}}): {{error}}.\n\nAvísale por otro medio de inmediato y deja constancia en el ticket: {{link}}\n\nMesa de ayuda de Vijor Networks",
+  },
+  {
+    code: "reclamo_operador_credito",
+    channel: "email",
+    subject: "{{prefix}}Solicitud de crédito por interrupción de {{duration}} · circuito {{circuit}} · {{company}}",
+    body: "Buen día, equipo de soporte de {{carrier}}:\n\nEl servicio de internet de nuestro cliente {{company}} (circuito {{circuit}}, sede {{site}}, {{address}}{{accountLine}}) estuvo interrumpido desde {{since}} hasta {{until}} (hora de Panamá): {{duration}} sin servicio, según el monitoreo de Vijor Networks.{{claimLine}}\n\nLa interrupción superó las {{threshold}}. En nombre de nuestro cliente, y conforme al artículo 244 del Decreto Ejecutivo 73 de 1997 (crédito proporcional por interrupciones) y a las condiciones de su contrato, solicitamos la acreditación proporcional del cargo fijo por el tiempo sin servicio en su próxima factura.\n\nAgradecemos confirmar la aplicación del crédito respondiendo a este correo.\n\nGracias,\nCentro de soporte de Vijor Networks",
+  },
+  {
+    code: "enlace_recuperado_credito",
+    channel: "whatsapp",
+    waTemplateName: "vijor_enlace_recuperado_credito",
+    body: "Buenas noticias, {{name}}: el internet de {{site}} volvió a funcionar {{at}}. Estuvo caído {{downtime}}. Como el corte superó las {{threshold}}, pedimos a tu proveedor de internet, en tu nombre, el crédito proporcional por el tiempo sin servicio; la decisión es de tu proveedor y, si lo aprueba, lo verás en su factura. Si notas algo raro, escríbenos por aquí.",
+  },
+];
+
+export const TEMPLATES: TemplateDef[] = [...PHASE2_TEMPLATES, ...PHASE3_TEMPLATES, ...A1_TEMPLATES];
 
 export function render(body: string, vars: Record<string, string | number | null | undefined>): string {
   return body.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}(\.?)/g, (_, key: string, dot: string) => {
@@ -296,4 +427,62 @@ export function firstText(...values: (string | null | undefined)[]): string | un
     if (t) return t;
   }
   return undefined;
+}
+
+// ── Amendment A1 helpers (CONTRACT A1 §5.6) ──────────────────────────────────
+
+/** fmtWhen without the article: "viernes, 13 de noviembre a las 6:00 a. m." (for "antes del …"). */
+export function deadlineText(iso: string): string {
+  const time = fmtTime(iso);
+  return `${fmtDay(iso)} ${time.startsWith("1:") ? "a la" : "a las"} ${time}`;
+}
+
+/** "a más tardar el lunes, 16 de noviembre a las 5:00 p. m." · "lo antes posible: el plazo de 72 horas venció el …". */
+export function securityPlazo(deadlineAt: string, now: string): string {
+  return new Date(deadlineAt).getTime() > new Date(now).getTime()
+    ? `a más tardar ${fmtWhen(deadlineAt)}`
+    : `lo antes posible: el plazo de 72 horas venció ${fmtWhen(deadlineAt)}`;
+}
+
+export const SECURITY_INTERNAL_STAGE_LABEL: Record<"confirmado" | "alerta_66h" | "vencido", string> = {
+  confirmado: "confirmado; ya avisamos al cliente",
+  alerta_66h: "faltan 6 horas para el plazo",
+  vencido: "venció el plazo de 72 horas sin que el cliente confirmara su aviso a la ANTAI",
+};
+
+export const PERSONAL_DATA_LABEL: Record<"si" | "no" | "por_determinar", string> = {
+  si: "Sí",
+  no: "No, según lo que sabemos hasta ahora",
+  por_determinar: "Aún no lo sabemos; te avisaremos",
+};
+
+export const SUMMARY_FALLBACK = "Lo estamos investigando.";
+export const MEASURES_FALLBACK = "Estamos conteniendo el incidente y te avisaremos de cada avance.";
+
+/** "" or " Número de reclamo: R-123." */
+export function claimLine(claimNumber: string | undefined): string {
+  const text = claimNumber?.trim();
+  return text ? ` Número de reclamo: ${endSentence(text)}` : "";
+}
+
+/** "" or "; cuenta del cliente: 123-456" (inside the parenthesis of reclamo_operador_credito). */
+export function accountLine(accountRef: string | undefined): string {
+  const text = accountRef?.trim();
+  return text ? `; cuenta del cliente: ${text}` : "";
+}
+
+/** "" or "\n- Cuenta del cliente con el operador: 123-456" (bullet of reclamo_operador v2). */
+export function accountItem(accountRef: string | undefined): string {
+  const text = accountRef?.trim();
+  return text ? `\n- Cuenta del cliente con el operador: ${text}` : "";
+}
+
+/** 360 → "6 horas"; 60 → "1 hora"; 390 → "6 h 30 min" (fmtDuration otherwise). */
+export function thresholdText(thresholdMin: number): string {
+  const min = Math.max(0, Math.round(thresholdMin));
+  if (min > 0 && min % 60 === 0) {
+    const hours = min / 60;
+    return hours === 1 ? "1 hora" : `${hours} horas`;
+  }
+  return fmtDuration(min);
 }

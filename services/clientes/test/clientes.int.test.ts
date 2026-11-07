@@ -1,12 +1,13 @@
 import "reflect-metadata";
-import type { INestApplication } from "@nestjs/common";
-import { DB, type Database, bootstrapService, loadEnv, outbox } from "@vijor/service-kit";
+import { ForbiddenException, type INestApplication } from "@nestjs/common";
+import { type BaseEnv, DB, type Database, ENV, bootstrapService, loadEnv, outbox } from "@vijor/service-kit";
 import { and, gte, inArray, isNull, like } from "drizzle-orm";
 import request from "supertest";
 import { v7 as uuidv7 } from "uuid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AccountsService } from "../src/application/accounts.service.js";
+import { AccountsController } from "../src/http/accounts.controller.js";
 import * as schema from "../src/infrastructure/db/index.js";
 
 /** Onboarding from ventas.contrato.firmado (Keycloak simulated), lifecycle job, guarantee cancellation. */
@@ -129,5 +130,54 @@ describe("onboarding", () => {
     expect(updated).toHaveLength(1);
     expect(payloadOf(updated[0]!)).toMatchObject({ accountId, reason: "estado", status: "cancelado" });
     expect(JSON.stringify(updated[0]!.envelope)).not.toMatch(/temporaryPassword|keycloakUserId/);
+  });
+});
+
+describe("A1 renewal notice data and the dev lifecycle run (CONTRACT A1 §5.7)", () => {
+  it("POST /dev/jobs/lifecycle {at, contractId} → ContratoPorVencer with number, kind, termMonths 12 and autoRenew true, for that contract only; validation 400; ENV_NAME=prod → 403 dev_only", async () => {
+    const salesContractId = uuidv7();
+    const company = "TEST Empresa Renovación A1, S.A.";
+    const base = signed(salesContractId, new Date());
+    const { accountId } = await db.transaction((tx) => accounts.onboard(tx, { ...base, account: { ...base.account, company } }));
+    const a = await request(app.getHttpServer()).get(`/api/v1/accounts/${accountId}`).expect(200);
+    const contracts = a.body.contracts as { id: string; kind: string; endAt: string; number: string }[];
+    expect(contracts.map((c) => c.kind).sort()).toEqual(["internet", "soporte"]);
+    const soporte = contracts.find((c) => c.kind === "soporte")!;
+    const internet = contracts.find((c) => c.kind === "internet")!;
+    const at = new Date(Date.parse(soporte.endAt) - 59 * 86_400_000).toISOString();
+
+    const http = request(app.getHttpServer());
+    await http.post("/api/v1/dev/jobs/lifecycle").send({}).expect(400);
+    await http.post("/api/v1/dev/jobs/lifecycle").send({ at, contractId: "no-uuid" }).expect(400);
+    const res = await http.post("/api/v1/dev/jobs/lifecycle").send({ at, contractId: soporte.id }).expect(201);
+    expect(res.body).toEqual({ notices: 1, renewals: 0, closedAccounts: 0 });
+
+    const notices = (await eventsOf(accountId)).filter((r) => r.subject === "clientes.contrato.por_vencer.v1");
+    expect(notices).toHaveLength(1);
+    expect(payloadOf(notices[0]!)).toMatchObject({ accountId, contractId: soporte.id, number: "CON-2026-0099", kind: "soporte", termMonths: 12, autoRenew: true });
+    // only that contract: the internet row of the same signed contract was not touched
+    const after = await request(app.getHttpServer()).get(`/api/v1/accounts/${accountId}`).expect(200);
+    const rows = after.body.contracts as { id: string; status: string; noticeSentAt: string | null }[];
+    expect(rows.find((c) => c.id === soporte.id)?.status).toBe("por_vencer");
+    expect(rows.find((c) => c.id === internet.id)?.status).toBe("activo");
+
+    // the same instant again → nothing new (the notice is sent once)
+    expect((await http.post("/api/v1/dev/jobs/lifecycle").send({ at, contractId: soporte.id }).expect(201)).body).toEqual({ notices: 0, renewals: 0, closedAccounts: 0 });
+    // the internet row of the same number gets its own event; notificaciones deduplicates by number (D39)
+    await http.post("/api/v1/dev/jobs/lifecycle").send({ at, contractId: internet.id }).expect(201);
+    const both = (await eventsOf(accountId)).filter((r) => r.subject === "clientes.contrato.por_vencer.v1").map(payloadOf);
+    expect(both.map((p) => p["kind"]).sort()).toEqual(["internet", "soporte"]);
+    expect(new Set(both.map((p) => p["number"]))).toEqual(new Set(["CON-2026-0099"]));
+
+    // the dev gate (C8): refused outside dev|test
+    const prod = new AccountsController(accounts, { ...app.get<BaseEnv>(ENV), ENV_NAME: "prod" });
+    let refused: unknown;
+    try {
+      void prod.devLifecycle({ at: new Date(at), contractId: soporte.id });
+    } catch (e) {
+      refused = e;
+    }
+    expect(refused).toBeInstanceOf(ForbiddenException);
+    expect((refused as ForbiddenException).getResponse()).toMatchObject({ errors: [{ code: "dev_only" }] });
   });
 });

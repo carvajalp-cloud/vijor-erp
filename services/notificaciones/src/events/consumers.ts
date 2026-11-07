@@ -1,12 +1,16 @@
 import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import {
   ContratoEnviado,
+  ContratoFirmado,
+  ContratoPorVencer,
   CotizacionEnviada,
   CuentaActualizada,
   CuentaCreada,
   FirmaOtpGenerado,
+  IncidenteSeguridadAviso,
   LeadActualizado,
   LeadCreado,
+  type PayloadOf,
   SlaEscalado,
   SlaIncumplido,
   TicketActualizado,
@@ -15,19 +19,20 @@ import {
   TicketResuelto,
   VisitaCancelada,
   VisitaConfirmada,
+  VisitaExtraAnulada,
   VisitaSinCheckin,
 } from "@vijor/events";
-import { ENV, EventBus, JobsService } from "@vijor/service-kit";
+import { ENV, EventBus, JobsService, LOGGER, type Logger } from "@vijor/service-kit";
 
-import { metaOf } from "../application/event-meta.js";
+import { type EventMeta, metaOf } from "../application/event-meta.js";
 import { HelpdeskNotifier } from "../application/helpdesk.notifier.js";
-import { type NotifTx, NotifyService } from "../application/notify.service.js";
-import { fmtDate, fmtDay, fmtRange } from "../domain/templates.js";
+import { type Correlation, type NotifTx, NotifyService, contactsOf } from "../application/notify.service.js";
+import { deadlineText, firstText, fmtDate, fmtDay, fmtRange, fmtWhen } from "../domain/templates.js";
 import type { NotificacionesEnv } from "../infrastructure/adapters.js";
 import { safely } from "../infrastructure/jobs.js";
 
 const CHANNEL_LABEL: Record<string, string> = {
-  formulario_cobertura: " de cobertura de internet",
+  formulario_cobertura: " para Conecta (gestión de tu internet)",
   formulario_planes: " sobre los planes de soporte",
   formulario_cotizacion: " de cotización",
   formulario_contacto: "",
@@ -46,6 +51,7 @@ export class Consumers implements OnModuleInit {
     @Inject(HelpdeskNotifier) private readonly helpdesk: HelpdeskNotifier,
     @Inject(JobsService) private readonly jobs: JobsService,
     @Inject(ENV) private readonly env: NotificacionesEnv,
+    @Inject(LOGGER) private readonly log: Logger,
   ) {}
 
   onModuleInit() {
@@ -101,12 +107,7 @@ export class Consumers implements OnModuleInit {
     });
 
     this.bus.subscribe(CotizacionEnviada, async (e, { tx }) => {
-      const p = e.payload;
-      const vars = { name: p.contact.name, number: p.number, link: p.link.url, monthlyTotal: p.monthlyTotal.amount, validUntil: fmtDate(p.validUntil) };
-      const correlation = { leadId: p.leadId, quoteId: p.quoteId };
-      const t = tx as unknown as NotifTx;
-      if (p.contact.phone) await this.notify.queue(t, { channel: "whatsapp", to: p.contact.phone, templateCode: "cotizacion_enviada", variables: vars, correlation });
-      if (p.contact.email) await this.notify.queue(t, { channel: "email", to: p.contact.email, templateCode: "cotizacion_enviada", variables: vars, correlation });
+      await this.onQuoteSent(tx as unknown as NotifTx, e.payload, metaOf(e));
     });
 
     this.bus.subscribe(ContratoEnviado, async (e, { tx }) => {
@@ -126,7 +127,7 @@ export class Consumers implements OnModuleInit {
     this.bus.subscribe(CuentaCreada, async (e, { tx }) => {
       const p = e.payload;
       const t = tx as unknown as NotifTx;
-      await this.notify.upsertAccountRm(t, { accountId: p.accountId, company: p.company, whatsapp: p.whatsapp, billingEmail: p.billingEmail, contacts: p.contacts.map((c) => ({ name: c.name, phone: c.phone, email: c.email })) });
+      await this.notify.upsertAccountRm(t, { accountId: p.accountId, company: p.company, whatsapp: p.whatsapp, billingEmail: p.billingEmail, contacts: p.contacts.map((c) => ({ name: c.name, role: c.role, phone: c.phone, email: c.email })) });
       const correlation = { accountId: p.accountId, ...(p.leadId ? { leadId: p.leadId } : {}) };
       await this.notify.queue(t, { channel: "whatsapp", to: p.whatsapp, templateCode: "bienvenida_cliente", variables: { company: p.company }, correlation });
       await this.notify.queue(t, { channel: "email", to: p.billingEmail, templateCode: "bienvenida_cliente", variables: { company: p.company }, correlation });
@@ -172,5 +173,122 @@ export class Consumers implements OnModuleInit {
     this.bus.subscribe(VisitaSinCheckin, async (e, { tx }) => {
       await this.helpdesk.onMissingCheckin(tx as unknown as NotifTx, e.payload, metaOf(e));
     });
+
+    // ── Amendment A1 (CONTRACT A1 §5.6) ─────────────────────────────────────────
+
+    this.bus.subscribe(ContratoFirmado, async (e, { tx }) => {
+      await this.onContractSigned(tx as unknown as NotifTx, e.payload, metaOf(e));
+    });
+
+    this.bus.subscribe(ContratoPorVencer, async (e, { tx }) => {
+      await this.onContractExpiring(tx as unknown as NotifTx, e.payload, metaOf(e));
+    });
+
+    this.bus.subscribe(IncidenteSeguridadAviso, async (e, { tx }) => {
+      await this.helpdesk.onSecurityNotice(tx as unknown as NotifTx, e.payload, metaOf(e));
+    });
+
+    this.bus.subscribe(VisitaExtraAnulada, async (e, { tx }) => {
+      await this.onExtraVisitVoided(tx as unknown as NotifTx, e.payload, metaOf(e));
+    });
+  }
+
+  /** Plan quote → cotizacion_enviada (Phase 2); A1 extra-visit quote → cotizacion_visita_extra with its deadline (never cotizacion_enviada). */
+  async onQuoteSent(tx: NotifTx, p: PayloadOf<typeof CotizacionEnviada>, _meta: EventMeta): Promise<void> {
+    if (p.kind === "visita_extra") {
+      const x = p.extraVisit;
+      if (!x) {
+        this.log.warn({ quoteId: p.quoteId, template: "cotizacion_visita_extra" }, "extra-visit quote without extraVisit; nothing sent");
+        return;
+      }
+      const vars = {
+        name: p.contact.name,
+        ticket: firstText(x.ticketNumber) ?? "de soporte",
+        when: fmtWhen(x.scheduledAt),
+        included: x.visitsIncluded,
+        price: p.lines[0]?.unitPrice.amount ?? p.subtotal.amount,
+        total: p.total.amount,
+        number: p.number,
+        deadline: deadlineText(p.validUntil),
+        link: p.link.url,
+      };
+      const correlation: Correlation = { leadId: p.leadId, quoteId: p.quoteId, accountId: x.accountId, ticketId: x.ticketId, visitId: x.visitId };
+      if (p.contact.phone) await this.notify.queue(tx, { channel: "whatsapp", to: p.contact.phone, templateCode: "cotizacion_visita_extra", variables: vars, correlation, dedupeKey: `cotizacion_visita_extra:${p.quoteId}:whatsapp` });
+      if (p.contact.email) await this.notify.queue(tx, { channel: "email", to: p.contact.email, templateCode: "cotizacion_visita_extra", variables: vars, correlation, dedupeKey: `cotizacion_visita_extra:${p.quoteId}:email` });
+      if (!p.contact.phone && !p.contact.email) this.log.warn({ quoteId: p.quoteId }, "extra-visit quote without a contact phone or e-mail; nothing sent");
+      return;
+    }
+    const vars = { name: p.contact.name, number: p.number, link: p.link.url, monthlyTotal: p.monthlyTotal.amount, validUntil: fmtDate(p.validUntil) };
+    const correlation = { leadId: p.leadId, quoteId: p.quoteId };
+    if (p.contact.phone) await this.notify.queue(tx, { channel: "whatsapp", to: p.contact.phone, templateCode: "cotizacion_enviada", variables: vars, correlation });
+    if (p.contact.email) await this.notify.queue(tx, { channel: "email", to: p.contact.email, templateCode: "cotizacion_enviada", variables: vars, correlation });
+  }
+
+  /** D22: the signed copy by link with its SHA-256 (WhatsApp + e-mail of the account draft); without a link (pre-A1 producer) nothing. */
+  async onContractSigned(tx: NotifTx, p: PayloadOf<typeof ContratoFirmado>, _meta: EventMeta): Promise<void> {
+    if (!p.link) return;
+    const vars = {
+      name: p.signature.signerName,
+      number: p.number,
+      when: fmtWhen(p.signature.at),
+      link: p.link.url,
+      sha256: p.signature.signedPdfSha256 ?? p.signature.pdfSha256,
+    };
+    const correlation: Correlation = { leadId: p.leadId, contractId: p.contractId };
+    await this.notify.queue(tx, { channel: "whatsapp", to: p.account.whatsapp, templateCode: "contrato_firmado", variables: vars, correlation, dedupeKey: `contrato_firmado:${p.contractId}:whatsapp` });
+    await this.notify.queue(tx, { channel: "email", to: p.account.billingEmail, templateCode: "contrato_firmado", variables: vars, correlation, dedupeKey: `contrato_firmado:${p.contractId}:email` });
+  }
+
+  /** D14 / D39: the 60-day renewal notice, once per signed contract number (soporte + internet rows share it); autoRenew false → nothing. */
+  async onContractExpiring(tx: NotifTx, p: PayloadOf<typeof ContratoPorVencer>, _meta: EventMeta): Promise<void> {
+    if (p.autoRenew === false) return;
+    const account = await this.notify.account(tx, p.accountId);
+    if (!account) {
+      this.log.warn({ accountId: p.accountId, contractId: p.contractId, template: "contrato_por_vencer" }, "renewal notice for an account without account_rm row; nothing sent");
+      return;
+    }
+    const endAt = new Date(p.endAt).toISOString();
+    const vars = {
+      name: firstText(contactsOf(account.contacts)[0]?.name, account.company) ?? "cliente",
+      number: firstText(p.number) ?? "de servicios",
+      endDate: fmtDate(p.endAt),
+      termMonths: p.termMonths ?? 12,
+    };
+    const key = `contrato_por_vencer:${firstText(p.number) ?? p.contractId}:${endAt}`;
+    const correlation: Correlation = { accountId: p.accountId, contractId: p.contractId };
+    await this.toAccount(tx, account, "contrato_por_vencer", vars, correlation, key, { contractId: p.contractId });
+  }
+
+  /** D10: the customer is told that an extra visit not accepted in time will not happen; other void reasons send nothing. */
+  async onExtraVisitVoided(tx: NotifTx, p: PayloadOf<typeof VisitaExtraAnulada>, _meta: EventMeta): Promise<void> {
+    if (p.reason !== "sin_aceptar") return;
+    const account = await this.notify.account(tx, p.accountId);
+    if (!account) {
+      this.log.warn({ accountId: p.accountId, visitId: p.visitId, template: "visita_extra_no_aceptada" }, "voided extra visit for an account without account_rm row; nothing sent");
+      return;
+    }
+    const vars = {
+      name: firstText(contactsOf(account.contacts)[0]?.name, account.company) ?? "cliente",
+      ticket: firstText(p.ticketNumber) ?? "de soporte",
+      when: fmtWhen(p.scheduledAt),
+    };
+    const correlation: Correlation = { accountId: p.accountId, visitId: p.visitId, ...(p.ticketId ? { ticketId: p.ticketId } : {}) };
+    await this.toAccount(tx, account, "visita_extra_no_aceptada", vars, correlation, `visita_extra_no_aceptada:${p.visitId}`, { visitId: p.visitId });
+  }
+
+  /** The account's WhatsApp and billing e-mail; a missing one is skipped with a warn. Dedupe `<base>:<channel>`. */
+  private async toAccount(
+    tx: NotifTx,
+    account: { whatsapp: string | null; billingEmail: string | null; accountId: string },
+    templateCode: string,
+    variables: Record<string, string | number>,
+    correlation: Correlation,
+    dedupeBase: string,
+    ctx: Record<string, string>,
+  ): Promise<void> {
+    if (account.whatsapp) await this.notify.queue(tx, { channel: "whatsapp", to: account.whatsapp, templateCode, variables, correlation, dedupeKey: `${dedupeBase}:whatsapp` });
+    else this.log.warn({ accountId: account.accountId, ...ctx, template: templateCode, channel: "whatsapp" }, "account without WhatsApp; channel skipped");
+    if (account.billingEmail) await this.notify.queue(tx, { channel: "email", to: account.billingEmail, templateCode, variables, correlation, dedupeKey: `${dedupeBase}:email` });
+    else this.log.warn({ accountId: account.accountId, ...ctx, template: templateCode, channel: "email" }, "account without billing e-mail; channel skipped");
   }
 }

@@ -6,7 +6,9 @@ import {
   CuentaActualizada,
   EnlaceCaido,
   EnlaceRecuperado,
+  IncidenteSeguridadAviso,
   MensajeEnviado,
+  SECURITY_CONTACT_ROLE,
   SlaEscalado,
   SlaIncumplido,
   SondeoEstado,
@@ -76,6 +78,11 @@ const EXPECTED_SUBJECTS = [
   "monitoreo.enlace.caido.v1",
   "monitoreo.enlace.recuperado.v1",
   "monitoreo.sondeo.estado.v1",
+  // A1 (CONTRACT A1 §5.6)
+  "ventas.contrato.firmado.v1",
+  "clientes.contrato.por_vencer.v1",
+  "mesa.incidente_seguridad.aviso.v1",
+  "mesa.visita_extra.anulada.v1",
 ];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -201,7 +208,7 @@ describe("helpdesk notifications (CONTRACT §8, §12.3)", () => {
   /** The WhatsApp ticket of H1–H3 and H5–H6. */
   const h = { accountId: "", company: "", local: "", wa: "", ticketId: "", conversationId: "" };
 
-  it("C14: one handler per subject, the eight Phase-2 subjects plus the Phase-3 ones", () => {
+  it("C14: one handler per subject, the eight Phase-2 subjects plus the Phase-3 and the four A1 ones", () => {
     expect([...app.get(EventBus).subjects].sort()).toEqual([...EXPECTED_SUBJECTS].sort());
   });
 
@@ -658,5 +665,283 @@ describe("helpdesk notifications (CONTRACT §8, §12.3)", () => {
     expect(await hooks.receive(JSON.parse(raw), signed)).toEqual({ received: 1, statuses: 0 });
     // Meta redelivers: idempotent by its message id
     expect(await hooks.receive(JSON.parse(raw), signed)).toEqual({ received: 0, statuses: 0 });
+  });
+});
+
+// ── Amendment A1 (CONTRACT A1 §5.6, §6.2 H9–H12) ─────────────────────────────
+
+describe("A1 helpdesk notifications (CONTRACT A1 §5.6)", () => {
+  const sec = { accountId: "", wa: "", billing: "", security: "", ticketId: "" };
+  const KNOWN = new Date(Date.now() - 3_600_000).toISOString();
+  const DEADLINE = new Date(Date.parse(KNOWN) + 72 * 3_600_000).toISOString();
+
+  const notice = (over: Record<string, unknown>) =>
+    IncidenteSeguridadAviso.payload.parse({
+      ticketId: sec.ticketId,
+      number: "TK-2026-9101",
+      accountId: sec.accountId,
+      stage: "confirmado",
+      knownAt: KNOWN,
+      deadlineAt: DEADLINE,
+      hoursLeft: 71,
+      personalData: "por_determinar",
+      confirmedBy: "Coordinador Prueba",
+      simulated: false,
+      ...over,
+    });
+
+  it("A1-H9 onSecurityNotice: confirmado → customer WhatsApp + billing e-mail + security contact and the internal alert; reminders → customer only; 66 h / vencido → internal only; redelivery → nothing new; unset internal env → skipped with warn", async () => {
+    const local = testPhone();
+    sec.wa = waId(local);
+    sec.billing = `factura+${RUN}@cliente.test`;
+    sec.security = `seguridad+${RUN}@cliente.test`;
+    emails.push(sec.billing, sec.security);
+    sec.accountId = uuidv7();
+    accounts.push(sec.accountId);
+    await inTx((t) =>
+      notify.upsertAccountRm(t, {
+        accountId: sec.accountId,
+        company: `TEST Seguridad ${RUN}, S.A.`,
+        whatsapp: local,
+        billingEmail: sec.billing,
+        contacts: [
+          { name: "Ana Prueba", role: "Gerente", phone: local },
+          { name: "Luis Seguridad", role: SECURITY_CONTACT_ROLE, email: `Seguridad+${RUN}@Cliente.test` },
+          { name: "Duplicado", role: SECURITY_CONTACT_ROLE, email: sec.billing.toUpperCase() },
+          { name: "Contadora", role: "Contabilidad", email: `conta+${RUN}@cliente.test` },
+        ],
+      }),
+    );
+    sec.ticketId = uuidv7();
+    tickets.push(sec.ticketId);
+
+    await inTx((t) => helpdesk.onSecurityNotice(t, notice({}), meta()));
+    const aviso = await rowsFor(sec.ticketId, "incidente_seguridad_aviso");
+    expect(aviso.map((r) => `${r.channel}:${r.toAddr}`).sort()).toEqual([`email:${sec.billing}`, `email:${sec.security}`, `whatsapp:${sec.wa}`].sort());
+    for (const r of aviso) {
+      expect(r.correlation).toEqual({ ticketId: sec.ticketId, accountId: sec.accountId });
+      expect(r.dedupeKey).toBe(`incidente_seguridad_aviso:${sec.ticketId}:${r.channel}:${r.toAddr}`);
+    }
+    const waBody = aviso.find((r) => r.channel === "whatsapp")?.body ?? "";
+    expect(waBody).toContain("Hola, Ana Prueba: te avisamos de inmediato que detectamos un posible incidente de seguridad en los sistemas de TEST Seguridad");
+    expect(waBody).toContain("(ticket TK-2026-9101)");
+    expect(waBody).toContain("a las personas afectadas a más tardar el ");
+    const mailBody = aviso.find((r) => r.toAddr === sec.security)?.body ?? "";
+    expect(mailBody).toContain("- Qué pasó, hasta donde sabemos: Lo estamos investigando.");
+    expect(mailBody).toContain("- ¿Hay datos personales afectados?: Aún no lo sabemos; te avisaremos");
+    expect(aviso.find((r) => r.toAddr === sec.security)?.subject).toBe("Aviso de incidente de seguridad · ticket TK-2026-9101");
+    const interno = await rowsFor(sec.ticketId, "incidente_seguridad_interno");
+    expect(interno.map((r) => r.toAddr).sort()).toEqual([INTERNAL_EMAIL, INTERNAL_WA].sort());
+    for (const r of interno) {
+      expect(r.correlation).toEqual({ ticketId: sec.ticketId });
+      expect(r.dedupeKey).toBe(`incidente_seguridad_interno:${sec.ticketId}:confirmado:${r.channel}`);
+    }
+    expect(interno.find((r) => r.channel === "whatsapp")?.body).toContain(": confirmado; ya avisamos al cliente. Plazo del cliente para informar a la ANTAI: el ");
+
+    // redelivery of the same stage → no new rows
+    await inTx((t) => helpdesk.onSecurityNotice(t, notice({}), meta()));
+    expect(await rowsFor(sec.ticketId)).toHaveLength(5);
+
+    // reminders: customer only, once per stage
+    await inTx((t) => helpdesk.onSecurityNotice(t, notice({ stage: "recordatorio_24h", hoursLeft: 47 }), meta()));
+    await inTx((t) => helpdesk.onSecurityNotice(t, notice({ stage: "recordatorio_24h", hoursLeft: 47 }), meta()));
+    const r24 = await rowsFor(sec.ticketId, "incidente_seguridad_recordatorio");
+    expect(r24).toHaveLength(3);
+    expect(r24.every((r) => r.dedupeKey?.startsWith(`incidente_seguridad_recordatorio:${sec.ticketId}:recordatorio_24h:`))).toBe(true);
+    expect(r24.find((r) => r.channel === "whatsapp")?.body).toContain("(quedan unas 47 horas)");
+    await inTx((t) => helpdesk.onSecurityNotice(t, notice({ stage: "recordatorio_48h", hoursLeft: 23 }), meta()));
+    expect(await rowsFor(sec.ticketId, "incidente_seguridad_recordatorio")).toHaveLength(6);
+    expect(await rowsFor(sec.ticketId, "incidente_seguridad_interno")).toHaveLength(2);
+
+    // 66 h and vencido: internal only
+    await inTx((t) => helpdesk.onSecurityNotice(t, notice({ stage: "alerta_66h", hoursLeft: 6 }), meta()));
+    await inTx((t) => helpdesk.onSecurityNotice(t, notice({ stage: "vencido", hoursLeft: 0 }), meta()));
+    await inTx((t) => helpdesk.onSecurityNotice(t, notice({ stage: "vencido", hoursLeft: 0 }), meta()));
+    const internalAll = await rowsFor(sec.ticketId, "incidente_seguridad_interno");
+    expect(internalAll).toHaveLength(6);
+    expect(internalAll.find((r) => r.dedupeKey === `incidente_seguridad_interno:${sec.ticketId}:alerta_66h:email`)?.subject).toBe("Incidente de seguridad · ticket TK-2026-9101 · faltan 6 horas para el plazo");
+    expect(internalAll.find((r) => r.dedupeKey === `incidente_seguridad_interno:${sec.ticketId}:vencido:whatsapp`)?.body).toContain("venció el plazo de 72 horas sin que el cliente confirmara su aviso a la ANTAI");
+    expect(await rowsFor(sec.ticketId, "incidente_seguridad_aviso")).toHaveLength(3);
+    expect(await rowsFor(sec.ticketId, "incidente_seguridad_recordatorio")).toHaveLength(6);
+
+    // a deadline already past at confirmation (SEC6) → "lo antes posible"
+    const late = uuidv7();
+    tickets.push(late);
+    const pastKnown = new Date(Date.now() - 80 * 3_600_000).toISOString();
+    await inTx((t) => helpdesk.onSecurityNotice(t, notice({ ticketId: late, knownAt: pastKnown, deadlineAt: new Date(Date.parse(pastKnown) + 72 * 3_600_000).toISOString(), hoursLeft: 0 }), meta()));
+    expect((await rowsFor(late, "incidente_seguridad_aviso")).find((r) => r.channel === "whatsapp")?.body).toContain("lo antes posible: el plazo de 72 horas venció el ");
+
+    // unset internal recipients → skipped with a warn, no row
+    const warn = vi.fn();
+    const log = { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() } as unknown as Logger;
+    const bare = { ...env, NOTIF_INTERNAL_WHATSAPP: undefined, NOTIF_INTERNAL_EMAIL: undefined };
+    const probe = new HelpdeskNotifier(new NotifyService(db, app.get(OutboxWriter), log, bare, app.get(WhatsappAdapter), app.get(EmailAdapter)), bare, log);
+    const silent = uuidv7();
+    tickets.push(silent);
+    await inTx((t) => probe.onSecurityNotice(t, notice({ ticketId: silent, stage: "alerta_66h", hoursLeft: 6 }), meta()));
+    expect(await rowsFor(silent)).toHaveLength(0);
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ template: "incidente_seguridad_interno", channel: "whatsapp" }), "internal recipient not configured");
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ template: "incidente_seguridad_interno", channel: "email" }), "internal recipient not configured");
+  });
+
+  it("A1-H10 the security hint: onTicketCreated with suspectedSecurity → incidente_seguridad_posible internal with the phrase (even with notifyCustomer false); kind incidente_seguridad → none; onTicketUpdated → the same alert once per ticket", async () => {
+    const hinted = ticketCreated({ number: "TK-2026-9102", company: `TEST Pista ${RUN}`, notifyCustomer: false, classification: { rule: "palabras: correo", auto: true, suspectedSecurity: "nos hackearon" } });
+    tickets.push(hinted.ticketId);
+    await inTx((t) => helpdesk.onTicketCreated(t, hinted, meta()));
+    await inTx((t) => helpdesk.onTicketCreated(t, hinted, meta()));
+    const alert = await rowsFor(hinted.ticketId, "incidente_seguridad_posible");
+    expect(alert.map((r) => r.toAddr).sort()).toEqual([INTERNAL_EMAIL, INTERNAL_WA].sort());
+    for (const r of alert) {
+      expect(r.correlation).toEqual({ ticketId: hinted.ticketId });
+      expect(r.body).toContain("«nos hackearon»");
+      expect(r.body).toContain(`TEST Pista ${RUN}`);
+      expect(r.dedupeKey).toBe(`incidente_seguridad_posible:${hinted.ticketId}:${r.channel}`);
+    }
+    expect(alert.find((r) => r.channel === "email")?.subject).toBe("Posible incidente de seguridad · ticket TK-2026-9102");
+    expect(await rowsFor(hinted.ticketId, "ticket_abierto")).toHaveLength(0);
+
+    const confirmed = ticketCreated({ number: "TK-2026-9103", kind: "incidente_seguridad", notifyCustomer: false, classification: { rule: "manual", auto: false, suspectedSecurity: "nos hackearon" } });
+    tickets.push(confirmed.ticketId);
+    await inTx((t) => helpdesk.onTicketCreated(t, confirmed, meta()));
+    expect(await rowsFor(confirmed.ticketId)).toHaveLength(0);
+
+    const updated = (ticketId: string, phrase: string | undefined) =>
+      TicketActualizado.payload.parse({
+        ticketId,
+        number: "TK-2026-9104",
+        notifyCustomer: false,
+        change: "mensaje_cliente",
+        status: "en_proceso",
+        kind: "solicitud",
+        priority: "media",
+        slaPaused: false,
+        at: new Date().toISOString(),
+        ...(phrase ? { suspectedSecurity: phrase } : {}),
+      });
+    // the hint on a follow-up of the first ticket: still one alert per ticket
+    await inTx((t) => helpdesk.onTicketUpdated(t, updated(hinted.ticketId, "me robaron la contraseña"), meta()));
+    expect(await rowsFor(hinted.ticketId, "incidente_seguridad_posible")).toHaveLength(2);
+    const printer = uuidv7();
+    tickets.push(printer);
+    await inTx((t) => helpdesk.onTicketUpdated(t, updated(printer, undefined), meta()));
+    expect(await rowsFor(printer)).toHaveLength(0);
+    await inTx((t) => helpdesk.onTicketUpdated(t, updated(printer, "me robaron la contraseña"), meta()));
+    await inTx((t) => helpdesk.onTicketUpdated(t, updated(printer, "me robaron la contraseña"), meta()));
+    const followUp = await rowsFor(printer, "incidente_seguridad_posible");
+    expect(followUp).toHaveLength(2);
+    expect(followUp.find((r) => r.channel === "whatsapp")?.body).toContain("Posible incidente de seguridad en el ticket TK-2026-9104 de cliente sin cuenta: el mensaje menciona «me robaron la contraseña».");
+  });
+
+  it("A1-H11 onLinkDown → reclamo_operador v2 with the account bullet; onLinkRecovered with creditClaim → reclamo_operador_credito (carrier, else internal with the prefix) citing art. 244 with the claim and account lines + enlace_recuperado_credito; without → enlace_recuperado", async () => {
+    const local = testPhone();
+    const wa = waId(local);
+    const accountId = await seedAccount(`TEST Enlace Credito ${RUN}, S.A.`, local, [{ name: "Rosa Prueba", phone: local }]);
+    const carrierEmail = `noc-credito+${RUN}@operador.test`;
+    emails.push(carrierEmail);
+    const base = {
+      monitorId: uuidv7(),
+      accountId,
+      siteId: uuidv7(),
+      siteName: "Sede principal",
+      siteAddress: "Calle 50, San Francisco",
+      company: `TEST Enlace Credito ${RUN}, S.A.`,
+      target: "http://127.0.0.1:9/",
+    };
+    const carrier = { name: "Operador Demo", email: carrierEmail, circuitId: "CIR-9", accountRef: "CTA-TEST-1" };
+    const downAt = "2026-11-12T15:30:00.000Z";
+    const ticketId = uuidv7();
+    const incidentId = uuidv7();
+    tickets.push(ticketId);
+    await inTx((t) =>
+      helpdesk.onLinkDown(
+        t,
+        EnlaceCaido.payload.parse({ ...base, ticketId, incidentId, method: "http", downAt, detectedAt: "2026-11-12T15:32:00.000Z", consecutiveFailures: 3, reopened: false, carrier }),
+        meta(),
+      ),
+    );
+    const [claim] = await rowsFor(ticketId, "reclamo_operador");
+    expect(claim?.body).toContain("- Sede: Sede principal, Calle 50, San Francisco\n- Cuenta del cliente con el operador: CTA-TEST-1\n- Sin servicio desde el jueves, 12 de noviembre a las 10:30 a. m. (hora de Panamá)");
+
+    const up = (over: Record<string, unknown>) =>
+      EnlaceRecuperado.payload.parse({ ...base, ticketId, incidentId, downAt, upAt: "2026-11-12T22:30:00.000Z", downtimeMin: 420, carrier, carrierClaimNumber: "R-TEST-1", creditClaim: { thresholdMin: 360 }, ...over });
+    await inTx((t) => helpdesk.onLinkRecovered(t, up({}), meta()));
+    await inTx((t) => helpdesk.onLinkRecovered(t, up({}), meta()));
+    const credit = await rowsFor(ticketId, "reclamo_operador_credito");
+    expect(credit).toHaveLength(1);
+    expect(credit[0]).toMatchObject({ channel: "email", toAddr: carrierEmail, dedupeKey: `reclamo_operador_credito:${incidentId}`, correlation: { ticketId, accountId } });
+    expect(credit[0]?.subject).toBe(`Solicitud de crédito por interrupción de 7 h · circuito CIR-9 · TEST Enlace Credito ${RUN}, S.A.`);
+    const body = credit[0]?.body ?? "";
+    expect(body).toContain("artículo 244");
+    expect(body).not.toContain("10130");
+    expect(body).toContain("Número de reclamo: R-TEST-1.");
+    expect(body).toContain("; cuenta del cliente: CTA-TEST-1)");
+    expect(body).toContain("La interrupción superó las 6 horas.");
+    const customer = await rowsFor(ticketId, "enlace_recuperado_credito");
+    expect(customer).toHaveLength(1);
+    expect(customer[0]).toMatchObject({ toAddr: wa, dedupeKey: `enlace_recuperado:${incidentId}` });
+    expect(customer[0]?.body).toContain("Estuvo caído 7 h. Como el corte superó las 6 horas, pedimos a tu proveedor de internet, en tu nombre, el crédito proporcional");
+    expect(await rowsFor(ticketId, "enlace_recuperado")).toHaveLength(0);
+
+    // no carrier e-mail → the internal mailbox with the prefix
+    const noMail = uuidv7();
+    tickets.push(noMail);
+    await inTx((t) => helpdesk.onLinkRecovered(t, up({ ticketId: noMail, incidentId: uuidv7(), carrier: { name: "Operador Demo" }, carrierClaimNumber: undefined }), meta()));
+    const [fallback] = await rowsFor(noMail, "reclamo_operador_credito");
+    expect(fallback).toMatchObject({ toAddr: INTERNAL_EMAIL });
+    expect(fallback?.subject).toBe(`[Sin correo del operador] Solicitud de crédito por interrupción de 7 h · circuito sin dato · TEST Enlace Credito ${RUN}, S.A.`);
+    expect(fallback?.body).not.toContain("Número de reclamo");
+    expect(fallback?.body).toContain("Calle 50, San Francisco) estuvo interrumpido");
+
+    // without creditClaim → enlace_recuperado exactly as in Phase 3
+    const short = uuidv7();
+    tickets.push(short);
+    await inTx((t) => helpdesk.onLinkRecovered(t, up({ ticketId: short, incidentId: uuidv7(), downtimeMin: 30, creditClaim: undefined }), meta()));
+    expect(await rowsFor(short, "reclamo_operador_credito")).toHaveLength(0);
+    const plainBack = await rowsFor(short, "enlace_recuperado");
+    expect(plainBack).toHaveLength(1);
+    expect(plainBack[0]?.body).toBe("Buenas noticias, Rosa Prueba: el internet de Sede principal volvió a funcionar el jueves, 12 de noviembre a las 5:30 p. m. Estuvo caído 30 min. Si notas algo raro, escríbenos por aquí.");
+  });
+
+  it("A1-H12 a queued incidente_seguridad_aviso that fails MAX_ATTEMPTS times → one incidente_seguridad_aviso_fallido per internal channel, {ticketId} only", async () => {
+    const ticketId = uuidv7();
+    tickets.push(ticketId);
+    const failing = `rebota+${RUN}@cliente.test`;
+    emails.push(failing);
+    const id = await inTx((t) =>
+      notify.queue(t, {
+        channel: "email",
+        to: failing,
+        templateCode: "incidente_seguridad_aviso",
+        variables: { name: "Ana", company: `TEST Rebote ${RUN}`, number: "TK-2026-9105", knownAt: "", plazo: "", summary: "", measures: "", personalData: "" },
+        correlation: { ticketId, accountId: sec.accountId },
+        dedupeKey: `incidente_seguridad_aviso:${ticketId}:email:${failing}`,
+      }),
+    );
+    await db.update(schema.messages).set({ attempts: 4 }).where(eq(schema.messages.id, id));
+    const mail = app.get(EmailAdapter);
+    const original = mail.send.bind(mail);
+    const spy = vi.spyOn(mail, "send").mockImplementation(async (to: string, subject: string, text: string) => {
+      if (to === failing) throw new Error("550 mailbox unavailable");
+      return original(to, subject, text);
+    });
+    try {
+      for (let pass = 0; pass < 10; pass++) {
+        await notify.tick();
+        const [row] = await db.select({ status: schema.messages.status }).from(schema.messages).where(eq(schema.messages.id, id));
+        if (row?.status === "failed") break;
+      }
+    } finally {
+      spy.mockRestore();
+    }
+    const [failed] = await db.select().from(schema.messages).where(eq(schema.messages.id, id));
+    expect(failed).toMatchObject({ status: "failed", attempts: 5 });
+    const alerts = await rowsFor(ticketId, "incidente_seguridad_aviso_fallido");
+    expect(alerts.map((r) => r.toAddr).sort()).toEqual([INTERNAL_EMAIL, INTERNAL_WA].sort());
+    for (const r of alerts) {
+      expect(r.correlation).toEqual({ ticketId });
+      expect(r.dedupeKey).toBe(`incidente_seguridad_aviso_fallido:${id}:${r.channel}`);
+      expect(r.body).toContain(`del ticket TK-2026-9105 a TEST Rebote ${RUN} por correo (${failing}): 550 mailbox unavailable.`);
+      expect(r.body).toContain(`http://localhost:3101/tickets/${ticketId}`);
+    }
   });
 });

@@ -1,7 +1,7 @@
 import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, Param, Post, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { UsuariosActualizados } from "@vijor/events";
-import { type AuthUser, type BaseEnv, CurrentUser, ENV, Roles, ZodValidationPipe } from "@vijor/service-kit";
+import { type AuthUser, type BaseEnv, CurrentUser, ENV, Public, Roles, ZodValidationPipe } from "@vijor/service-kit";
 import { z } from "zod";
 
 import { AccountsService } from "../application/accounts.service.js";
@@ -13,6 +13,8 @@ const cancelBody = z.object({ reason: z.string().trim().max(500).optional() }).s
 const devOutboxQuery = z
   .object({ subject: z.string().min(3).max(120).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) })
   .strict();
+/** A1 (§5.7): the dev lifecycle run for one contract at a chosen instant. */
+const devLifecycleBody = z.object({ at: z.coerce.date(), contractId: z.string().uuid() }).strict();
 /** N23: the only subject clientes shows in dev — account events carry contacts (and `cuenta.creada` one-time passwords). */
 const DEV_OUTBOX_SUBJECTS: readonly string[] = [UsuariosActualizados.subject];
 
@@ -64,6 +66,14 @@ export class AccountsController {
     return this.accounts.dailyLifecycle();
   }
 
+  @Public()
+  @Post("dev/jobs/lifecycle")
+  @ApiOperation({ summary: "Dev/test only: run the daily pass for one contract (and its account) as if it were `at` (demo:a1 step 8)" })
+  devLifecycle(@Body(new ZodValidationPipe(devLifecycleBody)) body: z.infer<typeof devLifecycleBody>) {
+    this.devOnly();
+    return this.accounts.dailyLifecycle(body.at, { contractId: body.contractId });
+  }
+
   @Roles("admin")
   @Post("admin/republish")
   @HttpCode(200)
@@ -76,13 +86,18 @@ export class AccountsController {
   @Get("dev/outbox")
   @ApiOperation({ summary: "Dev/test only: recent clientes.usuarios.actualizados outbox rows, newest first (demo and test checks)" })
   devOutbox(@Query(new ZodValidationPipe(devOutboxQuery)) q: z.infer<typeof devOutboxQuery>) {
-    if (this.env.ENV_NAME !== "dev" && this.env.ENV_NAME !== "test") {
-      throw new ForbiddenException({ message: "solo en desarrollo", errors: [{ path: "", code: "dev_only", message: "solo en desarrollo" }] });
-    }
+    this.devOnly();
     if (q.subject !== undefined && !DEV_OUTBOX_SUBJECTS.includes(q.subject)) {
       const message = `aquí solo se consulta ${DEV_OUTBOX_SUBJECTS.join(", ")}`;
       throw new ForbiddenException({ message, errors: [{ path: "subject", code: "forbidden_field", message }] });
     }
     return this.accounts.devOutbox(q.subject !== undefined ? [q.subject] : [...DEV_OUTBOX_SUBJECTS], q.limit);
+  }
+
+  /** C8: dev simulators answer 403 dev_only unless ENV_NAME is dev|test. */
+  private devOnly(): void {
+    if (this.env.ENV_NAME !== "dev" && this.env.ENV_NAME !== "test") {
+      throw new ForbiddenException({ message: "solo en desarrollo", errors: [{ path: "", code: "dev_only", message: "solo en desarrollo" }] });
+    }
   }
 }

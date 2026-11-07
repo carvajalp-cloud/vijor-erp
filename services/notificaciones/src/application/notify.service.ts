@@ -4,7 +4,7 @@ import { DB, type Database, ENV, LOGGER, type Logger, OutboxWriter, type Tx } fr
 import { type SQL, and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
-import { TEMPLATES, render, waId } from "../domain/templates.js";
+import { TEMPLATES, render, ticketLink, waId } from "../domain/templates.js";
 import { type InboundMessage, type StatusUpdate, samePhone } from "../domain/webhook.js";
 import { EmailAdapter, type NotificacionesEnv, WhatsappAdapter } from "../infrastructure/adapters.js";
 import * as schema from "../infrastructure/db/index.js";
@@ -39,6 +39,8 @@ export interface MessageQuery {
 /** A contact as stored in account_rm.contacts (this service writes the jsonb). */
 export interface RmContact {
   name?: string | undefined;
+  /** Contact role from clientes (A1: SECURITY_CONTACT_ROLE marks the security contact, D29). */
+  role?: string | undefined;
   phone?: string | undefined;
   email?: string | undefined;
 }
@@ -89,7 +91,10 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     return this.db.transaction(fn);
   }
 
-  /** Seeds the templates of the brief (idempotent; existing rows win so the ERP can edit them). */
+  /**
+   * Seeds the templates of the brief (idempotent). A stored row is upgraded only to a newer version of the text and only
+   * when nobody edited it (`updated_by = 'system'`, D34); a row edited in the ERP always wins.
+   */
   async ensureTemplates(): Promise<void> {
     await this.db
       .insert(schema.templates)
@@ -100,11 +105,17 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
           subject: t.subject ?? null,
           body: t.body,
           waTemplateName: t.waTemplateName ?? null,
+          version: t.version ?? 1,
           createdBy: "system",
           updatedBy: "system",
         })),
       )
-      .onConflictDoNothing();
+      .onConflictDoUpdate({
+        target: [schema.templates.tenantId, schema.templates.code, schema.templates.channel],
+        set: { subject: sql`excluded.subject`, body: sql`excluded.body`, waTemplateName: sql`excluded.wa_template_name`, version: sql`excluded.version`, updatedAt: sql`now()` },
+        // only rows that a person never edited, and only to a newer version
+        setWhere: sql`${schema.templates.version} < excluded.version and ${schema.templates.updatedBy} = 'system'`,
+      });
   }
 
   /** Replay cutover (N2): written once, at the first boot; later boots keep the first instant. */
@@ -181,6 +192,28 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     return winner;
   }
 
+  /**
+   * Internal alert on both staff channels (`NOTIF_INTERNAL_*`, decision 10): an unset one skips that channel with a warn
+   * and writes no row. Internal messages never carry an accountId.
+   */
+  async queueInternal(
+    tx: NotifTx,
+    templateCode: string,
+    variables: Record<string, string | number>,
+    dedupeKey: (channel: "whatsapp" | "email") => string,
+    correlation: Correlation,
+    channels: ("whatsapp" | "email")[] = ["whatsapp", "email"],
+  ): Promise<void> {
+    for (const channel of channels) {
+      const to = channel === "whatsapp" ? this.env.NOTIF_INTERNAL_WHATSAPP : this.env.NOTIF_INTERNAL_EMAIL;
+      if (!to) {
+        this.log.warn({ template: templateCode, channel }, "internal recipient not configured");
+        continue;
+      }
+      await this.queue(tx, { channel, to, templateCode, variables, correlation, dedupeKey: dedupeKey(channel) });
+    }
+  }
+
   private async messageByDedupe(tx: NotifTx, dedupeKey: string): Promise<string | undefined> {
     const [row] = await tx.select({ id: schema.messages.id }).from(schema.messages).where(eq(schema.messages.dedupeKey, dedupeKey)).limit(1);
     return row?.id;
@@ -247,9 +280,24 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
         } catch (err) {
           const attempts = m.attempts + 1;
           const final = attempts >= MAX_ATTEMPTS;
+          const errMessage = err instanceof Error ? err.message : String(err);
           await this.db.transaction(async (tx) => {
-            await tx.update(schema.messages).set({ attempts, status: final ? "failed" : "queued", error: err instanceof Error ? err.message : String(err) }).where(eq(schema.messages.id, m.id));
-            if (final) await this.outbox.enqueue(tx, MensajeFallido, { messageId: m.id, channel: m.channel, to: m.toAddr, error: err instanceof Error ? err.message : String(err), correlation: m.correlation });
+            await tx.update(schema.messages).set({ attempts, status: final ? "failed" : "queued", error: errMessage }).where(eq(schema.messages.id, m.id));
+            if (final) await this.outbox.enqueue(tx, MensajeFallido, { messageId: m.id, channel: m.channel, to: m.toAddr, error: errMessage, correlation: m.correlation });
+            // D29: a legal security notice that never reached the customer alerts the staff (the alert's own failure raises nothing)
+            if (final && (m.templateCode === "incidente_seguridad_aviso" || m.templateCode === "incidente_seguridad_recordatorio")) {
+              const v = (m.variables ?? {}) as Record<string, string | undefined>;
+              const ticketId = m.correlation["ticketId"];
+              const vars = {
+                number: v["number"] ?? "",
+                company: v["company"] ?? "el cliente",
+                channelLabel: m.channel === "whatsapp" ? "WhatsApp" : "correo",
+                to: m.toAddr,
+                error: errMessage.slice(0, 200),
+                link: ticketId ? ticketLink(this.env.ERP_URL, ticketId) : "",
+              };
+              await this.queueInternal(tx, "incidente_seguridad_aviso_fallido", vars, (ch) => `incidente_seguridad_aviso_fallido:${m.id}:${ch}`, ticketId ? { ticketId } : {});
+            }
           });
           this.log.warn({ id: m.id, attempts, err }, "message send failed");
         }
@@ -364,7 +412,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       company: p.company,
       whatsapp: p.whatsapp,
       billingEmail: p.billingEmail,
-      contacts: p.contacts.map((c) => ({ name: c.name, phone: c.phone, email: c.email })),
+      contacts: p.contacts.map((c) => ({ name: c.name, role: c.role, phone: c.phone, email: c.email })),
       status: p.status,
     });
   }

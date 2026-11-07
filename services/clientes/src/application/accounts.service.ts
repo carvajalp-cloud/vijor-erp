@@ -255,17 +255,37 @@ export class AccountsService {
 
   /**
    * Daily job: 60-day notices and automatic renewals (brief §7, promise "contrato 12 meses"), then the accounts whose
-   * last contract in force reached its effective end (closeEndedAccounts).
+   * last contract in force reached its effective end (closeEndedAccounts). A1: `contractId` limits the pass to that
+   * contract and its account (the dev run `POST /dev/jobs/lifecycle`, demo:a1 step 8); the notice carries the number,
+   * kind, term and auto-renewal so notificaciones sends one renewal notice per signed contract number (D14, D39).
    */
-  async dailyLifecycle(now = new Date()): Promise<{ notices: number; renewals: number; closedAccounts: number }> {
+  async dailyLifecycle(now = new Date(), opts: { contractId?: string | undefined } = {}): Promise<{ notices: number; renewals: number; closedAccounts: number }> {
     let notices = 0;
     let renewals = 0;
-    const candidates = await this.db.select().from(schema.contracts).where(and(inArray(schema.contracts.status, ["activo", "por_vencer", "renovado"]), lte(schema.contracts.endAt, new Date(now.getTime() + 61 * 86_400_000))));
+    const candidates = await this.db
+      .select()
+      .from(schema.contracts)
+      .where(
+        and(
+          inArray(schema.contracts.status, ["activo", "por_vencer", "renovado"]),
+          lte(schema.contracts.endAt, new Date(now.getTime() + 61 * 86_400_000)),
+          ...(opts.contractId ? [eq(schema.contracts.id, opts.contractId)] : []),
+        ),
+      );
     for (const c of candidates) {
       await this.db.transaction(async (tx) => {
         if (noticeDue(c, now)) {
           await tx.update(schema.contracts).set({ status: "por_vencer", noticeSentAt: now, updatedAt: now, updatedBy: "system" }).where(eq(schema.contracts.id, c.id));
-          await this.outbox.enqueue(tx, ContratoPorVencer, { accountId: c.accountId, contractId: c.id, endAt: c.endAt.toISOString(), daysLeft: daysLeft(c.endAt, now) });
+          await this.outbox.enqueue(tx, ContratoPorVencer, {
+            accountId: c.accountId,
+            contractId: c.id,
+            endAt: c.endAt.toISOString(),
+            daysLeft: daysLeft(c.endAt, now),
+            number: c.number,
+            kind: c.kind,
+            termMonths: c.termMonths,
+            autoRenew: c.autoRenew,
+          });
           notices++;
         }
         if (renewalDue(c, now)) {
@@ -275,6 +295,11 @@ export class AccountsService {
           renewals++;
         }
       });
+    }
+    if (opts.contractId) {
+      const [target] = await this.db.select({ accountId: schema.contracts.accountId }).from(schema.contracts).where(eq(schema.contracts.id, opts.contractId)).limit(1);
+      const closedAccounts = target ? await this.closeEndedAccounts({ accountId: target.accountId }, now) : 0;
+      return { notices, renewals, closedAccounts };
     }
     const closedAccounts = await this.closeEndedAccounts({}, now);
     return { notices, renewals, closedAccounts };

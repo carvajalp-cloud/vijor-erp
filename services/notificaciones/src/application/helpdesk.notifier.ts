@@ -1,33 +1,45 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type {
-  EnlaceCaido,
-  EnlaceRecuperado,
-  PayloadOf,
-  SlaEscalado,
-  SlaIncumplido,
-  SondeoEstado,
-  TicketActualizado,
-  TicketCerrado,
-  TicketCreado,
-  TicketResuelto,
-  VisitaConfirmada,
-  VisitaSinCheckin,
+import {
+  type EnlaceCaido,
+  type EnlaceRecuperado,
+  type IncidenteSeguridadAviso,
+  type PayloadOf,
+  SECURITY_CONTACT_ROLE,
+  type SlaEscalado,
+  type SlaIncumplido,
+  type SondeoEstado,
+  type TicketActualizado,
+  type TicketCerrado,
+  type TicketCreado,
+  type TicketResuelto,
+  type VisitaConfirmada,
+  type VisitaSinCheckin,
 } from "@vijor/events";
 import { ENV, LOGGER, type Logger } from "@vijor/service-kit";
 
 import {
+  MEASURES_FALLBACK,
   NO_CARRIER_EMAIL_PREFIX,
+  PERSONAL_DATA_LABEL,
   PRIORITY_LABEL,
+  SECURITY_INTERNAL_STAGE_LABEL,
   SLA_KIND_LABEL,
+  SUMMARY_FALLBACK,
+  accountItem,
+  accountLine,
   ackHoursNote,
+  claimLine,
   firstText,
   fmtDay,
   fmtDuration,
   fmtRange,
   fmtWhen,
   openedHoursNote,
+  securityPlazo,
   summaryLine,
+  thresholdText,
   ticketLink,
+  waId,
 } from "../domain/templates.js";
 import type { NotificacionesEnv } from "../infrastructure/adapters.js";
 
@@ -63,6 +75,9 @@ export class HelpdeskNotifier {
   /** F1.4: binds the WhatsApp thread to the ticket and answers with the number (`notifyCustomer`, N16). */
   async onTicketCreated(tx: NotifTx, p: PayloadOf<typeof TicketCreado>, _meta: EventMeta): Promise<void> {
     if (p.conversationId) await this.notify.bindTicket(tx, p.conversationId, p.ticketId);
+    // A1 (D28): the security hint alerts the staff at any hour, independent of notifyCustomer
+    const hint = p.classification?.suspectedSecurity;
+    if (hint && p.kind !== "incidente_seguridad") await this.securityHint(tx, p.ticketId, p.number, p.company, p.accountId, hint);
     if (!p.notifyCustomer) return;
     if (!p.customerWhatsapp) {
       this.log.warn({ ticketId: p.ticketId, template: "ticket_abierto" }, "ticket without a customer WhatsApp; nothing sent");
@@ -84,6 +99,7 @@ export class HelpdeskNotifier {
     // a customer follow-up (also the adoption of a conversation, N41) or a reopening rebinds the thread
     const rebinds = p.change === "mensaje_cliente" || p.change === "reapertura";
     if (rebinds && p.conversationId && OPEN_STATUSES.has(p.status)) await this.notify.bindTicket(tx, p.conversationId, p.ticketId);
+    if (p.suspectedSecurity && p.kind !== "incidente_seguridad") await this.securityHint(tx, p.ticketId, p.number, undefined, p.accountId, p.suspectedSecurity);
     const ref = p.eventRef ?? `${p.ticketId}:${p.at}`;
     if (p.change === "respuesta") {
       if (!p.customerWhatsapp || !p.replyText) {
@@ -250,6 +266,7 @@ export class HelpdeskNotifier {
         circuit: firstText(p.carrier?.circuitId) ?? "sin dato",
         site: p.siteName,
         address: firstText(p.siteAddress) ?? "sin dato",
+        accountItem: accountItem(p.carrier?.accountRef),
         since,
         target: p.target,
       },
@@ -258,22 +275,132 @@ export class HelpdeskNotifier {
     });
   }
 
-  /** F11.8: after a flap the second recovery deduplicates on the same incident. */
+  /**
+   * F11.8: after a flap the second recovery deduplicates on the same incident. A1 (D30): with `creditClaim` the carrier
+   * gets the prorated-credit request on the customer's behalf (internal mailbox with the prefix when it has no e-mail)
+   * and the customer gets `enlace_recuperado_credito` instead of `enlace_recuperado` (same dedupe key).
+   */
   async onLinkRecovered(tx: NotifTx, p: PayloadOf<typeof EnlaceRecuperado>, meta: EventMeta): Promise<void> {
     if (await this.beforeCutover(tx, meta, p.incidentId)) return;
+    const correlation = customerCorrelation(p.ticketId, p.accountId);
     const account = await this.notify.account(tx, p.accountId);
+    const credit = p.creditClaim;
+    if (credit) await this.creditRequest(tx, p, account, credit.thresholdMin, correlation);
     if (!account?.whatsapp) {
       this.log.warn({ incidentId: p.incidentId, accountId: p.accountId, template: "enlace_recuperado" }, "no account_rm row or WhatsApp for the account; nothing sent");
       return;
     }
+    const vars: Vars = { name: this.customerName(undefined, account, undefined), site: p.siteName, at: fmtWhen(p.upAt), downtime: fmtDuration(p.downtimeMin) };
     await this.notify.queue(tx, {
       channel: "whatsapp",
       to: account.whatsapp,
-      templateCode: "enlace_recuperado",
-      variables: { name: this.customerName(undefined, account, undefined), site: p.siteName, at: fmtWhen(p.upAt), downtime: fmtDuration(p.downtimeMin) },
-      correlation: customerCorrelation(p.ticketId, p.accountId),
+      templateCode: credit ? "enlace_recuperado_credito" : "enlace_recuperado",
+      variables: credit ? { ...vars, threshold: thresholdText(credit.thresholdMin) } : vars,
+      correlation,
       dedupeKey: `enlace_recuperado:${p.incidentId}`,
     });
+  }
+
+  /** D30: `reclamo_operador_credito`, once per incident, citing DE 73 art. 244. */
+  private async creditRequest(tx: NotifTx, p: PayloadOf<typeof EnlaceRecuperado>, account: AccountRmRow | undefined, thresholdMin: number, correlation: Correlation): Promise<void> {
+    const carrierEmail = firstText(p.carrier?.email);
+    const to = carrierEmail ?? this.env.NOTIF_INTERNAL_EMAIL;
+    if (!to) {
+      this.log.warn({ template: "reclamo_operador_credito", incidentId: p.incidentId }, "internal recipient not configured");
+      return;
+    }
+    await this.notify.queue(tx, {
+      channel: "email",
+      to,
+      templateCode: "reclamo_operador_credito",
+      variables: {
+        prefix: carrierEmail ? "" : NO_CARRIER_EMAIL_PREFIX,
+        carrier: firstText(p.carrier?.name) ?? "el operador",
+        company: firstText(p.company, account?.company) ?? "nuestro cliente",
+        circuit: firstText(p.carrier?.circuitId) ?? "sin dato",
+        site: p.siteName,
+        address: firstText(p.siteAddress) ?? "sin dato",
+        accountLine: accountLine(p.carrier?.accountRef),
+        since: fmtWhen(p.downAt),
+        until: fmtWhen(p.upAt),
+        duration: fmtDuration(p.downtimeMin),
+        claimLine: claimLine(p.carrierClaimNumber),
+        threshold: thresholdText(thresholdMin),
+      },
+      correlation,
+      dedupeKey: `reclamo_operador_credito:${p.incidentId}`,
+    });
+  }
+
+  // ── security incidents (A1, D27–D29) ───────────────────────────────────────
+
+  /**
+   * One stage of the 72-hour clock: `confirmado` → the customer notice (WhatsApp + the billing e-mail and every security
+   * contact) and the internal alert; `recordatorio_*` → the customer reminder; `alerta_66h` / `vencido` → internal only.
+   * Sent at any hour and regardless of notify_customer; e-mail is the guaranteed channel.
+   */
+  async onSecurityNotice(tx: NotifTx, p: PayloadOf<typeof IncidenteSeguridadAviso>, meta: EventMeta): Promise<void> {
+    const account = await this.notify.account(tx, p.accountId);
+    const deadline = fmtWhen(p.deadlineAt);
+    const reminder = p.stage === "recordatorio_24h" || p.stage === "recordatorio_48h";
+    if (p.stage === "confirmado" || reminder) {
+      const templateCode = reminder ? "incidente_seguridad_recordatorio" : "incidente_seguridad_aviso";
+      const vars: Vars = {
+        name: this.customerName(p.contactName, account, p.company),
+        company: firstText(p.company, account?.company) ?? "tu empresa",
+        number: p.number,
+        knownAt: fmtWhen(p.knownAt),
+        deadline,
+        plazo: securityPlazo(p.deadlineAt, meta.occurredAt),
+        hoursLeft: p.hoursLeft,
+        summary: firstText(p.summary) ?? SUMMARY_FALLBACK,
+        measures: firstText(p.measures) ?? MEASURES_FALLBACK,
+        personalData: PERSONAL_DATA_LABEL[p.personalData],
+      };
+      const base = reminder ? `incidente_seguridad_recordatorio:${p.ticketId}:${p.stage}` : `incidente_seguridad_aviso:${p.ticketId}`;
+      const correlation = customerCorrelation(p.ticketId, p.accountId);
+      const wa = firstText(p.customerWhatsapp, account?.whatsapp);
+      if (wa) {
+        await this.notify.queue(tx, { channel: "whatsapp", to: wa, templateCode, variables: vars, correlation, dedupeKey: `${base}:whatsapp:${waId(wa)}` });
+      } else {
+        this.log.warn({ ticketId: p.ticketId, accountId: p.accountId, template: templateCode }, "security notice without a customer WhatsApp; e-mail only");
+      }
+      const emails = this.securityEmails(account);
+      if (emails.length === 0) this.log.warn({ ticketId: p.ticketId, accountId: p.accountId, template: templateCode }, "security notice without a customer e-mail (no account_rm row or billing e-mail)");
+      for (const to of emails) await this.notify.queue(tx, { channel: "email", to, templateCode, variables: vars, correlation, dedupeKey: `${base}:email:${to}` });
+    }
+    if (p.stage === "recordatorio_24h" || p.stage === "recordatorio_48h") return;
+    const stage = p.stage;
+    await this.notify.queueInternal(
+      tx,
+      "incidente_seguridad_interno",
+      { number: p.number, company: firstText(p.company, account?.company) ?? "cliente sin cuenta", stage: SECURITY_INTERNAL_STAGE_LABEL[stage], deadline, link: ticketLink(this.env.ERP_URL, p.ticketId) },
+      (ch) => `incidente_seguridad_interno:${p.ticketId}:${stage}:${ch}`,
+      { ticketId: p.ticketId },
+    );
+  }
+
+  /** The billing e-mail plus every contact e-mail with role SECURITY_CONTACT_ROLE, lowercased and deduplicated (D29). */
+  private securityEmails(account: AccountRmRow | undefined): string[] {
+    if (!account) return [];
+    const all = [account.billingEmail, ...contactsOf(account.contacts).filter((c) => c.role === SECURITY_CONTACT_ROLE).map((c) => c.email)];
+    const out: string[] = [];
+    for (const e of all) {
+      const t = e?.trim().toLowerCase();
+      if (t && !out.includes(t)) out.push(t);
+    }
+    return out;
+  }
+
+  /** D28: the hint never changes the ticket; the staff are told once per ticket, at any hour. */
+  private async securityHint(tx: NotifTx, ticketId: string, number: string, company: string | undefined, accountId: string | undefined, matched: string): Promise<void> {
+    await this.notify.queueInternal(
+      tx,
+      "incidente_seguridad_posible",
+      { number, company: await this.companyOf(tx, company, accountId, "cliente sin cuenta"), matched, link: ticketLink(this.env.ERP_URL, ticketId) },
+      (ch) => `incidente_seguridad_posible:${ticketId}:${ch}`,
+      { ticketId },
+    );
   }
 
   /** F11.9 (N20): the probe control target is blind (ok=false) or answers again (ok=true); internal only. */
