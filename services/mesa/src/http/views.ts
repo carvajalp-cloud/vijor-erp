@@ -47,6 +47,8 @@ export interface TicketListItem {
   status: TicketStatus;
   accountId: string | null;
   company: string | null;
+  /** Phase 4 (§7.3): the account's status (`suspendido` → the ERP pill "Cuenta suspendida"); null without an account. */
+  accountStatus: "activo" | "suspendido" | "cancelado" | null;
   leadId: string | null;
   assignee: { id: string; name: string } | null;
   externalRef: string | null;

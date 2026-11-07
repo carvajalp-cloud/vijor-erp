@@ -3,6 +3,7 @@ import { SlaEscalado, SlaIncumplido } from "@vijor/events";
 import { JobsService, LOGGER, type Logger, OutboxWriter } from "@vijor/service-kit";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
+import { type AccountStatus, REACTIVATED_TICKET_NOTE, SUSPENSION_REASON, serviceSuspended, suspensionKeys } from "../domain/contract.js";
 import { quotaPeriod } from "../domain/quota.js";
 import {
   STANDARD_POLICY,
@@ -45,6 +46,12 @@ export interface ApplyResult {
 }
 
 const MINUTE_MS = 60_000;
+
+interface Facts {
+  company: string | null;
+  assigneeName: string | null;
+  accountStatus: AccountStatus | null;
+}
 
 /** `sla_state` as stored, with the nested maps always present (rows written before a field existed). */
 function stateOf(t: TicketRow): SlaState {
@@ -195,7 +202,7 @@ export class SlaService {
     const simulated = opts.simulated === true || st.simulated === true;
     const escalated: number[] = [];
     const breached: SlaKind[] = [];
-    let facts: { company: string | null; assigneeName: string | null } | undefined;
+    let facts: Facts | undefined;
     const loadFacts = async () => (facts ??= await this.facts(tx, t));
 
     const levels = escalationLevels(ctx.policy);
@@ -242,23 +249,25 @@ export class SlaService {
     const due: [SlaKind, Date | null][] = [];
     if (decision.breachRespuesta) due.push(["respuesta", decision.responseDueAt]);
     if (decision.breachSitio) due.push(["sitio", t.onsiteDueAt]);
+    // Phase 4 (P17): a breach while the account is suspended is recorded on the ticket but never published (no credit owed).
+    const suspended = due.length > 0 && t.accountId !== null && serviceSuspended((await loadFacts()).accountStatus);
     for (const [kind, dueAt] of due) {
       st.breached[kind] = now.toISOString();
-      const publish = t.accountId !== null && t.contractId !== null;
+      const publish = t.accountId !== null && t.contractId !== null && !suspended;
       const ev = await insertTicketEvent(
         tx,
         t.id,
         {
           kind: "sla",
           body: kind === "respuesta" ? "Incumplimiento: venció el tiempo de primera respuesta" : "Incumplimiento: venció la atención en sitio",
-          data: { kind, dueAt: iso(dueAt), simulated, published: publish },
+          data: { kind, dueAt: iso(dueAt), simulated, published: publish, ...(suspended ? { reason: SUSPENSION_REASON } : {}) },
           dedupeKey: dedupeKeys.breach(t.id, kind),
         },
         now,
       );
       if (!ev) continue;
       breached.push(kind);
-      if (t.accountId !== null && t.contractId !== null) {
+      if (publish && t.accountId !== null && t.contractId !== null) {
         const f = await loadFacts();
         const dueInstant = dueAt ?? now;
         await this.outbox.enqueue(
@@ -284,7 +293,7 @@ export class SlaService {
           { correlationId: t.correlationId },
         );
       } else {
-        st.unpublished = [...new Set([...(st.unpublished ?? []), kind])]; // N11: no account or no contract
+        st.unpublished = [...new Set([...(st.unpublished ?? []), kind])]; // N11: no account or no contract; P17: suspended account
       }
     }
     if (opts.simulated === true && (escalated.length > 0 || breached.length > 0)) st.simulated = true;
@@ -419,13 +428,67 @@ export class SlaService {
     safely(this.log, "sla-check cancel", () => this.jobs.cancel(id));
   }
 
-  private async facts(tx: MesaTx, t: TicketRow): Promise<{ company: string | null; assigneeName: string | null }> {
+  /**
+   * Phase 4 (§17 M4): `suspendido → activo` — every open ticket of the account that carries the suspension note gets
+   * `sla_exempt = false`, its clock starting at the reactivation instant `at` (the business minutes before it count as
+   * paused, so the existing plan functions give due = `at` + response time), the plan recomputed and scheduled, and an
+   * internal note. Tickets exempt for any other reason are untouched. Runs in the caller's transaction.
+   */
+  async restartAfterSuspension(tx: MesaTx, accountId: string, at: Date, now: Date): Promise<number> {
+    const rows = await tx
+      .select()
+      .from(schema.tickets)
+      .where(and(eq(schema.tickets.accountId, accountId), eq(schema.tickets.slaExempt, true), inArray(schema.tickets.status, [...OPEN_STATUSES])))
+      .for("update");
+    if (rows.length === 0) return 0;
+    const keys = rows.flatMap((t) => [suspensionKeys.exempt(t.id), suspensionKeys.reactivated(t.id)]);
+    const notes = await tx.select({ key: schema.ticketEvents.dedupeKey }).from(schema.ticketEvents).where(inArray(schema.ticketEvents.dedupeKey, keys));
+    const seen = new Set(notes.map((n) => n.key));
+    const noted = rows.filter((t) => seen.has(suspensionKeys.exempt(t.id)) && !seen.has(suspensionKeys.reactivated(t.id)));
+    if (noted.length === 0) return 0;
+    const cal = await this.calendar(tx);
+    const policyOf = await this.policyResolver(tx, noted);
+    for (const t of noted) {
+      const ctx = { cal, policy: policyOf(t) };
+      const started = at > t.openedAt;
+      const pausedMinutes = started ? businessMinutesBetween(t.openedAt, at, cal) : t.pausedMinutes;
+      const plan = responsePlan(t.openedAt, ctx.policy, pausedMinutes, cal);
+      const st = stateOf(t);
+      const [u] = await tx
+        .update(schema.tickets)
+        .set({
+          slaExempt: false,
+          slaPolicyCode: ctx.policy.code,
+          slaClockStartsAt: started ? at : plan.clockStartsAt,
+          pausedMinutes,
+          // a pause that began during the suspension counts only from the reactivation on
+          ...(t.pausedSince !== null && t.pausedSince < at ? { pausedSince: at } : {}),
+          firstResponseDueAt: plan.dueAt,
+          slaState: { ...st, plan: st.plan + 1 },
+          updatedAt: now,
+          updatedBy: "sistema",
+        })
+        .where(eq(schema.tickets.id, t.id))
+        .returning();
+      if (!u) continue;
+      await insertTicketEvent(tx, t.id, { kind: "nota", body: REACTIVATED_TICKET_NOTE, data: { reactivatedAt: at.toISOString() }, dedupeKey: suspensionKeys.reactivated(t.id) }, now);
+      const r = await this.apply(tx, u, now, { ctx });
+      this.schedule(r.ticket, ctx);
+    }
+    this.log.info({ accountId, tickets: noted.length }, "SLA clock restarted after the account reactivation");
+    return noted.length;
+  }
+
+  private async facts(tx: MesaTx, t: TicketRow): Promise<Facts> {
     const [account] = t.accountId
-      ? await tx.select({ company: schema.accountRm.company }).from(schema.accountRm).where(eq(schema.accountRm.accountId, t.accountId))
+      ? await tx
+          .select({ company: schema.accountRm.company, status: schema.accountRm.status })
+          .from(schema.accountRm)
+          .where(eq(schema.accountRm.accountId, t.accountId))
       : [];
     const [tech] = t.assigneeId
       ? await tx.select({ name: schema.technicians.name }).from(schema.technicians).where(eq(schema.technicians.id, t.assigneeId))
       : [];
-    return { company: account?.company ?? null, assigneeName: tech?.name ?? null };
+    return { company: account?.company ?? null, assigneeName: tech?.name ?? null, accountStatus: account?.status ?? null };
   }
 }

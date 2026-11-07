@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { ConflictException, Inject, Injectable } from "@nestjs/common";
 import {
   type CotizacionAceptada,
   type CotizacionEnviada,
@@ -15,6 +15,7 @@ import { v7 as uuidv7 } from "uuid";
 
 import type { MesaEnv } from "../app.module.js";
 import { candidateSlots, freeSlots } from "../domain/agenda.js";
+import { SUSPENDED_VISIT_MESSAGE, SUSPENSION_REASON, serviceSuspended } from "../domain/contract.js";
 import { isExtraVisit, quotaPeriod } from "../domain/quota.js";
 import { earliestOnsiteStart, onsiteDueAt } from "../domain/sla.js";
 import { fmtWhen, whatsappDigits } from "../domain/text.js";
@@ -111,6 +112,13 @@ export class VisitsService {
     if (!t.accountId) throw fail.conflict("sin_cuenta");
     const account = await this.readModel.account(tx, t.accountId);
     if (!account) throw fail.conflict("account_not_synced");
+    // Phase 4 (P17): no support or extra visit is scheduled while the account is suspended for non-payment.
+    if (serviceSuspended(account.status)) {
+      throw new ConflictException({
+        message: SUSPENDED_VISIT_MESSAGE,
+        errors: [{ path: "", code: SUSPENSION_REASON, message: SUSPENDED_VISIT_MESSAGE }],
+      });
+    }
     const site = body.siteId ? account.sites.find((s) => s.siteId === body.siteId) : undefined;
     if (body.siteId && !site) throw fail.badRequest("site_not_in_account");
     if (site && !site.onsiteCoverage) throw fail.conflict("fuera_de_cobertura");

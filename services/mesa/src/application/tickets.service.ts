@@ -17,6 +17,7 @@ import { type SQL, and, asc, count, desc, eq, gt, gte, ilike, inArray, isNotNull
 import { v7 as uuidv7 } from "uuid";
 
 import { classify, securityHint, subjectFrom } from "../domain/classify.js";
+import { SUSPENDED_TICKET_NOTE, SUSPENSION_REASON, serviceSuspended, suspensionKeys } from "../domain/contract.js";
 import { contactByPhone, samePhone } from "../domain/phone.js";
 import { compareQueue } from "../domain/queue.js";
 import { periodEnd, periodStart, quotaPeriod } from "../domain/quota.js";
@@ -176,7 +177,11 @@ export class TicketsService {
       ...(input.simulated ? { simulated: true } : {}),
       ...(input.lastAckAt ? { lastAckAt: input.lastAckAt.toISOString() } : {}),
     };
-    const sla = this.sla.initialColumns(input.openedAt, ctx, input.slaExempt, state);
+    const account = input.accountId ? await this.readModel.account(tx, input.accountId) : undefined;
+    // Phase 4 (P17): one queue and one numbering, but no SLA while the account is suspended; the internal note is the
+    // exemption's reason and the mark the reactivation looks for (§17 M4). Tickets exempt for another reason get no note.
+    const suspendedExempt = !input.slaExempt && serviceSuspended(account?.status);
+    const sla = this.sla.initialColumns(input.openedAt, ctx, input.slaExempt || suspendedExempt, state);
     const [row] = await tx
       .insert(schema.tickets)
       .values({
@@ -218,8 +223,11 @@ export class TicketsService {
       return null;
     }
     for (const e of events) await insertTicketEvent(tx, row.id, e, now);
+    if (suspendedExempt) {
+      await insertTicketEvent(tx, row.id, { kind: "nota", body: SUSPENDED_TICKET_NOTE, data: { reason: SUSPENSION_REASON }, dedupeKey: suspensionKeys.exempt(row.id) }, now);
+    }
     if (opts.emit !== false) {
-      const company = row.accountId ? ((await this.readModel.account(tx, row.accountId))?.company ?? null) : null;
+      const company = account?.company ?? null;
       await this.outbox.enqueue(tx, TicketCreado, this.createdPayload(row, company), this.envelope(row, opts.meta, opts.actor));
     }
     if (row.slaExempt) return row;
@@ -1570,6 +1578,7 @@ export class TicketsService {
         status: t.status,
         accountId: t.accountId,
         company: t.accountId ? (accounts.get(t.accountId)?.company ?? null) : null,
+        accountStatus: t.accountId ? (accounts.get(t.accountId)?.status ?? null) : null,
         leadId: t.leadId,
         assignee: tech ? { id: tech.id, name: tech.name } : null,
         externalRef: t.externalRef,

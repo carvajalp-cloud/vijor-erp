@@ -1,6 +1,49 @@
 import { describe, expect, it } from "vitest";
 
-import { ACCOUNT_STATUSES, CONTRACT_STATUSES, type ContractLike, activeOfKind, isActiveContract, pickContract } from "./contract.js";
+import {
+  ACCOUNT_STATUSES,
+  CONTRACT_STATUSES,
+  type ContractLike,
+  REACTIVATED_TICKET_NOTE,
+  SUSPENDED_TICKET_NOTE,
+  SUSPENDED_VISIT_MESSAGE,
+  SUSPENSION_REASON,
+  activeOfKind,
+  isActiveContract,
+  isReactivation,
+  pickContract,
+  serviceSuspended,
+  suspensionKeys,
+} from "./contract.js";
+
+describe("serviceSuspended (Phase 4, P17)", () => {
+  it("only suspendido is suspended", () => {
+    expect(serviceSuspended("suspendido")).toBe(true);
+    expect(serviceSuspended("activo")).toBe(false);
+    expect(serviceSuspended("cancelado")).toBe(false);
+    expect(serviceSuspended(null)).toBe(false);
+    expect(serviceSuspended(undefined)).toBe(false);
+  });
+
+  it("reactivation is suspendido → activo only", () => {
+    expect(isReactivation("suspendido", "activo")).toBe(true);
+    expect(isReactivation("suspendido", "cancelado")).toBe(false);
+    expect(isReactivation("suspendido", "suspendido")).toBe(false);
+    expect(isReactivation("cancelado", "activo")).toBe(false);
+    expect(isReactivation("activo", "activo")).toBe(false);
+    expect(isReactivation(undefined, "activo")).toBe(false);
+  });
+
+  it("notes, message, reason and keys (contract §7.3 wording)", () => {
+    expect(SUSPENDED_TICKET_NOTE).toBe("Cuenta suspendida por falta de pago: el ticket no tiene tiempo de atención hasta que se reactive.");
+    expect(REACTIVATED_TICKET_NOTE).toBe("Cuenta reactivada: el tiempo de atención corre desde la reactivación.");
+    expect(SUSPENDED_VISIT_MESSAGE).toBe("La cuenta está suspendida por falta de pago: no se agendan visitas hasta que se reactive.");
+    expect(SUSPENSION_REASON).toBe("cuenta_suspendida");
+    expect(suspensionKeys.exempt("t1")).toBe("susp:t1:exento");
+    expect(suspensionKeys.reactivated("t1")).toBe("susp:t1:reactivado");
+    for (const text of [SUSPENDED_TICKET_NOTE, REACTIVATED_TICKET_NOTE, SUSPENDED_VISIT_MESSAGE]) expect(text).not.toMatch(/usted/i);
+  });
+});
 
 const at = new Date("2026-11-12T15:00:00.000Z");
 const past = new Date("2026-11-01T05:00:00.000Z");

@@ -11,10 +11,11 @@ import type {
 import { LOGGER, type Logger } from "@vijor/service-kit";
 import { and, asc, eq, inArray, lte, ne, sql } from "drizzle-orm";
 
-import { type ContractKind, activeOfKind, pickContract } from "../domain/contract.js";
+import { type ContractKind, activeOfKind, isReactivation, pickContract } from "../domain/contract.js";
 import * as schema from "../infrastructure/db/index.js";
 
 import type { MesaTx } from "./agenda.service.js";
+import { SlaService } from "./sla.service.js";
 import type { EventMeta } from "./support.js";
 
 export type AccountRow = typeof schema.accountRm.$inferSelect;
@@ -45,7 +46,10 @@ function siteRm(s: { siteId: string; name: string; address: string; onsiteCovera
  */
 @Injectable()
 export class ReadModelService {
-  constructor(@Inject(LOGGER) private readonly log: Logger) {}
+  constructor(
+    @Inject(LOGGER) private readonly log: Logger,
+    @Inject(SlaService) private readonly sla: SlaService,
+  ) {}
 
   /** `clientes.cuenta.creada` → identity, contacts, sites, status activo. */
   async applyAccountCreated(tx: MesaTx, p: PayloadOf<typeof CuentaCreada>, meta: EventMeta): Promise<{ applied: boolean }> {
@@ -71,8 +75,9 @@ export class ReadModelService {
     tx: MesaTx,
     p: PayloadOf<typeof CuentaActualizada>,
     meta: EventMeta,
-  ): Promise<{ applied: boolean; contracts: number }> {
+  ): Promise<{ applied: boolean; contracts: number; reactivated?: number | undefined }> {
     const at = new Date(meta.occurredAt);
+    const previous = (await this.account(tx, p.accountId))?.status;
     const applied = await this.upsertAccount(
       tx,
       p.accountId,
@@ -112,6 +117,11 @@ export class ReadModelService {
         .onConflictDoUpdate({ target: schema.contractRm.contractId, set: values, setWhere: lte(schema.contractRm.lastEventAt, at) })
         .returning({ contractId: schema.contractRm.contractId });
       if (rows.length > 0) contracts++;
+    }
+    // Phase 4 (§17 M4): reactivation — the tickets opened during the suspension get their clock from this instant, same transaction.
+    if (applied && isReactivation(previous, p.status)) {
+      const reactivated = await this.sla.restartAfterSuspension(tx, p.accountId, at, new Date());
+      return { applied, contracts, reactivated };
     }
     return { applied, contracts };
   }
