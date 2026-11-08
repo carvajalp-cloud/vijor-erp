@@ -1,0 +1,83 @@
+name: deploy
+
+# INERT in Phase 7 (CONTRACT §0.3, ADR-0015): it runs only when the owner (1) has created the GitHub repository,
+# (2) set the repository variable DEPLOY_ENABLED=true, (3) created the environments `staging` and `production` with
+# required reviewers, and (4) stored the per-environment secrets below. Nothing here has ever been run.
+# Owner rule: "No hagas deploy a ningún servidor sin mi confirmación" — the environment approval is that confirmation,
+# and production additionally needs the typed environment name in the `confirm` input.
+#
+# What it does: SSH to the environment's host and run the same script as by hand (docs/runbooks/deploy.md):
+#   cd /opt/vijor-erp && git fetch && git checkout <ref> && bash infra/deploy/deploy.sh <env> <tag> [--only …] --yes
+# The host keeps its own infra/compose/.env.<env> (mode 600) and secrets/<env>/*; this workflow never sends secrets
+# other than the SSH key. Images come from GHCR (VIJOR_REGISTRY in the host env file) built by ci.yml.
+#
+# Environment secrets: DEPLOY_SSH_KEY (private key of the deploy user), DEPLOY_HOST (host name or IP),
+# DEPLOY_USER (deploy user), DEPLOY_KNOWN_HOSTS (output of `ssh-keyscan <host>`, checked by hand once).
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "staging or production"
+        type: choice
+        options: [staging, production]
+        required: true
+      tag:
+        description: "image tag to deploy (commit SHA built by ci.yml)"
+        type: string
+        required: true
+      only:
+        description: "optional: comma-separated components (catalogo,ventas,…); empty = all, in order.txt order"
+        type: string
+        required: false
+        default: ""
+      confirm:
+        description: "production only: type `production` to confirm"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 60
+    steps:
+      - name: guard
+        run: |
+          case "${{ inputs.tag }}" in *[!A-Za-z0-9._-]*|"") echo "::error::invalid tag"; exit 1 ;; esac
+          case "${{ inputs.only }}" in *[!a-z,]*) echo "::error::invalid --only list"; exit 1 ;; esac
+          if [ "${{ inputs.environment }}" = production ] && [ "${{ inputs.confirm }}" != production ]; then
+            echo "::error::production needs confirm=production"; exit 1
+          fi
+      - name: ssh key
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
+      - name: deploy.sh on the host
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER_: ${{ secrets.DEPLOY_USER }}
+        run: |
+          envname=$([ "${{ inputs.environment }}" = production ] && echo prod || echo staging)
+          only=""; [ -n "${{ inputs.only }}" ] && only="--only ${{ inputs.only }}"
+          # deploy.sh asks for the environment name on /dev/tty in prod: -tt allocates the terminal and the approved
+          # `confirm` input (checked above) is typed into it.
+          printf '%s\n' "$envname" | ssh -tt -i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER_@$HOST" \
+            "set -e; grep -qx \"$envname\" /etc/vijor-host; cd /opt/vijor-erp; git fetch --quiet origin; git checkout --quiet ${{ github.sha }}; \
+             bash infra/deploy/deploy.sh $envname ${{ inputs.tag }} $only --yes"
+      - name: cleanup
+        if: always()
+        run: rm -f ~/.ssh/id_deploy

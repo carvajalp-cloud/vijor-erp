@@ -22,6 +22,16 @@
 # (GET :3017/health/ready) and mercadeo (GET :3018/health/ready) ready, exit 2 otherwise (not checked for the
 # @monitoreo-down run). E2E_CONTADOR_USER (default contador@vijor.test) is passed through for contabilidad.spec.ts.
 # mercadeo never sends anything itself (notificaciones does, simulated).
+# Phase 7:
+#   tools/e2e/run-e2e.sh portal-mfa # apps/portal e2e/mfa.spec.ts only (E2E_PORTAL_MFA=1), against a portal restarted
+#                                   # with PORTAL_MFA_ENFORCED=true; needs E2E_MFA_USER / E2E_MFA_PASSWORD (a throwaway
+#                                   # customer user without OTP: tools/e2e/portal-mfa-user.sh create|delete). Same guards
+#                                   # as `portal` (keep web 3100 running for both portal runs). Exit 2 unless the
+#                                   # portal /login page shows the MFA notice (proof that the flag is on).
+#   tools/e2e/run-e2e.sh edge-csp   # tools/e2e/edge-csp.spec.ts against the rehearsal edge (https://127.0.0.1:18443,
+#                                   # host rehearsal.vijor.test mapped by --host-resolver-rules, self-signed internal CA
+#                                   # accepted): zero CSP violations on /, /internet, /soporte-ti. Exit 2 unless the
+#                                   # rehearsal edge answers (infra/compose/rehearsal.sh up first).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 IMAGE="mcr.microsoft.com/playwright:v1.52.0-noble"
@@ -109,8 +119,42 @@ run_pw() {
     -e FACTURACION_URL="${FACTURACION_URL:-http://localhost:3016}" -e E2E_MONITOREO_DOWN="${E2E_MONITOREO_DOWN:-}" \
     -e REPORTES_URL="${REPORTES_URL:-http://localhost:3019}" \
     -e CONTABILIDAD_URL="${CONTABILIDAD_URL:-http://localhost:3017}" -e MERCADEO_URL="${MERCADEO_URL:-http://localhost:3018}" \
-    -e E2E_USER -e E2E_DESK_USER -e E2E_ADMIN_USER -e E2E_CONTADOR_USER -e E2E_PASSWORD "$IMAGE" \
-    bash -lc 'corepack enable >/dev/null 2>&1; corepack pnpm exec playwright test'
+    -e E2E_USER -e E2E_DESK_USER -e E2E_ADMIN_USER -e E2E_CONTADOR_USER -e E2E_PASSWORD \
+    -e E2E_PORTAL_MFA="${E2E_PORTAL_MFA:-}" -e E2E_MFA_USER -e E2E_MFA_PASSWORD -e PW_ARGS="${PW_ARGS:-}" "$IMAGE" \
+    bash -lc 'corepack enable >/dev/null 2>&1; corepack pnpm exec playwright test $PW_ARGS'
+}
+
+require_portal_mfa_on() {
+  local url="${E2E_BASE_URL:-http://localhost:3102}/login" body
+  if ! body="$(curl -fsS --max-time 15 "$url" 2>/dev/null)"; then
+    echo "e2e detenido: no se pudo leer $url (el portal debe estar corriendo con PORTAL_MFA_ENFORCED=true)" >&2
+    exit 2
+  fi
+  if ! grep -q 'verificación en dos pasos' <<<"$body"; then
+    echo "e2e detenido: el portal no muestra el aviso de verificación en dos pasos en /login; reinícialo con" \
+      "PORTAL_MFA_ENFORCED=true antes de esta suite" >&2
+    exit 2
+  fi
+  if [ -z "${E2E_MFA_USER:-}" ] || [ -z "${E2E_MFA_PASSWORD:-}" ]; then
+    echo "e2e detenido: faltan E2E_MFA_USER y E2E_MFA_PASSWORD (usuario cliente desechable sin OTP)" >&2
+    exit 2
+  fi
+  echo "portal con verificación en dos pasos activa: corre e2e/mfa.spec.ts"
+}
+
+run_edge_csp() {
+  local port="${EDGE_HTTPS_PORT:-18443}"
+  if ! curl -ksS --max-time 10 -o /dev/null --resolve "rehearsal.vijor.test:$port:127.0.0.1" \
+      "https://rehearsal.vijor.test:$port/robots.txt" 2>/dev/null; then
+    echo "e2e detenido: el borde del ensayo no responde en https://127.0.0.1:$port (infra/compose/rehearsal.sh up)" >&2
+    exit 2
+  fi
+  # The spec lives outside every app: it is copied into a scratch directory whose node_modules points at apps/web's,
+  # so @playwright/test resolves to the same installed copy that runs it; nothing is written inside the repository.
+  docker run --rm --network host --ipc=host -v "$ROOT:$ROOT:ro" -w /tmp -e CI=1 -e EDGE_HTTPS_PORT="$port" "$IMAGE" \
+    bash -lc "set -e; mkdir -p /tmp/edge-csp && cp '$ROOT/tools/e2e/edge-csp.spec.ts' /tmp/edge-csp/ \
+      && ln -s '$ROOT/apps/web/node_modules' /tmp/edge-csp/node_modules && cd /tmp/edge-csp \
+      && ./node_modules/.bin/playwright test edge-csp.spec.ts --reporter=list --workers=1 --output=/tmp/edge-csp/results"
 }
 
 case "$MODE" in
@@ -118,6 +162,11 @@ case "$MODE" in
   erp) require_simulated; require_billing_simulated; require_conta_merc_ready; run_pw erp "${E2E_BASE_URL:-http://localhost:3101}" ;;
   tecnico) require_simulated; run_pw tecnico "${E2E_BASE_URL:-http://localhost:3103}" ;;
   portal) require_simulated; require_billing_simulated; require_graph_simulated; require_mercadeo_ready; run_pw portal "${E2E_BASE_URL:-http://localhost:3102}" ;;
+  portal-mfa)
+    # same guards as `portal`, plus the MFA notice; the user comes from tools/e2e/portal-mfa-user.sh create
+    require_simulated; require_billing_simulated; require_graph_simulated; require_mercadeo_ready; require_portal_mfa_on
+    E2E_PORTAL_MFA=1 PW_ARGS="e2e/mfa.spec.ts" run_pw portal "${E2E_BASE_URL:-http://localhost:3102}" ;;
+  edge-csp) run_edge_csp ;;
   lighthouse)
     mkdir -p "$ROOT/docs/reports"
     docker run --rm --network host -v "$ROOT:$ROOT" -w "$ROOT" "$IMAGE" bash -lc '
@@ -139,5 +188,5 @@ case "$MODE" in
         node -e "const r=require(\"./docs/reports/lighthouse-$name.report.json\");const c=r.categories;console.log(\"$page\", Object.fromEntries(Object.entries(c).map(([k,v])=>[k,Math.round(v.score*100)])))"
       done'
     ;;
-  *) echo "usage: $0 [e2e|erp|tecnico|portal|lighthouse]" >&2; exit 64 ;;
+  *) echo "usage: $0 [e2e|erp|tecnico|portal|portal-mfa|edge-csp|lighthouse]" >&2; exit 64 ;;
 esac

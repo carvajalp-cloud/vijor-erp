@@ -30,10 +30,14 @@
     "demo:phase4": "node tools/demo/phase4.mjs",
     "demo:phase5": "node tools/demo/phase5.mjs",
     "demo:phase6": "node tools/demo/phase6.mjs",
+    "demo:phase7": "node tools/demo/phase7.mjs",
+    "images:build": "bash tools/docker/build-images.sh",
+    "compose:check": "bash tools/docker/compose-check.sh",
     "e2e": "bash tools/e2e/run-e2e.sh",
     "e2e:erp": "bash tools/e2e/run-e2e.sh erp",
     "e2e:tecnico": "bash tools/e2e/run-e2e.sh tecnico",
     "e2e:portal": "bash tools/e2e/run-e2e.sh portal",
+    "e2e:portal-mfa": "bash tools/e2e/run-e2e.sh portal-mfa",
     "lighthouse": "bash tools/e2e/run-e2e.sh lighthouse"
   },
   "devDependencies": {
