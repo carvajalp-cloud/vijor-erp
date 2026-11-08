@@ -12,6 +12,9 @@ import { OutboxRelay, OutboxWriter } from "./events/outbox.js";
 import { HealthController } from "./health/health.controller.js";
 import { AuditInterceptor } from "./http/audit.interceptor.js";
 import { createLogger, type Logger } from "./logger.js";
+import { BuiltinMetrics } from "./metrics/builtin.js";
+import { MetricsController } from "./metrics/metrics.controller.js";
+import { MetricsRegistry } from "./metrics/metrics.js";
 import { DB, ENV, EVENT_BUS, LOGGER, NATS, OUTBOX, PG_POOL } from "./tokens.js";
 
 export interface ServiceKitOptions<TSchema extends Record<string, unknown>> {
@@ -26,7 +29,7 @@ export interface ServiceKitOptions<TSchema extends Record<string, unknown>> {
 
 /**
  * Everything a module needs that is not its business (ADR-0007): DB + migrations,
- * NATS + own stream, outbox writer + relay, event bus, auth guards, audit, health.
+ * NATS + own stream, outbox writer + relay, event bus, auth guards, audit, health, metrics (Phase 7).
  */
 @Global()
 @Module({})
@@ -35,7 +38,8 @@ export class ServiceKitModule {
     const logger = createLogger(opts.env.SERVICE_NAME, opts.env.LOG_LEVEL);
     return {
       module: ServiceKitModule,
-      controllers: [HealthController],
+      // Phase 7: GET /metrics only when METRICS_ENABLED (404 otherwise); the registry exists either way.
+      controllers: opts.env.METRICS_ENABLED ? [HealthController, MetricsController] : [HealthController],
       providers: [
         { provide: ENV, useValue: opts.env },
         { provide: LOGGER, useValue: logger },
@@ -53,7 +57,7 @@ export class ServiceKitModule {
         {
           provide: NATS,
           useFactory: async (log: Logger) => {
-            const nc = await connectNats(opts.env.NATS_URL, opts.env.SERVICE_NAME, log);
+            const nc = await connectNats(opts.env.NATS_URL, opts.env.SERVICE_NAME, log, { user: opts.env.NATS_USER, pass: opts.env.NATS_PASSWORD });
             const jsm = await nc.jetstreamManager();
             await ensureStream(jsm, streamNameFor(opts.env.SERVICE_NAME), [`${opts.env.SERVICE_NAME}.>`], log);
             await ensureStream(jsm, "VIJOR_DLQ", ["dlq.>"], log);
@@ -72,8 +76,10 @@ export class ServiceKitModule {
         { provide: ACCESS_SINK, useClass: opts.accessSink ?? OutboxAccessSink },
         AccessRecorder,
         { provide: APP_INTERCEPTOR, useClass: AccessLogInterceptor },
+        MetricsRegistry,
+        BuiltinMetrics,
       ],
-      exports: [ENV, LOGGER, DB, PG_POOL, NATS, OUTBOX, EVENT_BUS, OutboxWriter, EventBus, AccessRecorder, ACCESS_SINK],
+      exports: [ENV, LOGGER, DB, PG_POOL, NATS, OUTBOX, EVENT_BUS, OutboxWriter, EventBus, AccessRecorder, ACCESS_SINK, MetricsRegistry],
     };
   }
 }

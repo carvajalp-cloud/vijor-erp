@@ -75,6 +75,18 @@ describe("JwtAuthGuard with a verified token", () => {
   });
 });
 
+describe("acr (Phase 7, T-PA6)", () => {
+  it("toUser reads acr from a signed token; enforced MFA passes only with acr mfa", async () => {
+    const mfa = await userFor(await sign({ azp: "portal", roles: ["cliente"], accountId: ACC, acr: "mfa" }));
+    expect(mfa?.acr).toBe("mfa");
+    expect(portalAccountOf(mfa, { mfaEnforced: true })).toBe(ACC);
+    const pwd = await userFor(await sign({ azp: "portal", roles: ["cliente"], accountId: ACC, acr: "1" }));
+    expect(pwd?.acr).toBe("1");
+    expect(() => portalAccountOf(pwd, { mfaEnforced: true })).toThrow(ForbiddenException);
+    expect(toUser({ sub: "u3", acr: 2 })).toEqual({ sub: "u3", roles: [] });
+  });
+});
+
 describe("toUser", () => {
   it("maps azp → clientId and keeps only known roles", () => {
     expect(toUser({ sub: "u1", azp: "tecnico", roles: ["tecnico", "uma_authorization"], email: "t@vijor.test" })).toEqual({ sub: "u1", roles: ["tecnico"], email: "t@vijor.test", clientId: "tecnico" });

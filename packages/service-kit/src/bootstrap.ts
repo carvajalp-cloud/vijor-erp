@@ -32,7 +32,7 @@ export async function bootstrapService(opts: BootstrapOptions): Promise<INestApp
   }
   const log = app.get<Logger>(LOGGER);
   app.useLogger(new PinoNestLogger(log));
-  app.setGlobalPrefix("api", { exclude: ["health/live", "health/ready"] });
+  app.setGlobalPrefix("api", { exclude: ["health/live", "health/ready", "metrics"] });
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: "1" });
   app.useGlobalFilters(new ProblemDetailsFilter(log));
   app.enableShutdownHooks();

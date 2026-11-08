@@ -1,4 +1,4 @@
-import { Inject, Injectable, type OnModuleDestroy } from "@nestjs/common";
+import { Inject, Injectable, type OnModuleDestroy, Optional } from "@nestjs/common";
 import { streamNameFor } from "@vijor/events";
 import { eq } from "drizzle-orm";
 import { JSONCodec, type ConsumerMessages, type JsMsg, type NatsConnection } from "nats";
@@ -8,11 +8,16 @@ import type { Database, Tx } from "../db/database.js";
 import { inbox } from "../db/schema.js";
 import type { BaseEnv } from "../env.js";
 import type { Logger } from "../logger.js";
+import { MetricsRegistry } from "../metrics/metrics.js";
 import { DB, ENV, LOGGER, NATS } from "../tokens.js";
 
 import { CONSUMER_MAX_DELIVER, ensureConsumer } from "./nats.js";
 
 type EventDef = { subject: string; producer: string; schema: z.ZodTypeAny };
+type HandleOutcome = "ok" | "retry" | "dead_letter";
+
+/** Phase 7 (CONTRACT 4.4): counter of handled deliveries per durable and outcome. */
+export const EVENTS_HANDLED_METRIC = "vijor_events_handled_total";
 
 export interface HandlerContext {
   tx: Tx;
@@ -42,13 +47,19 @@ export class EventBus implements OnModuleDestroy {
   private readonly loops: ConsumerMessages[] = [];
   private readonly codec = JSONCodec();
   private started = false;
+  private readonly handled: (labels?: Record<string, string>, by?: number) => void;
 
   constructor(
     @Inject(DB) private readonly db: Database,
     @Inject(NATS) private readonly nats: NatsConnection,
     @Inject(LOGGER) private readonly log: Logger,
     @Inject(ENV) private readonly env: BaseEnv,
-  ) {}
+    @Optional() @Inject(MetricsRegistry) metrics?: MetricsRegistry,
+  ) {
+    this.handled = metrics
+      ? metrics.counter(EVENTS_HANDLED_METRIC, "Event deliveries handled by the durable consumers of this service, by outcome (ok, retry, dead_letter).")
+      : () => undefined;
+  }
 
   subscribe<D extends EventDef>(def: D, handler: EventHandler<D>): void {
     if (this.started) throw new Error(`subscribe(${def.subject}) after start()`);
@@ -75,7 +86,7 @@ export class EventBus implements OnModuleDestroy {
       const consumer = await js.consumers.get(stream, durable);
       const messages = await consumer.consume({ max_messages: 20 });
       this.loops.push(messages);
-      void this.loop(messages, stream);
+      void this.loop(messages, stream, durable);
       this.log.info({ stream, durable, subjects }, "event consumer started");
     }
   }
@@ -84,19 +95,22 @@ export class EventBus implements OnModuleDestroy {
     await Promise.all(this.loops.map((m) => m.close()));
   }
 
-  private async loop(messages: ConsumerMessages, stream: string): Promise<void> {
+  private async loop(messages: ConsumerMessages, stream: string, durable: string): Promise<void> {
     try {
-      for await (const m of messages) await this.handle(m);
+      for await (const m of messages) {
+        const outcome = await this.handle(m);
+        this.handled({ durable, outcome });
+      }
     } catch (err) {
       if (!this.nats.isClosed()) this.log.error({ err, stream }, "event consumer loop ended unexpectedly");
     }
   }
 
-  private async handle(m: JsMsg): Promise<void> {
+  private async handle(m: JsMsg): Promise<HandleOutcome> {
     const reg = this.registrations.get(m.subject);
     if (!reg) {
       m.ack(); // filtered subjects only; anything else is noise
-      return;
+      return "ok";
     }
     const delivery = m.info.redeliveryCount + 1;
     let raw: unknown;
@@ -104,12 +118,12 @@ export class EventBus implements OnModuleDestroy {
       raw = this.codec.decode(m.data);
     } catch (err) {
       await this.deadLetter(m, "undecodable", err);
-      return;
+      return "dead_letter";
     }
     const parsed = reg.def.schema.safeParse(raw);
     if (!parsed.success) {
       await this.deadLetter(m, "schema", parsed.error);
-      return;
+      return "dead_letter";
     }
     const event = parsed.data as { id: string; subject?: string };
     try {
@@ -127,13 +141,15 @@ export class EventBus implements OnModuleDestroy {
         await tx.update(inbox).set({ processedAt: new Date() }).where(eq(inbox.eventId, event.id));
       });
       m.ack();
+      return "ok";
     } catch (err) {
       if (delivery >= CONSUMER_MAX_DELIVER) {
         await this.deadLetter(m, "handler", err);
-      } else {
-        this.log.warn({ err, subject: m.subject, delivery }, "event handler failed; redelivery scheduled");
-        m.nak(Math.min(60_000, 1_000 * 2 ** delivery));
+        return "dead_letter";
       }
+      this.log.warn({ err, subject: m.subject, delivery }, "event handler failed; redelivery scheduled");
+      m.nak(Math.min(60_000, 1_000 * 2 ** delivery));
+      return "retry";
     }
   }
 

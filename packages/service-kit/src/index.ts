@@ -23,3 +23,6 @@ export * from "./storage/storage.service.js";
 export * from "./pdf/pdf.service.js";
 export * from "./auth/keycloak-admin.js";
 export * from "./extras.module.js";
+export * from "./metrics/metrics.js";
+export * from "./metrics/metrics.controller.js";
+export * from "./metrics/builtin.js";

@@ -2,15 +2,21 @@ import "reflect-metadata";
 
 import { type ExecutionContext, ForbiddenException, UnauthorizedException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { BaseEnv } from "../env.js";
+import { type BaseEnv, loadEnv } from "../env.js";
 import { toProblem } from "../http/problem.filter.js";
 
 import { type AuthUser, DEV_USER_HEADER, encodeDevUser, JwtAuthGuard, parseDevUser } from "./jwt.js";
-import { PortalAccount, portalAccountOf, STAFF_ROLES } from "./portal.js";
+import { PORTAL_MFA_ACR, PortalAccount, portalAccountOf, STAFF_ROLES } from "./portal.js";
 
 const ACC = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b2f";
+
+// The @PortalAccount() decorator reads PORTAL_MFA_ENFORCED through currentEnv(): a minimal dev/test environment.
+process.env["SERVICE_NAME"] ??= "kit-test";
+process.env["DATABASE_URL"] ??= "postgresql://kit:kit@localhost:5432/kit";
+process.env["ENV_NAME"] = "test";
+process.env["AUTH_DISABLED"] = "true";
 
 function ctxFor(req: unknown): ExecutionContext {
   return {
@@ -72,6 +78,82 @@ describe("portalAccountOf (D4)", () => {
     expect(factory).toBeDefined();
     expect(factory?.(undefined, ctxFor({ user: { sub: "c1", roles: ["cliente"], accountId: ACC } }))).toBe(ACC);
     expect(() => factory?.(undefined, ctxFor({ user: { sub: "dev", roles: ["admin"] } }))).toThrow(ForbiddenException);
+  });
+});
+
+describe("portal MFA (Phase 7, D25; T-PA1…T-PA5)", () => {
+  const cliente: AuthUser = { sub: "c1", roles: ["cliente"], accountId: ACC, viaToken: true, clientId: "portal" };
+  const MFA = "Necesitas entrar con verificación en dos pasos.";
+
+  function errorOf(fn: () => unknown): unknown {
+    try {
+      fn();
+    } catch (err) {
+      return err;
+    }
+    return undefined;
+  }
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    loadEnv();
+  });
+
+  it("T-PA1 not enforced: a token without acr passes (unchanged behaviour)", () => {
+    expect(portalAccountOf(cliente, { mfaEnforced: false })).toBe(ACC);
+    expect(portalAccountOf(cliente)).toBe(ACC);
+    expect(portalAccountOf({ ...cliente, acr: "pwd" }, {})).toBe(ACC);
+  });
+
+  it("T-PA2 enforced: acr mfa passes", () => {
+    expect(PORTAL_MFA_ACR).toBe("mfa");
+    expect(portalAccountOf({ ...cliente, acr: "mfa" }, { mfaEnforced: true })).toBe(ACC);
+  });
+
+  it("T-PA3 enforced: acr pwd (or none) → 403 mfa_requerido", () => {
+    for (const user of [{ ...cliente, acr: "pwd" }, cliente, { ...cliente, acr: "MFA" }]) {
+      const err = errorOf(() => portalAccountOf(user, { mfaEnforced: true }));
+      expect(err).toBeInstanceOf(ForbiddenException);
+      const problem = toProblem(err);
+      expect(problem.status).toBe(403);
+      expect(problem.detail).toBe(MFA);
+      expect(problem.errors).toEqual([{ path: "", code: "mfa_requerido", message: MFA }]);
+    }
+  });
+
+  it("T-PA4 enforced: staff → 403 solo_clientes (the existing checks come first)", () => {
+    const err = errorOf(() => portalAccountOf({ sub: "s1", roles: ["coordinador", "cliente"], accountId: ACC, acr: "pwd" }, { mfaEnforced: true }));
+    expect(toProblem(err).errors).toEqual([{ path: "", code: "solo_clientes", message: "Esta sección es solo para clientes" }]);
+    const noAccount = errorOf(() => portalAccountOf(undefined, { mfaEnforced: true }));
+    expect(toProblem(noAccount).errors).toEqual([{ path: "", code: "solo_clientes", message: "Esta sección es solo para clientes" }]);
+  });
+
+  it("T-PA5 dev header with acr mfa + enforced → account; the decorator follows PORTAL_MFA_ENFORCED", async () => {
+    const header = encodeDevUser({ sub: "demo-1", roles: ["cliente"], accountId: ACC, clientId: "portal", acr: "mfa" });
+    const req: { headers: Record<string, string>; user?: AuthUser } = { headers: { [DEV_USER_HEADER]: header } };
+    await new JwtAuthGuard(new Reflector(), { AUTH_DISABLED: true } as BaseEnv).canActivate(ctxFor(req));
+    expect(req.user?.acr).toBe("mfa");
+    expect(portalAccountOf(req.user, { mfaEnforced: true })).toBe(ACC);
+    expect(() => parseDevUser(Buffer.from(JSON.stringify({ sub: "x", roles: ["cliente"], acr: "x".repeat(17) })).toString("base64url"))).toThrow(
+      UnauthorizedException,
+    );
+
+    class Controller {
+      list(_account: string) {
+        return _account;
+      }
+    }
+    PortalAccount()(Controller.prototype, "list", 0);
+    const meta = Reflect.getMetadata("__routeArguments__", Controller, "list") as Record<string, { factory: (data: unknown, ctx: ExecutionContext) => unknown }>;
+    const factory = Object.values(meta)[0]?.factory;
+    const pwdUser = { sub: "c1", roles: ["cliente"], accountId: ACC, clientId: "portal", acr: "pwd" };
+    vi.stubEnv("PORTAL_MFA_ENFORCED", "false");
+    loadEnv();
+    expect(factory?.(undefined, ctxFor({ user: pwdUser }))).toBe(ACC);
+    vi.stubEnv("PORTAL_MFA_ENFORCED", "true");
+    loadEnv();
+    expect(() => factory?.(undefined, ctxFor({ user: pwdUser }))).toThrow(ForbiddenException);
+    expect(factory?.(undefined, ctxFor({ user: { ...pwdUser, acr: "mfa" } }))).toBe(ACC);
   });
 });
 

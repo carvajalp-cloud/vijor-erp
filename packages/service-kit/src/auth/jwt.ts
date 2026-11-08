@@ -31,6 +31,8 @@ export interface AuthUser {
   clientId?: string | undefined;
   /** Phase 5: true only for a verified bearer token (never for the dev user or the dev header). */
   viaToken?: boolean | undefined;
+  /** Phase 7: authentication context class of a verified token (`acr` claim, e.g. "pwd" | "mfa"); the dev header may carry it. */
+  acr?: string | undefined;
 }
 
 export const IS_PUBLIC = "vijor:public";
@@ -59,6 +61,8 @@ const devUserSchema = z
     roles: z.array(z.enum(ROLES)).min(1),
     accountId: z.string().uuid().optional(),
     clientId: z.enum(["erp", "portal", "tecnico"]).optional(),
+    /** Phase 7: authentication context class (`mfa` proves the portal MFA path in dev). */
+    acr: z.string().max(16).optional(),
   })
   .strict();
 export type DevUser = z.infer<typeof devUserSchema>;
@@ -79,6 +83,7 @@ export function parseDevUser(header: string): AuthUser {
   if (d.email !== undefined) user.email = d.email;
   if (d.accountId !== undefined) user.accountId = d.accountId;
   if (d.clientId !== undefined) user.clientId = d.clientId;
+  if (d.acr !== undefined) user.acr = d.acr;
   return user;
 }
 
@@ -97,6 +102,7 @@ export function toUser(payload: JWTPayload): AuthUser {
   if (typeof payload["email"] === "string") user.email = payload["email"];
   if (typeof payload["accountId"] === "string") user.accountId = payload["accountId"];
   if (typeof payload["azp"] === "string") user.clientId = payload["azp"];
+  if (typeof payload["acr"] === "string") user.acr = payload["acr"];
   return user;
 }
 

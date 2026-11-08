@@ -24,6 +24,16 @@ export const baseEnvSchema = z.object({
   AUTH_DISABLED: bool,
   OTEL_EXPORTER_OTLP_ENDPOINT: optionalUrl(),
   LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error"]).default("info"),
+  /** Phase 7: Prometheus text at GET /metrics (outside /api). */
+  METRICS_ENABLED: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
+  /** Phase 7 (D25): portal endpoints refuse portal tokens whose `acr` is not "mfa". Same variable as the portal's. */
+  PORTAL_MFA_ENFORCED: bool,
+  /** Phase 7 (D29): NATS credentials; both or none. */
+  NATS_USER: optionalString(),
+  NATS_PASSWORD: optionalString(),
 });
 export type BaseEnv = z.infer<typeof baseEnvSchema>;
 
@@ -47,6 +57,7 @@ export function loadEnv<T extends z.ZodRawShape = Record<string, never>>(extra?:
   if (!env.AUTH_DISABLED && (!env.KEYCLOAK_ISSUER || !env.KEYCLOAK_JWKS_URL)) {
     throw new Error("KEYCLOAK_ISSUER and KEYCLOAK_JWKS_URL are required unless AUTH_DISABLED=true (dev/test only)");
   }
+  if (!!env.NATS_USER !== !!env.NATS_PASSWORD) throw new Error("NATS_USER and NATS_PASSWORD go together");
   cached = env;
   return env;
 }

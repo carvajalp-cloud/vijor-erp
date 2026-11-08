@@ -15,9 +15,23 @@ export const STREAM_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 export const STREAM_MAX_BYTES = 2 * 1024 * 1024 * 1024;
 export const CONSUMER_MAX_DELIVER = 10;
 
-export async function connectNats(url: string, name: string, log: Logger): Promise<NatsConnection> {
-  const nc = await connect({ servers: url, name, reconnect: true, maxReconnectAttempts: -1, waitOnFirstConnect: true });
-  log.info({ server: nc.getServer() }, "nats connected");
+/** Phase 7 (D29): optional NATS user/password (staging/prod); both or none. Never logged. */
+export interface NatsCredentials {
+  user?: string | undefined;
+  pass?: string | undefined;
+}
+
+export async function connectNats(url: string, name: string, log: Logger, credentials: NatsCredentials = {}): Promise<NatsConnection> {
+  const { user, pass } = credentials;
+  const nc = await connect({
+    servers: url,
+    name,
+    reconnect: true,
+    maxReconnectAttempts: -1,
+    waitOnFirstConnect: true,
+    ...(user && pass ? { user, pass } : {}),
+  });
+  log.info({ server: nc.getServer(), authenticated: !!(user && pass) }, "nats connected");
   const noteworthy: string[] = ["disconnect", "reconnect", "error"];
   void (async () => {
     for await (const s of nc.status()) {
