@@ -1,0 +1,262 @@
+# Vijor alert rules A1–A25 (CONTRACT §10.2). This committed file is a template: the one-shot `obs-config`
+# (`ops render-obs`) replaces the runbook base-URL placeholder and the A7 consumer matcher placeholder, then
+# promtool checks the rendered copy. Summaries are the exact es-PA texts of §10.2; they feed the WhatsApp and
+# e-mail alerts of notificaciones (§15). Disk and memory (A13, A14) template their severity from the value
+# (critical below 7 % / 5 %) so the file keeps one rule per alert; the inhibit rule of Alertmanager mutes the
+# warning while the critical instance fires.
+groups:
+- name: vijor-servicios
+  rules:
+  - alert: VijorServicioCaido
+    expr: up{job="vijor-services"} == 0
+    for: 2m
+    labels:
+      severity: critical
+    annotations:
+      summary: 'El servicio {{ $labels.service }} no responde.'
+      description: 'Prometheus no puede leer /metrics de {{ $labels.service }}: revisa primero el estado del contenedor y sus últimos logs.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijorserviciocaido'
+  - alert: VijorServicioSinDependencias
+    expr: vijor_db_up == 0 or vijor_nats_up == 0
+    for: 2m
+    labels:
+      severity: critical
+    annotations:
+      summary: '{{ $labels.service }} perdió la conexión con la base de datos o con NATS.'
+      description: 'Revisa primero que postgres y nats estén sanos y que la contraseña del servicio no haya cambiado.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijorserviciosindependencias'
+  - alert: VijorChequeoDeDisponibilidad
+    expr: monitor_status == 0
+    for: 3m
+    labels:
+      severity: critical
+    annotations:
+      summary: 'Falla la revisión de disponibilidad «{{ $labels.monitor_name }}».'
+      description: 'Abre Uptime Kuma, mira el último error de esa revisión y prueba la misma dirección desde fuera del servidor.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijorchequeodedisponibilidad'
+  - alert: VijorReiniciosFrecuentes
+    expr: changes(vijor_process_start_time_seconds[30m]) > 2
+    for: 0m
+    labels:
+      severity: warning
+    annotations:
+      summary: '{{ $labels.service }} se reinició varias veces en 30 minutos.'
+      description: 'Revisa en los logs del servicio el error de arranque y si el contenedor se queda sin memoria.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijorreiniciosfrecuentes'
+  - alert: VijorEventLoopLento
+    expr: vijor_nodejs_eventloop_lag_p99_seconds > 0.5
+    for: 10m
+    labels:
+      severity: warning
+    annotations:
+      summary: '{{ $labels.service }} está respondiendo lento.'
+      description: 'Revisa el uso de CPU y memoria del servicio y si hay un barrido o una consulta pesada corriendo.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijoreventlooplento'
+  - alert: VijorSinMetricas
+    expr: absent(up{job="vijor-services"})
+    for: 5m
+    labels:
+      severity: critical
+    annotations:
+      summary: 'El monitoreo no recibe métricas de los servicios.'
+      description: 'Revisa que obs-config haya escrito la lista de servicios y que Prometheus esté en la red backend.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijorsinmetricas'
+
+- name: vijor-eventos
+  rules:
+  - alert: VijorEventosMuertos
+    expr: delta(jetstream_stream_last_seq{stream_name="VIJOR_DLQ"}[15m]) > 0
+    for: 0m
+    labels:
+      severity: warning
+      service: nats
+    annotations:
+      summary: 'Llegaron eventos a la cola de eventos fallidos (DLQ).'
+      description: 'Mira el asunto dlq.<servicio> de los mensajes nuevos con nats stream view VIJOR_DLQ y el error en los logs de ese servicio.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijoreventosmuertos'
+  - alert: VijorOutboxAtrasado
+    expr: vijor_outbox_oldest_pending_age_seconds > 300
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: '{{ $labels.service }} tiene eventos sin publicar desde hace más de 5 minutos.'
+      description: 'Revisa que el servicio llegue a NATS y que el stream no haya llegado a su límite de bytes.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijoroutboxatrasado'
+  - alert: VijorOutboxTrabado
+    expr: vijor_outbox_stuck > 0
+    for: 10m
+    labels:
+      severity: critical
+    annotations:
+      summary: '{{ $labels.service }} tiene eventos que no se pueden publicar.'
+      description: 'Busca en la tabla outbox del servicio las filas con 5 intentos o más y el error de publicación en sus logs.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijoroutboxtrabado'
+  - alert: VijorConsumidorAtrasado
+    expr: jetstream_consumer_num_pending{ABSENT_CONSUMER_MATCHER} > 500
+    for: 15m
+    labels:
+      severity: warning
+    annotations:
+      summary: 'El consumidor {{ $labels.consumer_name }} tiene más de 500 eventos pendientes.'
+      description: 'Revisa que el servicio dueño de ese consumidor esté arriba y que no esté reintentando el mismo evento.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijorconsumidoratrasado'
+  - alert: VijorWebhooksSinProcesar
+    expr: vijor_webhook_inbox_unprocessed > 0
+    for: 15m
+    labels:
+      severity: warning
+    annotations:
+      summary: '{{ $labels.service }} tiene avisos externos sin procesar.'
+      description: 'Revisa en la tabla webhook_inbox del servicio las filas sin processed_at y el error en sus logs.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijorwebhookssinprocesar'
+
+- name: vijor-procesos
+  rules:
+  - alert: VijorBarridoFacturacionDetenido
+    expr: time() - vijor_billing_last_sweep_timestamp_seconds > 3 * vijor_billing_sweep_interval_seconds
+    for: 5m
+    labels:
+      severity: critical
+      service: facturacion
+    annotations:
+      summary: 'El proceso automático de facturación no corre desde hace rato.'
+      description: 'Revisa en los logs de facturacion el último barrido y si el servicio se quedó bloqueado en la base de datos.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijorbarridofacturaciondetenido'
+  - alert: VijorBarridoReportesDetenido
+    expr: time() - vijor_reports_last_sweep_timestamp_seconds > 3 * vijor_reports_sweep_interval_seconds
+    for: 5m
+    labels:
+      severity: warning
+      service: reportes
+    annotations:
+      summary: 'El proceso de reportes mensuales no corre desde hace rato.'
+      description: 'Revisa en los logs de reportes el último barrido y si Gotenberg y Garage responden.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijorbarridoreportesdetenido'
+  - alert: VijorReportesFallidos
+    expr: vijor_reports_failed > 0
+    for: 30m
+    labels:
+      severity: warning
+      service: reportes
+    annotations:
+      summary: 'Hay reportes mensuales que fallaron.'
+      description: 'Mira en el ERP los reportes en estado fallido y el error guardado de cada uno antes de reintentar.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijorreportesfallidos'
+  - alert: VijorBarridoSLADetenido
+    expr: time() - vijor_mesa_last_sweep_timestamp_seconds > 5 * vijor_mesa_sweep_interval_seconds
+    for: 2m
+    labels:
+      severity: critical
+      service: mesa
+    annotations:
+      summary: 'El reloj del SLA de la mesa de ayuda no está corriendo.'
+      description: 'Revisa en los logs de mesa el último barrido de SLA y reinicia mesa si el proceso se quedó colgado.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijorbarridosladetenido'
+  - alert: VijorIncumplimientoSLA
+    expr: delta(vijor_mesa_sla_breaches{simulated="false"}[30m]) > 0
+    for: 0m
+    labels:
+      severity: warning
+      service: mesa
+    annotations:
+      summary: 'Se registró un incumplimiento del tiempo de respuesta de 2 horas hábiles.'
+      description: 'Abre en el ERP el ticket incumplido, contacta al cliente y revisa la carga de los técnicos.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijorincumplimientosla'
+  - alert: VijorFacturasSinAutorizar
+    expr: vijor_billing_invoices_awaiting_pac > 0
+    for: 2h
+    labels:
+      severity: warning
+      service: facturacion
+    annotations:
+      summary: 'Hay facturas esperando la autorización del PAC por más de 1 hora.'
+      description: 'Revisa el estado del PAC y el error de envío de esas facturas en los logs de facturacion.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijorfacturassinautorizar'
+  - alert: VijorCobrosFallidos
+    expr: vijor_billing_charges_failed_24h > 3
+    for: 15m
+    labels:
+      severity: warning
+      service: facturacion
+    annotations:
+      summary: 'Fallaron más de 3 cobros automáticos en 24 horas.'
+      description: 'Mira en el ERP los cobros rechazados y el motivo de la pasarela antes de reintentar.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijorcobrosfallidos'
+
+- name: vijor-mensajes
+  rules:
+  - alert: VijorMensajesFallidos
+    expr: vijor_messages_failed_24h > 5
+    for: 15m
+    labels:
+      severity: warning
+      service: notificaciones
+    annotations:
+      summary: 'Fallaron más de 5 mensajes de {{ $labels.channel }} en 24 horas.'
+      description: 'Revisa el error de los mensajes fallidos en notificaciones y la vigencia del token de WhatsApp o del SMTP.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijormensajesfallidos'
+  - alert: VijorMensajesEnCola
+    expr: vijor_messages_queued_oldest_age_seconds > 900
+    for: 5m
+    labels:
+      severity: warning
+      service: notificaciones
+    annotations:
+      summary: 'Hay mensajes de WhatsApp o correo esperando envío desde hace más de 15 minutos.'
+      description: 'Revisa que el despachador de notificaciones esté corriendo y que WhatsApp y el SMTP respondan.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijormensajesencola'
+
+- name: vijor-infraestructura
+  rules:
+  - alert: VijorDiscoCasiLleno
+    expr: node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes < 0.15
+    for: 5m
+    labels:
+      severity: '{{ if lt $value 0.07 }}critical{{ else }}warning{{ end }}'
+    annotations:
+      summary: 'Queda poco espacio en el disco {{ $labels.mountpoint }}.'
+      description: 'Revisa docker system df y el tamaño de los logs y respaldos locales; nunca borres volúmenes.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijordiscocasilleno'
+  - alert: VijorMemoriaBaja
+    expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+    for: 5m
+    labels:
+      severity: '{{ if lt $value 0.05 }}critical{{ else }}warning{{ end }}'
+    annotations:
+      summary: 'Queda poca memoria libre en el servidor.'
+      description: 'Revisa con docker stats qué contenedor creció y detén primero obs, luego tecnico y portal si hace falta.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijormemoriabaja'
+  - alert: VijorCertificadoPorVencer
+    expr: monitor_cert_days_remaining < 14
+    for: 1h
+    labels:
+      severity: warning
+      service: edge
+    annotations:
+      summary: 'El certificado de {{ $labels.monitor_name }} vence en menos de 14 días.'
+      description: 'Revisa en los logs del borde (edge) por qué Caddy no pudo renovar el certificado y que el puerto 80 esté abierto.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijorcertificadoporvencer'
+
+- name: vijor-respaldos
+  rules:
+  - alert: VijorRespaldoAtrasado
+    expr: time() - vijor_backup_last_success_timestamp_seconds{kind="set"} > 26 * 3600
+    for: 10m
+    labels:
+      severity: critical
+      service: ops
+    annotations:
+      summary: 'No hay un respaldo completo de las últimas 26 horas.'
+      description: 'Revisa los logs del contenedor ops, el espacio libre y el acceso al almacenamiento de respaldos.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijorrespaldoatrasado'
+  - alert: VijorSimulacroAtrasado
+    expr: time() - vijor_backup_drill_last_success_timestamp_seconds > 35 * 86400
+    for: 1h
+    labels:
+      severity: warning
+      service: ops
+    annotations:
+      summary: 'La prueba mensual de restauración no se completó en los últimos 35 días.'
+      description: 'Lee el último informe del simulacro junto al respaldo y córrelo a mano con ops drill.'
+      runbook_url: 'RUNBOOK_BASE_URL/incident.md#vijorsimulacroatrasado'

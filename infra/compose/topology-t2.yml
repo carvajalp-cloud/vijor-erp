@@ -1,0 +1,27 @@
+# Topology T2 (D1, D5, critique B5): the host Caddy stays the TLS front and proxies the new hostnames to the edge
+# on 127.0.0.1:8088 (CADDY_MODE=behind_host). No edge aliases; every component that fetches https://*.<apex>
+# (Auth.js discovery of erp/portal/tecnico, clientes' Keycloak admin client, web) reaches the host Caddy through
+# host-gateway. The host firewall must let the Docker bridges reach the host on 443 (deploy.md).
+x-public-hosts: &public_hosts
+  extra_hosts:
+    - "${APEX:?set APEX}:host-gateway"
+    - "id.${APEX}:host-gateway"
+    - "erp.${APEX}:host-gateway"
+    - "portal.${APEX}:host-gateway"
+    - "tecnico.${APEX}:host-gateway"
+    - "api.${APEX}:host-gateway"
+
+services:
+  edge:
+    # T2 is fixed by the topology, not by the env file: behind_host mode, plain http on container port 8088,
+    # published on loopback only for the host Caddy (R7). EDGE_HTTP(S)_PUBLISH and CADDY_MODE of the env file
+    # are ignored here.
+    ports: !override
+      - "127.0.0.1:8088:8088"
+    environment:
+      CADDY_MODE: behind_host
+  erp: *public_hosts
+  portal: *public_hosts
+  tecnico: *public_hosts
+  web: *public_hosts
+  clientes: *public_hosts

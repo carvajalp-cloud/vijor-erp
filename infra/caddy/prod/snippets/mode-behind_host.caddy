@@ -1,0 +1,11 @@
+# Global options for CADDY_MODE=behind_host (T2): the host Caddy terminates TLS and proxies every Vijor hostname
+# to 127.0.0.1:8088 (published as 127.0.0.1:8088:8088). Its connections reach the container from the Docker bridge
+# gateway of the pinned edge subnet, so the private ranges are trusted for X-Forwarded-For (critique M4); only the
+# host can reach the loopback-published port, and the other private sources are our own containers.
+auto_https off
+http_port 8088
+servers {
+	trusted_proxies static private_ranges
+	client_ip_headers X-Forwarded-For
+	protocols h1 h2
+}

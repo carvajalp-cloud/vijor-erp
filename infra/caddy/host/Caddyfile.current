@@ -1,0 +1,14 @@
+# Vijor Networks — 1 sitio + redirects (limpieza de VilmIA, 2026-11-05).
+# vijornetworks.com es el sitio; todo lo demás llega aquí con 301.
+# Sin on_demand_tls: ya no hay dominios de tenants. Certificados en /var/lib/caddy (se conservan).
+vijornetworks.com {
+    encode zstd gzip
+    root * /var/www/vijornetworks-holding
+    file_server
+}
+www.vijornetworks.com, vilmia.com, www.vilmia.com, app.vilmia.com, api.vilmia.com, lajavrac.com, www.lajavrac.com {
+    redir https://vijornetworks.com/ permanent
+}
+http:// {
+    redir https://{host}{uri} permanent
+}

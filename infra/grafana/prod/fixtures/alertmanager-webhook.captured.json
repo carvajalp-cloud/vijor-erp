@@ -1,0 +1,45 @@
+{
+  "receiver": "notificaciones",
+  "status": "firing",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "VijorServicioCaido",
+        "instance": "mesa:3000",
+        "job": "vijor-services",
+        "service": "mesa",
+        "severity": "critical"
+      },
+      "annotations": {
+        "description": "Prometheus no puede leer /metrics de mesa: revisa primero el estado del contenedor y sus últimos logs.",
+        "runbook_url": "https://example.com/runbooks/incident.md#vijorserviciocaido",
+        "summary": "El servicio mesa no responde."
+      },
+      "startsAt": "2026-11-08T11:21:40.693523332Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "",
+      "fingerprint": "2ec21d6190467a4b"
+    }
+  ],
+  "groupLabels": {
+    "alertname": "VijorServicioCaido",
+    "service": "mesa"
+  },
+  "commonLabels": {
+    "alertname": "VijorServicioCaido",
+    "instance": "mesa:3000",
+    "job": "vijor-services",
+    "service": "mesa",
+    "severity": "critical"
+  },
+  "commonAnnotations": {
+    "description": "Prometheus no puede leer /metrics de mesa: revisa primero el estado del contenedor y sus últimos logs.",
+    "runbook_url": "https://example.com/runbooks/incident.md#vijorserviciocaido",
+    "summary": "El servicio mesa no responde."
+  },
+  "externalURL": "http://744a2f808eb7:9093",
+  "version": "4",
+  "groupKey": "{}/{}:{alertname=\"VijorServicioCaido\", service=\"mesa\"}",
+  "truncatedAlerts": 0
+}

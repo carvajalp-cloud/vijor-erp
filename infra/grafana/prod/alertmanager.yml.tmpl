@@ -1,0 +1,68 @@
+# Alertmanager template (CONTRACT §10.2, F5). Rendered by the one-shot `obs-config` (`ops render-obs`, alias
+# `render-alertmanager`) into the obs-config volume; every placeholder below must be set or the render fails
+# (no other dollar-brace sequence may appear in this file, comments included). Secrets are never
+# inlined: Alertmanager reads them from the compose secrets mounted under /run/secrets.
+#   ALERT_EMAIL_TO, ALERT_EMAIL_FROM   fallback e-mail recipient and sender (go-live O7)
+#   ALERT_SMTP_SMARTHOST               SMTP relay host:port (587, STARTTLS)
+#   ALERT_SMTP_USER                    SMTP user; password in /run/secrets/alert_smtp_password
+#   webhook Bearer secret              /run/secrets/ops_alert_webhook_secret (= notificaciones OPS_ALERT_WEBHOOK_SECRET)
+global:
+  resolve_timeout: 5m
+  smtp_smarthost: '${ALERT_SMTP_SMARTHOST}'
+  smtp_from: '${ALERT_EMAIL_FROM}'
+  smtp_auth_username: '${ALERT_SMTP_USER}'
+  smtp_auth_password_file: /run/secrets/alert_smtp_password
+  smtp_require_tls: true
+
+route:
+  receiver: notificaciones
+  group_by: [alertname, service]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    # Critical alerts also go straight to e-mail (fallback when notificaciones itself is down) …
+    - receiver: email-fallback
+      matchers: ['severity="critical"']
+      continue: true
+    # … and every alert (critical included) goes to notificaciones → WhatsApp + e-mail (NOTIF_INTERNAL_*).
+    - receiver: notificaciones
+
+inhibit_rules:
+  # A warning is muted while the same alert of the same service is critical (A13/A14 template their severity).
+  - source_matchers: ['severity="critical"']
+    target_matchers: ['severity="warning"']
+    equal: [alertname, service]
+  # While a service is down, every other alert of that service is muted.
+  - source_matchers: ['alertname="VijorServicioCaido"']
+    target_matchers: ['alertname!="VijorServicioCaido"']
+    equal: [service]
+
+receivers:
+  - name: notificaciones
+    webhook_configs:
+      - url: http://notificaciones:3000/api/v1/ops/alerts
+        send_resolved: true
+        max_alerts: 20
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /run/secrets/ops_alert_webhook_secret
+
+  - name: email-fallback
+    email_configs:
+      - to: '${ALERT_EMAIL_TO}'
+        send_resolved: true
+        headers:
+          Subject: '[Vijor] {{ if eq .Status "firing" }}Alerta crítica{{ else }}Resuelta{{ end }}: {{ .CommonAnnotations.summary }}{{ if not .CommonAnnotations.summary }}{{ .CommonLabels.alertname }}{{ end }}'
+        text: |-
+          Hola:
+
+          {{ if eq .Status "firing" }}Se activó una alerta crítica de operación. Este correo llega directo desde el monitoreo por si notificaciones no responde.{{ else }}Se resolvió la alerta crítica de operación.{{ end }}
+          {{ range .Alerts }}
+          Qué pasa: {{ .Annotations.summary }}
+          {{ if .Annotations.description }}Detalle: {{ .Annotations.description }}
+          {{ end }}Empezó: {{ .StartsAt.Format "2006-01-02 15:04 MST" }}
+          {{ if .Annotations.runbook_url }}Qué hacer: {{ .Annotations.runbook_url }}
+          {{ end }}{{ end }}
+          Este aviso lo envía el monitoreo de Vijor Networks.

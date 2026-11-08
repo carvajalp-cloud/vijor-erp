@@ -1,0 +1,1064 @@
+{
+  "version": "1.23.16",
+  "notificationList": [],
+  "monitorList": [
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 1,
+      "name": "Sitio web",
+      "description": "Sitio público (apex).",
+      "url": "https://{APEX}/",
+      "expiryNotification": true,
+      "tags": [
+        {
+          "name": "publico",
+          "value": "",
+          "color": "#16a34a"
+        },
+        {
+          "name": "componente",
+          "value": "web",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 2,
+      "name": "ERP",
+      "description": "Inicio de sesión del ERP.",
+      "url": "https://erp.{APEX}/login",
+      "expiryNotification": true,
+      "tags": [
+        {
+          "name": "publico",
+          "value": "",
+          "color": "#16a34a"
+        },
+        {
+          "name": "componente",
+          "value": "erp",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 3,
+      "name": "Portal de clientes",
+      "description": "Inicio de sesión del portal de clientes.",
+      "url": "https://portal.{APEX}/login",
+      "expiryNotification": true,
+      "tags": [
+        {
+          "name": "publico",
+          "value": "",
+          "color": "#16a34a"
+        },
+        {
+          "name": "componente",
+          "value": "portal",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 4,
+      "name": "App de técnicos",
+      "description": "Inicio de sesión de la app de técnicos.",
+      "url": "https://tecnico.{APEX}/login",
+      "expiryNotification": true,
+      "tags": [
+        {
+          "name": "publico",
+          "value": "",
+          "color": "#16a34a"
+        },
+        {
+          "name": "componente",
+          "value": "tecnico",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 5,
+      "name": "Inicio de sesión",
+      "description": "Keycloak (realm vijor).",
+      "url": "https://id.{APEX}/realms/vijor/.well-known/openid-configuration",
+      "expiryNotification": true,
+      "tags": [
+        {
+          "name": "publico",
+          "value": "",
+          "color": "#16a34a"
+        },
+        {
+          "name": "componente",
+          "value": "keycloak",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 6,
+      "name": "Integraciones",
+      "description": "Host de webhooks (api).",
+      "url": "https://api.{APEX}/healthz",
+      "expiryNotification": true,
+      "tags": [
+        {
+          "name": "publico",
+          "value": "",
+          "color": "#16a34a"
+        },
+        {
+          "name": "componente",
+          "value": "edge",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 7,
+      "name": "Servicio catalogo (interno)",
+      "description": "Salud de catalogo (/health/ready).",
+      "url": "http://catalogo:3000/health/ready",
+      "expiryNotification": false,
+      "tags": [
+        {
+          "name": "interno",
+          "value": "",
+          "color": "#6b7280"
+        },
+        {
+          "name": "componente",
+          "value": "catalogo",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 8,
+      "name": "Servicio ventas (interno)",
+      "description": "Salud de ventas (/health/ready).",
+      "url": "http://ventas:3000/health/ready",
+      "expiryNotification": false,
+      "tags": [
+        {
+          "name": "interno",
+          "value": "",
+          "color": "#6b7280"
+        },
+        {
+          "name": "componente",
+          "value": "ventas",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 9,
+      "name": "Servicio clientes (interno)",
+      "description": "Salud de clientes (/health/ready).",
+      "url": "http://clientes:3000/health/ready",
+      "expiryNotification": false,
+      "tags": [
+        {
+          "name": "interno",
+          "value": "",
+          "color": "#6b7280"
+        },
+        {
+          "name": "componente",
+          "value": "clientes",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 10,
+      "name": "Servicio mesa (interno)",
+      "description": "Salud de mesa (/health/ready).",
+      "url": "http://mesa:3000/health/ready",
+      "expiryNotification": false,
+      "tags": [
+        {
+          "name": "interno",
+          "value": "",
+          "color": "#6b7280"
+        },
+        {
+          "name": "componente",
+          "value": "mesa",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 11,
+      "name": "Servicio monitoreo (interno)",
+      "description": "Salud de monitoreo (/health/ready).",
+      "url": "http://monitoreo:3000/health/ready",
+      "expiryNotification": false,
+      "tags": [
+        {
+          "name": "interno",
+          "value": "",
+          "color": "#6b7280"
+        },
+        {
+          "name": "componente",
+          "value": "monitoreo",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 12,
+      "name": "Servicio notificaciones (interno)",
+      "description": "Salud de notificaciones (/health/ready).",
+      "url": "http://notificaciones:3000/health/ready",
+      "expiryNotification": false,
+      "tags": [
+        {
+          "name": "interno",
+          "value": "",
+          "color": "#6b7280"
+        },
+        {
+          "name": "componente",
+          "value": "notificaciones",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 13,
+      "name": "Servicio facturacion (interno)",
+      "description": "Salud de facturacion (/health/ready).",
+      "url": "http://facturacion:3000/health/ready",
+      "expiryNotification": false,
+      "tags": [
+        {
+          "name": "interno",
+          "value": "",
+          "color": "#6b7280"
+        },
+        {
+          "name": "componente",
+          "value": "facturacion",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 14,
+      "name": "Servicio contabilidad (interno)",
+      "description": "Salud de contabilidad (/health/ready).",
+      "url": "http://contabilidad:3000/health/ready",
+      "expiryNotification": false,
+      "tags": [
+        {
+          "name": "interno",
+          "value": "",
+          "color": "#6b7280"
+        },
+        {
+          "name": "componente",
+          "value": "contabilidad",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 15,
+      "name": "Servicio mercadeo (interno)",
+      "description": "Salud de mercadeo (/health/ready).",
+      "url": "http://mercadeo:3000/health/ready",
+      "expiryNotification": false,
+      "tags": [
+        {
+          "name": "interno",
+          "value": "",
+          "color": "#6b7280"
+        },
+        {
+          "name": "componente",
+          "value": "mercadeo",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 16,
+      "name": "Servicio reportes (interno)",
+      "description": "Salud de reportes (/health/ready).",
+      "url": "http://reportes:3000/health/ready",
+      "expiryNotification": false,
+      "tags": [
+        {
+          "name": "interno",
+          "value": "",
+          "color": "#6b7280"
+        },
+        {
+          "name": "componente",
+          "value": "reportes",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 17,
+      "name": "Sitio web (interno)",
+      "description": "apps/web dentro de la red.",
+      "url": "http://web:3100/robots.txt",
+      "expiryNotification": false,
+      "tags": [
+        {
+          "name": "interno",
+          "value": "",
+          "color": "#6b7280"
+        },
+        {
+          "name": "componente",
+          "value": "web",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 18,
+      "name": "ERP (interno)",
+      "description": "apps/erp dentro de la red.",
+      "url": "http://erp:3101/login",
+      "expiryNotification": false,
+      "tags": [
+        {
+          "name": "interno",
+          "value": "",
+          "color": "#6b7280"
+        },
+        {
+          "name": "componente",
+          "value": "erp",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 19,
+      "name": "Portal de clientes (interno)",
+      "description": "apps/portal dentro de la red.",
+      "url": "http://portal:3102/login",
+      "expiryNotification": false,
+      "tags": [
+        {
+          "name": "interno",
+          "value": "",
+          "color": "#6b7280"
+        },
+        {
+          "name": "componente",
+          "value": "portal",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 20,
+      "name": "App de técnicos (interno)",
+      "description": "apps/tecnico dentro de la red.",
+      "url": "http://tecnico:3103/login",
+      "expiryNotification": false,
+      "tags": [
+        {
+          "name": "interno",
+          "value": "",
+          "color": "#6b7280"
+        },
+        {
+          "name": "componente",
+          "value": "tecnico",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 21,
+      "name": "Gotenberg (interno)",
+      "description": "Generador de PDF.",
+      "url": "http://gotenberg:3000/health",
+      "expiryNotification": false,
+      "tags": [
+        {
+          "name": "interno",
+          "value": "",
+          "color": "#6b7280"
+        },
+        {
+          "name": "componente",
+          "value": "gotenberg",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 22,
+      "name": "Respaldos ops (interno)",
+      "description": "Daemon de respaldos y simulacros.",
+      "url": "http://ops:9105/healthz",
+      "expiryNotification": false,
+      "tags": [
+        {
+          "name": "interno",
+          "value": "",
+          "color": "#6b7280"
+        },
+        {
+          "name": "componente",
+          "value": "ops",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "method": "GET",
+      "body": null,
+      "headers": null,
+      "interval": 60,
+      "retryInterval": 60,
+      "resendInterval": 0,
+      "maxretries": 2,
+      "timeout": 48,
+      "active": true,
+      "upsideDown": false,
+      "ignoreTls": false,
+      "maxredirects": 10,
+      "accepted_statuscodes": [
+        "200-299"
+      ],
+      "notificationIDList": {},
+      "keyword": null,
+      "invertKeyword": false,
+      "authMethod": null,
+      "basic_auth_user": null,
+      "basic_auth_pass": null,
+      "packetSize": 56,
+      "dns_resolve_type": "A",
+      "dns_resolve_server": "1.1.1.1",
+      "proxyId": null,
+      "httpBodyEncoding": "json",
+      "id": 23,
+      "name": "Keycloak (interno)",
+      "description": "Salud de Keycloak (puerto de gestión).",
+      "url": "http://keycloak:9000/health/ready",
+      "expiryNotification": false,
+      "tags": [
+        {
+          "name": "interno",
+          "value": "",
+          "color": "#6b7280"
+        },
+        {
+          "name": "componente",
+          "value": "keycloak",
+          "color": "#2563eb"
+        }
+      ]
+    }
+  ]
+}

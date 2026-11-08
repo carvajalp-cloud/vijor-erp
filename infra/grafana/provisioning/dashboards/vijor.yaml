@@ -1,0 +1,17 @@
+# Dashboard provider (CONTRACT §10.3): the four JSON files of infra/grafana/dashboards, mounted read-only at
+# /etc/grafana/dashboards by infra/compose/stack.yml (profile obs), folder "Vijor". Edits in the UI are not kept:
+# change the JSON in the repo (and keep `ops dashboards-check infra/grafana/dashboards` at 0 findings).
+apiVersion: 1
+
+providers:
+  - name: vijor
+    orgId: 1
+    folder: Vijor
+    folderUid: vijor
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /etc/grafana/dashboards
+      foldersFromFilesStructure: false

@@ -1,0 +1,8 @@
+# Global options for CADDY_MODE=internal (rehearsal only): certificates from Caddy's local CA. A non-root Caddy
+# cannot install its root into a trust store, hence skip_install_trust (critique m3). Ports 80/443 inside the
+# container, published on 127.0.0.1:18080 / 127.0.0.1:18443.
+local_certs
+skip_install_trust
+servers {
+	protocols h1 h2
+}

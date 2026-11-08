@@ -1,0 +1,7 @@
+# Build context = infra/caddy (CONTRACT §6.4, critique B2). Only Dockerfile, entrypoint.sh and prod/ are needed.
+host/
+README.md
+Caddyfile.dev
+legacy-redirects.csv
+**/.env
+**/.env.*

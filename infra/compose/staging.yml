@@ -1,0 +1,77 @@
+# Staging overlay (CONTRACT §7.1, §7.3 column S: host 2 vCPU / 8 GB, observability not started — D24).
+# Used only through infra/compose/vijor.sh staging … (adds topology-<t>.yml from TOPOLOGY in .env.staging).
+# Edge ports come from the topology overlay (EDGE_HTTP_PUBLISH / EDGE_HTTPS_PUBLISH).
+name: vijor-staging
+
+x-lim-svc: &lim_svc            # catalogo, ventas, clientes, monitoreo, notificaciones, contabilidad, mercadeo
+  deploy: { resources: { limits: { memory: 256M, cpus: "0.25" } } }
+x-lim-svc-heavy: &lim_svc_heavy   # mesa, facturacion, reportes
+  deploy: { resources: { limits: { memory: 288M, cpus: "0.5" } } }
+x-lim-app: &lim_app            # web, erp, portal, tecnico
+  deploy: { resources: { limits: { memory: 320M, cpus: "0.5" } } }
+
+services:
+  postgres:
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf", "-c", "shared_buffers=${PG_SHARED_BUFFERS:-192MB}"]
+    deploy: { resources: { limits: { memory: 768M, cpus: "1" } } }
+  keycloak:
+    deploy: { resources: { limits: { memory: 768M, cpus: "0.75" } } }
+  nats:
+    environment:
+      NATS_MAX_FILE_STORE: ${NATS_MAX_FILE_STORE:-4GB}
+    deploy: { resources: { limits: { memory: 192M, cpus: "0.25" } } }
+  nats-init:
+    environment:
+      STREAM_MAX_BYTES: ${STREAM_MAX_BYTES:-256MB}
+    deploy: { resources: { limits: { memory: 64M, cpus: "0.25" } } }
+  redis:
+    deploy: { resources: { limits: { memory: 128M, cpus: "0.25" } } }
+  garage:
+    deploy: { resources: { limits: { memory: 192M, cpus: "0.25" } } }
+  garage-init:
+    deploy: { resources: { limits: { memory: 128M, cpus: "0.25" } } }
+  gotenberg:
+    deploy: { resources: { limits: { memory: 512M, cpus: "0.5" } } }
+
+  catalogo: *lim_svc
+  ventas: *lim_svc
+  clientes: *lim_svc
+  monitoreo: *lim_svc
+  notificaciones: *lim_svc
+  contabilidad: *lim_svc
+  mercadeo: *lim_svc
+  mesa: *lim_svc_heavy
+  facturacion: *lim_svc_heavy
+  reportes: *lim_svc_heavy
+
+  web: *lim_app
+  erp: *lim_app
+  portal: *lim_app
+  tecnico: *lim_app
+
+  edge:
+    deploy: { resources: { limits: { memory: 96M, cpus: "0.25" } } }
+  ops:
+    deploy: { resources: { limits: { memory: 384M, cpus: "0.25" } } }
+
+  # profile obs is not started on staging (sizing, D24); limits kept so the rendered config stays policy-clean.
+  obs-config:
+    deploy: { resources: { limits: { memory: 256M, cpus: "0.25" } } }
+  prometheus:
+    deploy: { resources: { limits: { memory: 768M, cpus: "0.5" } } }
+  alertmanager:
+    deploy: { resources: { limits: { memory: 64M, cpus: "0.25" } } }
+  loki:
+    deploy: { resources: { limits: { memory: 512M, cpus: "0.5" } } }
+  tempo:
+    deploy: { resources: { limits: { memory: 384M, cpus: "0.5" } } }
+  otel-collector:
+    deploy: { resources: { limits: { memory: 256M, cpus: "0.25" } } }
+  grafana:
+    deploy: { resources: { limits: { memory: 256M, cpus: "0.25" } } }
+  node-exporter:
+    deploy: { resources: { limits: { memory: 64M, cpus: "0.25" } } }
+  nats-exporter:
+    deploy: { resources: { limits: { memory: 64M, cpus: "0.25" } } }
+  uptime-kuma:
+    deploy: { resources: { limits: { memory: 256M, cpus: "0.25" } } }

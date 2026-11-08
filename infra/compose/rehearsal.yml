@@ -1,0 +1,90 @@
+# Rehearsal overlay (D32, CONTRACT §7.1, §20 step 6): the production images and overlays on the dev server,
+# isolated project vijor-rehearsal, loopback ports only (127.0.0.1:18080 / 18443 through topology-t1.yml and
+# .env.rehearsal), tmpfs-backed data (no named volume: `down` leaves nothing), column R limits.
+# Only the subset postgres, nats, nats-init, redis, catalogo (×2), ventas, web, edge is ever started, by
+# infra/compose/rehearsal.sh; ops runs only as a one-shot `run --rm` for the restore-replace check.
+# REHEARSAL_DIR (mode 700, under /tmp) holds the throwaway age key, the backup target and dummy secret files.
+name: vijor-rehearsal
+
+x-rehearsal-auth: &rehearsal_auth
+  # no Keycloak in the rehearsal; the kit requires both with auth on (critique m4)
+  KEYCLOAK_ISSUER: http://keycloak.invalid/realms/vijor
+  KEYCLOAK_JWKS_URL: http://keycloak.invalid/realms/vijor/protocol/openid-connect/certs
+
+services:
+  postgres:
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf", "-c", "shared_buffers=${PG_SHARED_BUFFERS:-64MB}"]
+    volumes: !override
+      - ../postgres/init:/docker-entrypoint-initdb.d:ro
+      - ../postgres/prod/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+    tmpfs: ["/var/lib/postgresql/data:mode=0700,size=192m"]
+    shm_size: 64m
+    deploy: { resources: { limits: { memory: 256M, cpus: "0.5" } } }
+  nats:
+    volumes: !override
+      - ../nats/nats.prod.conf:/etc/nats/nats.prod.conf:ro
+    tmpfs: ["/tmp", "/data:size=64m"]
+    environment:
+      NATS_MAX_FILE_STORE: ${NATS_MAX_FILE_STORE:-1GB}
+    deploy: { resources: { limits: { memory: 128M, cpus: "0.25" } } }
+  nats-init:
+    environment:
+      STREAM_MAX_BYTES: ${STREAM_MAX_BYTES:-64MB}
+    deploy: { resources: { limits: { memory: 64M, cpus: "0.25" } } }
+  redis:
+    volumes: !reset []
+    tmpfs: ["/tmp", "/data:size=32m"]
+    deploy: { resources: { limits: { memory: 64M, cpus: "0.25" } } }
+
+  catalogo:
+    depends_on: !reset {}          # the script starts the infra itself; no Garage volume gets created
+    environment:
+      <<: *rehearsal_auth
+    deploy: { resources: { limits: { memory: 192M, cpus: "0.25" } } }
+  ventas:
+    depends_on: !reset {}          # no garage-init / gotenberg in the rehearsal (and no volume of them)
+    environment:
+      <<: *rehearsal_auth
+      # Cloudflare's documented always-pass test secret (ventas refuses to boot without one outside dev/test)
+      TURNSTILE_SECRET: 1x0000000000000000000000000000000AA
+    deploy: { resources: { limits: { memory: 192M, cpus: "0.25" } } }
+  web:
+    deploy: { resources: { limits: { memory: 256M, cpus: "0.5" } } }
+
+  edge:
+    volumes: !reset []
+    # critique m3: certificates and config on tmpfs (non-root Caddy, CADDY_MODE=internal + skip_install_trust)
+    # owned by the image user 10001 so read_only: true works (edge runtime interface)
+    tmpfs: ["/tmp", "/data:uid=10001,gid=10001,mode=0700,size=16m", "/config:uid=10001,gid=10001,mode=0700,size=4m"]
+    deploy: { resources: { limits: { memory: 64M, cpus: "0.25" } } }
+
+  ops:
+    # one-shot only (rehearsal.sh runs it with --user of the caller); local target under REHEARSAL_DIR
+    volumes: !override
+      - ${REHEARSAL_DIR:?set REHEARSAL_DIR}:${REHEARSAL_DIR}
+    # rehearsal.sh runs ops with --user of the caller: the scratch tmpfs must be writable for that uid
+    tmpfs: ["/tmp", "/work:mode=1777"]
+    secrets: !reset []
+    depends_on: !reset {}          # no garage in the rehearsal (and no volume of it gets created)
+    environment:
+      BACKUP_TARGET: local
+      BACKUP_LOCAL_DIR: ${REHEARSAL_DIR}/target
+      BACKUP_AGE_IDENTITY_FILE: ${REHEARSAL_DIR}/key
+      OPS_WORK_DIR: /work
+    deploy: { resources: { limits: { memory: 256M, cpus: "0.25" } } }
+
+  # never started in the rehearsal; small limits keep `config` meaningful
+  keycloak:
+    deploy: { resources: { limits: { memory: 64M, cpus: "0.25" } } }
+  gotenberg:
+    deploy: { resources: { limits: { memory: 64M, cpus: "0.25" } } }
+
+secrets:
+  backup_age_identity:
+    file: ${REHEARSAL_DIR}/key
+  ops_alert_webhook_secret:
+    file: ${REHEARSAL_DIR}/dummy-secret
+  kuma_metrics_key:
+    file: ${REHEARSAL_DIR}/dummy-secret
+  alert_smtp_password:
+    file: ${REHEARSAL_DIR}/dummy-secret

@@ -1,0 +1,8 @@
+# Global options for CADDY_MODE=tls (T1): the container owns ports 80/443 (unprivileged-port sysctl, uid 10001)
+# and obtains certificates from Let's Encrypt (HTTP-01; DNS-01 only when the image was built with CADDY_DNS_MODULE —
+# then add `acme_dns <provider> {$CADDY_DNS_API_TOKEN}` here, see infra/caddy/README.md). Imported inside the
+# global options block of prod/Caddyfile; never imported elsewhere.
+email {$ACME_EMAIL}
+servers {
+	protocols h1 h2
+}

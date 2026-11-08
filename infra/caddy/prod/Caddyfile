@@ -1,0 +1,236 @@
+# vijor/edge — production edge (CONTRACT §8, ADR-0015). Files only in Phase 7: never installed on the dev server.
+# One file, three modes chosen by CADDY_MODE (the image entrypoint derives SITE_SCHEME and refuses anything else):
+#   tls          T1: the container owns 80/443 (ACME, e-mail ACME_EMAIL)            SITE_SCHEME=https://
+#   behind_host  T2: the host Caddy terminates TLS and proxies to 127.0.0.1:8088     SITE_SCHEME=http://
+#   internal     rehearsal: local CA, 127.0.0.1:18080/18443                         SITE_SCHEME=https://
+# Env: CADDY_MODE, APEX, ADMIN_ALLOW_CIDRS (space- or comma-separated; empty = nobody), ACME_EMAIL (tls only),
+# TECNICO_MAX_BODY (default 12MB). Validate: see infra/caddy/README.md.
+# Rule D11: no service route on any app host; the only public service paths are the webhooks on api.{$APEX}.
+{
+	admin off
+	grace_period 10s
+	import snippets/mode-{$CADDY_MODE}.caddy
+}
+
+import snippets/common.caddy
+import snippets/security.caddy
+import snippets/ratelimit.caddy
+import snippets/allowlist.caddy
+import snippets/legacy-redirects.caddy
+
+# Internal health listener (image HEALTHCHECK); never published.
+http://:8081 {
+	respond /healthz "ok" 200
+	respond 404
+}
+
+# Public site (apps/web).
+{$SITE_SCHEME}{$APEX} {
+	import access_log
+	import security_headers DENY "camera=(), microphone=(), geolocation=(), payment=()"
+	import error_pages DENY "camera=(), microphone=(), geolocation=(), payment=()"
+	import csp_web
+	encode zstd gzip
+	route {
+		import block_internal
+		import no_service_routes
+		import legacy_redirects
+		import rl_forms apex
+		import rl_general apex 600
+		request_body /api/* {
+			max_size 64KB
+		}
+		reverse_proxy web:3100 {
+			lb_try_duration 5s
+		}
+	}
+}
+
+# www.{$APEX} is not served by default: www.vijornetworks.com stays on the old host (its 301 lands on the apex).
+# If the owner moves www (staging, or T1 later), uncomment:
+# {$SITE_SCHEME}www.{$APEX} {
+# 	import access_log
+# 	redir https://{$APEX}{uri} permanent
+# }
+
+# ERP (staff).
+{$SITE_SCHEME}erp.{$APEX} {
+	import access_log
+	import security_headers DENY "camera=(), microphone=(), geolocation=(), payment=()"
+	import error_pages DENY "camera=(), microphone=(), geolocation=(), payment=()"
+	import csp_app
+	encode zstd gzip
+	route {
+		import block_internal
+		import no_service_routes
+		import rl_auth erp
+		import rl_general erp 1200
+		request_body {
+			max_size 10MB
+		}
+		reverse_proxy erp:3101 {
+			lb_try_duration 5s
+		}
+	}
+}
+
+# Customer portal (BFF, ADR-0013).
+{$SITE_SCHEME}portal.{$APEX} {
+	import access_log
+	import security_headers DENY "camera=(), microphone=(), geolocation=(), payment=()"
+	import error_pages DENY "camera=(), microphone=(), geolocation=(), payment=()"
+	import csp_app
+	encode zstd gzip
+	route {
+		import block_internal
+		import no_service_routes
+		import rl_auth portal
+		import rl_general portal 1200
+		request_body {
+			max_size 10MB
+		}
+		reverse_proxy portal:3102 {
+			lb_try_duration 5s
+		}
+	}
+}
+
+# Technician PWA (camera and location for visit photos and check-in).
+{$SITE_SCHEME}tecnico.{$APEX} {
+	import access_log
+	import security_headers DENY "camera=(self), microphone=(), geolocation=(self), payment=()"
+	import error_pages DENY "camera=(self), microphone=(), geolocation=(self), payment=()"
+	import csp_tecnico
+	encode zstd gzip
+	route {
+		import block_internal
+		import no_service_routes
+		import rl_auth tecnico
+		import rl_general tecnico 1200
+		request_body {
+			max_size {$TECNICO_MAX_BODY}
+		}
+		reverse_proxy tecnico:3103 {
+			lb_try_duration 5s
+		}
+	}
+}
+
+# Keycloak (realm vijor). The admin console and the master realm only from ADMIN_ALLOW_CIDRS.
+{$SITE_SCHEME}id.{$APEX} {
+	import access_log
+	import security_headers SAMEORIGIN "camera=(), microphone=(), geolocation=(), payment=()"
+	import error_pages SAMEORIGIN "camera=(), microphone=(), geolocation=(), payment=()"
+	import csp_id
+	encode zstd gzip
+	route {
+		import block_internal
+		@kc_admin path /admin /admin/* /realms/master /realms/master/*
+		handle @kc_admin {
+			import admin_only
+			reverse_proxy keycloak:8080
+		}
+		handle {
+			import rl_id_login
+			request_body {
+				max_size 1MB
+			}
+			reverse_proxy keycloak:8080 {
+				lb_try_duration 5s
+			}
+		}
+	}
+}
+
+# Webhooks only (allow-list): WhatsApp, Tactical RMM, payment gateways, PAC. Everything else 404. No CSP (JSON).
+{$SITE_SCHEME}api.{$APEX} {
+	import access_log
+	import security_headers DENY "camera=(), microphone=(), geolocation=(), payment=()"
+	import error_pages DENY "camera=(), microphone=(), geolocation=(), payment=()"
+	route {
+		import block_internal
+		import rl_webhooks
+		@wh_whatsapp {
+			path /notificaciones/v1/webhooks/whatsapp
+			method GET POST
+		}
+		@wh_rmm {
+			path /monitoreo/v1/webhooks/rmm
+			method POST
+		}
+		@wh_pagos {
+			path_regexp pagos ^/facturacion/v1/webhooks/pagos/(tarjeta|ach|yappy)$
+			method GET POST
+		}
+		@wh_pac {
+			path /facturacion/v1/webhooks/pac
+			method POST
+		}
+		handle @wh_whatsapp {
+			request_body {
+				max_size 1MB
+			}
+			rewrite * /api/v1/webhooks/whatsapp?{query}
+			reverse_proxy notificaciones:3000
+		}
+		handle @wh_rmm {
+			request_body {
+				max_size 1MB
+			}
+			rewrite * /api/v1/webhooks/rmm?{query}
+			reverse_proxy monitoreo:3000
+		}
+		handle @wh_pagos {
+			request_body {
+				max_size 1MB
+			}
+			rewrite * /api/v1/webhooks/pagos/{re.pagos.1}?{query}
+			reverse_proxy facturacion:3000
+		}
+		handle @wh_pac {
+			request_body {
+				max_size 5MB
+			}
+			rewrite * /api/v1/webhooks/pac?{query}
+			reverse_proxy facturacion:3000
+		}
+		handle /healthz {
+			respond "ok" 200
+		}
+		handle {
+			respond 404
+		}
+	}
+}
+
+# Grafana: allow-listed IPs only.
+{$SITE_SCHEME}grafana.{$APEX} {
+	import access_log
+	import security_headers DENY "camera=(), microphone=(), geolocation=(), payment=()"
+	import error_pages DENY "camera=(), microphone=(), geolocation=(), payment=()"
+	encode zstd gzip
+	route {
+		import block_internal
+		import admin_only
+		reverse_proxy grafana:3000
+	}
+}
+
+# Uptime Kuma: the public status page is read-only; the rest (admin UI) only from ADMIN_ALLOW_CIDRS.
+{$SITE_SCHEME}status.{$APEX} {
+	import access_log
+	import security_headers DENY "camera=(), microphone=(), geolocation=(), payment=()"
+	import error_pages DENY "camera=(), microphone=(), geolocation=(), payment=()"
+	encode zstd gzip
+	route {
+		import block_internal
+		@kuma_public path /status/vijor /status/vijor/* /api/status-page/* /assets/* /upload/* /icon.svg
+		handle @kuma_public {
+			reverse_proxy uptime-kuma:3001
+		}
+		handle {
+			import admin_only
+			reverse_proxy uptime-kuma:3001
+		}
+	}
+}

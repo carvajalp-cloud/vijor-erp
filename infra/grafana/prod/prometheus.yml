@@ -1,0 +1,77 @@
+# Production/staging Prometheus (profile `obs` of infra/compose/stack.yml; CONTRACT §10.1). Never started on the
+# dev server: validated with one-shot `promtool check config --syntax-only`.
+#
+# Files rendered at deploy time by the one-shot `obs-config` (`ops render-obs`) into the shared volume mounted at
+# /etc/prometheus/obs-config:
+#   rules/vijor.rules.yml        the 25 alert rules (runbook URL and absent-consumer matcher filled in)
+#   targets/vijor-services.json  file_sd list of the deployed services (absent components are not scraped — M11)
+# Credentials are read from compose secrets under /run/secrets (never inlined here).
+global:
+  scrape_interval: 30s
+  scrape_timeout: 10s
+  evaluation_interval: 30s
+  external_labels:
+    stack: vijor
+
+rule_files:
+  - /etc/prometheus/obs-config/rules/*.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  # The ten NestJS services: GET /metrics (kit MetricsRegistry, text format 0.0.4). Label `service` from file_sd.
+  - job_name: vijor-services
+    metrics_path: /metrics
+    file_sd_configs:
+      - files: [/etc/prometheus/obs-config/targets/vijor-services.json]
+        refresh_interval: 1m
+
+  # ops daemon (backups, drills, retention): port 9105, internal network only.
+  - job_name: ops
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["ops:9105"]
+        labels: { service: ops }
+
+  # prometheus-nats-exporter 0.17.3 (-varz -jsz=all): jetstream_stream_*, jetstream_consumer_*.
+  - job_name: nats
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["nats-exporter:7777"]
+        labels: { service: nats }
+
+  # Host: filesystem and memory (A13, A14).
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  # Uptime Kuma 1.23: monitor_status, monitor_cert_days_remaining (A3, A18). Basic auth: any user name, the
+  # password is a Kuma API key (Settings → API Keys), stored in the compose secret `kuma_metrics_key`.
+  - job_name: kuma
+    metrics_path: /metrics
+    basic_auth:
+      username: prometheus
+      password_file: /run/secrets/kuma_metrics_key
+    static_configs:
+      - targets: ["uptime-kuma:3001"]
+
+  - job_name: keycloak
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["keycloak:9000"]
+        labels: { service: keycloak }
+
+  - job_name: otel-collector
+    static_configs:
+      - targets: ["otel-collector:8888"]
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["alertmanager:9093"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

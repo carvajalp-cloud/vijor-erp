@@ -1,0 +1,97 @@
+# Production overlay (CONTRACT §7.1, §7.3 column P: host 4 vCPU / 16 GB, profile obs on — D24).
+# Used only through infra/compose/vijor.sh prod … (adds topology-<t>.yml from TOPOLOGY in .env.production).
+# Total of limits ≈ 12.5 GB. Edge ports come from the topology overlay.
+name: vijor-prod
+
+x-lim-svc: &lim_svc            # catalogo, ventas, clientes, monitoreo, notificaciones, contabilidad, mercadeo
+  deploy: { resources: { limits: { memory: 320M, cpus: "0.5" } } }
+x-lim-svc-heavy: &lim_svc_heavy   # mesa, facturacion, reportes
+  deploy: { resources: { limits: { memory: 384M, cpus: "0.75" } } }
+x-lim-app: &lim_app            # web, erp, portal, tecnico
+  deploy: { resources: { limits: { memory: 384M, cpus: "0.75" } } }
+
+services:
+  postgres:
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf", "-c", "shared_buffers=${PG_SHARED_BUFFERS:-512MB}"]
+    deploy: { resources: { limits: { memory: 1536M, cpus: "1.5" } } }
+  keycloak:
+    environment:
+      # S10: the realm sends password-reset and OTP e-mails through the relay from the first deploy
+      KC_SMTP_HOST: ${KC_SMTP_HOST:?set KC_SMTP_HOST}
+      KC_SMTP_FROM: ${KC_SMTP_FROM:?set KC_SMTP_FROM}
+      KC_SMTP_USER: ${KC_SMTP_USER:?set KC_SMTP_USER}
+      KC_SMTP_PASSWORD: ${KC_SMTP_PASSWORD:?set KC_SMTP_PASSWORD}
+    deploy: { resources: { limits: { memory: 1024M, cpus: "1" } } }
+  nats:
+    environment:
+      NATS_MAX_FILE_STORE: ${NATS_MAX_FILE_STORE:-8GB}
+    deploy: { resources: { limits: { memory: 256M, cpus: "0.5" } } }
+  nats-init:
+    environment:
+      STREAM_MAX_BYTES: ${STREAM_MAX_BYTES:-512MB}
+    deploy: { resources: { limits: { memory: 64M, cpus: "0.25" } } }
+  redis:
+    deploy: { resources: { limits: { memory: 192M, cpus: "0.5" } } }
+  garage:
+    deploy: { resources: { limits: { memory: 256M, cpus: "0.5" } } }
+  garage-init:
+    deploy: { resources: { limits: { memory: 128M, cpus: "0.25" } } }
+  gotenberg:
+    deploy: { resources: { limits: { memory: 768M, cpus: "1" } } }
+
+  catalogo: *lim_svc
+  ventas: *lim_svc
+  clientes: *lim_svc
+  monitoreo: *lim_svc            # absent until RMM_MODE=real (deploy.sh writes ABSENT_COMPONENTS=monitoreo)
+  contabilidad: *lim_svc
+  mercadeo: *lim_svc
+  notificaciones:
+    <<: *lim_svc
+    environment:
+      # B4: notificaciones refuses simulated adapters with ENV_NAME=prod (src/app.module.ts) and carries every alert (F5).
+      WHATSAPP_MODE: ${WHATSAPP_MODE:-real}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:?set WHATSAPP_TOKEN (S9)}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:?set WHATSAPP_PHONE_NUMBER_ID (S9)}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:?set WHATSAPP_APP_SECRET (S9)}
+      EMAIL_MODE: ${EMAIL_MODE:-real}
+      SMTP_URL: ${SMTP_URL:?set SMTP_URL (S10)}
+  mesa: *lim_svc_heavy
+  facturacion: *lim_svc_heavy
+  reportes: *lim_svc_heavy
+
+  web: *lim_app
+  erp: *lim_app
+  portal: *lim_app
+  tecnico: *lim_app
+
+  edge:
+    deploy: { resources: { limits: { memory: 128M, cpus: "0.5" } } }
+  ops:
+    environment:
+      BACKUP_TARGET: ${BACKUP_TARGET:-azure}
+    deploy: { resources: { limits: { memory: 512M, cpus: "0.5" } } }
+
+  # profile obs (≈ 2.6 GB of limits)
+  obs-config:
+    environment:
+      # alertmanager.yml.tmpl needs every variable (render-obs fails on a missing one)
+      ALERT_SMTP_USER: ${ALERT_SMTP_USER:?set ALERT_SMTP_USER (S10)}
+    deploy: { resources: { limits: { memory: 256M, cpus: "0.25" } } }
+  prometheus:
+    deploy: { resources: { limits: { memory: 768M, cpus: "0.5" } } }
+  alertmanager:
+    deploy: { resources: { limits: { memory: 64M, cpus: "0.25" } } }
+  loki:
+    deploy: { resources: { limits: { memory: 512M, cpus: "0.5" } } }
+  tempo:
+    deploy: { resources: { limits: { memory: 384M, cpus: "0.5" } } }
+  otel-collector:
+    deploy: { resources: { limits: { memory: 256M, cpus: "0.5" } } }
+  grafana:
+    deploy: { resources: { limits: { memory: 256M, cpus: "0.5" } } }
+  node-exporter:
+    deploy: { resources: { limits: { memory: 64M, cpus: "0.25" } } }
+  nats-exporter:
+    deploy: { resources: { limits: { memory: 64M, cpus: "0.25" } } }
+  uptime-kuma:
+    deploy: { resources: { limits: { memory: 256M, cpus: "0.5" } } }

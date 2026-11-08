@@ -1,0 +1,12 @@
+from,to,code,source,note
+/legal/privacidad,/privacidad,301,storefront 2026,old storefront legal pages
+/legal/terminos,/terminos,301,storefront 2026,
+/legal/cookies,/cookies,301,storefront 2026,
+/agentes,/,301,storefront 2026,VilmIA marketing page
+/agentes/*,/,301,storefront 2026,
+/plataforma,/,301,storefront 2026,
+/servicios,/soporte-ti,301,guess,common path
+/soporte,/soporte-ti,301,guess,
+/planes,/soporte-ti,301,guess,
+/precios,/soporte-ti,301,guess,
+/index.html,/,301,holding page,

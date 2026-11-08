@@ -1,0 +1,19 @@
+# Consumer-first deploy order (CONTRACT §7.4; merges CLAUDE.md D38 and the Phase 4–6 orders). Read by deploy.sh.
+# Format: <group> <component…>   (# starts a comment). Groups run top to bottom; components left to right.
+# A release that touches only some components keeps this relative order; a release that adds an enum value or a
+# behaviour-changing optional field lists its consumers first in its release note (deploy.md §release notes).
+infra   postgres nats nats-init redis garage garage-init keycloak gotenberg
+1       catalogo                      # no seed here
+2       clientes notificaciones       # consumers first
+3       mesa                          # mesa before ventas (D38)
+4       ventas
+5       facturacion
+6       monitoreo                     # prod refuses RMM_MODE=simulated: deploy.sh skips it with a warning until the RMM is real
+7       reportes                      # ships with the first deploy (no late replay)
+8       contabilidad                  # wait /status lag 0
+9       mercadeo                      # wait /status lag 0; sequences inactive; MARKETING_ENABLED=false
+post    catalogo:republish mesa:extra-visits-republish clientes:republish   # clientes only with --republish-clientes
+apps    erp portal tecnico web        # web last
+edge    edge
+ops     ops
+obs     obs-config prometheus alertmanager loki tempo otel-collector grafana node-exporter nats-exporter uptime-kuma   # prod overlay only, profile obs

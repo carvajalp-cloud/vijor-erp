@@ -1,0 +1,9 @@
+# Admin allow-list (CONTRACT §8.1; owner decision O10). ADMIN_ALLOW_CIDRS = space- or comma-separated CIDRs; the
+# image entrypoint turns an empty list into 192.0.2.255/32 (TEST-NET-1, never a real client), i.e. deny everyone.
+# client_ip (not remote_ip): in behind_host mode the peer is always the Docker bridge gateway, and the real client
+# comes from the host Caddy's X-Forwarded-For (trusted proxies, critique M4); in tls/internal mode both are equal.
+# Denied requests get 404, so the admin surfaces are not even advertised.
+(admin_only) {
+	@admin_denied not client_ip {$ADMIN_ALLOW_CIDRS}
+	respond @admin_denied 404
+}

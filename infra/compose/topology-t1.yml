@@ -1,0 +1,17 @@
+# Topology T1 (D1, D5, critique B5): the containerized edge owns 80/443 of its host and answers every public
+# hostname inside the stack too (network aliases), so https://id.<apex> resolves to the edge with a valid
+# certificate from any container. No extra_hosts anywhere (R18). The rehearsal also uses T1 (loopback ports).
+services:
+  edge:
+    ports:
+      - "${EDGE_HTTP_PUBLISH:?set EDGE_HTTP_PUBLISH (T1: 80:80)}"
+      - "${EDGE_HTTPS_PUBLISH:?set EDGE_HTTPS_PUBLISH (T1: 443:443)}"
+    networks:
+      edge:
+        aliases:
+          - ${APEX:?set APEX}
+          - erp.${APEX}
+          - portal.${APEX}
+          - tecnico.${APEX}
+          - id.${APEX}
+          - api.${APEX}

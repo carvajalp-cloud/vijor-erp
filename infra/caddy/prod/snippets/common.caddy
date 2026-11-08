@@ -1,0 +1,32 @@
+# Snippets shared by every site of prod/Caddyfile (CONTRACT §8.2 "On every host").
+
+# JSON access log to stdout with the client IP; no request bodies (Caddy never logs them) and no credentials.
+(access_log) {
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+				request>headers>Proxy-Authorization delete
+				request>headers>X-Hub-Signature-256 delete
+				resp_headers>Set-Cookie delete
+			}
+		}
+	}
+}
+
+# Never reachable from the internet: metrics, health probes, dev simulators, service routes behind a module prefix.
+(block_internal) {
+	@internal_paths path /metrics /metrics/* /health /health/* /api/v1/dev /api/v1/dev/*
+	respond @internal_paths 404
+	@internal_service path_regexp internal_service ^/api/[^/]+/api/v1(/|$)
+	respond @internal_service 404
+}
+
+# D11 / ADR-0015: no service route on an app host. The apps' own route handlers never start with a module name.
+(no_service_routes) {
+	@service_routes path_regexp service_routes ^/api/(catalogo|ventas|clientes|mesa|monitoreo|notificaciones|facturacion|contabilidad|mercadeo|reportes)(/|$)
+	respond @service_routes 404
+}

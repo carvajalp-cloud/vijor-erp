@@ -1,0 +1,949 @@
+# Vijor ERP — staging/production base stack (CONTRACT §7, D3–D9). Never used alone:
+#   infra/compose/vijor.sh <staging|prod|rehearsal> <compose args…>
+# which runs  docker compose -f stack.yml -f <staging|production|rehearsal>.yml -f topology-<t1|t2>.yml
+#             --env-file .env.<env> [--env-file state/<env>.tags] …
+# This file: every component, environment (secrets as ${VAR:?}), healthchecks, infra-only depends_on,
+# networks (D5), hardening (D9) and logging. No ports, no limits, no project name (overlays), no aliases
+# (topology overlays). Consumer-first start order lives in infra/deploy/order.txt (D8), not in depends_on.
+# Paths are relative to this directory (the project directory is the directory of the first -f file).
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+    labels: "com.docker.compose.service"
+
+# D9: non-root (set per service), read-only root, no capabilities, no privilege escalation, init, pids cap.
+x-hardened: &hardened
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  deploy: { resources: { limits: { pids: 256 } } }   # pids cap (D9); overlays add memory/cpus
+  tmpfs: ["/tmp"]
+  logging: *logging
+
+x-svc-health: &svc_health
+  test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health/ready >/dev/null || exit 1"]
+  interval: 15s
+  timeout: 5s
+  retries: 5
+  start_period: 40s
+
+# Every NestJS service (kit base env, CONTRACT §7.2). The service adds SERVICE_NAME, DATABASE_URL and its own keys.
+x-svc-env: &svc_env
+  PORT: "3000"
+  ENV_NAME: ${ENV_NAME:?set ENV_NAME}
+  TENANT_ID: vijor
+  NATS_URL: nats://nats:4222
+  NATS_USER: ${NATS_USER:?set NATS_USER}
+  NATS_PASSWORD: ${NATS_PASSWORD:?set NATS_PASSWORD}
+  KEYCLOAK_ISSUER: https://id.${APEX:?set APEX}/realms/vijor
+  KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/vijor/protocol/openid-connect/certs
+  AUTH_DISABLED: "false"
+  PORTAL_MFA_ENFORCED: ${PORTAL_MFA_ENFORCED:-false}
+  METRICS_ENABLED: "true"
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+
+x-s3-env: &s3_env
+  S3_ENDPOINT: http://garage:3900
+  S3_REGION: garage
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY}
+
+x-svc: &svc
+  <<: *hardened
+  user: "10001:10001"
+  healthcheck: *svc_health
+  networks: { data: {}, backend: {} }
+  depends_on: &svc_deps
+    postgres: { condition: service_healthy }
+    nats: { condition: service_healthy }
+    nats-init: { condition: service_completed_successfully }
+
+x-svc-redis-deps: &svc_redis_deps
+  <<: *svc_deps
+  redis: { condition: service_healthy }
+
+x-app: &app
+  <<: *hardened
+  user: "10001:10001"
+  networks: { backend: {}, edge: {} }
+
+services:
+  # ── infrastructure ─────────────────────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
+    restart: unless-stopped
+    # R3/R4/R6 exceptions: data writer; the entrypoint switches to the postgres user (needs its capabilities).
+    security_opt: ["no-new-privileges:true"]
+    deploy: { resources: { limits: { pids: 512 } } }   # pids cap (D9); overlays add memory/cpus
+    shm_size: 256m
+    logging: *logging
+    # shared_buffers per overlay (P 512MB, S 192MB, R 64MB) through PG_SHARED_BUFFERS.
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf", "-c", "shared_buffers=${PG_SHARED_BUFFERS:-128MB}"]
+    environment:
+      POSTGRES_USER: ${PG_ADMIN_USER:-vijor_admin}
+      POSTGRES_PASSWORD: ${PG_ADMIN_PASSWORD:?set PG_ADMIN_PASSWORD}
+      POSTGRES_DB: postgres
+      # M10/R16: all 11 role passwords are mandatory — infra/postgres/init falls back to <m>_dev_password otherwise.
+      PG_PASS_CATALOGO: ${PG_PASS_CATALOGO:?set PG_PASS_CATALOGO}
+      PG_PASS_VENTAS: ${PG_PASS_VENTAS:?set PG_PASS_VENTAS}
+      PG_PASS_CLIENTES: ${PG_PASS_CLIENTES:?set PG_PASS_CLIENTES}
+      PG_PASS_MESA: ${PG_PASS_MESA:?set PG_PASS_MESA}
+      PG_PASS_MONITOREO: ${PG_PASS_MONITOREO:?set PG_PASS_MONITOREO}
+      PG_PASS_NOTIFICACIONES: ${PG_PASS_NOTIFICACIONES:?set PG_PASS_NOTIFICACIONES}
+      PG_PASS_FACTURACION: ${PG_PASS_FACTURACION:?set PG_PASS_FACTURACION}
+      PG_PASS_CONTABILIDAD: ${PG_PASS_CONTABILIDAD:?set PG_PASS_CONTABILIDAD}
+      PG_PASS_MERCADEO: ${PG_PASS_MERCADEO:?set PG_PASS_MERCADEO}
+      PG_PASS_REPORTES: ${PG_PASS_REPORTES:?set PG_PASS_REPORTES}
+      PG_PASS_KEYCLOAK: ${PG_PASS_KEYCLOAK:?set PG_PASS_KEYCLOAK}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../postgres/init:/docker-entrypoint-initdb.d:ro
+      - ../postgres/prod/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+    networks: { data: {} }
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_ADMIN_USER:-vijor_admin} -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  nats:
+    image: nats:2.11.17-alpine@sha256:e4bf19f15fd3218814a4e3c9e0064e1334bd8aa20d5984b9f1a0afd084f8cc00
+    <<: *hardened
+    # R6 exception: the official image runs as root; no capabilities, data network only.
+    command: ["nats-server", "--config", "/etc/nats/nats.prod.conf"]
+    environment:
+      NATS_USER: ${NATS_USER:?set NATS_USER}
+      NATS_PASSWORD: ${NATS_PASSWORD:?set NATS_PASSWORD}
+      NATS_MAX_FILE_STORE: ${NATS_MAX_FILE_STORE:-1GB}     # per overlay: P 8GB, S 4GB, R 1GB
+    volumes:
+      - natsdata:/data
+      - ../nats/nats.prod.conf:/etc/nats/nats.prod.conf:ro
+    networks: { data: {} }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  nats-init:
+    # tag 0.20.2 = the digest the dev stack ran on 2026-11-08 (the digest pins)
+    image: natsio/nats-box:0.20.2@sha256:5162fca0f56ebe6f78e612e1ded143ce978e088393476033020e6251358dba6f
+    <<: *hardened
+    restart: "no"
+    entrypoint: ["sh", "/config/init.sh"]
+    environment:
+      HOME: /tmp
+      NATS_URL: nats://nats:4222
+      NATS_USER: ${NATS_USER:?set NATS_USER}
+      NATS_PASSWORD: ${NATS_PASSWORD:?set NATS_PASSWORD}
+      # B7/R15: 11 file streams × STREAM_MAX_BYTES must fit NATS_MAX_FILE_STORE.
+      STREAM_MAX_BYTES: ${STREAM_MAX_BYTES:-64MB}           # per overlay: P 512MB, S 256MB, R 64MB
+    volumes:
+      - ../nats:/config:ro
+    networks: { data: {} }
+    depends_on:
+      nats: { condition: service_healthy }
+
+  redis:
+    image: redis:7.4.12-alpine@sha256:c5d34a98396a4775e223c74e929162c35c5a2182901ba26b50ade939941ce14b
+    restart: unless-stopped
+    init: true
+    read_only: true
+    # R4/R6 exception: the entrypoint chowns /data and drops to the redis user.
+    security_opt: ["no-new-privileges:true"]
+    deploy: { resources: { limits: { pids: 128 } } }   # pids cap (D9); overlays add memory/cpus
+    tmpfs: ["/tmp"]
+    logging: *logging
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD}"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    volumes:
+      - redisdata:/data
+    networks: { data: {} }
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  garage:
+    image: dxflrs/garage:v2.1.0@sha256:4c9b34c113e61358466e83fd6e7d66e6d18657ede14b776eb78a93ee8da7cf6a
+    restart: unless-stopped
+    # R3/R6 exceptions: scratch image, root-owned data dir; no capabilities.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy: { resources: { limits: { pids: 256 } } }   # pids cap (D9); overlays add memory/cpus
+    logging: *logging
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?set GARAGE_RPC_SECRET}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?set GARAGE_ADMIN_TOKEN}
+    volumes:
+      - ../garage/garage.toml:/etc/garage.toml:ro
+      - garagemeta:/var/lib/garage/meta
+      - garagedata:/var/lib/garage/data
+    networks: { data: {} }
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  garage-init:
+    image: node:22.23.4-alpine3.24@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202
+    <<: *hardened
+    restart: "no"
+    user: "1000:1000"
+    command: ["node", "/init.mjs"]
+    environment:
+      GARAGE_ADMIN_URL: http://garage:3903
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?set GARAGE_ADMIN_TOKEN}
+      GARAGE_CAPACITY_BYTES: ${GARAGE_CAPACITY_BYTES:-107374182400}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY}
+      S3_BUCKETS: contratos,facturas,reportes,fotos,firmas,respaldos
+    volumes:
+      - ../garage/init.mjs:/init.mjs:ro
+    networks: { data: {} }
+    depends_on:
+      garage: { condition: service_healthy }
+
+  keycloak:
+    image: ${VIJOR_REGISTRY:-vijor}/keycloak:${TAG_KEYCLOAK:-${VIJOR_TAG:?set VIJOR_TAG}}
+    <<: *hardened
+    read_only: false            # R3 exception: Quarkus writes under /opt/keycloak/data
+    user: "1000"
+    deploy: { resources: { limits: { pids: 512 } } }   # pids cap (D9); overlays add memory/cpus
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${PG_PASS_KEYCLOAK:?set PG_PASS_KEYCLOAK}
+      KC_HOSTNAME: https://id.${APEX:?set APEX}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD}
+      JAVA_OPTS_KC_HEAP: -XX:MaxRAMPercentage=70
+      # placeholders of infra/keycloak/realm-vijor.production.json (resolved at import)
+      KEYCLOAK_URL: https://id.${APEX}
+      ERP_URL: https://erp.${APEX}
+      PORTAL_URL: https://portal.${APEX}
+      TECNICO_URL: https://tecnico.${APEX}
+      CLIENTES_SERVICE_SECRET: ${CLIENTES_SERVICE_SECRET:?set CLIENTES_SERVICE_SECRET}
+      VIJOR_OPS_SECRET: ${VIJOR_OPS_SECRET:?set VIJOR_OPS_SECRET}
+      KC_SMTP_HOST: ${KC_SMTP_HOST:-}
+      KC_SMTP_PORT: ${KC_SMTP_PORT:-587}
+      KC_SMTP_FROM: ${KC_SMTP_FROM:-}
+      KC_SMTP_USER: ${KC_SMTP_USER:-}
+      KC_SMTP_PASSWORD: ${KC_SMTP_PASSWORD:-}
+    networks: { data: {}, backend: {}, edge: {} }
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      # the image has no curl/wget; bash /dev/tcp against the management port (9000)
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 120s
+
+  gotenberg:
+    # gotenberg/gotenberg:8.40.0 (same index digest as :8 on 2026-11-08)
+    image: gotenberg/gotenberg:8.40.0@sha256:53073e798c8ef39ea2187e44cb67bab77894ea2509100b94c4fe3b461f7b2996
+    <<: *hardened
+    user: "1001"
+    deploy: { resources: { limits: { pids: 512 } } }   # pids cap (D9); overlays add memory/cpus
+    tmpfs: ["/tmp", "/home/gotenberg"]
+    command: ["gotenberg", "--api-timeout=60s", "--chromium-disable-javascript=false"]
+    networks: { backend: {} }
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 20s
+
+  # ── services (container port 3000; internal URLs http://<svc>:3000) ─────────────────────────────
+  catalogo:
+    image: ${VIJOR_REGISTRY:-vijor}/catalogo:${TAG_CATALOGO:-${VIJOR_TAG:?set VIJOR_TAG}}
+    <<: *svc
+    environment:
+      <<: *svc_env
+      SERVICE_NAME: catalogo
+      DATABASE_URL: postgres://catalogo:${PG_PASS_CATALOGO:?set PG_PASS_CATALOGO}@postgres:5432/vijor_catalogo
+
+  ventas:
+    image: ${VIJOR_REGISTRY:-vijor}/ventas:${TAG_VENTAS:-${VIJOR_TAG:?set VIJOR_TAG}}
+    <<: *svc
+    environment:
+      <<: [*svc_env, *s3_env]
+      SERVICE_NAME: ventas
+      DATABASE_URL: postgres://ventas:${PG_PASS_VENTAS:?set PG_PASS_VENTAS}@postgres:5432/vijor_ventas
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:?set TURNSTILE_SECRET}
+      THROTTLE_LIMIT: ${THROTTLE_LIMIT:-10}
+      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?set PUBLIC_SITE_URL}
+      GOTENBERG_URL: http://gotenberg:3000
+      SIGN_OTP_CHANNELS: ${SIGN_OTP_CHANNELS:-whatsapp}
+      EXTRA_VISIT_ACCEPT_LEAD_MIN: ${EXTRA_VISIT_ACCEPT_LEAD_MIN:-120}
+    depends_on:
+      <<: *svc_deps
+      garage-init: { condition: service_completed_successfully }
+      gotenberg: { condition: service_healthy }
+
+  clientes:
+    image: ${VIJOR_REGISTRY:-vijor}/clientes:${TAG_CLIENTES:-${VIJOR_TAG:?set VIJOR_TAG}}
+    <<: *svc
+    environment:
+      <<: *svc_env
+      SERVICE_NAME: clientes
+      DATABASE_URL: postgres://clientes:${PG_PASS_CLIENTES:?set PG_PASS_CLIENTES}@postgres:5432/vijor_clientes
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/2
+      # D5: the admin client goes through the public issuer host (T1 edge alias, T2 host-gateway)
+      KEYCLOAK_URL: https://id.${APEX}
+      KEYCLOAK_REALM: vijor
+      KEYCLOAK_CLIENT_ID: clientes-service
+      KEYCLOAK_CLIENT_SECRET: ${CLIENTES_SERVICE_SECRET:?set CLIENTES_SERVICE_SECRET}
+      # clientes refuses simulated outside dev/test (src/app.module.ts:34)
+      KEYCLOAK_ADMIN_MODE: ${KEYCLOAK_ADMIN_MODE:-real}
+      GRAPH_MODE: ${GRAPH_MODE:-simulated}
+      GRAPH_CLIENT_ID: ${GRAPH_CLIENT_ID:-}
+      GRAPH_CLIENT_SECRET: ${GRAPH_CLIENT_SECRET:-}
+      GRAPH_AUTHORITY: ${GRAPH_AUTHORITY:-https://login.microsoftonline.com}
+      GRAPH_API_URL: ${GRAPH_API_URL:-https://graph.microsoft.com/v1.0}
+      GRAPH_TIMEOUT_MS: ${GRAPH_TIMEOUT_MS:-10000}
+      M365_SWEEP_MS: ${M365_SWEEP_MS:-60000}
+      M365_SYNC_MS: ${M365_SYNC_MS:-21600000}
+      M365_SIM_LICENCES: ${M365_SIM_LICENCES:-25}
+    depends_on: *svc_redis_deps
+
+  mesa:
+    image: ${VIJOR_REGISTRY:-vijor}/mesa:${TAG_MESA:-${VIJOR_TAG:?set VIJOR_TAG}}
+    <<: *svc
+    environment:
+      <<: [*svc_env, *s3_env]
+      SERVICE_NAME: mesa
+      DATABASE_URL: postgres://mesa:${PG_PASS_MESA:?set PG_PASS_MESA}@postgres:5432/vijor_mesa
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/4
+      MESA_DEFAULT_TECHNICIAN: ${MESA_DEFAULT_TECHNICIAN:-Técnico Vijor}
+      MESA_DEFAULT_TECHNICIAN_EMAIL: ${MESA_DEFAULT_TECHNICIAN_EMAIL:-}
+      MESA_CHECKIN_GRACE_MIN: ${MESA_CHECKIN_GRACE_MIN:-15}
+      MESA_PHOTO_MAX_BYTES: ${MESA_PHOTO_MAX_BYTES:-5242880}
+    depends_on:
+      <<: *svc_redis_deps
+      garage-init: { condition: service_completed_successfully }
+
+  monitoreo:
+    image: ${VIJOR_REGISTRY:-vijor}/monitoreo:${TAG_MONITOREO:-${VIJOR_TAG:?set VIJOR_TAG}}
+    <<: *svc
+    networks: { data: {}, backend: {}, edge: {} }     # webhook /monitoreo/v1/webhooks/rmm on api.<apex>
+    environment:
+      <<: *svc_env
+      SERVICE_NAME: monitoreo
+      DATABASE_URL: postgres://monitoreo:${PG_PASS_MONITOREO:?set PG_PASS_MONITOREO}@postgres:5432/vijor_monitoreo
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/5
+      RMM_MODE: ${RMM_MODE:-simulated}
+      RMM_BASE_URL: ${RMM_BASE_URL:-}
+      RMM_API_KEY: ${RMM_API_KEY:-}
+      RMM_WEBHOOK_SECRET: ${RMM_WEBHOOK_SECRET:?set RMM_WEBHOOK_SECRET}
+      RMM_BACKUP_MAX_AGE_HOURS: ${RMM_BACKUP_MAX_AGE_HOURS:-36}
+      LINK_PROBE_INTERVAL_SEC: ${LINK_PROBE_INTERVAL_SEC:-60}
+      LINK_FAILURE_THRESHOLD: ${LINK_FAILURE_THRESHOLD:-3}
+      LINK_RECOVERY_THRESHOLD: ${LINK_RECOVERY_THRESHOLD:-2}
+      LINK_PROBE_TIMEOUT_MS: ${LINK_PROBE_TIMEOUT_MS:-5000}
+      LINK_FLAP_WINDOW_MIN: ${LINK_FLAP_WINDOW_MIN:-30}
+      LINK_CONTROL_TARGET: ${LINK_CONTROL_TARGET:-https://dns.google}
+      LINK_CONTROL_BLIND_RUNS: ${LINK_CONTROL_BLIND_RUNS:-5}
+      LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN: ${LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN:-360}
+      DEVICE_ACTIVE_DAYS: ${DEVICE_ACTIVE_DAYS:-30}
+    depends_on: *svc_redis_deps
+
+  notificaciones:
+    image: ${VIJOR_REGISTRY:-vijor}/notificaciones:${TAG_NOTIFICACIONES:-${VIJOR_TAG:?set VIJOR_TAG}}
+    <<: *svc
+    networks: { data: {}, backend: {}, edge: {} }     # webhook /notificaciones/v1/webhooks/whatsapp on api.<apex>
+    environment:
+      <<: *svc_env
+      SERVICE_NAME: notificaciones
+      DATABASE_URL: postgres://notificaciones:${PG_PASS_NOTIFICACIONES:?set PG_PASS_NOTIFICACIONES}@postgres:5432/vijor_notificaciones
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/3
+      # production.yml makes the WhatsApp/e-mail secrets mandatory (B4: no simulated adapters in prod)
+      WHATSAPP_MODE: ${WHATSAPP_MODE:-simulated}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:?set WHATSAPP_VERIFY_TOKEN}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+      WHATSAPP_API_VERSION: ${WHATSAPP_API_VERSION:-v21.0}
+      EMAIL_MODE: ${EMAIL_MODE:-simulated}
+      SMTP_URL: ${SMTP_URL:-}
+      EMAIL_FROM: ${EMAIL_FROM:?set EMAIL_FROM}
+      PORTAL_URL: https://portal.${APEX}
+      ERP_URL: https://erp.${APEX}
+      NOTIF_INTERNAL_WHATSAPP: ${NOTIF_INTERNAL_WHATSAPP:?set NOTIF_INTERNAL_WHATSAPP}
+      NOTIF_INTERNAL_EMAIL: ${NOTIF_INTERNAL_EMAIL:?set NOTIF_INTERNAL_EMAIL}
+      NOTIF_ACCOUNTANT_EMAIL: ${NOTIF_ACCOUNTANT_EMAIL:-}
+      NOTIF_MARKETING_REPLY_TO: ${NOTIF_MARKETING_REPLY_TO:-}
+      OPS_ALERT_WEBHOOK_SECRET: ${OPS_ALERT_WEBHOOK_SECRET:?set OPS_ALERT_WEBHOOK_SECRET}
+    depends_on: *svc_redis_deps
+
+  facturacion:
+    image: ${VIJOR_REGISTRY:-vijor}/facturacion:${TAG_FACTURACION:-${VIJOR_TAG:?set VIJOR_TAG}}
+    <<: *svc
+    networks: { data: {}, backend: {}, edge: {} }     # webhooks /facturacion/v1/webhooks/{pagos,pac} on api.<apex>
+    environment:
+      <<: [*svc_env, *s3_env]
+      SERVICE_NAME: facturacion
+      DATABASE_URL: postgres://facturacion:${PG_PASS_FACTURACION:?set PG_PASS_FACTURACION}@postgres:5432/vijor_facturacion
+      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?set PUBLIC_SITE_URL}
+      ERP_URL: https://erp.${APEX}
+      GOTENBERG_URL: http://gotenberg:3000
+      BILLING_ENABLED: ${BILLING_ENABLED:-false}
+      PAYMENTS_MODE: ${PAYMENTS_MODE:-simulated}
+      PAC_MODE: ${PAC_MODE:-simulated}
+      PAC_PROVIDER: ${PAC_PROVIDER:-}
+      PAC_API_URL: ${PAC_API_URL:-}
+      PAC_API_KEY: ${PAC_API_KEY:-}
+      PAC_WEBHOOK_SECRET: ${PAC_WEBHOOK_SECRET:-}
+      PAC_QUERY_URL: ${PAC_QUERY_URL:-https://dgi-fep.mef.gob.pa/Consultas/FacturasPorCUFE}
+      PAC_BRANCH: ${PAC_BRANCH:-0000}
+      PAC_POINT_OF_SALE: ${PAC_POINT_OF_SALE:-001}
+      ISSUER_RUC: ${ISSUER_RUC:?set ISSUER_RUC}
+      ISSUER_DV: ${ISSUER_DV:?set ISSUER_DV}
+      ISSUER_NAME: ${ISSUER_NAME:?set ISSUER_NAME}
+      ISSUER_ADDRESS: ${ISSUER_ADDRESS:?set ISSUER_ADDRESS}
+      YAPPY_API_URL: ${YAPPY_API_URL:-}
+      YAPPY_MERCHANT_ID: ${YAPPY_MERCHANT_ID:-}
+      YAPPY_SECRET_KEY: ${YAPPY_SECRET_KEY:-}
+      YAPPY_WEBHOOK_SECRET: ${YAPPY_WEBHOOK_SECRET:-}
+      CARD_PROVIDER: ${CARD_PROVIDER:-}
+      CARD_API_URL: ${CARD_API_URL:-}
+      CARD_API_KEY: ${CARD_API_KEY:-}
+      CARD_WEBHOOK_SECRET: ${CARD_WEBHOOK_SECRET:-}
+      ACH_PROVIDER: ${ACH_PROVIDER:-}
+      ACH_API_URL: ${ACH_API_URL:-}
+      ACH_API_KEY: ${ACH_API_KEY:-}
+      ACH_WEBHOOK_SECRET: ${ACH_WEBHOOK_SECRET:-}
+      BILLING_SWEEP_MS: ${BILLING_SWEEP_MS:-300000}
+      BILLING_ISSUE_HOUR: ${BILLING_ISSUE_HOUR:-7}
+      BILLING_DUE_DAYS: ${BILLING_DUE_DAYS:-5}
+      BILLING_COUNTED_USERS: ${BILLING_COUNTED_USERS:-false}
+      DUNNING_SUSPEND_DAY: ${DUNNING_SUSPEND_DAY:-18}
+      SUSPEND_NOTICE_MIN_HOURS: ${SUSPEND_NOTICE_MIN_HOURS:-48}
+      PAYMENT_LINK_DAYS: ${PAYMENT_LINK_DAYS:-30}
+      PENDING_TIMEOUT_HOURS_ACH: ${PENDING_TIMEOUT_HOURS_ACH:-72}
+      PENDING_TIMEOUT_HOURS_YAPPY: ${PENDING_TIMEOUT_HOURS_YAPPY:-24}
+      CARD_FEE_PERCENT: ${CARD_FEE_PERCENT:-3.50}
+      CARD_FEE_FIXED: ${CARD_FEE_FIXED:-0.50}
+      CARD_ITBMS_WITHHOLDING: ${CARD_ITBMS_WITHHOLDING:-0.50}
+      YAPPY_FEE_PERCENT: ${YAPPY_FEE_PERCENT:-1.00}
+      YAPPY_FEE_MIN: ${YAPPY_FEE_MIN:-0.02}
+      YAPPY_FEE_CAP: ${YAPPY_FEE_CAP:-10.70}
+      ACH_FEE_FIXED: ${ACH_FEE_FIXED:-0.00}
+    depends_on:
+      <<: *svc_deps
+      garage-init: { condition: service_completed_successfully }
+      gotenberg: { condition: service_healthy }
+
+  contabilidad:
+    image: ${VIJOR_REGISTRY:-vijor}/contabilidad:${TAG_CONTABILIDAD:-${VIJOR_TAG:?set VIJOR_TAG}}
+    <<: *svc
+    environment:
+      <<: *svc_env
+      SERVICE_NAME: contabilidad
+      DATABASE_URL: postgres://contabilidad:${PG_PASS_CONTABILIDAD:?set PG_PASS_CONTABILIDAD}@postgres:5432/vijor_contabilidad
+      ITBMS_RATE: ${ITBMS_RATE:?set ITBMS_RATE}
+      ITBMS_RATE_SINCE: ${ITBMS_RATE_SINCE:?set ITBMS_RATE_SINCE}
+      ACCOUNTING_RETRY_MS: ${ACCOUNTING_RETRY_MS:-60000}
+      ACCOUNTING_ALERT_DELAY_MS: ${ACCOUNTING_ALERT_DELAY_MS:-600000}
+      ERP_URL: https://erp.${APEX}
+
+  mercadeo:
+    image: ${VIJOR_REGISTRY:-vijor}/mercadeo:${TAG_MERCADEO:-${VIJOR_TAG:?set VIJOR_TAG}}
+    <<: *svc
+    environment:
+      <<: *svc_env
+      SERVICE_NAME: mercadeo
+      DATABASE_URL: postgres://mercadeo:${PG_PASS_MERCADEO:?set PG_PASS_MERCADEO}@postgres:5432/vijor_mercadeo
+      MARKETING_ENABLED: ${MARKETING_ENABLED:-false}
+      MARKETING_WA_TEMPLATES_REQUIRED: ${MARKETING_WA_TEMPLATES_REQUIRED:-true}
+      MARKETING_SWEEP_MS: ${MARKETING_SWEEP_MS:-60000}
+      MARKETING_RATE_PER_TICK: ${MARKETING_RATE_PER_TICK:-30}
+      MARKETING_PROMO_CAP_7D: ${MARKETING_PROMO_CAP_7D:-1}
+      MARKETING_PROMO_CAP_30D: ${MARKETING_PROMO_CAP_30D:-4}
+      MARKETING_SITE_HOSTS: ${MARKETING_SITE_HOSTS:?set MARKETING_SITE_HOSTS}
+      PORTAL_URL: https://portal.${APEX}
+
+  reportes:
+    image: ${VIJOR_REGISTRY:-vijor}/reportes:${TAG_REPORTES:-${VIJOR_TAG:?set VIJOR_TAG}}
+    <<: *svc
+    environment:
+      <<: [*svc_env, *s3_env]
+      SERVICE_NAME: reportes
+      DATABASE_URL: postgres://reportes:${PG_PASS_REPORTES:?set PG_PASS_REPORTES}@postgres:5432/vijor_reportes
+      GOTENBERG_URL: http://gotenberg:3000
+      PORTAL_URL: https://portal.${APEX}
+      ERP_URL: https://erp.${APEX}
+      REPORTS_ENABLED: ${REPORTS_ENABLED:-false}
+      REPORT_SEND_HOUR: ${REPORT_SEND_HOUR:-8}
+      REPORTS_SWEEP_MS: ${REPORTS_SWEEP_MS:-300000}
+      REPORTS_MAX_PER_TICK: ${REPORTS_MAX_PER_TICK:-20}
+      REPORT_MAX_ATTEMPTS: ${REPORT_MAX_ATTEMPTS:-5}
+      REPORT_LINK_DAYS: ${REPORT_LINK_DAYS:-45}
+      REPORT_FRESHNESS_WAIT_MIN: ${REPORT_FRESHNESS_WAIT_MIN:-120}
+      ACCESS_LOG_RETENTION_DAYS: ${ACCESS_LOG_RETENTION_DAYS:-730}
+      VIJOR_WHATSAPP_DISPLAY: ${VIJOR_WHATSAPP_DISPLAY:-}
+      ISSUER_NAME: ${ISSUER_NAME:?set ISSUER_NAME}
+      ISSUER_RUC: ${ISSUER_RUC:?set ISSUER_RUC}
+      ISSUER_DV: ${ISSUER_DV:?set ISSUER_DV}
+    depends_on:
+      <<: *svc_deps
+      garage-init: { condition: service_completed_successfully }
+      gotenberg: { condition: service_healthy }
+
+  # ── apps (Next.js standalone; service URLs internal; AUTH_URL public) ───────────────────────────
+  web:
+    # NEXT_PUBLIC_* are inlined at build time: one image per environment (<tag>-staging, <tag>-prod, p7-rehearsal)
+    image: ${VIJOR_REGISTRY:-vijor}/web:${TAG_WEB:?set TAG_WEB}
+    <<: *app
+    read_only: false            # D9/M5: ISR writes .next/server/app and .next/cache (READ_ONLY_EXCEPTIONS)
+    environment:
+      CATALOGO_URL: http://catalogo:3000
+      VENTAS_URL: http://ventas:3000
+      FACTURACION_URL: http://facturacion:3000
+      REVALIDATE_SECONDS: ${REVALIDATE_SECONDS:-300}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3100/robots.txt >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  erp:
+    image: ${VIJOR_REGISTRY:-vijor}/erp:${TAG_ERP:-${VIJOR_TAG:?set VIJOR_TAG}}
+    <<: *app
+    read_only: false            # D9/M5: revalidatePath output (READ_ONLY_EXCEPTIONS)
+    environment:
+      AUTH_SECRET: ${AUTH_SECRET_ERP:?set AUTH_SECRET_ERP}
+      AUTH_URL: https://erp.${APEX:?set APEX}
+      AUTH_TRUST_HOST: "true"
+      AUTH_KEYCLOAK_ISSUER: https://id.${APEX}/realms/vijor
+      AUTH_KEYCLOAK_ID: erp
+      CATALOGO_URL: http://catalogo:3000
+      VENTAS_URL: http://ventas:3000
+      CLIENTES_URL: http://clientes:3000
+      MESA_URL: http://mesa:3000
+      MONITOREO_URL: http://monitoreo:3000
+      NOTIFICACIONES_URL: http://notificaciones:3000
+      FACTURACION_URL: http://facturacion:3000
+      REPORTES_URL: http://reportes:3000
+      CONTABILIDAD_URL: http://contabilidad:3000
+      MERCADEO_URL: http://mercadeo:3000
+    depends_on:
+      keycloak: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3101/login >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  portal:
+    image: ${VIJOR_REGISTRY:-vijor}/portal:${TAG_PORTAL:-${VIJOR_TAG:?set VIJOR_TAG}}
+    <<: *app
+    tmpfs: ["/tmp", "/app/apps/portal/.next/cache"]
+    environment:
+      AUTH_SECRET: ${AUTH_SECRET_PORTAL:?set AUTH_SECRET_PORTAL}
+      AUTH_URL: https://portal.${APEX:?set APEX}
+      AUTH_TRUST_HOST: "true"
+      AUTH_KEYCLOAK_ISSUER: https://id.${APEX}/realms/vijor
+      AUTH_KEYCLOAK_ID: portal
+      CLIENTES_URL: http://clientes:3000
+      MESA_URL: http://mesa:3000
+      MONITOREO_URL: http://monitoreo:3000
+      FACTURACION_URL: http://facturacion:3000
+      REPORTES_URL: http://reportes:3000
+      MERCADEO_URL: http://mercadeo:3000
+      PORTAL_MFA_ENFORCED: ${PORTAL_MFA_ENFORCED:-false}
+      # PORTAL_DEV_IDENTITY is never set outside dev
+    depends_on:
+      keycloak: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3102/login >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  tecnico:
+    image: ${VIJOR_REGISTRY:-vijor}/tecnico:${TAG_TECNICO:-${VIJOR_TAG:?set VIJOR_TAG}}
+    <<: *app
+    tmpfs: ["/tmp", "/app/apps/tecnico/.next/cache"]
+    environment:
+      AUTH_SECRET: ${AUTH_SECRET_TECNICO:?set AUTH_SECRET_TECNICO}
+      AUTH_URL: https://tecnico.${APEX:?set APEX}
+      AUTH_TRUST_HOST: "true"
+      AUTH_KEYCLOAK_ISSUER: https://id.${APEX}/realms/vijor
+      AUTH_KEYCLOAK_ID: tecnico
+      MESA_URL: http://mesa:3000
+    depends_on:
+      keycloak: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3103/login >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  # ── edge (vijor/edge = Caddy + rate limit; infra/caddy/prod; listens on 80/443 inside — B5) ─────
+  edge:
+    image: ${VIJOR_REGISTRY:-vijor}/edge:${TAG_EDGE:-${VIJOR_TAG:?set VIJOR_TAG}}
+    <<: *hardened
+    user: "10001:10001"
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    environment:
+      APEX: ${APEX:?set APEX}
+      CADDY_MODE: ${CADDY_MODE:?set CADDY_MODE}     # tls (T1) | behind_host (T2, container port 8088 = http) | internal (rehearsal)
+      # SITE_SCHEME is never set: the image entrypoint derives it from CADDY_MODE and refuses a mismatching value.
+      # ACME_EMAIL is needed only with CADDY_MODE=tls; the entrypoint refuses to start tls without it (fail closed).
+      ACME_EMAIL: ${ACME_EMAIL:-}
+      ADMIN_ALLOW_CIDRS: ${ADMIN_ALLOW_CIDRS:-}     # space- or comma-separated; empty = deny all
+      TECNICO_MAX_BODY: ${TECNICO_MAX_BODY:-12MB}
+      CADDY_DNS_API_TOKEN: ${CADDY_DNS_API_TOKEN:-}
+    volumes:
+      - edgedata:/data
+      - edgeconfig:/config
+    networks: { edge: {} }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ── ops (backups, drills, retention; CONTRACT §9, §14) ───────────────────────────────────────────
+  ops:
+    image: ${VIJOR_REGISTRY:-vijor}/ops:${TAG_OPS:-${VIJOR_TAG:?set VIJOR_TAG}}
+    <<: *hardened
+    user: "10001:10001"
+    command: ["daemon"]
+    environment: &ops_env
+      BACKUP_ENV: ${BACKUP_ENV:?set BACKUP_ENV}
+      BACKUP_TARGET: ${BACKUP_TARGET:-local}
+      BACKUP_LOCAL_DIR: /backups
+      AZURE_BLOB_SAS_URL: ${AZURE_BLOB_SAS_URL:-}
+      AZURE_BLOB_CONNECTION_STRING: ${AZURE_BLOB_CONNECTION_STRING:-}
+      AZURE_BLOB_CONTAINER: ${AZURE_BLOB_CONTAINER:-vijor-backups}
+      BACKUP_AGE_RECIPIENTS: ${BACKUP_AGE_RECIPIENTS:?set BACKUP_AGE_RECIPIENTS}
+      BACKUP_AGE_IDENTITY_FILE: /run/secrets/backup_age_identity
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: ${PG_ADMIN_USER:-vijor_admin}
+      PGPASSWORD: ${PG_ADMIN_PASSWORD:?set PG_ADMIN_PASSWORD}
+      S3_ENDPOINT: http://garage:3900
+      S3_REGION: garage
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY}
+      S3_BUCKETS: contratos,facturas,reportes,fotos,firmas,respaldos
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_REALM: vijor
+      VIJOR_OPS_CLIENT_ID: vijor-ops
+      VIJOR_OPS_SECRET: ${VIJOR_OPS_SECRET:?set VIJOR_OPS_SECRET}
+      BACKUP_HOUR_PA: ${BACKUP_HOUR_PA:-2}
+      BACKUP_DRILL_DAY: ${BACKUP_DRILL_DAY:-1}
+      BACKUP_DRILL_HOUR_PA: ${BACKUP_DRILL_HOUR_PA:-4}
+      BACKUP_DRILL_ENABLED: ${BACKUP_DRILL_ENABLED:-true}
+      BACKUP_RETENTION_DAILY: ${BACKUP_RETENTION_DAILY:-7}
+      BACKUP_RETENTION_WEEKLY: ${BACKUP_RETENTION_WEEKLY:-4}
+      BACKUP_RETENTION_MONTHLY: ${BACKUP_RETENTION_MONTHLY:-12}
+      BACKUP_RETENTION_YEARLY: ${BACKUP_RETENTION_YEARLY:-5}
+      BACKUP_MIN_FREE_FACTOR: ${BACKUP_MIN_FREE_FACTOR:-2.2}
+      OPS_METRICS_PORT: "9105"
+      OPS_WORK_DIR: /work
+    volumes:
+      - opswork:/work
+      - backups:/backups
+      - ./state:/state:ro
+    secrets:
+      - backup_age_identity
+    networks: { data: {}, backend: {} }
+    depends_on:
+      postgres: { condition: service_healthy }
+      garage: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9105/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ── observability (profile obs; production overlay only — D24; never on the dev server) ─────────
+  obs-config:
+    # one-shot: ops render-obs → alertmanager.yml, rules/vijor.rules.yml, targets/vijor-services.json (M11)
+    image: ${VIJOR_REGISTRY:-vijor}/ops:${TAG_OPS:-${VIJOR_TAG:?set VIJOR_TAG}}
+    profiles: [obs]
+    <<: *hardened
+    restart: "no"
+    user: "10001:10001"
+    command: ["render-obs", "--rules", "/src/rules/vijor.rules.yml", "--am-template", "/src/alertmanager.yml.tmpl", "--out", "/obs-config"]
+    environment:
+      RUNBOOK_BASE_URL: ${RUNBOOK_BASE_URL:?set RUNBOOK_BASE_URL}
+      ABSENT_COMPONENTS: ${ABSENT_COMPONENTS:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:?set ALERT_EMAIL_TO}
+      ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:?set ALERT_EMAIL_FROM}
+      ALERT_SMTP_SMARTHOST: ${ALERT_SMTP_SMARTHOST:?set ALERT_SMTP_SMARTHOST}
+      ALERT_SMTP_USER: ${ALERT_SMTP_USER:-}
+      # password and webhook secret are files read by Alertmanager itself (/run/secrets, alertmanager.yml.tmpl)
+    volumes:
+      - ../grafana/prod:/src:ro
+      - obsconfig:/obs-config      # image dir /obs-config (uid 10001, mode 755) so Prometheus/Alertmanager can read
+      - ./state:/state:ro
+    networks: { backend: {} }
+
+  prometheus:
+    image: prom/prometheus:v3.3.1@sha256:e2b8aa62b64855956e3ec1e18b4f9387fb6203174a4471936f4662f437f04405
+    profiles: [obs]
+    <<: *hardened
+    read_only: false            # R3 exception (TSDB)
+    user: "65534:65534"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=5GB
+    volumes:
+      - ../grafana/prod/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - obsconfig:/etc/prometheus/obs-config:ro
+      - promdata:/prometheus
+    secrets:
+      - kuma_metrics_key
+    networks: { backend: {} }
+    depends_on:
+      obs-config: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 30s
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+    profiles: [obs]
+    <<: *hardened
+    read_only: false            # R3 exception (silences, notification log)
+    user: "65534:65534"
+    command:
+      - --config.file=/etc/alertmanager/obs-config/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - obsconfig:/etc/alertmanager/obs-config:ro
+      - amdata:/alertmanager
+    secrets:
+      - ops_alert_webhook_secret
+      - alert_smtp_password
+    networks: { backend: {} }
+    depends_on:
+      obs-config: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9093/-/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 20s
+
+  loki:
+    image: grafana/loki:3.5.0@sha256:4c431d2e6b9b38718694b31c5d56be7c80dc69c513215fde1aeb5b02cd4e2665
+    profiles: [obs]
+    <<: *hardened
+    read_only: false            # R3 exception (chunks, index)
+    user: "10001:10001"
+    command: ["-config.file=/etc/loki/config.yaml"]
+    volumes:
+      - ../grafana/prod/loki.yaml:/etc/loki/config.yaml:ro
+      - lokidata:/loki
+    networks: { backend: {} }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3100/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 30s
+
+  tempo:
+    image: grafana/tempo:2.7.2@sha256:4b0277a9b572a4b1fa43b01468e58911ec214dd69d033f2cd476596d14de9fe3
+    profiles: [obs]
+    <<: *hardened
+    read_only: false            # R3 exception (traces)
+    user: "10001:10001"
+    command: ["-config.file=/etc/tempo/config.yaml"]
+    volumes:
+      - ../grafana/prod/tempo.yaml:/etc/tempo/config.yaml:ro
+      - tempodata:/var/tempo
+    networks: { backend: {} }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3200/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 30s
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.126.0@sha256:973747f78266a8ffec428417727e6b704559e9a30e4be8c1cca2899facd68689
+    profiles: [obs]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    # R4/R6 exceptions (D23): root to read Docker's root-owned json logs, read-only mount, no Docker socket.
+    user: "0"
+    security_opt: ["no-new-privileges:true"]
+    deploy: { resources: { limits: { pids: 256 } } }   # pids cap (D9); overlays add memory/cpus
+    tmpfs: ["/tmp"]
+    logging: *logging
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    environment:
+      ENV_NAME: ${ENV_NAME:?set ENV_NAME}
+    volumes:
+      - ../grafana/prod/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    networks: { backend: {} }
+    healthcheck:
+      # distroless image (no shell, no wget): the binary answering proves the image; the pipeline is watched by Prometheus
+      test: ["CMD", "/otelcol-contrib", "--version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  grafana:
+    image: grafana/grafana:12.0.0@sha256:263cbefd5d9b179893c47c415daab4da5c1f3d6770154741eca4f45c81119884
+    profiles: [obs]
+    <<: *hardened
+    read_only: false            # R3 exception (sqlite, plugins)
+    user: "472:0"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD}
+      GF_SERVER_ROOT_URL: https://grafana.${APEX:?set APEX}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ../grafana/prod/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
+      - ../grafana/provisioning/dashboards/vijor.yaml:/etc/grafana/provisioning/dashboards/vijor.yaml:ro
+      - ../grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    networks: { backend: {}, edge: {} }
+    depends_on:
+      prometheus: { condition: service_healthy }
+      loki: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 30s
+
+  node-exporter:
+    image: prom/node-exporter:v1.9.1@sha256:d00a542e409ee618a4edc67da14dd48c5da66726bbd5537ab2af9c1dfc442c8a
+    profiles: [obs]
+    <<: *hardened
+    user: "65534:65534"
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/rootfs
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+)($$|/)
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro,rslave
+    networks: { backend: {} }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9100/metrics"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  nats-exporter:
+    image: natsio/prometheus-nats-exporter:0.17.3@sha256:26c826662ac8424597cc9bdf89ea5b606eb66e3c11db9b1215c27d2076bbb01b
+    profiles: [obs]
+    <<: *hardened
+    user: "65534:65534"
+    command: ["-varz", "-jsz=all", "-port", "7777", "http://nats:8222"]
+    networks: { data: {}, backend: {} }     # DATA_NETWORK_EXTRA (R11)
+    depends_on:
+      nats: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:7777/metrics"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:1.23.16@sha256:431fee3be822b04861cf0e35daf4beef6b7cb37391c5f26c3ad6e12ce280fe18
+    profiles: [obs]
+    <<: *hardened
+    read_only: false            # R3 exception (sqlite)
+    # R6 exception: the 1.23 image runs as root; no capabilities.
+    volumes:
+      - kumadata:/app/data
+    networks: { edge: {}, backend: {} }     # public status page + internal monitors (M9)
+    healthcheck:
+      test: ["CMD", "extra/healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+networks:
+  data:
+    internal: true              # postgres, redis, nats, garage: no egress (D5, R11)
+  backend: {}
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.70.0/24    # pinned: the behind_host trusted-proxy rule is deterministic (M4)
+
+volumes:
+  pgdata:
+  natsdata:
+  redisdata:
+  garagemeta:
+  garagedata:
+  edgedata:
+  edgeconfig:
+  opswork:
+  backups:
+  obsconfig:
+  promdata:
+  amdata:
+  lokidata:
+  tempodata:
+  grafanadata:
+  kumadata:
+
+# File-based credentials (D30): infra/compose/secrets/<ENV_NAME>/*, mode 400, owned by the reading uid
+# (secrets/README.md). The rehearsal overrides these paths.
+secrets:
+  backup_age_identity:
+    file: ./secrets/${ENV_NAME:?set ENV_NAME}/backup_age_identity.txt
+  ops_alert_webhook_secret:
+    file: ./secrets/${ENV_NAME}/ops_alert_webhook_secret
+  kuma_metrics_key:
+    file: ./secrets/${ENV_NAME}/kuma_metrics_key
+  alert_smtp_password:
+    file: ./secrets/${ENV_NAME}/alert_smtp_password

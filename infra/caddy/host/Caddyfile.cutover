@@ -1,0 +1,21 @@
+# Vijor Networks — 1 sitio + redirects (limpieza de VilmIA, 2026-11-05).
+# vijornetworks.com es el sitio; todo lo demás llega aquí con 301.
+# Sin on_demand_tls: ya no hay dominios de tenants. Certificados en /var/lib/caddy (se conservan).
+# T2 CUTOVER FILE (Phase 7, docs/runbooks/cutover.md) — prepared, NOT installed. Differs from Caddyfile.current only
+# in the vijornetworks.com block (holding page → the vijor/edge container on 127.0.0.1:8088, CADDY_MODE=behind_host)
+# and the new *.vijornetworks.com block below. The www/vilmia/lajavrac redirect block and the http:// block are
+# byte-for-byte unchanged (gate: ops caddy-diff host/Caddyfile.current host/Caddyfile.cutover = 0 findings).
+# Rollback: restore /etc/caddy/Caddyfile.pre-cutover-<date> and systemctl reload caddy.
+vijornetworks.com {
+    reverse_proxy 127.0.0.1:8088
+}
+www.vijornetworks.com, vilmia.com, www.vilmia.com, app.vilmia.com, api.vilmia.com, lajavrac.com, www.lajavrac.com {
+    redir https://vijornetworks.com/ permanent
+}
+http:// {
+    redir https://{host}{uri} permanent
+}
+# New Vijor hostnames (records created before T0, certificates by HTTP-01 as soon as the records exist).
+erp.vijornetworks.com, portal.vijornetworks.com, tecnico.vijornetworks.com, id.vijornetworks.com, api.vijornetworks.com, grafana.vijornetworks.com, status.vijornetworks.com {
+    reverse_proxy 127.0.0.1:8088
+}

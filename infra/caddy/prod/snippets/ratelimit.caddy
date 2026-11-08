@@ -1,0 +1,75 @@
+# Rate limits at the edge (D12, CONTRACT §8.2, critique M3) with github.com/mholt/caddy-ratelimit, keyed by the
+# client IP ({client_ip}: the peer in tls/internal mode, X-Forwarded-For from the host Caddy in behind_host mode).
+# Zone names carry the host (first argument) so each host keeps its own counters. Exceeded → 429 + Retry-After.
+# In-service limits stay (ventas throttler, portal failed lookups). Used inside `route` blocks (written order).
+
+# apps/web forms: 10 POSTs / minute / IP. usage: import rl_forms <host>
+(rl_forms) {
+	@rl_forms {
+		method POST
+		path /api/leads /api/visitas /api/visitas/* /api/cotizaciones/* /api/contratos/*
+	}
+	rate_limit @rl_forms {
+		zone forms_{args[0]} {
+			key {client_ip}
+			events 10
+			window 1m
+		}
+	}
+}
+
+# Auth.js sign-in POSTs and the OIDC callback: 30 / minute / IP. Never GET /api/auth/session (Auth.js calls it on
+# every navigation and focus; an office behind one NAT IP would be signed out — critique M3).
+# usage: import rl_auth <host>
+(rl_auth) {
+	@rl_auth {
+		expression `path('/api/auth/callback/*') || (method('POST') && path('/api/auth/signin', '/api/auth/signin/*'))`
+	}
+	rate_limit @rl_auth {
+		zone auth_{args[0]} {
+			key {client_ip}
+			events 30
+			window 1m
+		}
+	}
+}
+
+# Everything else on a host, static assets excluded. usage: import rl_general <host> <events per minute>
+(rl_general) {
+	@rl_general {
+		not path /_next/static/* /_next/image*
+	}
+	rate_limit @rl_general {
+		zone general_{args[0]} {
+			key {client_ip}
+			events {args[1]}
+			window 1m
+		}
+	}
+}
+
+# api host (webhooks): 600 / minute / IP.
+(rl_webhooks) {
+	rate_limit {
+		zone webhooks {
+			key {client_ip}
+			events 600
+			window 1m
+		}
+	}
+}
+
+# Keycloak login form posts: 30 / minute / IP (Keycloak's brute-force detection stays on).
+(rl_id_login) {
+	@rl_id_login {
+		method POST
+		path /realms/vijor/login-actions/*
+	}
+	rate_limit @rl_id_login {
+		zone id_login {
+			key {client_ip}
+			events 30
+			window 1m
+		}
+	}
+}

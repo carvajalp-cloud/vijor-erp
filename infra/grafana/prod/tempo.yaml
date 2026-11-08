@@ -1,0 +1,29 @@
+# Tempo for staging/production (profile obs). OTLP gRPC from the collector, local storage on the `tempodata`
+# volume, retention 14 days.
+server:
+  http_listen_port: 3200
+  log_level: warn
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc: { endpoint: 0.0.0.0:4317 }
+
+ingester:
+  max_block_duration: 5m
+
+storage:
+  trace:
+    backend: local
+    local:
+      path: /var/tempo/traces
+    wal:
+      path: /var/tempo/wal
+
+compactor:
+  compaction:
+    block_retention: 336h
+
+usage_report:
+  reporting_enabled: false
