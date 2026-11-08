@@ -75,6 +75,18 @@ Security notices go out at any hour and ignore `notify_customer`; outside Meta's
 
 `facturacion.pago.registrado` is not consumed. Amounts are the event money's `.amount` with thousands separators (`1,234.56`). 16 new codes (10 customer, 6 internal), all `version: 1`; `wa_template_name` for the proactive ones (`vijor_medio_pago`, `vijor_factura_emitida`, `vijor_pago_recibido`, `vijor_cobro_fallido`, `vijor_factura_vencida`, `vijor_aviso_suspension`, `vijor_cuenta_suspendida`, `vijor_cuenta_reactivada`, `vijor_nota_credito`; Meta approval pending). The first boot writes `settings("facturacion_events_since")`; older facturacion events are skipped (the new durable replays its stream once). A suspended account still matches its inbound WhatsApp (mesa opens the SLA-exempt ticket); only cancelled accounts stop matching.
 
+### Phase 5 (monthly report, CONTRACT D22, D23, §11)
+`src/events/reportes.consumer.ts` (`ReportesConsumer`, durable `notificaciones-on-reportes`) delegates both reportes subjects to `src/application/report.notifier.ts` (`ReportNotifier.onReportGenerated|onReportFailed`, each `(tx, payload, meta)`).
+
+| Event | Template | Channel → recipient | Dedupe key | Correlation |
+|---|---|---|---|---|
+| `reportes.reporte_mensual.generado` | `reporte_mensual` (`wa_template_name` `vijor_reporte_mensual`): tickets, SLA, visits, backups, **overdue** balance only (§19 M11: the not-yet-due day-1 invoice is never shown as owed), tokenized download link (`link.url`) + expiry and the portal reports page (`portalUrl`, already `${PORTAL_URL}/reportes`), both taken from the event as is (never rebuilt here), test note when `testData` | WhatsApp → `account_rm.whatsapp`, e-mail → `account_rm.billing_email` | `reporte_mensual:<reportId>:<channel>` | `{accountId, reportId}` |
+| `reportes.reporte_mensual.fallido` (after `REPORT_MAX_ATTEMPTS`) | internal `reporte_mensual_fallido` (period, company, attempts, error, `${ERP_URL}/clientes/<accountId>?tab=reportes`) | `NOTIF_INTERNAL_WHATSAPP` + `NOTIF_INTERNAL_EMAIL` | `reporte_mensual_fallido:<reportId>:<channel>` | `{reportId}` (never `accountId`) |
+
+reportes marks `delivered_whatsapp_at` / `delivered_email_at` from this service's `notificaciones.mensaje.enviado` (and failures from `mensaje.fallido`) by `correlation.reportId`. A missing `account_rm` row or recipient logs a `warn` and skips (reportes shows "Sin destinatario" from its own read model). The first boot writes `settings("reportes_events_since")`; older reportes events are skipped. 2 new codes (4 rows), `version: 1`; no earlier template changed (the template test pins a fingerprint of the 83 Phase-2–4 rows). Variables: `slaText` / `backupText` = `fmtPercent` ("66.7 %") or "sin tickets con tiempo de respuesta" / "sin respaldos monitoreados"; `testNote` = "\n(Reporte de prueba: puede contener datos simulados.)".
+
+**Access log (§5.6, §19 M3)**: `GET /messages?accountId=` carries `@CustomerData({ resource: "mensajes", account: "query:accountId" })`; the kit's `OutboxAccessSink` publishes `notificaciones.consulta.registrada` (throttled: one per actor, account and 10 minutes), which reportes stores in the customer's access log. Without `accountId` nothing is recorded; `GET /conversations` (cross-customer inbox, no account filter) stays unrecorded — a documented gap (§0.3).
+
 ### Rules
 - **Dedupe**: every Phase-3 message carries `messages.dedupe_key` (unique). `queue()` returns the existing message id on a repeat, so a redelivered or replayed event never sends twice (C5).
 - **Correlation** (REQ-21): UUIDs only, validated by `queue()` before anything is written (a non-UUID throws inside the consumer transaction, so the failure is visible as a retry/DLQ instead of a re-send loop). Customer messages: `{ticketId, accountId}` (+ `visitId` for visit messages); carrier claim: `{ticketId, accountId}`; internal messages: `{ticketId?, visitId?}` **without `accountId`**, so the staff number is never linked to a customer conversation; `monitoreo_*`: `{}`.
@@ -94,7 +106,7 @@ Consumers queue a `messages` row inside their transaction; the dispatcher (every
 `WHATSAPP_MODE` / `EMAIL_MODE` = `real | simulated`. **Simulated** (dev, test, and staging until the credentials arrive, brief §9) logs the message as sent without leaving the server (`sim-wa-*`, `sim-mail-*` provider ids); the ERP shows exactly what would have been sent. Real mode: Graph API text messages and SMTP through nodemailer.
 
 ## API (Keycloak roles)
-- `GET /messages?limit&ticketId&accountId&templateCode&direction` (admin, ventas, coordinador, tecnico): whole-query DTO, unknown parameters → 400; `ticketId` / `accountId` filter `correlation`; rows include `dedupeKey`. `?limit=8` keeps working.
+- `GET /messages?limit&ticketId&accountId&templateCode&direction` (admin, ventas, coordinador, tecnico): whole-query DTO, unknown parameters → 400; `ticketId` / `accountId` filter `correlation`; rows include `dedupeKey`. `?limit=8` keeps working. With `accountId` the read is recorded in the customer's access log (Phase 5).
 - `GET /status` (admin, ventas, coordinador, tecnico) → `{ envName, whatsappMode, emailMode, internalWhatsapp, internalEmail }`; the demo and the e2e suites abort unless both modes are `simulated` (N30).
 - `GET /conversations?limit`, `POST /dispatch` (admin).
 - Dev/test only (`@Public`, 403 `dev_only` elsewhere): `POST /dev/whatsapp/inbound { from, text, name? }`.
@@ -103,7 +115,7 @@ Consumers queue a `messages` row inside their transaction; the dispatcher (every
 Phase 3 adds `NOTIF_INTERNAL_WHATSAPP` (dev `50769990000`), `NOTIF_INTERNAL_EMAIL` (dev `soporte@vijor.test`) and `ERP_URL` (default `http://localhost:3101`).
 
 ## Data
-Migrations: `0000_*` (Phase 2), `0001_*` (Phase 3: `messages.dedupe_key` + unique index `messages_dedupe_uq`, table `settings`). Phase 4 adds none (templates are seeded rows; the cutover is a `settings` row).
+Migrations: `0000_*` (Phase 2), `0001_*` (Phase 3: `messages.dedupe_key` + unique index `messages_dedupe_uq`, table `settings`). Phase 4 adds none (templates are seeded rows; the cutover is a `settings` row). Phase 5 adds none either.
 
 ## Run
 ```

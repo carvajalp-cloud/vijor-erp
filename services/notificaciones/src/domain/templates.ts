@@ -533,7 +533,45 @@ export const BILLING_CUSTOMER_CODES = [
 ] as const;
 export const BILLING_INTERNAL_CODES = ["documento_fiscal_rechazado", "cuenta_suspendida_interna", "aviso_suspension_fallido", "reembolso_manual", "cobro_sin_servicio", "reembolso_fallido"] as const;
 
-export const TEMPLATES: TemplateDef[] = [...PHASE2_TEMPLATES, ...PHASE3_TEMPLATES, ...A1_TEMPLATES, ...PHASE4_TEMPLATES];
+// ── Phase 5: monthly report (CONTRACT §11) ───────────────────────────────────
+
+const PHASE5_TEMPLATES: TemplateDef[] = [
+  // ── customer (§11.1) ────────────────────────────────────────────────────────
+  {
+    code: "reporte_mensual",
+    channel: "whatsapp",
+    waTemplateName: "vijor_reporte_mensual",
+    version: 1,
+    body: "Hola, {{company}}: ya está tu reporte de {{periodLabel}} con tus tickets, visitas, alertas, respaldos, equipos y facturas.\nTickets atendidos: {{ticketsResolved}} · Respuesta a tiempo: {{slaText}} · Visitas en sitio: {{visitsDone}}\nDescárgalo aquí: {{link}} (el enlace vence el {{expires}}). También lo encuentras en tu portal: {{portalUrl}}{{testNote}}",
+  },
+  {
+    code: "reporte_mensual",
+    channel: "email",
+    version: 1,
+    subject: "Tu reporte de {{periodLabel}} — Vijor Networks",
+    body: "Hola, {{company}}:\n\nYa está tu reporte mensual de {{periodLabel}}, con tus tickets, visitas, alertas, respaldos, equipos y facturas.\n\n- Tickets atendidos: {{ticketsResolved}}\n- Respuesta a tiempo: {{slaText}}\n- Visitas en sitio: {{visitsDone}}\n- Respaldos al día: {{backupText}}\n- Saldo vencido: ${{overdueBalance}}\n\nDescárgalo aquí: {{link}}\nEl enlace vence el {{expires}}. También lo encuentras en tu portal: {{portalUrl}}{{testNote}}\n\nVijor Networks",
+  },
+  // ── internal (§11.2) ────────────────────────────────────────────────────────
+  {
+    code: "reporte_mensual_fallido",
+    channel: "whatsapp",
+    version: 1,
+    body: "No se pudo generar el reporte de {{periodLabel}} de {{company}} después de {{attempts}} intentos: {{error}}. Revísalo en el ERP: {{link}}",
+  },
+  {
+    code: "reporte_mensual_fallido",
+    channel: "email",
+    version: 1,
+    subject: "Reporte mensual no generado: {{company}}",
+    body: "No se pudo generar el reporte de {{periodLabel}} de {{company}} después de {{attempts}} intentos.\n\nError: {{error}}\n\nRevísalo en el ERP: {{link}}\n\nVijor Networks",
+  },
+];
+
+/** Phase-5 codes (CONTRACT §11.3): 1 customer, 1 internal. */
+export const REPORT_CUSTOMER_CODES = ["reporte_mensual"] as const;
+export const REPORT_INTERNAL_CODES = ["reporte_mensual_fallido"] as const;
+
+export const TEMPLATES: TemplateDef[] = [...PHASE2_TEMPLATES, ...PHASE3_TEMPLATES, ...A1_TEMPLATES, ...PHASE4_TEMPLATES, ...PHASE5_TEMPLATES];
 
 export function render(body: string, vars: Record<string, string | number | null | undefined>): string {
   return body.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}(\.?)/g, (_, key: string, dot: string) => {
@@ -798,4 +836,41 @@ export function invoiceLink(erpUrl: string, invoiceId: string): string {
 /** ERP account page, billing tab (suspensions, credit notes, refunds). */
 export function accountBillingLink(erpUrl: string, accountId: string): string {
   return `${erpUrl.replace(/\/+$/, "")}/clientes/${accountId}?tab=facturacion`;
+}
+
+// ── Phase 5 helpers (CONTRACT §11.1, §11.2) ──────────────────────────────────
+
+/** es-PA percent as the report PDF prints it: 66.7 → "66.7 %", 100 → "100 %" (one decimal at most). */
+export function fmtPercent(p: number): string {
+  return `${String(Math.round(p * 10) / 10)} %`;
+}
+
+export const SLA_NONE_TEXT = "sin tickets con tiempo de respuesta";
+export const BACKUP_NONE_TEXT = "sin respaldos monitoreados";
+
+/** `slaText` of reporte_mensual: the percent, or the no-data text (null = no ticket with a response time). */
+export function slaText(slaMetPercent: number | null): string {
+  return slaMetPercent === null ? SLA_NONE_TEXT : fmtPercent(slaMetPercent);
+}
+
+/** `backupText` of reporte_mensual: the percent, or the no-data text (null = no backup data). */
+export function backupText(backupOkPercent: number | null): string {
+  return backupOkPercent === null ? BACKUP_NONE_TEXT : fmtPercent(backupOkPercent);
+}
+
+export const REPORT_TEST_NOTE = "\n(Reporte de prueba: puede contener datos simulados.)";
+
+/** `testNote` of reporte_mensual: only when the report was generated outside prod (`testData`). */
+export function reportTestNote(testData: boolean): string {
+  return testData ? REPORT_TEST_NOTE : "";
+}
+
+/** The portal's report list (`${PORTAL_URL}/reportes`). */
+export function portalReportsLink(portalUrl: string): string {
+  return `${portalUrl.replace(/\/+$/, "")}/reportes`;
+}
+
+/** ERP account page, reports tab (internal reporte_mensual_fallido). */
+export function accountReportsLink(erpUrl: string, accountId: string): string {
+  return `${erpUrl.replace(/\/+$/, "")}/clientes/${accountId}?tab=reportes`;
 }

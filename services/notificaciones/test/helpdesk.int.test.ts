@@ -94,6 +94,9 @@ const EXPECTED_SUBJECTS = [
   "facturacion.medio_pago.solicitado.v1",
   "facturacion.documento_fiscal.rechazado.v1",
   "facturacion.reembolso.procesado.v1",
+  // Phase 5 (CONTRACT §11.3, durable notificaciones-on-reportes)
+  "reportes.reporte_mensual.generado.v1",
+  "reportes.reporte_mensual.fallido.v1",
 ];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

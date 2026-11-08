@@ -1,6 +1,6 @@
 import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, Post, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { DB, type Database, ENV, Public, Roles, ZodValidationPipe } from "@vijor/service-kit";
+import { CustomerData, DB, type Database, ENV, Public, Roles, ZodValidationPipe } from "@vijor/service-kit";
 import { z } from "zod";
 
 import { NotifyService } from "../application/notify.service.js";
@@ -41,6 +41,7 @@ export class MessagesController {
   ) {}
 
   @Roles("admin", "ventas", "coordinador", "tecnico")
+  @CustomerData({ resource: "mensajes", account: "query:accountId" })
   @Get("messages")
   @ApiOperation({ summary: "Outbound and inbound message log (what was sent, to whom, status); filters by ticket, account, template, direction" })
   messages(@Query(new ZodValidationPipe(messagesQuery)) q: MessagesQuery) {
