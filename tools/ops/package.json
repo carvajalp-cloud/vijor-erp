@@ -1,0 +1,26 @@
+{
+  "name": "@vijor/ops",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Operations CLI and daemon: backups (Postgres, Garage, Keycloak realm) to local or Azure Blob, restore drill, retention, compose/env/secret checks and renderers (Phase 7, CONTRACT §9)",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/cli.js",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:int": "vitest run --config vitest.int.config.mjs"
+  },
+  "dependencies": {
+    "zod": "^3.24.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "@vijor/config": "workspace:*",
+    "@vitest/coverage-v8": "3.2.7",
+    "eslint": "^9.26.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}
