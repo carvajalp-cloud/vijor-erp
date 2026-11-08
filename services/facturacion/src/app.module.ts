@@ -9,6 +9,7 @@ import { InvoicingService } from "./application/invoicing.service.js";
 import { MethodsService } from "./application/methods.service.js";
 import { PacService } from "./application/pac.service.js";
 import { PaymentsService } from "./application/payments.service.js";
+import { PortalService } from "./application/portal.service.js";
 import { ReadModelService } from "./application/read-model.service.js";
 import { SettingsService } from "./application/settings.service.js";
 import { SlaService } from "./application/sla.service.js";
@@ -26,6 +27,7 @@ import { VentasConsumer } from "./events/ventas.consumer.js";
 import { BillingController } from "./http/billing.controller.js";
 import { DevController } from "./http/dev.controller.js";
 import { JobsController } from "./http/jobs.controller.js";
+import { PortalController } from "./http/portal.controller.js";
 import { PublicController } from "./http/public.controller.js";
 import { WebhooksController } from "./http/webhooks.controller.js";
 import * as schema from "./infrastructure/db/index.js";
@@ -45,7 +47,7 @@ export const FACTURACION_TRUST_PROXY = "loopback, linklocal, uniquelocal";
     ServiceKitModule.forRoot({ env, schema, migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) }),
     ServiceExtrasModule.with({ storage: true, pdf: true }),
   ],
-  controllers: [BillingController, PublicController, WebhooksController, DevController, JobsController],
+  controllers: [BillingController, PortalController, PublicController, WebhooksController, DevController, JobsController],
   providers: [
     { provide: PAYMENT_GATEWAYS, useFactory: () => buildGateways(env) },
     { provide: ELECTRONIC_INVOICE_PROVIDER, useFactory: () => buildPac(env) },
@@ -61,6 +63,7 @@ export const FACTURACION_TRUST_PROXY = "loopback, linklocal, uniquelocal";
     PacService,
     TerminationService,
     ViewsService,
+    PortalService,
     SweepService,
     FixturesService,
     ClientesConsumer,

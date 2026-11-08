@@ -8,6 +8,7 @@ import { addMonths } from "../domain/time.js";
 import * as schema from "../infrastructure/db/index.js";
 
 import { InvoicingService } from "./invoicing.service.js";
+import { MethodsService } from "./methods.service.js";
 import { PacService } from "./pac.service.js";
 import { SettingsService } from "./settings.service.js";
 import { SubscriptionsService } from "./subscriptions.service.js";
@@ -45,26 +46,44 @@ export class FixturesService {
     @Inject(SubscriptionsService) private readonly subs: SubscriptionsService,
     @Inject(InvoicingService) private readonly invoicing: InvoicingService,
     @Inject(PacService) private readonly pac: PacService,
+    @Inject(MethodsService) private readonly methods: MethodsService,
   ) {}
 
-  async billing(company: string, now = new Date()) {
-    const accountId = uuidv7();
+  /**
+   * With `existingAccountId` (Phase 5 §5.3, e.g. the account of a clientes portal fixture) the account is reused:
+   * `account_rm` is inserted from the body only when missing (with an epoch `last_event_at`, so clientes' own events
+   * still win), the account is held, and a second call finds the S1 subscription already active (idempotent).
+   */
+  async billing(company: string, now = new Date(), existingAccountId?: string) {
+    const accountId = existingAccountId ?? uuidv7();
     const salesContractId = uuidv7();
     const pt = samplePriceTerms(now);
     const meta = { correlationId: uuidv7(), causationId: uuidv7(), occurredAt: now.toISOString() };
     const endAt = addMonths(now, 12).toISOString();
     const subscriptionId = await this.db.transaction(async (tx) => {
       await this.settings.setHold(tx, { on: true, accountId });
-      await tx.insert(schema.accountRm).values({
-        accountId,
-        company,
-        ruc: `TEST-${accountId.slice(-8)}`,
-        dv: "00",
-        billingEmail: "facturas@vijor.test",
-        whatsapp: `5076${String(Date.now()).slice(-7)}`,
-        status: "activo",
-        lastEventAt: now,
-      });
+      if (existingAccountId) {
+        const [active] = await tx
+          .select({ id: schema.subscriptions.id })
+          .from(schema.subscriptions)
+          .where(and(eq(schema.subscriptions.accountId, accountId), eq(schema.subscriptions.status, "activa")))
+          .orderBy(desc(schema.subscriptions.startAt))
+          .limit(1);
+        if (active) return active.id;
+      }
+      await tx
+        .insert(schema.accountRm)
+        .values({
+          accountId,
+          company,
+          ruc: `TEST-${accountId.slice(-8)}`,
+          dv: "00",
+          billingEmail: "facturas@vijor.test",
+          whatsapp: `5076${String(Date.now()).slice(-7)}`,
+          status: "activo",
+          lastEventAt: existingAccountId ? new Date(0) : now,
+        })
+        .onConflictDoNothing();
       const base = {
         accountId,
         salesContractId,
@@ -87,12 +106,14 @@ export class FixturesService {
     await this.pac.submitPac(now, oneAccount(accountId));
     await this.pac.renderAndEmit(now, oneAccount(accountId));
     const [inv] = await this.db.select().from(schema.invoices).where(eq(schema.invoices.accountId, accountId)).orderBy(desc(schema.invoices.issuedAt)).limit(1);
-    const [setup] = await this.db
+    let [setup] = await this.db
       .select()
       .from(schema.paymentSetups)
       .where(and(eq(schema.paymentSetups.accountId, accountId), eq(schema.paymentSetups.status, "pendiente")))
       .orderBy(desc(schema.paymentSetups.createdAt))
       .limit(1);
+    // a reused account whose open setup was used or expired gets a fresh silent one (no medio_pago.solicitado)
+    if (!setup && existingAccountId) setup = (await this.db.transaction((tx) => this.methods.portalSetup(tx, accountId, "system", now))).setup;
     if (!inv || !setup) throw new Error("fixture invoice or setup missing");
     return { accountId, subscriptionId, invoiceId: inv.id, invoiceNumber: inv.number, invoiceStatus: inv.status, invoiceToken: inv.publicToken, setupId: setup.id, setupToken: setup.publicToken };
   }

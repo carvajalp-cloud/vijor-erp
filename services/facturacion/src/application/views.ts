@@ -11,7 +11,7 @@ import { type GatewayName, PAYMENT_GATEWAYS, type PaymentGateway } from "../infr
 import { MethodsService } from "./methods.service.js";
 import { SettingsService } from "./settings.service.js";
 import { SlaService } from "./sla.service.js";
-import { type FactDb, type FacturacionEnv, fail, iso, links, m, sumMoney } from "./support.js";
+import { type FactDb, type FacturacionEnv, fail, iso, isPositive, links, m, sumMoney, usd } from "./support.js";
 
 type InvoiceRow = typeof schema.invoices.$inferSelect;
 
@@ -287,6 +287,55 @@ export class ViewsService {
       payGateways: open ? (["yappy", "tarjeta"] as const).filter((g) => this.gateways.has(g)) : [],
     };
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Phase 5 portal view mappers (CONTRACT §5.3, F3). Customer-facing: no internal state (dunning, PAC attempts, tokens
+// other than the invoice's own payment link, gateway references).
+
+export type PortalInvoiceStatus = "pendiente" | "vencida" | "pagada" | "acreditada";
+
+/**
+ * The status a customer sees: `acreditada` and `pagada` as stored; an `emitida` invoice without balance is `pagada`;
+ * with balance it is `vencida` once today (Panamá date) is after its due date (Panamá date), else `pendiente`.
+ */
+export function portalInvoiceStatus(status: InvoiceRow["status"], balance: string, dueDate: string, todayPa: string): PortalInvoiceStatus {
+  if (status === "acreditada") return "acreditada";
+  if (status === "pagada" || !isPositive(m(balance))) return "pagada";
+  return todayPa > dueDate ? "vencida" : "pendiente";
+}
+
+export function portalInvoiceView(env: FacturacionEnv, inv: InvoiceRow, todayPa: string) {
+  const dueDate = isoDatePa(dueDateOf(inv.dueAt));
+  const balance = m(inv.balance);
+  const status = portalInvoiceStatus(inv.status, balance, dueDate, todayPa);
+  const payable = status === "pendiente" || status === "vencida";
+  return {
+    id: inv.id,
+    number: inv.number,
+    fiscalNumber: inv.fiscalNumber ?? null,
+    cufe: inv.cufe ?? null,
+    kind: inv.kind,
+    period: inv.period ?? null,
+    issuedAt: inv.issuedAt.toISOString(),
+    dueDate,
+    total: usd(m(inv.total)),
+    balance: usd(balance),
+    status,
+    testDocument: inv.pacSimulated ?? true,
+    payUrl: payable ? links.invoice(env, inv.id, inv.publicToken).url : null,
+  };
+}
+
+export function portalCreditNoteView(n: typeof schema.creditNotes.$inferSelect, invoiceNumber: string | null) {
+  return {
+    id: n.id,
+    number: n.number,
+    fiscalNumber: n.fiscalNumber ?? null,
+    invoiceNumber,
+    issuedAt: n.issuedAt.toISOString(),
+    total: usd(m(n.total)),
+  };
 }
 
 function lineView(l: typeof schema.invoiceLines.$inferSelect) {

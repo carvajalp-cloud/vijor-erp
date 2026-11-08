@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Put, Query, StreamableFile } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
-import { type AuthUser, CurrentUser, DB, ENV, Public, Roles, ZodValidationPipe } from "@vijor/service-kit";
+import { AccessRecorder, type AuthUser, CurrentUser, CustomerData, DB, ENV, Public, Roles, ZodValidationPipe } from "@vijor/service-kit";
 import { eq } from "drizzle-orm";
 
 import { DunningService } from "../application/dunning.service.js";
@@ -53,6 +53,7 @@ export class BillingController {
     @Inject(MethodsService) private readonly methods: MethodsService,
     @Inject(TerminationService) private readonly termination: TerminationService,
     @Inject(SlaService) private readonly sla: SlaService,
+    @Inject(AccessRecorder) private readonly recorder: AccessRecorder,
   ) {}
 
   @Public()
@@ -63,18 +64,21 @@ export class BillingController {
   }
 
   @Roles(...RB)
+  @CustomerData({ resource: "facturas", account: "param:accountId" })
   @Get("accounts/:accountId/billing")
   account(@Param("accountId", new ZodValidationPipe(uuidParam)) accountId: string) {
     return this.views.accountBilling(accountId);
   }
 
   @Roles(...RB)
+  @CustomerData({ resource: "facturas", account: "query:accountId" })
   @Get("invoices")
   list(@Query(new ZodValidationPipe(invoicesQuery)) q: InvoicesQuery) {
     return this.views.listInvoices(q);
   }
 
   @Roles(...RB)
+  @CustomerData({ resource: "factura", account: "result", id: "result", label: "number" })
   @Get("invoices/:id")
   detail(@Param("id", new ZodValidationPipe(uuidParam)) id: string) {
     return this.views.invoiceDetail(id);
@@ -82,9 +86,10 @@ export class BillingController {
 
   @Roles(...RB)
   @Get("invoices/:id/pdf")
-  async pdf(@Param("id", new ZodValidationPipe(uuidParam)) id: string): Promise<StreamableFile> {
+  async pdf(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @CurrentUser() user: AuthUser | undefined): Promise<StreamableFile> {
     const [inv] = await this.db.select().from(schema.invoices).where(eq(schema.invoices.id, id));
     if (!inv) throw fail.notFound("No encontramos esa factura.");
+    await this.recorder.record(user, { accountId: inv.accountId, resource: "factura", resourceId: inv.id, resourceLabel: inv.number, action: "descarga" });
     return pdfFile(await this.pac.pdfOf(inv.pdfKey), `${inv.number}.pdf`);
   }
 
@@ -122,6 +127,7 @@ export class BillingController {
   }
 
   @Roles(...RB)
+  @CustomerData({ resource: "facturas", account: "query:accountId" })
   @Get("credit-notes")
   creditNotes(@Query(new ZodValidationPipe(optionalAccountQuery)) q: { accountId?: string | undefined }) {
     return this.views.creditNotes(q.accountId);
@@ -129,9 +135,10 @@ export class BillingController {
 
   @Roles(...RB)
   @Get("credit-notes/:id/pdf")
-  async creditNotePdf(@Param("id", new ZodValidationPipe(uuidParam)) id: string): Promise<StreamableFile> {
+  async creditNotePdf(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @CurrentUser() user: AuthUser | undefined): Promise<StreamableFile> {
     const [cn] = await this.db.select().from(schema.creditNotes).where(eq(schema.creditNotes.id, id));
     if (!cn) throw fail.notFound("No encontramos esa nota de crédito.");
+    await this.recorder.record(user, { accountId: cn.accountId, resource: "nota_credito", resourceId: cn.id, resourceLabel: cn.number, action: "descarga" });
     return pdfFile(await this.pac.pdfOf(cn.pdfKey), `${cn.number}.pdf`);
   }
 
@@ -170,6 +177,7 @@ export class BillingController {
   }
 
   @Roles(...RB)
+  @CustomerData({ resource: "sla", account: "query:accountId" })
   @Get("sla-breaches")
   breaches(@Query(new ZodValidationPipe(accountQuery)) q: { accountId: string }) {
     return this.sla.ledger(this.db, q.accountId);

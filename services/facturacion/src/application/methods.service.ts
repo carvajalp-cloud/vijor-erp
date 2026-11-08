@@ -93,6 +93,44 @@ export class MethodsService {
     return row ?? null;
   }
 
+  /**
+   * Phase 5 F3 (CONTRACT §5.3, D7): the portal's "Registrar o cambiar mi medio de pago". Reuses the newest `pendiente`
+   * unexpired setup of the account, or creates one (`reason manual`, `createdBy` = the portal user's `sub`, §19 minor 16).
+   * Emits **no** `facturacion.medio_pago.solicitado`: the customer already has the link on screen.
+   */
+  async portalSetup(tx: FactTx, accountId: string, createdBy: string, now: Date): Promise<{ setup: SetupRow; reused: boolean }> {
+    const [open] = await tx
+      .select()
+      .from(schema.paymentSetups)
+      .where(
+        and(
+          eq(schema.paymentSetups.tenantId, this.env.TENANT_ID),
+          eq(schema.paymentSetups.accountId, accountId),
+          eq(schema.paymentSetups.status, "pendiente"),
+          gt(schema.paymentSetups.expiresAt, now),
+        ),
+      )
+      .orderBy(desc(schema.paymentSetups.createdAt))
+      .limit(1);
+    if (open) return { setup: open, reused: true };
+    const [row] = await tx
+      .insert(schema.paymentSetups)
+      .values({
+        id: uuidv7(),
+        tenantId: this.env.TENANT_ID,
+        accountId,
+        publicToken: newToken(),
+        reason: "manual",
+        status: "pendiente",
+        expiresAt: new Date(now.getTime() + this.env.PAYMENT_LINK_DAYS * DAY),
+        createdBy,
+        updatedBy: createdBy,
+      })
+      .returning();
+    if (!row) throw new Error("payment setup not created");
+    return { setup: row, reused: false };
+  }
+
   async loadPublic(tx: FactTx | FactDb, id: string, token: string | undefined, now: Date): Promise<SetupRow> {
     const [s] = await tx.select().from(schema.paymentSetups).where(eq(schema.paymentSetups.id, id));
     if (!s || !tokenMatches(token, s.publicToken)) throw fail.notFound("No encontramos este enlace.");

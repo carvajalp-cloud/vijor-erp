@@ -423,6 +423,8 @@ export class PacService {
         await this.storage.put("facturas", pdfKey, buf, "application/pdf");
       }
       await tx.update(schema.creditNotes).set({ status: "emitida", pdfKey, updatedAt: new Date() }).where(eq(schema.creditNotes.id, id));
+      // Phase 5 (§19 B2): the credited invoice's stored balance after this note, read in the same transaction
+      const [after] = await tx.select({ balance: schema.invoices.balance }).from(schema.invoices).where(eq(schema.invoices.id, inv.id));
       await this.outbox.enqueue(
         tx,
         NotaCreditoEmitida,
@@ -438,6 +440,7 @@ export class PacService {
           itbms: usd(m(row.itbms)),
           total: usd(m(row.total)),
           ...(refund ? { refund: { amount: usd(refund.amount), channel: refund.channel, status: refund.status, ...(refund.methodLabel ? { methodLabel: refund.methodLabel } : {}) } } : {}),
+          ...(after ? { invoiceBalanceAfter: usd(m(after.balance)) } : {}),
           cufe: row.cufe,
           pacSimulated: row.pacSimulated ?? true,
           pdfKey,

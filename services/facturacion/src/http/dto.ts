@@ -79,7 +79,12 @@ export const devHoldBody = z
 export type DevHoldBody = z.infer<typeof devHoldBody>;
 
 export const devFixturesBody = z
-  .object({ company: z.string().min(6).max(120).refine((c) => c.startsWith("TEST "), "La empresa debe empezar con «TEST »"), gateway: z.literal("tarjeta").optional() })
+  .object({
+    company: z.string().min(6).max(120).refine((c) => c.startsWith("TEST "), "La empresa debe empezar con «TEST »"),
+    gateway: z.literal("tarjeta").optional(),
+    /** Phase 5 (§5.3): reuse this account (e.g. a clientes portal fixture); `account_rm` is filled from the body only if missing. */
+    accountId: z.string().uuid().optional(),
+  })
   .strict();
 export type DevFixturesBody = z.infer<typeof devFixturesBody>;
 

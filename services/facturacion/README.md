@@ -56,10 +56,35 @@ database `vijor_facturacion`, stream `VIJOR_FACTURACION`, Garage bucket `factura
 | GET / POST | `/webhooks/pagos/:gateway` · POST `/webhooks/pac` | signed | provider notifications (401 on a bad signature, redeliveries are no-ops) |
 | POST | `/dev/billing/run` `{at?, accountId?}` | dev | the sweep as of a simulated instant for one account (holds ignored) |
 | POST | `/dev/billing/hold` `{on, accountId? \| companyPrefix?}` | dev | keep the interval sweep off an account or a company prefix |
-| POST | `/dev/fixtures/billing` `{company: "TEST …"}` | dev | a held TEST account with an emitted simulated invoice and an open setup (e2e) |
+| POST | `/dev/fixtures/billing` `{company: "TEST …", accountId?}` | dev | a held TEST account (new or the given one) with an emitted simulated invoice and an open setup (e2e) |
 | POST | `/dev/pagos/sessions/:sessionId/complete` `{outcome, behaviour?, at?}` | dev, simulated | complete a simulated provider session |
 | POST | `/dev/sla-breaches` | dev | record a non-simulated `mesa.sla.incumplido` (mesa's dev breaches are simulated and never credited) |
 | GET | `/dev/outbox?subject=` | dev + admin | newest `facturacion.*` outbox rows |
+
+### Customer portal (Phase 5, ADR-0013, CONTRACT §5.3) — P = `@PortalAccount()`
+The account comes **only** from the token: role `cliente` + `accountId` claim, no staff role, and `azp portal` for a
+verified token (anything else → 403 `solo_clientes`, also the dev admin and staff who are also customers). Every query
+filters `tenant_id = TENANT_ID AND account_id = <account>`; an id of another account or tenant → 404. In dev
+(`AUTH_DISABLED=true`) the portal and the tests act as a customer with the kit's `x-vijor-dev-user` header.
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/portal/invoices` | P | `{ invoices, creditNotes }`: invoices `emitida/pagada/acreditada` (never drafts or rejected) with `status` `pendiente`/`vencida`/`pagada`/`acreditada` (`vencida` = balance > 0 and today in Panamá after the Panamá due date), `fiscalNumber`, `cufe`, `testDocument`, money `{amount,currency}` (ITBMS included) and `payUrl` (the tokenized `/factura/<id>` page) while there is a balance; emitted credit notes with their invoice number |
+| GET | `/portal/invoices/:id/pdf` · `/portal/credit-notes/:id/pdf` | P | PDF as `attachment; filename="<number>.pdf"`; 404 "No encontramos esta factura." / "No encontramos esta nota de crédito." |
+| GET | `/portal/billing` | P | `{ method: {gateway,label} \| null, autopay, balanceDue, overdue, suspended, pendingSetup: {url,expiresAt} \| null }` |
+| POST | `/portal/payment-setups` | P | `{ url, expiresAt, reused }`: reuses the newest open setup or creates a `manual` one with `created_by` = the portal user's `sub`; **no** `medio_pago.solicitado` (the link is on screen); 409 `cuenta_cancelada` "Tu cuenta ya no tiene servicios activos." without a subscription in force |
+
+### Access log (Phase 5, D14/D15)
+Reads of one account's data emit `facturacion.consulta.registrada` (kit `AccessRecorder`, throttled 10 min per actor,
+account, resource, id and action; recording never fails a request) for staff and portal users: `GET
+/accounts/:accountId/billing`, `GET /invoices?accountId=`, `GET /credit-notes?accountId=` (resource `facturas`),
+`GET /sla-breaches?accountId=` (`sla`), `GET /invoices/:id` (`factura`, label = number), the staff and portal PDFs
+(`factura` / `nota_credito`, action `descarga`), `GET /portal/invoices` (`facturas`), `GET /portal/billing` and
+`POST /portal/payment-setups` (`medio_pago`). Lists without an account filter and the tokenized public pages (the
+customer's own link) are not recorded. reportes stores the events in the customer's Bitácora.
+
+`facturacion.nota_credito.emitida` carries `invoiceBalanceAfter` (the credited invoice's stored balance after the note,
+read in the emitting transaction); reportes uses it and never derives a balance.
 
 Dev endpoints answer 403 `dev_only` outside `ENV_NAME=dev|test`; the payment simulator also 403 `modo_real` with
 `PAYMENTS_MODE=real`. With `BILLING_ENABLED=false` every write that issues, charges or dunns answers 409
@@ -68,7 +93,8 @@ Dev endpoints answer 403 `dev_only` outside `ENV_NAME=dev|test`; the payment sim
 ## Events
 Publishes (`packages/events/src/facturacion.ts`, money as `{ amount, currency }`): `facturacion.factura.emitida`,
 `factura.pagada`, `cobro.fallido`, `factura.vencida`, `cuenta.suspendida`, `cuenta.reactivada`, `nota_credito.emitida`,
-`medio_pago.solicitado`, `documento_fiscal.rechazado`, `pago.registrado`, `reembolso.procesado`.
+`medio_pago.solicitado`, `documento_fiscal.rechazado`, `pago.registrado`, `reembolso.procesado`,
+`consulta.registrada` (Phase 5 access log).
 
 Consumes (one class per producer in `src/events/`, delegating to application methods `(tx, payload, meta)`):
 | Durable | Subjects | Action |
@@ -119,8 +145,10 @@ except in `pac.int.test.ts`, and mark their outbox rows published.
 ## Holds, fixtures and resetting a dev account
 - Demos hold their accounts first (`POST /dev/billing/hold {on: true, companyPrefix: "TEST DEMO4 "}`) so the interval
   sweep never races `/dev/billing/run`; they release the hold at the end.
-- `POST /dev/fixtures/billing {company: "TEST E2E …"}` returns `{accountId, subscriptionId, invoiceId, invoiceToken,
-  setupId, setupToken}` for the e2e specs (the account stays held).
+- `POST /dev/fixtures/billing {company: "TEST E2E …", accountId?}` returns `{accountId, subscriptionId, invoiceId,
+  invoiceToken, setupId, setupToken}` for the e2e specs (the account stays held). With `accountId` (Phase 5: the account
+  of a clientes `/dev/fixtures/portal` user) the account is reused, `account_rm` is filled from the body only if
+  missing, and a repeated call returns the same subscription and invoice (a silent setup is created when none is open).
 - A dev account with simulated future instants is reset by cancelling its contracts in clientes
   (`POST /dev/contracts/:id/cancel {at}`), running `/dev/billing/run` once after the effective end (closing) and
   releasing its hold; TEST data can be deleted by account id in FK order (refunds → credit-note lines → credit notes →

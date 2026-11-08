@@ -69,11 +69,11 @@ export class DevController {
 
   @Public()
   @Post("fixtures/billing")
-  @ApiOperation({ summary: "A held TEST account with the S1 subscription, an emitted simulated invoice and an open setup (§17 M13)" })
+  @ApiOperation({ summary: "A held TEST account (new, or `accountId`) with the S1 subscription, an emitted simulated invoice and an open setup (§17 M13, Phase 5 §5.3)" })
   fixture(@Body(new ZodValidationPipe(devFixturesBody)) body: DevFixturesBody) {
     assertDev(this.env);
     assertBillingEnabled(this.env);
-    return this.fixtures.billing(body.company);
+    return this.fixtures.billing(body.company, new Date(), body.accountId);
   }
 
   @Public()
