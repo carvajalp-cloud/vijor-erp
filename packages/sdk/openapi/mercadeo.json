@@ -1,0 +1,683 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/status": {
+      "get": {
+        "operationId": "StatusController_status_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Marketing switches, enrolment cutover, send window, active sequences, running campaigns and event lag",
+        "tags": [
+          "mercadeo"
+        ]
+      }
+    },
+    "/api/v1/leads/{id}/attribution": {
+      "get": {
+        "operationId": "AttributionController_ofLead_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "First and last touch of a lead and its funnel to money",
+        "tags": [
+          "mercadeo · atribución"
+        ]
+      }
+    },
+    "/api/v1/attribution.csv": {
+      "get": {
+        "operationId": "AttributionController_csv_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Attribution report as CSV (BOM, CRLF, TOTAL row)",
+        "tags": [
+          "mercadeo · atribución"
+        ]
+      }
+    },
+    "/api/v1/attribution": {
+      "get": {
+        "operationId": "AttributionController_report_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Single-touch attribution report (model primer|ultimo, by canal|fuente|campana)",
+        "tags": [
+          "mercadeo · atribución"
+        ]
+      }
+    },
+    "/api/v1/campaigns": {
+      "get": {
+        "operationId": "CampaignsController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Campaigns, newest first",
+        "tags": [
+          "mercadeo · campañas"
+        ]
+      },
+      "post": {
+        "operationId": "CampaignsController_create_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Create a draft campaign (409 codigo_existe)",
+        "tags": [
+          "mercadeo · campañas"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{id}": {
+      "get": {
+        "operationId": "CampaignsController_get_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "A campaign with its messages and counts",
+        "tags": [
+          "mercadeo · campañas"
+        ]
+      },
+      "patch": {
+        "operationId": "CampaignsController_patch_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Edit a draft (409 campana_no_editable)",
+        "tags": [
+          "mercadeo · campañas"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{id}/messages/{channel}": {
+      "put": {
+        "operationId": "CampaignsController_putMessage_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The message of one channel ({{nombre}}, {{empresa}}; the footer is added by the system)",
+        "tags": [
+          "mercadeo · campañas"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{id}/preview": {
+      "post": {
+        "operationId": "CampaignsController_preview_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Audience, exclusions, rendered sample and promise-word warnings (`at` only in dev|test)",
+        "tags": [
+          "mercadeo · campañas"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{id}/approve": {
+      "post": {
+        "operationId": "CampaignsController_approve_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Approve (admin only): freezes segment and texts; warnings returned",
+        "tags": [
+          "mercadeo · campañas"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{id}/schedule": {
+      "post": {
+        "operationId": "CampaignsController_schedule_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Schedule an approved campaign (409 no_aprobada, mercadeo_desactivado)",
+        "tags": [
+          "mercadeo · campañas"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{id}/cancel": {
+      "post": {
+        "operationId": "CampaignsController_cancel_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Cancel before it ends (pending sends omitted)",
+        "tags": [
+          "mercadeo · campañas"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{id}/sends": {
+      "get": {
+        "operationId": "CampaignsController_sends_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Recipients and send status (last 500)",
+        "tags": [
+          "mercadeo · campañas"
+        ]
+      }
+    },
+    "/api/v1/sequences": {
+      "get": {
+        "operationId": "SequencesController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Sequences with steps and enrolment counts",
+        "tags": [
+          "mercadeo · secuencias"
+        ]
+      }
+    },
+    "/api/v1/sequences/{id}": {
+      "get": {
+        "operationId": "SequencesController_get_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "One sequence",
+        "tags": [
+          "mercadeo · secuencias"
+        ]
+      }
+    },
+    "/api/v1/sequences/{id}/steps/{ordinal}": {
+      "put": {
+        "operationId": "SequencesController_putStep_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ordinal",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Edit a step (admin); promise-word warnings returned",
+        "tags": [
+          "mercadeo · secuencias"
+        ]
+      }
+    },
+    "/api/v1/sequences/{id}/activate": {
+      "post": {
+        "operationId": "SequencesController_activate_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Activate (admin): new triggers enrol",
+        "tags": [
+          "mercadeo · secuencias"
+        ]
+      }
+    },
+    "/api/v1/sequences/{id}/deactivate": {
+      "post": {
+        "operationId": "SequencesController_deactivate_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Deactivate (admin): active enrolments stop (secuencia_inactiva)",
+        "tags": [
+          "mercadeo · secuencias"
+        ]
+      }
+    },
+    "/api/v1/sequences/{id}/enrollments": {
+      "get": {
+        "operationId": "SequencesController_enrollmentsOf_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Enrolments of a sequence (newest 500)",
+        "tags": [
+          "mercadeo · secuencias"
+        ]
+      }
+    },
+    "/api/v1/enrollments/{id}/stop": {
+      "post": {
+        "operationId": "SequencesController_stop_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Stop an enrolment: manual, or respondio (\"Respondió por correo\"); 409 no_activa",
+        "tags": [
+          "mercadeo · secuencias"
+        ]
+      }
+    },
+    "/api/v1/contact-points": {
+      "get": {
+        "operationId": "ContactPointsController_search_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Search contact points by phone, e-mail or company, with the consent history",
+        "tags": [
+          "mercadeo · contactos"
+        ]
+      }
+    },
+    "/api/v1/contact-points/{id}/opt-in": {
+      "post": {
+        "operationId": "ContactPointsController_optIn_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Record an opt-in with written evidence (≥ 10 characters)",
+        "tags": [
+          "mercadeo · contactos"
+        ]
+      }
+    },
+    "/api/v1/contact-points/{id}/opt-out": {
+      "post": {
+        "operationId": "ContactPointsController_optOut_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Record an opt-out",
+        "tags": [
+          "mercadeo · contactos"
+        ]
+      }
+    },
+    "/api/v1/public/preferences/{token}": {
+      "get": {
+        "operationId": "PublicController_get_v1",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Masked address and consent status of a preferences token",
+        "tags": [
+          "mercadeo · público"
+        ]
+      }
+    },
+    "/api/v1/public/preferences/{token}/opt-out": {
+      "post": {
+        "operationId": "PublicController_optOut_v1",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Opt out (idempotent; 200 for a known token)",
+        "tags": [
+          "mercadeo · público"
+        ]
+      }
+    },
+    "/api/v1/dev/marketing/run": {
+      "post": {
+        "operationId": "DevController_run_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "One sweep pass as of `at` (default now): due enrolments, then campaigns",
+        "tags": [
+          "mercadeo · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/dev/fixtures/contact-point": {
+      "post": {
+        "operationId": "DevController_fixture_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "A contact point without a lead → { id, token } (portal e2e)",
+        "tags": [
+          "mercadeo · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/dev/outbox": {
+      "get": {
+        "operationId": "DevController_outbox_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Newest outbox rows of mercadeo.* subjects (demo checks)",
+        "tags": [
+          "mercadeo · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/ping": {
+      "get": {
+        "operationId": "PingController_ping_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "mercadeo"
+        ]
+      }
+    },
+    "/health/live": {
+      "get": {
+        "operationId": "HealthController_live",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "HealthController_ready",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Vijor — mercadeo",
+    "description": "Campaigns, follow-up sequences, consent per address and lead attribution (Phase 6). notificaciones is the only sender (simulated outside prod).",
+    "version": "1",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {}
+  }
+}

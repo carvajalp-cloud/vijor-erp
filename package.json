@@ -29,6 +29,7 @@
     "demo:a1": "node tools/demo/amendment-a1.mjs",
     "demo:phase4": "node tools/demo/phase4.mjs",
     "demo:phase5": "node tools/demo/phase5.mjs",
+    "demo:phase6": "node tools/demo/phase6.mjs",
     "e2e": "bash tools/e2e/run-e2e.sh",
     "e2e:erp": "bash tools/e2e/run-e2e.sh erp",
     "e2e:tecnico": "bash tools/e2e/run-e2e.sh tecnico",

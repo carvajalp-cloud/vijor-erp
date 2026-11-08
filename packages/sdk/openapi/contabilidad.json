@@ -1,0 +1,555 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/status": {
+      "get": {
+        "operationId": "StatusController_status_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Chart, unmapped roles, pending documents, periods and event lag",
+        "tags": [
+          "contabilidad"
+        ]
+      }
+    },
+    "/api/v1/accounts": {
+      "get": {
+        "operationId": "AccountsController_accounts_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Chart of accounts ordered by code, with mapped roles and whether each account has lines",
+        "tags": [
+          "contabilidad · plan de cuentas"
+        ]
+      },
+      "post": {
+        "operationId": "AccountsController_create_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "New account (409 codigo_existe)",
+        "tags": [
+          "contabilidad · plan de cuentas"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}": {
+      "patch": {
+        "operationId": "AccountsController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Rename, (de)activate; code and kind immutable once used (409 cuenta_usada, cuenta_asignada)",
+        "tags": [
+          "contabilidad · plan de cuentas"
+        ]
+      }
+    },
+    "/api/v1/roles": {
+      "get": {
+        "operationId": "AccountsController_roles_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The 22 posting concepts and their accounts",
+        "tags": [
+          "contabilidad · plan de cuentas"
+        ]
+      }
+    },
+    "/api/v1/roles/{role}": {
+      "put": {
+        "operationId": "AccountsController_setRole_v1",
+        "parameters": [
+          {
+            "name": "role",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Map a concept to an account (null unmaps); pending documents are retried after the commit",
+        "tags": [
+          "contabilidad · plan de cuentas"
+        ]
+      }
+    },
+    "/api/v1/entries": {
+      "get": {
+        "operationId": "EntriesController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Journal entries, newest first (filters period, account code, third party, kind, late)",
+        "tags": [
+          "contabilidad · asientos"
+        ]
+      }
+    },
+    "/api/v1/entries/{id}": {
+      "get": {
+        "operationId": "EntriesController_get_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "One entry with its lines (account and third-party snapshots) and its source document",
+        "tags": [
+          "contabilidad · asientos"
+        ]
+      }
+    },
+    "/api/v1/entries/{id}/reverse": {
+      "post": {
+        "operationId": "EntriesController_reverse_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Mirror entry (reverso:<id>) and optional repost with the current mapping (409 ya_revertido, es_reverso, sin_periodo_abierto)",
+        "tags": [
+          "contabilidad · asientos"
+        ]
+      }
+    },
+    "/api/v1/source-documents": {
+      "get": {
+        "operationId": "EntriesController_sourceDocuments_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Source documents by status (pending ones with their error code and missing concepts)",
+        "tags": [
+          "contabilidad · asientos"
+        ]
+      }
+    },
+    "/api/v1/source-documents/{id}/retry": {
+      "post": {
+        "operationId": "EntriesController_retry_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Retry one pending document now (409 no_pendiente)",
+        "tags": [
+          "contabilidad · asientos"
+        ]
+      }
+    },
+    "/api/v1/source-documents/{id}/dismiss": {
+      "post": {
+        "operationId": "EntriesController_dismiss_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Dismiss a pending document with a reason (audited; it no longer blocks a close)",
+        "tags": [
+          "contabilidad · asientos"
+        ]
+      }
+    },
+    "/api/v1/periods": {
+      "get": {
+        "operationId": "PeriodsController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Periods with entries, rows or pending documents, newest first",
+        "tags": [
+          "contabilidad · períodos"
+        ]
+      }
+    },
+    "/api/v1/periods/{period}/close": {
+      "post": {
+        "operationId": "PeriodsController_close_v1",
+        "parameters": [
+          {
+            "name": "period",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Close a month (409 periodo_en_curso, documentos_pendientes, datos_en_camino, ya_cerrado); `at` only in dev|test",
+        "tags": [
+          "contabilidad · períodos"
+        ]
+      }
+    },
+    "/api/v1/periods/{period}/reopen": {
+      "post": {
+        "operationId": "PeriodsController_reopen_v1",
+        "parameters": [
+          {
+            "name": "period",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Reopen a closed month (admin, reason ≥ 10; 409 ya_abierto)",
+        "tags": [
+          "contabilidad · períodos"
+        ]
+      }
+    },
+    "/api/v1/reports/trial-balance": {
+      "get": {
+        "operationId": "ReportsController_trialBalance_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Trial balance of [from, to] with opening balances (provisional per D13)",
+        "tags": [
+          "contabilidad · reportes"
+        ]
+      }
+    },
+    "/api/v1/reports/ledger": {
+      "get": {
+        "operationId": "ReportsController_ledger_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Ledger of one account with running balance",
+        "tags": [
+          "contabilidad · reportes"
+        ]
+      }
+    },
+    "/api/v1/reports/itbms": {
+      "get": {
+        "operationId": "ReportsController_itbms_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Informative ITBMS summary grouped by posting period (late documents apart)",
+        "tags": [
+          "contabilidad · reportes"
+        ]
+      }
+    },
+    "/api/v1/reports/itbms-detail": {
+      "get": {
+        "operationId": "ReportsController_itbmsDetail_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "One row per invoice and credit note posted in the range, with fiscal number and CUFE",
+        "tags": [
+          "contabilidad · reportes"
+        ]
+      }
+    },
+    "/api/v1/reports/receivables": {
+      "get": {
+        "operationId": "ReportsController_receivables_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Receivables per customer at a date (default today, Panamá)",
+        "tags": [
+          "contabilidad · reportes"
+        ]
+      }
+    },
+    "/api/v1/exports": {
+      "get": {
+        "operationId": "ExportsController_history_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Last 100 exports with sha256 and changedSinceLast",
+        "tags": [
+          "contabilidad · exportación"
+        ]
+      }
+    },
+    "/api/v1/exports/journal.csv": {
+      "get": {
+        "operationId": "ExportsController_journal_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Diario (one row per line)",
+        "tags": [
+          "contabilidad · exportación"
+        ]
+      }
+    },
+    "/api/v1/exports/trial-balance.csv": {
+      "get": {
+        "operationId": "ExportsController_trialBalance_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Balance de comprobación",
+        "tags": [
+          "contabilidad · exportación"
+        ]
+      }
+    },
+    "/api/v1/exports/ledger.csv": {
+      "get": {
+        "operationId": "ExportsController_ledger_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Mayor of one account",
+        "tags": [
+          "contabilidad · exportación"
+        ]
+      }
+    },
+    "/api/v1/exports/itbms.csv": {
+      "get": {
+        "operationId": "ExportsController_itbms_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "ITBMS summary per posting month (informative)",
+        "tags": [
+          "contabilidad · exportación"
+        ]
+      }
+    },
+    "/api/v1/exports/itbms-detalle.csv": {
+      "get": {
+        "operationId": "ExportsController_itbmsDetail_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "ITBMS per document (invoices and credit notes with fiscal number and CUFE)",
+        "tags": [
+          "contabilidad · exportación"
+        ]
+      }
+    },
+    "/api/v1/exports/cxc.csv": {
+      "get": {
+        "operationId": "ExportsController_receivables_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Receivables per customer at a date",
+        "tags": [
+          "contabilidad · exportación"
+        ]
+      }
+    },
+    "/api/v1/dev/outbox": {
+      "get": {
+        "operationId": "DevController_outbox_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Newest outbox rows of the contabilidad subjects (demo checks)",
+        "tags": [
+          "contabilidad · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/ping": {
+      "get": {
+        "operationId": "PingController_ping_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "contabilidad"
+        ]
+      }
+    },
+    "/health/live": {
+      "get": {
+        "operationId": "HealthController_live",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "HealthController_ready",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Vijor — contabilidad",
+    "description": "Automatic double-entry journal fed only by facturacion events (roles → configurable chart), periods with close/lock and reversal-only corrections, and CSV exports for the accountant. Phase 6.",
+    "version": "1",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {}
+  }
+}

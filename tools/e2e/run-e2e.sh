@@ -16,6 +16,12 @@
 # Phase 5: the portal suite creates customer fixtures (clientes /dev/fixtures/portal with a simulated Microsoft 365,
 # facturacion /dev/fixtures/billing, reportes /dev/reports/run), so it also needs clientes GET :3012/api/v1/status
 # with graphMode "simulated" (no real Microsoft 365 directory is ever touched) and reportes ready (exit 2 otherwise).
+# Phase 6: every suite gets CONTABILIDAD_URL and MERCADEO_URL (erp contabilidad/mercadeo specs, portal preferencias
+# spec); the portal suite also needs mercadeo ready (GET :3018/health/ready; its /dev/fixtures/contact-point gives the
+# preferences token), exit 2 otherwise. The erp suite (contabilidad.spec.ts, mercadeo.spec.ts) needs contabilidad
+# (GET :3017/health/ready) and mercadeo (GET :3018/health/ready) ready, exit 2 otherwise (not checked for the
+# @monitoreo-down run). E2E_CONTADOR_USER (default contador@vijor.test) is passed through for contabilidad.spec.ts.
+# mercadeo never sends anything itself (notificaciones does, simulated).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 IMAGE="mcr.microsoft.com/playwright:v1.52.0-noble"
@@ -72,6 +78,28 @@ require_graph_simulated() {
   echo "clientes con Microsoft 365 simulado y reportes listo: las pruebas del portal no tocan nada real"
 }
 
+require_mercadeo_ready() {
+  local url="${MERCADEO_URL:-http://localhost:3018}/health/ready"
+  if ! curl -fsS --max-time 10 -o /dev/null "$url" 2>/dev/null; then
+    echo "e2e detenido: mercadeo no responde en $url; la página /preferencias/<token> del portal usa su fixture" \
+      "/dev/fixtures/contact-point y sus rutas públicas" >&2
+    exit 2
+  fi
+  echo "mercadeo listo: la página de preferencias del portal tiene con quién hablar"
+}
+
+require_conta_merc_ready() {
+  [ -n "${E2E_MONITOREO_DOWN:-}" ] && return 0
+  local url
+  for url in "${CONTABILIDAD_URL:-http://localhost:3017}/health/ready" "${MERCADEO_URL:-http://localhost:3018}/health/ready"; do
+    if ! curl -fsS --max-time 10 -o /dev/null "$url" 2>/dev/null; then
+      echo "e2e detenido: no responde $url; las páginas de Contabilidad y Mercadeo del ERP lo necesitan" >&2
+      exit 2
+    fi
+  done
+  echo "contabilidad y mercadeo listos: las páginas de Contabilidad y Mercadeo del ERP tienen con quién hablar"
+}
+
 run_pw() {
   local app="$1" base="$2"
   docker run --rm --network host --ipc=host -v "$ROOT:$ROOT" -w "$ROOT/apps/$app" -e E2E_BASE_URL="$base" -e CI=1 \
@@ -80,20 +108,28 @@ run_pw() {
     -e MONITOREO_URL="${MONITOREO_URL:-http://localhost:3014}" \
     -e FACTURACION_URL="${FACTURACION_URL:-http://localhost:3016}" -e E2E_MONITOREO_DOWN="${E2E_MONITOREO_DOWN:-}" \
     -e REPORTES_URL="${REPORTES_URL:-http://localhost:3019}" \
-    -e E2E_USER -e E2E_DESK_USER -e E2E_ADMIN_USER -e E2E_PASSWORD "$IMAGE" \
+    -e CONTABILIDAD_URL="${CONTABILIDAD_URL:-http://localhost:3017}" -e MERCADEO_URL="${MERCADEO_URL:-http://localhost:3018}" \
+    -e E2E_USER -e E2E_DESK_USER -e E2E_ADMIN_USER -e E2E_CONTADOR_USER -e E2E_PASSWORD "$IMAGE" \
     bash -lc 'corepack enable >/dev/null 2>&1; corepack pnpm exec playwright test'
 }
 
 case "$MODE" in
   e2e) require_simulated; require_billing_simulated; run_pw web "${E2E_BASE_URL:-http://localhost:3100}" ;;
-  erp) require_simulated; require_billing_simulated; run_pw erp "${E2E_BASE_URL:-http://localhost:3101}" ;;
+  erp) require_simulated; require_billing_simulated; require_conta_merc_ready; run_pw erp "${E2E_BASE_URL:-http://localhost:3101}" ;;
   tecnico) require_simulated; run_pw tecnico "${E2E_BASE_URL:-http://localhost:3103}" ;;
-  portal) require_simulated; require_billing_simulated; require_graph_simulated; run_pw portal "${E2E_BASE_URL:-http://localhost:3102}" ;;
+  portal) require_simulated; require_billing_simulated; require_graph_simulated; require_mercadeo_ready; run_pw portal "${E2E_BASE_URL:-http://localhost:3102}" ;;
   lighthouse)
     mkdir -p "$ROOT/docs/reports"
     docker run --rm --network host -v "$ROOT:$ROOT" -w "$ROOT" "$IMAGE" bash -lc '
       set -e
       export CHROME_PATH=$(ls -d /ms-playwright/chromium-*/chrome-linux/chrome | head -1)
+      # Phase-6 gate finding: npx downloads and unpacks lighthouse@12 in every fresh container, and that CPU burst
+      # landed on the first page measured (/ scored 67–88 while /internet and /soporte-ti, measured later, scored 89–97).
+      # Fetch it first, then let the host settle (1-min load < 1.0, at most 120 s) before measuring. Throttling,
+      # form factor and the score threshold are untouched.
+      npx --yes lighthouse@12 --version >/dev/null
+      for i in $(seq 1 24); do awk "{exit !(\$1 < 1.0)}" /proc/loadavg && break; sleep 5; done
+      echo "lighthouse: load before measuring $(cut -d" " -f1-3 /proc/loadavg)"
       for page in / /internet /soporte-ti; do
         name=$(echo "$page" | sed "s#^/##; s#/#-#g"); [ -z "$name" ] && name=inicio
         npx --yes lighthouse@12 "http://localhost:3100$page" --quiet --form-factor=mobile --screenEmulation.mobile \

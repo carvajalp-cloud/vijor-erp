@@ -59,14 +59,17 @@ jobs:
           AUTH_DISABLED: "true"
           ENV_NAME: test
       # help-desk, monitoring, billing, report and Microsoft 365 rules: >= 90 % lines / 85 % branches of src/domain
-      # (thresholds in vitest.config.mjs, N40; reportes and clientes since Phase 5, D26)
-      - name: domain coverage gate (mesa, monitoreo, facturacion, reportes, clientes)
+      # (thresholds in vitest.config.mjs, N40; reportes and clientes since Phase 5, D26; accounting and marketing rules
+      # since Phase 6, ADR-0014)
+      - name: domain coverage gate (mesa, monitoreo, facturacion, reportes, clientes, contabilidad, mercadeo)
         run: |
           pnpm --filter @vijor/mesa exec vitest run src/domain --coverage
           pnpm --filter @vijor/monitoreo exec vitest run src/domain --coverage
           pnpm --filter @vijor/facturacion exec vitest run src/domain --coverage
           pnpm --filter @vijor/reportes exec vitest run src/domain --coverage
           pnpm --filter @vijor/clientes exec vitest run src/domain --coverage
+          pnpm --filter @vijor/contabilidad exec vitest run src/domain --coverage
+          pnpm --filter @vijor/mercadeo exec vitest run src/domain --coverage
 
   images:
     needs: verify
@@ -77,7 +80,7 @@ jobs:
       packages: write
     strategy:
       matrix:
-        service: [catalogo, ventas, mesa, clientes, notificaciones, monitoreo, facturacion, reportes]
+        service: [catalogo, ventas, mesa, clientes, notificaciones, monitoreo, facturacion, reportes, contabilidad, mercadeo]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3

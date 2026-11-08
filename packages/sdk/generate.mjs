@@ -16,6 +16,10 @@ const services = {
   facturacion: process.env.FACTURACION_URL ?? "http://localhost:3016",
   // Phase 5: monthly reports and the access log (ERP Reportes/Bitácora tabs; ADR-0013)
   reportes: process.env.REPORTES_URL ?? "http://localhost:3019",
+  // Phase 6: accounting (entries, periods, reports, CSV exports) and marketing (campaigns, sequences, consent,
+  // attribution) for the ERP Contabilidad and Mercadeo sections (ADR-0014)
+  contabilidad: process.env.CONTABILIDAD_URL ?? "http://localhost:3017",
+  mercadeo: process.env.MERCADEO_URL ?? "http://localhost:3018",
 };
 mkdirSync(join(here, "src", "generated"), { recursive: true });
 mkdirSync(join(here, "openapi"), { recursive: true });
