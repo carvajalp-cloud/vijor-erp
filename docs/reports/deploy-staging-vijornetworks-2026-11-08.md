@@ -45,3 +45,13 @@ DNS `id`/`api` (owner); real Turnstile widget; every content flag OFF until the 
 (`go-live-checklist.md` G); the dev stack is stopped — bring it back only after `vijor.sh staging down` (never
 both at once on this host); `infra/caddy/host/Caddyfile.current` is now the **pre-cutover** reference, the live file
 is `Caddyfile.live-20261108-staging`; the Phase-7 gate's "live Caddyfile = repo copy" check no longer applies here.
+
+## Post-deploy fixes (same day)
+
+- **First `ops backup` failed on the realm export (HTTP 403).** Keycloak's `partial-export?exportClients=true&exportGroupsAndRoles=true`
+  also requires `realm-management` `view-clients` and `query-groups`; the `vijor-ops` service account only held
+  `view-realm`/`manage-realm` (the dev fallback to the master admin had hidden it). Fixed in the staging realm by hand
+  (role mappings **and** client scope mappings, `fullScopeAllowed=false`), then in the repo (`21f6dee`: production
+  realm, dev seed, `tools/ops` realm sanitizer and realm checks; 205 ops tests green) and `vijor/keycloak:p7` rebuilt
+  with the fixed realm for future first installs. Second backup: `19 items, 647 KB, partial=false`; `ops verify
+  --set latest --no-decrypt` 0 errors. The ops daemon runs the nightly backup at 02:00 Panamá (local target).
