@@ -1,11 +1,13 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req, Res, StreamableFile } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { type AuthUser, CurrentUser, DB, ENV, Roles, ZodValidationPipe } from "@vijor/service-kit";
+import { AccessRecorder, type AuthUser, CurrentUser, CustomerData, DB, ENV, Roles, ZodValidationPipe } from "@vijor/service-kit";
+import { eq } from "drizzle-orm";
 
 import type { MesaEnv } from "../app.module.js";
 import { type MesaDb, fail } from "../application/support.js";
 import { PHOTO_TYPES, VisitsService } from "../application/visits.service.js";
 import { quotaPeriod } from "../domain/quota.js";
+import * as schema from "../infrastructure/db/index.js";
 import { readRawBody } from "../infrastructure/raw-body.js";
 
 import {
@@ -41,10 +43,12 @@ export class VisitsController {
     @Inject(DB) private readonly db: MesaDb,
     @Inject(VisitsService) private readonly visits: VisitsService,
     @Inject(ENV) private readonly env: MesaEnv,
+    @Inject(AccessRecorder) private readonly access: AccessRecorder,
   ) {}
 
   @Roles("admin", "coordinador", "tecnico")
   @Get("visits/:id")
+  @CustomerData({ resource: "visita", account: "result", id: "param:id" })
   get(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @CurrentUser() user: AuthUser | undefined): Promise<VisitView> {
     return this.db.transaction((tx) => this.visits.get(tx, id, user));
   }
@@ -128,8 +132,12 @@ export class VisitsController {
     @Param("id", new ZodValidationPipe(uuidParam)) id: string,
     @Param("photoId", new ZodValidationPipe(uuidParam)) photoId: string,
     @Res({ passthrough: true }) res: ReplyHeaders,
+    @CurrentUser() user: AuthUser | undefined,
   ): Promise<StreamableFile> {
     const file = await this.db.transaction((tx) => this.visits.photoFile(tx, id, photoId));
+    // Phase 5 (§5.2): a photo download is an access to the visit's account (streams are recorded by hand).
+    const [visit] = await this.db.select({ accountId: schema.visits.accountId }).from(schema.visits).where(eq(schema.visits.id, id));
+    if (visit?.accountId) void this.access.record(user, { accountId: visit.accountId, resource: "visita", resourceId: id, action: "descarga" });
     res.setHeader("cache-control", "private, max-age=300");
     return new StreamableFile(file.body, { type: file.contentType, length: file.body.length });
   }
@@ -148,6 +156,7 @@ export class VisitsController {
 
   @Roles("admin", "coordinador", "tecnico", "ventas", "contador")
   @Get("accounts/:id/visit-quota")
+  @CustomerData({ resource: "visitas", account: "param:id" })
   @ApiOperation({ summary: "Included visits of a Panamá month (default: the current one)" })
   quota(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @Query(new ZodValidationPipe(quotaQuery)) q: QuotaQuery): Promise<QuotaView> {
     const now = new Date();

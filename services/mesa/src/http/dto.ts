@@ -11,7 +11,8 @@ import {
 import { z } from "zod";
 
 import { calendarConfigSchema } from "../domain/agenda.js";
-import { RESOLUTION_CODES } from "../domain/ticket.js";
+import { PORTAL_TICKET_FILTERS } from "../domain/portal.js";
+import { STAFF_RESOLUTION_CODES } from "../domain/ticket.js";
 
 export const rangeQuery = z
   .object({
@@ -120,7 +121,8 @@ export type TicketEventBody = z.infer<typeof ticketEventBody>;
 
 export const resolveBody = z
   .object({
-    resolutionCode: z.enum(RESOLUTION_CODES),
+    // Phase 5 (§19 minor 4): staff never pick `aplicado_automatico` (system-only, Microsoft 365 changes)
+    resolutionCode: z.enum(STAFF_RESOLUTION_CODES),
     note: z.string().trim().max(2000).optional(),
     customerSummary: z.string().trim().min(1).max(1000).optional(),
     clientEventId: uuid.optional(),
@@ -296,6 +298,29 @@ export const slaBreachesQuery = z
   .object({ accountId: uuid.optional(), from: z.coerce.date().optional(), to: z.coerce.date().optional(), includeSimulated: flag.optional() })
   .strict();
 export type SlaBreachesQuery = z.infer<typeof slaBreachesQuery>;
+
+// ── Phase 5: customer portal (§5.2) ─────────────────────────────────────────
+
+export const portalTicketsQuery = z
+  .object({
+    estado: z.enum(PORTAL_TICKET_FILTERS).default("todos"),
+    limit: z.coerce.number().int().min(1).max(100).default(100),
+  })
+  .strict();
+export type PortalTicketsQuery = z.infer<typeof portalTicketsQuery>;
+
+export const portalTicketBody = z
+  .object({
+    clientRequestId: uuid,
+    subject: z.string().trim().min(3).max(200),
+    description: z.string().trim().max(4000).optional(),
+    siteId: uuid.optional(),
+  })
+  .strict();
+export type PortalTicketBody = z.infer<typeof portalTicketBody>;
+
+export const portalMessageBody = z.object({ clientRequestId: uuid, body: z.string().trim().min(1).max(4000) }).strict();
+export type PortalMessageBody = z.infer<typeof portalMessageBody>;
 
 export const devOutboxQuery = z
   .object({ subject: z.string().min(3).max(120).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) })

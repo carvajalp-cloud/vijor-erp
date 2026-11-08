@@ -1,6 +1,7 @@
-import { Injectable } from "@nestjs/common";
+import { ConflictException, Injectable } from "@nestjs/common";
 import { eq } from "drizzle-orm";
 
+import { PORTAL_COMMAND_OPS, type PortalCommandOp } from "../domain/portal.js";
 import type { ClientCommandOp } from "../domain/visit.js";
 import * as schema from "../infrastructure/db/index.js";
 
@@ -12,20 +13,38 @@ export type CommandOutcome<T> = { replayed: false; body: T } | { replayed: true;
 
 export interface ClaimInput {
   clientEventId: string;
-  op: ClientCommandOp;
-  /** The visit, ticket, account (equipment_create) or equipment (equipment_update) the command acts on. */
+  op: ClientCommandOp | PortalCommandOp;
+  /** The visit, ticket, account (equipment_create, portal_ticket, portal_message) or equipment (equipment_update) the command acts on. */
   targetId: string;
   actorSub?: string | undefined;
   technicianId?: string | null | undefined;
   deviceAt?: Date | undefined;
   receivedAt: Date;
+  /**
+   * Phase 5 (§5.2): an extra check of a replay's stored body (e.g. a portal reply stored for another ticket of the
+   * same account); false → 409 `conflicto_idempotencia`, never the stored answer.
+   */
+  verifyReplay?: ((storedBody: unknown) => Promise<boolean>) | undefined;
 }
+
+const CONFLICTO_IDEMPOTENCIA = "Ese identificador ya se usó para otra solicitud. Vuelve a intentarlo desde el portal.";
+
+/** 409 `conflicto_idempotencia` (portal, D6): a clientRequestId replayed from another account, op or ticket. */
+export function conflictoIdempotencia(): ConflictException {
+  return new ConflictException({
+    message: CONFLICTO_IDEMPOTENCIA,
+    errors: [{ path: "clientRequestId", code: "conflicto_idempotencia", message: CONFLICTO_IDEMPOTENCIA }],
+  });
+}
+
+const isPortalOp = (op: string): boolean => (PORTAL_COMMAND_OPS as readonly string[]).includes(op);
 
 /**
  * The `client_commands` ledger (N3): claim first (PK `client_event_id`), run, store the status
  * and body; a replay returns the stored response; the same id with another op or target is 409
- * `idempotency_key_reused`. The claim lives in the caller's transaction, so a failing command
- * rolls it back and the client may retry.
+ * `idempotency_key_reused` (`conflicto_idempotencia` when either side is a portal op: the PK is
+ * global, so the account check is what stops a cross-account replay, D6). The claim lives in the
+ * caller's transaction, so a failing command rolls it back and the client may retry.
  */
 @Injectable()
 export class ClientCommandsService {
@@ -45,8 +64,12 @@ export class ClientCommandsService {
       .returning({ id: schema.clientCommands.clientEventId });
     if (rows.length > 0) return { claimed: true };
     const [stored] = await tx.select().from(schema.clientCommands).where(eq(schema.clientCommands.clientEventId, c.clientEventId));
-    if (!stored || stored.op !== c.op || stored.targetId !== c.targetId) throw fail.conflict("idempotency_key_reused");
+    if (!stored || stored.op !== c.op || stored.targetId !== c.targetId) {
+      if (isPortalOp(c.op) || (stored && isPortalOp(stored.op))) throw conflictoIdempotencia();
+      throw fail.conflict("idempotency_key_reused");
+    }
     if (stored.statusCode === 0) throw fail.conflict("dependency_pending", "La operación anterior aún se está procesando");
+    if (c.verifyReplay && !(await c.verifyReplay(stored.response))) throw conflictoIdempotencia();
     return { claimed: false, statusCode: stored.statusCode, body: stored.response };
   }
 

@@ -11,6 +11,7 @@ import {
   PRIORITY_RANK,
   RESOLUTION_CODES,
   RESOLUTION_LABEL,
+  STAFF_RESOLUTION_CODES,
   THANKS_WINDOW_HOURS,
   TICKET_KINDS,
   TICKET_PRIORITIES,
@@ -80,6 +81,10 @@ describe("ticket statuses", () => {
     expect(RESOLUTION_CODES).toContain("alerta_resuelta");
     expect(RESOLUTION_CODES).toContain("recuperado");
     expect(RESOLUTION_CODES).toContain("mantenimiento_realizado");
+    // Phase 5 (D12): the Microsoft 365 code exists for the system only
+    expect(RESOLUTION_CODES).toContain("aplicado_automatico");
+    expect(RESOLUTION_LABEL.aplicado_automatico).toBe("aplicado automáticamente");
+    expect(STAFF_RESOLUTION_CODES).not.toContain("aplicado_automatico");
   });
 
   it("timeline labels: every code has Spanish wording without raw codes (copy rule)", () => {

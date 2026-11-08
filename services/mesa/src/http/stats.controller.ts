@@ -1,6 +1,6 @@
 import { Controller, Get, Inject, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { DB, Roles, ZodValidationPipe } from "@vijor/service-kit";
+import { CustomerData, DB, Roles, ZodValidationPipe } from "@vijor/service-kit";
 
 import { KpiService } from "../application/kpi.service.js";
 import type { MesaDb } from "../application/support.js";
@@ -28,6 +28,7 @@ export class StatsController {
 
   @Roles("admin", "coordinador")
   @Get("sla-breaches")
+  @CustomerData({ resource: "sla", account: "query:accountId" }) // Phase 5: recorded only when filtered by account
   @ApiOperation({ summary: "Recorded SLA breaches (default: the last 90 days, newest first, at most 500); simulated ones only on request" })
   breaches(@Query(new ZodValidationPipe(slaBreachesQuery)) q: SlaBreachesQuery): Promise<SlaBreachView[]> {
     const now = new Date();

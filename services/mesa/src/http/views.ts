@@ -318,6 +318,69 @@ export interface SlaBreachView {
   simulated: boolean;
 }
 
+// ── Phase 5: customer portal (CONTRACT §5.2; no staff-only data: no notes, SLA timers, escalations or assignees) ──
+
+/** `GET /portal/tickets`. */
+export interface PortalTicketItem {
+  id: string;
+  number: string;
+  subject: string;
+  status: TicketStatus;
+  statusLabel: string;
+  channel: TicketChannel;
+  openedAt: Iso;
+  resolvedAt: Iso | null;
+  lastActivityAt: Iso;
+}
+/** A customer-visible timeline row (messages and status changes only). */
+export interface PortalTicketEvent {
+  id: string;
+  kind: "mensaje" | "estado";
+  direction: "in" | "out" | null;
+  authorName: string | null;
+  body: string;
+  at: Iso;
+}
+/** `GET /portal/tickets/:id` and the answer of `POST /portal/tickets`. */
+export interface PortalTicketDetail {
+  id: string;
+  number: string;
+  subject: string;
+  description: string | null;
+  status: TicketStatus;
+  statusLabel: string;
+  openedAt: Iso;
+  resolvedAt: Iso | null;
+  closedAt: Iso | null;
+  customerSummary: string | null;
+  site: { name: string } | null;
+  events: PortalTicketEvent[];
+  visits: { id: string; kind: VisitKind; status: VisitStatus; scheduledAt: Iso; checkinAt: Iso | null; checkoutAt: Iso | null }[];
+}
+/** `POST /portal/tickets/:id/messages`. */
+export interface PortalMessageView {
+  id: string;
+  kind: "mensaje";
+  direction: "in";
+  authorName: string | null;
+  body: string;
+  at: Iso;
+}
+/** `GET /portal/equipment` (`status ≠ retirado`); `assetId` = monitoreo `rmmAgentId` for RMM-synced items. */
+export interface PortalEquipmentItem {
+  id: string;
+  type: EquipmentType;
+  typeLabel: string;
+  hostname: string;
+  os: string | null;
+  serial: string | null;
+  siteName: string | null;
+  source: "manual" | "rmm";
+  status: "activo" | "desconocido";
+  lastSeenAt: Iso | null;
+  assetId: string | null;
+}
+
 /** `POST /dev/visits/seed` (N39). */
 export interface DevSeedVisitResult {
   visitId: string;

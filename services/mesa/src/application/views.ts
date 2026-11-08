@@ -1,7 +1,18 @@
 import { asc, inArray } from "drizzle-orm";
 
+import { EQUIPMENT_TYPE_LABEL, TICKET_STATUS_LABEL, customerTimeline } from "../domain/portal.js";
 import { SECURITY_STAGES, securityDisplay } from "../domain/security.js";
-import type { EquipmentView, PhotoView, SecurityIncidentView, TicketEventView, VisitView } from "../http/views.js";
+import type {
+  EquipmentView,
+  PhotoView,
+  PortalEquipmentItem,
+  PortalMessageView,
+  PortalTicketDetail,
+  PortalTicketItem,
+  SecurityIncidentView,
+  TicketEventView,
+  VisitView,
+} from "../http/views.js";
 import * as schema from "../infrastructure/db/index.js";
 
 import type { MesaTx, VisitRow } from "./agenda.service.js";
@@ -136,6 +147,78 @@ export async function loadVisitViews(tx: MesaTx, rows: readonly VisitRow[]): Pro
 /** A1 (§5.4): the quote tracking of a billable extra visit (null status → "pendiente"). */
 export function extraQuoteView(v: VisitRow): NonNullable<VisitView["extraQuote"]> {
   return { status: v.extraQuoteStatus ?? "pendiente", number: v.extraQuoteNumber, validUntil: iso(v.extraQuoteValidUntil) };
+}
+
+// ── Phase 5: portal mappers (§5.2) ──────────────────────────────────────────
+
+type TicketRowLite = typeof schema.tickets.$inferSelect;
+
+/** `GET /portal/tickets` row: no SLA, assignee, classification or internal fields. */
+export function portalTicketItem(t: TicketRowLite): PortalTicketItem {
+  return {
+    id: t.id,
+    number: t.number,
+    subject: t.subject,
+    status: t.status,
+    statusLabel: TICKET_STATUS_LABEL[t.status],
+    channel: t.channel,
+    openedAt: t.openedAt.toISOString(),
+    resolvedAt: iso(t.resolvedAt),
+    lastActivityAt: t.updatedAt.toISOString(),
+  };
+}
+
+/** `GET /portal/tickets/:id`: the customer timeline (domain `customerTimeline`) and the ticket's visits. */
+export function portalTicketDetail(
+  t: TicketRowLite,
+  events: readonly TicketEventRow[],
+  visits: readonly VisitRow[],
+  siteName: string | null,
+): PortalTicketDetail {
+  return {
+    id: t.id,
+    number: t.number,
+    subject: t.subject,
+    description: t.description,
+    status: t.status,
+    statusLabel: TICKET_STATUS_LABEL[t.status],
+    openedAt: t.openedAt.toISOString(),
+    resolvedAt: iso(t.resolvedAt),
+    closedAt: iso(t.closedAt),
+    customerSummary: t.customerSummary,
+    site: siteName ? { name: siteName } : null,
+    events: customerTimeline(events),
+    visits: visits.map((v) => ({
+      id: v.id,
+      kind: v.kind,
+      status: v.status,
+      scheduledAt: v.scheduledAt.toISOString(),
+      checkinAt: iso(v.checkinAt),
+      checkoutAt: iso(v.checkoutAt),
+    })),
+  };
+}
+
+/** A customer reply as the portal shows it. */
+export function portalMessageView(e: TicketEventRow): PortalMessageView {
+  return { id: e.id, kind: "mensaje", direction: "in", authorName: e.authorName, body: e.body ?? "", at: e.at.toISOString() };
+}
+
+/** `GET /portal/equipment` row (retired items never reach this mapper). */
+export function portalEquipmentItem(e: EquipmentRow, siteName: string | null): PortalEquipmentItem {
+  return {
+    id: e.id,
+    type: e.type,
+    typeLabel: EQUIPMENT_TYPE_LABEL[e.type],
+    hostname: e.hostname,
+    os: e.os,
+    serial: e.serial,
+    siteName,
+    source: e.source,
+    status: e.status === "retirado" ? "desconocido" : e.status,
+    lastSeenAt: iso(e.lastSeenAt),
+    assetId: e.assetId,
+  };
 }
 
 export type SecurityIncidentRow = typeof schema.securityIncidents.$inferSelect;

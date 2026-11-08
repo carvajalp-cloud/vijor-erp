@@ -387,6 +387,9 @@ export const clientCommands = pgTable(
         "ticket_event",
         "equipment_create",
         "equipment_update",
+        // Phase 5 (§5.2): portal ticket and customer reply; target = the account (text enum, no migration)
+        "portal_ticket",
+        "portal_message",
       ],
     }).notNull(),
     targetId: uuid("target_id").notNull(),

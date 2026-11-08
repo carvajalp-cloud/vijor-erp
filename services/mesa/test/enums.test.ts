@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import { SLOT_KINDS, SLOT_STATUSES } from "../src/domain/agenda.js";
 import { ACCOUNT_STATUSES, CONTRACT_KINDS, CONTRACT_STATUSES } from "../src/domain/contract.js";
 import { EQUIPMENT_SOURCES, EQUIPMENT_STATUSES, EQUIPMENT_TYPES } from "../src/domain/equipment.js";
+import { PORTAL_COMMAND_OPS } from "../src/domain/portal.js";
 import { CLOSE_REASONS, DETECTED_BY, PERSONAL_DATA, SECURITY_STATUSES } from "../src/domain/security.js";
 import {
   TICKET_CHANNELS,
@@ -52,7 +53,8 @@ const CASES: [string, readonly string[], readonly string[], readonly string[] | 
   ["equipment.type", schema.equipment.type.enumValues, EQUIPMENT_TYPES, equipmentTypeSchema.options],
   ["equipment.status", schema.equipment.status.enumValues, EQUIPMENT_STATUSES, equipmentStatusSchema.options],
   ["equipment.source", schema.equipment.source.enumValues, EQUIPMENT_SOURCES, equipmentItemSchema.shape.source.options],
-  ["client_commands.op", schema.clientCommands.op.enumValues, CLIENT_COMMAND_OPS, null],
+  // Phase 5: the portal ops (domain/portal.ts) follow the visit/ticket/equipment ops of domain/visit.ts
+  ["client_commands.op", schema.clientCommands.op.enumValues, [...CLIENT_COMMAND_OPS, ...PORTAL_COMMAND_OPS], null],
   // A1
   ["visits.extra_quote_status", schema.visits.extraQuoteStatus.enumValues, EXTRA_QUOTE_STATUSES, null],
   ["security_incidents.status", schema.securityIncidents.status.enumValues, SECURITY_STATUSES, null],

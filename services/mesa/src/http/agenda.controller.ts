@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Inject, Post, Put, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { type AuthUser, CurrentUser, DB, Roles, ZodValidationPipe } from "@vijor/service-kit";
+import { type AuthUser, CurrentUser, CustomerData, DB, Roles, ZodValidationPipe } from "@vijor/service-kit";
 
 import { AgendaService } from "../application/agenda.service.js";
 import { CalendarService } from "../application/calendar.service.js";
@@ -42,6 +42,7 @@ export class AgendaController {
 
   @Roles("admin", "coordinador", "ventas", "tecnico")
   @Get("visits")
+  @CustomerData({ resource: "visitas", account: "query:accountId" }) // Phase 5: recorded only when filtered by account
   @ApiOperation({ summary: "Visits in a date range (default: next 30 days), filterable by technician, account, ticket and status" })
   visits(@Query(new ZodValidationPipe(visitsQuery)) q: VisitsQuery): Promise<VisitView[]> {
     return this.db.transaction((tx) => this.visitsService.list(tx, q));

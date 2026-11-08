@@ -23,8 +23,21 @@ export const RESOLUTION_CODES = [
   "alerta_resuelta",
   "recuperado",
   "mantenimiento_realizado",
+  /** Phase 5 (D12): a Microsoft 365 change applied by the Graph adapter; set only by the system, never by staff. */
+  "aplicado_automatico",
 ] as const;
 export type ResolutionCode = (typeof RESOLUTION_CODES)[number];
+/** Phase 5 (§5.2, §19 minor 4): what staff may pick in `POST /tickets/:id/resolve` = every code except `aplicado_automatico`. */
+export const STAFF_RESOLUTION_CODES = [
+  "resuelto_remoto",
+  "resuelto_en_sitio",
+  "sin_respuesta_cliente",
+  "duplicado",
+  "no_procede",
+  "alerta_resuelta",
+  "recuperado",
+  "mantenimiento_realizado",
+] as const satisfies readonly Exclude<ResolutionCode, "aplicado_automatico">[];
 
 /**
  * How a staff screen reads these codes inside a timeline entry (Spanish of Panamá, lower case after a colon;
@@ -39,6 +52,7 @@ export const RESOLUTION_LABEL: Readonly<Record<ResolutionCode, string>> = {
   alerta_resuelta: "alerta resuelta en el monitoreo",
   recuperado: "enlace recuperado",
   mantenimiento_realizado: "mantenimiento realizado",
+  aplicado_automatico: "aplicado automáticamente",
 };
 export const KIND_LABEL: Readonly<Record<TicketKind, string>> = {
   incidente: "incidente",

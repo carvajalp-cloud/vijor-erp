@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Inject, Param, Patch, Post, Query, Res } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { type AuthUser, CurrentUser, DB, Roles, ZodValidationPipe } from "@vijor/service-kit";
+import { type AuthUser, CurrentUser, CustomerData, DB, Roles, ZodValidationPipe } from "@vijor/service-kit";
 
 import { EquipmentService } from "../application/equipment.service.js";
 import type { MesaDb } from "../application/support.js";
@@ -31,6 +31,7 @@ export class EquipmentController {
 
   @Roles("admin", "coordinador", "tecnico", "ventas")
   @Get("accounts/:id/equipment")
+  @CustomerData({ resource: "equipos", account: "param:id" })
   forAccount(
     @Param("id", new ZodValidationPipe(uuidParam)) id: string,
     @Query(new ZodValidationPipe(accountEquipmentQuery)) q: AccountEquipmentQuery,

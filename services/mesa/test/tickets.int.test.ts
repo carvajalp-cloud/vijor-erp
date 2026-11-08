@@ -259,6 +259,8 @@ describe("tickets (§12.3)", () => {
         "clientes.contrato.por_vencer.v1",
         "clientes.contrato.renovado.v1",
         "clientes.contrato.cancelado.v1",
+        // Phase 5 (D12)
+        "clientes.microsoft.usuario_cambiado.v1",
         "notificaciones.whatsapp.recibido.v1",
         "monitoreo.alerta.critica.v1",
         "monitoreo.alerta.resuelta.v1",

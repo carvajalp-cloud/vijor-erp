@@ -1,6 +1,6 @@
 import { Body, ConflictException, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, Res } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { type AuthUser, CurrentUser, DB, Roles, ZodValidationPipe } from "@vijor/service-kit";
+import { type AuthUser, CurrentUser, CustomerData, DB, Roles, ZodValidationPipe } from "@vijor/service-kit";
 
 import { SecurityService } from "../application/security.service.js";
 import { type MesaDb, problem } from "../application/support.js";
@@ -52,6 +52,7 @@ export class TicketsController {
 
   @Roles("admin", "coordinador", "tecnico", "ventas")
   @Get("tickets")
+  @CustomerData({ resource: "tickets", account: "query:accountId" }) // Phase 5: recorded only when filtered by account
   @ApiOperation({ summary: "The queue: open first, then breached/at-risk SLA, then priority, then the oldest" })
   list(@Query(new ZodValidationPipe(ticketListQuery)) q: TicketListQuery): Promise<TicketListItem[]> {
     return this.db.transaction((tx) => this.tickets.list(tx, q, new Date()));
@@ -59,6 +60,7 @@ export class TicketsController {
 
   @Roles("admin", "coordinador", "tecnico", "ventas")
   @Get("tickets/:id")
+  @CustomerData({ resource: "ticket", account: "result", id: "param:id", label: "number" })
   detail(@Param("id", new ZodValidationPipe(uuidParam)) id: string): Promise<TicketDetail> {
     return this.db.transaction((tx) => this.tickets.detail(tx, id, new Date()));
   }

@@ -1,9 +1,10 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import {
   type AlertaCritica,
   type AlertaResuelta,
   type EnlaceCaido,
   type EnlaceRecuperado,
+  type MicrosoftUsuarioCambiado,
   type PayloadOf,
   type RespaldoFallido,
   TicketActualizado,
@@ -47,7 +48,16 @@ import {
 } from "../domain/ticket.js";
 import { addDays, fromPanama, panamaDay, toPanama } from "../domain/time.js";
 import type { VisitKind } from "../domain/visit.js";
-import type { CreateTicketBody, PatchTicketBody, ResolveBody, StatusBody, TicketEventBody, TicketListQuery } from "../http/dto.js";
+import type {
+  CreateTicketBody,
+  PatchTicketBody,
+  PortalMessageBody,
+  PortalTicketBody,
+  ResolveBody,
+  StatusBody,
+  TicketEventBody,
+  TicketListQuery,
+} from "../http/dto.js";
 import type { HelpdeskStats, SlaPolicyView, TicketDetail, TicketEventView, TicketListItem } from "../http/views.js";
 import * as schema from "../infrastructure/db/index.js";
 
@@ -57,7 +67,7 @@ import { type AccountRow, ReadModelService } from "./read-model.service.js";
 import { SettingsService } from "./settings.service.js";
 import { type SlaContext, SlaService, type TicketRow } from "./sla.service.js";
 import { type EventMeta, LOCK_TICKET_REF, actorOf, fail, iso, notAfter, staffName, xactLock } from "./support.js";
-import { type NewTicketEvent, hasTicketEvent, insertTicketEvent } from "./ticket-events.js";
+import { type NewTicketEvent, type TicketEventRow, hasTicketEvent, insertTicketEvent } from "./ticket-events.js";
 import { loadVisitViews, securityIncidentView, ticketEventView } from "./views.js";
 
 type TicketPatch = Partial<typeof schema.tickets.$inferInsert>;
@@ -78,6 +88,22 @@ const STATUS_LABEL: Readonly<Record<TicketStatus, string>> = {
   cerrado: "Cerrado",
 };
 const MEDIA_EVENT_FALLBACK = "(sin texto)";
+
+/** Phase 5: the portal account a request may touch (tenant + account from the token, D3). */
+export interface PortalScope {
+  tenantId: string;
+  accountId: string;
+}
+/** `ticket_events.dedupe_key` of a portal message (`portal:<clientRequestId>`). */
+export const portalDedupeKey = (clientRequestId: string): string => `portal:${clientRequestId}`;
+const PORTAL_TICKET_NOT_FOUND = "No encontramos este ticket.";
+const PORTAL_TICKET_CLOSED = "Este ticket ya está resuelto. Si el problema sigue, abre uno nuevo.";
+const M365_APPLIED_SUMMARY = "Cambio aplicado automáticamente en Microsoft 365.";
+
+/** 404 `no_encontrado` of the portal (a foreign id is a 404, never a 403; D3). */
+export function portalTicketNotFound(): NotFoundException {
+  return new NotFoundException({ message: PORTAL_TICKET_NOT_FOUND, errors: [{ path: "", code: "no_encontrado", message: PORTAL_TICKET_NOT_FOUND }] });
+}
 
 /** A ticket to insert (every channel goes through `createTicket`: one numbering, one SLA start, one event). */
 export interface NewTicket {
@@ -1531,6 +1557,226 @@ export class TicketsService {
       data: { suspectedSecurity: hint },
       dedupeKey: dedupeKeys.security(ticketId, "hint"),
     };
+  }
+
+  // ── Phase 5: customer portal and Microsoft 365 (F2, D6, D12; CONTRACT §5.2) ─
+
+  /**
+   * F2: `POST /portal/tickets` — channel `portal`, the requester from the token, the account's WhatsApp, the
+   * auto-classification and security hint of `createManual`, first row = the customer's message. The caller holds
+   * the `portal_ticket` ledger claim (`targetId = accountId`).
+   */
+  async createFromPortal(
+    tx: MesaTx,
+    scope: PortalScope,
+    body: PortalTicketBody,
+    user: AuthUser | undefined,
+    now = new Date(),
+  ): Promise<TicketRow> {
+    const account = await this.readModel.account(tx, scope.accountId);
+    if (!account) throw fail.conflict("account_not_synced");
+    const site = body.siteId ? account.sites.find((s) => s.siteId === body.siteId) : undefined;
+    if (body.siteId && !site) throw fail.badRequest("site_not_in_account");
+    const contract = await this.readModel.activeContract(tx, account.accountId, now);
+    const text = `${body.subject}\n${body.description ?? ""}`;
+    const auto = classify({ text });
+    const hint = securityHint(text);
+    const id = uuidv7();
+    const customerWhatsapp = whatsappDigits(account.whatsapp);
+    const notifyCustomer = customerWhatsapp !== null;
+    const requesterName = user?.name ?? user?.email ?? account.company;
+    const t = await this.createTicket(
+      tx,
+      {
+        id,
+        channel: "portal",
+        kind: auto.kind,
+        priority: auto.priority,
+        subject: body.subject,
+        description: body.description ?? null,
+        accountId: account.accountId,
+        contractId: contract?.contractId ?? null,
+        siteId: site?.siteId ?? null,
+        requesterName,
+        requesterEmail: user?.email ?? null,
+        customerWhatsapp,
+        notifyCustomer,
+        classification: { rule: contract ? auto.rule : `${auto.rule}+sin_contrato`, auto: true, ...(hint ? { suspectedSecurity: hint } : {}) },
+        openedAt: now,
+        slaExempt: false,
+        correlationId: uuidv7(),
+        // N17: the ticket_abierto that notificaciones sends is the acknowledgement.
+        ...(notifyCustomer ? { lastAckAt: now } : {}),
+        createdBy: user?.sub ?? "portal",
+      },
+      [
+        {
+          kind: "mensaje",
+          direction: "in",
+          authorKind: "cliente",
+          authorId: user?.sub ?? null,
+          authorName: requesterName,
+          body: body.description ? body.description : body.subject,
+          data: { channel: "portal" },
+          dedupeKey: portalDedupeKey(body.clientRequestId),
+        },
+        ...(hint ? [this.hintEvent(id, hint)] : []),
+      ],
+      { actor: actorOf(user) },
+      now,
+    );
+    if (!t) throw fail.conflict("already_done");
+    return t;
+  }
+
+  /**
+   * F2: `POST /portal/tickets/:id/messages` — a customer message (`in`/`cliente`): 404 when the ticket is not the
+   * account's, 409 `ticket_closed` once resolved/closed; resumes a paused ticket like a WhatsApp follow-up and emits
+   * `actualizado {change "mensaje_cliente", ackCustomer false}`. The caller holds the `portal_message` claim.
+   */
+  async customerMessageFromPortal(
+    tx: MesaTx,
+    scope: PortalScope,
+    ticketId: string,
+    body: PortalMessageBody,
+    user: AuthUser | undefined,
+    now = new Date(),
+  ): Promise<TicketEventRow> {
+    const [t] = await tx
+      .select()
+      .from(schema.tickets)
+      .where(and(eq(schema.tickets.id, ticketId), eq(schema.tickets.accountId, scope.accountId), eq(schema.tickets.tenantId, scope.tenantId)))
+      .for("update");
+    if (!t) throw portalTicketNotFound();
+    if (!isOpen(t.status)) throw fail.conflict("ticket_closed", PORTAL_TICKET_CLOSED);
+    const cal = await this.sla.calendar(tx);
+    const ev = await insertTicketEvent(
+      tx,
+      t.id,
+      {
+        kind: "mensaje",
+        direction: "in",
+        authorKind: "cliente",
+        authorId: user?.sub ?? null,
+        authorName: user?.name ?? user?.email ?? t.requesterName ?? null,
+        body: body.body,
+        data: { channel: "portal" },
+        dedupeKey: portalDedupeKey(body.clientRequestId),
+      },
+      now,
+    );
+    if (!ev) throw fail.conflict("already_done");
+    let patch: TicketPatch = { updatedAt: now, updatedBy: "cliente" };
+    // A1 (D28): the first message that matches the security hint marks the ticket for the staff.
+    const hint = !t.classification?.suspectedSecurity && t.kind !== "incidente_seguridad" ? securityHint(body.body) : null;
+    if (hint) {
+      patch.classification = { ...(t.classification ?? { rule: "sin_clasificar", auto: false }), suspectedSecurity: hint };
+      await insertTicketEvent(tx, t.id, this.hintEvent(t.id, hint), now);
+    }
+    let ctx: SlaContext | undefined;
+    if (t.status === "esperando_cliente") {
+      ctx = await this.sla.context(tx, t);
+      patch = { ...patch, ...this.sla.resumePatch(t, now, ctx), status: t.slaState.pausedFromStatus ?? "en_proceso" };
+    }
+    const [u] = await tx.update(schema.tickets).set(patch).where(eq(schema.tickets.id, t.id)).returning();
+    let row = u ?? t;
+    if (ctx) {
+      row = (await this.sla.apply(tx, row, now, { ctx })).ticket;
+      this.sla.schedule(row, ctx);
+    }
+    await this.outbox.enqueue(
+      tx,
+      TicketActualizado,
+      this.updatedPayload(row, "mensaje_cliente", now, {
+        eventRef: ev.id,
+        ackCustomer: false,
+        withinBusinessHours: isOpenAt(now, cal),
+        ...(ctx ? { previousStatus: t.status } : {}),
+        ...(hint ? { suspectedSecurity: hint } : {}),
+      }),
+      this.envelope(row, undefined, actorOf(user)),
+    );
+    return ev;
+  }
+
+  /**
+   * D12 / §5.2: `clientes.microsoft.usuario_cambiado` → one ticket with the id pre-allocated by clientes (a redelivery
+   * inserts nothing). `aplicado` → created and resolved at `p.at` with `aplicado_automatico` (SLA-exempt, the customer
+   * is not notified: they saw the result on screen); `fallido` → an open `media` ticket for the staff.
+   */
+  async fromM365Change(
+    tx: MesaTx,
+    p: PayloadOf<typeof MicrosoftUsuarioCambiado>,
+    meta: EventMeta,
+    now = new Date(),
+  ): Promise<{ action: "created" | "resolved" | "exists"; ticketId: string }> {
+    const [exists] = await tx.select({ id: schema.tickets.id }).from(schema.tickets).where(eq(schema.tickets.id, p.ticketId));
+    if (exists) return { action: "exists", ticketId: p.ticketId };
+    const at = notAfter(new Date(p.at), now);
+    const account = await this.readModel.account(tx, p.accountId);
+    const contract = await this.readModel.activeContract(tx, p.accountId, at);
+    const applied = p.status === "aplicado";
+    const what = p.action === "alta" ? "alta" : "baja";
+    const customerWhatsapp = applied ? null : whatsappDigits(account?.whatsapp);
+    const by = p.requestedBy.name ?? (p.requestedBy.kind === "staff" ? "Equipo Vijor" : (account?.company ?? null));
+    const t = await this.createTicket(
+      tx,
+      {
+        id: p.ticketId,
+        channel: p.requestedBy.app === "portal" ? "portal" : "manual",
+        kind: "solicitud",
+        priority: applied ? "baja" : "media",
+        subject: `Microsoft 365: ${what} de ${p.userPrincipalName}`,
+        description: `${what === "alta" ? "Alta" : "Baja"} de ${p.displayName} (${p.userPrincipalName}) en Microsoft 365${by ? `, solicitada por ${by}` : ""}.`,
+        accountId: p.accountId,
+        contractId: contract?.contractId ?? null,
+        requesterName: by,
+        customerWhatsapp,
+        notifyCustomer: customerWhatsapp !== null,
+        classification: { rule: applied ? "m365:aplicado" : "m365:fallido", auto: true },
+        openedAt: at,
+        slaExempt: applied,
+        correlationId: meta.correlationId,
+        createdBy: "clientes",
+      },
+      [
+        {
+          kind: "sistema",
+          body: `Solicitud de Microsoft 365 (${what}) de ${p.userPrincipalName}${p.simulated ? " (simulada)" : ""}`,
+          data: { changeId: p.changeId, action: p.action, status: p.status, app: p.requestedBy.app, simulated: p.simulated },
+          at,
+        },
+        ...(applied
+          ? []
+          : [
+              {
+                kind: "nota" as const,
+                body: `Microsoft 365 rechazó el cambio (código ${p.errorCode ?? "desconocido"}). Revisa el usuario en el centro de administración.`,
+                data: { changeId: p.changeId, ...(p.errorCode ? { errorCode: p.errorCode } : {}) },
+                at,
+              },
+            ]),
+      ],
+      { meta, actor: { kind: "system" } },
+      at,
+    );
+    if (!t) return { action: "exists", ticketId: p.ticketId };
+    if (!applied) return { action: "created", ticketId: t.id };
+    await this.resolveLocked(
+      tx,
+      t,
+      {
+        code: "aplicado_automatico",
+        by: "sistema",
+        byName: "Microsoft 365",
+        customerSummary: M365_APPLIED_SUMMARY,
+        notifyCustomer: false,
+        meta,
+        actor: { kind: "system" },
+      },
+      at,
+    );
+    return { action: "resolved", ticketId: t.id };
   }
 
   // ── reads ────────────────────────────────────────────────────────────────
