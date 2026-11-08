@@ -55,3 +55,12 @@ is `Caddyfile.live-20261108-staging`; the Phase-7 gate's "live Caddyfile = repo 
   realm, dev seed, `tools/ops` realm sanitizer and realm checks; 205 ops tests green) and `vijor/keycloak:p7` rebuilt
   with the fixed realm for future first installs. Second backup: `19 items, 647 KB, partial=false`; `ops verify
   --set latest --no-decrypt` 0 errors. The ops daemon runs the nightly backup at 02:00 Panamá (local target).
+- **Turnstile real (S17) — 18:25 Panamá.** The owner created the widget for `vijornetworks.com`; `vijor/web:p7-staging` was
+  rebuilt with the real site key (`0x4AAAAAAEqyJC4SXujasJqZ`, public) and deployed with `deploy.sh staging p7 --only web`
+  + warm-up; the secret went into `.env.staging` from a file the owner left on the host (shredded afterwards) and
+  ventas was recreated (`up -d --no-deps ventas`, healthy). The test keys are gone from the served chunks. To rebuild a
+  Next image while the staging stack runs on this 3.8 GB host, `build-images.sh` needs `MemAvailable ≥ 1800 MB`: pause
+  `tecnico portal mercadeo contabilidad reportes monitoreo gotenberg` (`vijor.sh staging stop …`), build, `start` them
+  and wait for health (script pattern `/tmp/run-webstaging-3.sh`; ≈ 7 min, public site and ERP stay up).
+- DNS: `id` created by the owner at ≈ 18:10 Panamá, certificate obtained on the first Caddy reload; `api` still absent
+  at 18:30 (webhooks only, every adapter simulated — not blocking).
