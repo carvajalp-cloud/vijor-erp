@@ -20,6 +20,8 @@ export const correlationRefsSchema = z.object({
   suspensionId: z.string().uuid().optional(),
   // Phase 5: reportes matches the monthly report's delivery by it
   reportId: z.string().uuid().optional(),
+  // Phase 6: mercadeo matches the outcome of a marketing message by it
+  sendId: z.string().uuid().optional(),
 });
 
 export const MensajeEnviado = defineEvent({
@@ -72,10 +74,31 @@ export const NotificacionesConsultaRegistrada = defineEvent({
   payload: customerDataAccessSchema,
 });
 
+export const PreferenciaCambiada = defineEvent({
+  type: "notificaciones.preferencia.cambiada",
+  version: 1,
+  description:
+    "Phase 6 (D24): an inbound WhatsApp whose whole text is BAJA or STOP. The number is suppressed for mercadeo messages. From a customer account's number the message is also published as whatsapp.recibido (forwardedToSupport true: mesa opens or updates the ticket); from a lead or unknown number a confirmation is sent and no whatsapp.recibido is published (no ticket, no lead).",
+  payload: z.object({
+    messageId: z.string().min(1),
+    channel: z.literal("whatsapp"),
+    address: z.string().min(6),
+    keyword: z.enum(["baja", "stop"]),
+    optOut: z.literal(true),
+    /** true when the number matched a customer account and whatsapp.recibido was also emitted (B1). */
+    forwardedToSupport: z.boolean(),
+    receivedAt: z.string().datetime({ offset: true }),
+    matchedAccountId: z.string().uuid().optional(),
+    matchedLeadId: z.string().uuid().optional(),
+  }),
+});
+
 export const notificacionesEvents = {
   MensajeEnviado,
   MensajeFallido,
   WhatsappRecibido,
   // Phase 5 (3 → 4)
   NotificacionesConsultaRegistrada,
+  // Phase 6 (4 → 5)
+  PreferenciaCambiada,
 } as const;

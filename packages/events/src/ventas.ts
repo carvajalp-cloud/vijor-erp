@@ -12,6 +12,23 @@ export const contactSchema = z.object({
   email: z.string().email().optional(),
 });
 
+/** Phase 6 (D28): click ids are stored as their kind only, never their value. */
+export const clickIdKindSchema = z.enum(["gclid", "fbclid", "msclkid"]);
+
+/** Phase 6 (D28): one visit's origin as captured by apps/web (first-party storage). */
+export const touchSchema = z.object({
+  source: z.string().max(200).optional(),
+  medium: z.string().max(200).optional(),
+  campaign: z.string().max(200).optional(),
+  content: z.string().max(200).optional(),
+  term: z.string().max(200).optional(),
+  referrer: z.string().max(500).optional(),
+  landingPath: z.string().max(500).optional(),
+  clickIdKind: clickIdKindSchema.optional(),
+  at: z.string().datetime({ offset: true }).optional(),
+});
+
+/** Flat fields = last non-direct touch (Phase 1 meaning kept: the touch that led to the form). Phase 6 adds the optional rest. */
 export const attributionSchema = z.object({
   source: z.string().optional(),
   medium: z.string().optional(),
@@ -20,12 +37,19 @@ export const attributionSchema = z.object({
   term: z.string().optional(),
   referrer: z.string().optional(),
   landingPath: z.string().optional(),
+  // Phase 6, optional (v1 kept)
+  clickIdKind: clickIdKindSchema.optional(),
+  at: z.string().datetime({ offset: true }).optional(),
+  firstTouch: touchSchema.optional(),
 });
+export type Touch = z.infer<typeof touchSchema>;
+export type Attribution = z.infer<typeof attributionSchema>;
 
 export const LeadCreado = defineEvent({
   type: "ventas.lead.creado",
   version: 1,
-  description: "A lead was stored (site form, WhatsApp, email or manual).",
+  description:
+    "A lead was stored (site form, WhatsApp, email or manual). Phase 6: attribution.firstTouch = first visit (first-party storage), flat fields = last non-direct touch.",
   payload: z.object({
     leadId: z.string().uuid(),
     source: leadSourceSchema,

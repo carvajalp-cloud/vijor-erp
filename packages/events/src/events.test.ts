@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -68,7 +70,27 @@ import {
   notificacionesEvents,
   reportSummarySchema,
   reportesEvents,
+  AsientoPendiente,
+  ConsentimientoCambiado,
+  MensajeFallido,
+  MensajeSolicitado,
+  PeriodoCerrado,
+  PeriodoReabierto,
+  PreferenciaCambiada,
+  WhatsappRecibido,
+  accountingActorSchema,
+  accountingSourceKindSchema,
+  attributionSchema,
+  clickIdKindSchema,
+  consentSourceSchema,
+  consentStatusSchema,
+  contabilidadEvents,
+  marketingPurposeSchema,
+  mercadeoEvents,
+  pendingEntryCodeSchema,
+  touchSchema,
 } from "./index.js";
+import type { Attribution, Touch } from "./index.js";
 
 /** The 8 subjects added in Phase 5 (CONTRACT §3): the historic count checks below exclude them. */
 const P5_NEW_SUBJECTS: readonly string[] = [
@@ -81,6 +103,19 @@ const P5_NEW_SUBJECTS: readonly string[] = [
   "reportes.reporte_mensual.generado.v1",
   "reportes.reporte_mensual.fallido.v1",
 ];
+
+/** The 6 subjects added in Phase 6 (CONTRACT §3): the historic count checks below exclude them. */
+const P6_NEW_SUBJECTS: readonly string[] = [
+  "contabilidad.asiento.pendiente.v1",
+  "contabilidad.periodo.cerrado.v1",
+  "contabilidad.periodo.reabierto.v1",
+  "mercadeo.mensaje.solicitado.v1",
+  "mercadeo.consentimiento.cambiado.v1",
+  "notificaciones.preferencia.cambiada.v1",
+];
+
+/** Everything added after Phase 4 (the Phase-3 and Phase-4 count checks exclude it). */
+const AFTER_P4_SUBJECTS: readonly string[] = [...P5_NEW_SUBJECTS, ...P6_NEW_SUBJECTS];
 
 const base = {
   id: "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b2c",
@@ -245,7 +280,7 @@ function sample(subject: string): Record<string, unknown> {
 
 describe("Phase 3 catalogue", () => {
   it("knew 66 events before Phase 5: 28 of Phases 0–2 + 11 mesa + 11 monitoreo + 2 clientes + 3 of A1 (mesa 2, ventas 1) + 11 facturacion (Phase 4)", () => {
-    const upToP4 = ALL_EVENTS.filter((e) => !P5_NEW_SUBJECTS.includes(e.subject));
+    const upToP4 = ALL_EVENTS.filter((e) => !AFTER_P4_SUBJECTS.includes(e.subject));
     expect(upToP4.length).toBe(66);
     expect(upToP4.filter((e) => e.producer === "mesa")).toHaveLength(16);
     expect(upToP4.filter((e) => e.producer === "ventas")).toHaveLength(11);
@@ -637,14 +672,14 @@ function p4(subject: string): Record<string, unknown> {
 
 describe("Phase 4 catalogue", () => {
   it("facturacion had 11 events and the catalogue 66 at the end of Phase 4", () => {
-    const upToP4 = ALL_EVENTS.filter((e) => !P5_NEW_SUBJECTS.includes(e.subject));
+    const upToP4 = ALL_EVENTS.filter((e) => !AFTER_P4_SUBJECTS.includes(e.subject));
     expect(upToP4.filter((e) => e.producer === "facturacion")).toHaveLength(11);
     expect(upToP4).toHaveLength(66);
     expect(new Set(upToP4.map((e) => e.subject)).size).toBe(66);
   });
 
   it("the Phase-4 per-module counts are unchanged except facturacion", () => {
-    const count = (m: string) => ALL_EVENTS.filter((e) => e.producer === m && !P5_NEW_SUBJECTS.includes(e.subject)).length;
+    const count = (m: string) => ALL_EVENTS.filter((e) => e.producer === m && !AFTER_P4_SUBJECTS.includes(e.subject)).length;
     expect([count("catalogo"), count("ventas"), count("clientes"), count("mesa"), count("monitoreo"), count("notificaciones"), count("facturacion")]).toEqual([7, 11, 7, 16, 11, 3, 11]);
   });
 
@@ -870,16 +905,17 @@ const REPORT_FAILED_SAMPLE = {
 };
 
 describe("Phase 5 catalogue", () => {
-  it("knows 74 events: 66 up to Phase 4 + 5 consulta.registrada + microsoft.usuario_cambiado + 2 reportes", () => {
-    expect(ALL_EVENTS).toHaveLength(74);
-    expect(EVENTS_BY_SUBJECT.size).toBe(74);
-    const count = (m: string) => ALL_EVENTS.filter((e) => e.producer === m).length;
+  it("knew 74 events at the end of Phase 5: 66 up to Phase 4 + 5 consulta.registrada + microsoft.usuario_cambiado + 2 reportes", () => {
+    const upToP5 = ALL_EVENTS.filter((e) => !P6_NEW_SUBJECTS.includes(e.subject));
+    expect(upToP5).toHaveLength(74);
+    expect(new Set(upToP5.map((e) => e.subject)).size).toBe(74);
+    const count = (m: string) => upToP5.filter((e) => e.producer === m).length;
     expect([count("catalogo"), count("ventas"), count("clientes"), count("mesa"), count("monitoreo"), count("notificaciones"), count("facturacion"), count("reportes")]).toEqual([7, 11, 9, 17, 12, 4, 12, 2]);
     expect(Object.keys(clientesEvents)).toHaveLength(9);
     expect(Object.keys(mesaEvents)).toHaveLength(17);
     expect(Object.keys(monitoreoEvents)).toHaveLength(12);
     expect(Object.keys(facturacionEvents)).toHaveLength(12);
-    expect(Object.keys(notificacionesEvents)).toHaveLength(4);
+    expect(Object.values(notificacionesEvents).filter((e) => !P6_NEW_SUBJECTS.includes(e.subject))).toHaveLength(4);
     expect(Object.keys(reportesEvents)).toHaveLength(2);
     expect(streamNameFor("reportes")).toBe("VIJOR_REPORTES");
   });
@@ -989,5 +1025,279 @@ describe("Phase 5 additive fields (older payloads still parse)", () => {
     const withReport = { ...msg, correlation: { accountId: A, reportId: REPORT } };
     expect(MensajeEnviado.parse(envelopeFor(MensajeEnviado.subject, withReport)).payload).toEqual(withReport);
     expect(correlationRefsSchema.safeParse({ reportId: "r-1" }).success).toBe(false);
+  });
+});
+
+// ── Phase 6 (CONTRACT §3): contabilidad, mercadeo, opt-out keyword, attribution ─
+const SEND = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b60";
+const CAMPAIGN = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b61";
+const CONTACT_POINT = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b62";
+const LEAD = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b63";
+
+/** One valid payload per Phase-6 subject. */
+const P6_SAMPLES: Record<string, unknown> = {
+  "contabilidad.asiento.pendiente.v1": {
+    sourceDocumentId: INV,
+    businessKey: "factura:FAC-2026-000001",
+    kind: "factura",
+    documentNumber: "FAC-2026-000001",
+    documentDate: "2026-12-01",
+    code: "rol_sin_cuenta",
+    missingRoles: ["itbms_por_pagar"],
+    detail: "El rol itbms_por_pagar no tiene una cuenta activa en el catálogo.",
+    at: "2026-12-01T12:01:00.000Z",
+  },
+  "contabilidad.periodo.cerrado.v1": {
+    period: "2026-11",
+    closedAt: "2026-12-05T15:00:00.000Z",
+    closedBy: { sub: "kc-admin-1", name: "Administración Vijor" },
+    entries: 42,
+    debit: usd("12345.67"),
+    credit: usd("12345.67"),
+    closeCount: 1,
+  },
+  "contabilidad.periodo.reabierto.v1": {
+    period: "2026-11",
+    reopenedAt: "2026-12-06T15:00:00.000Z",
+    reopenedBy: { sub: "kc-admin-1" },
+    reason: "Falta registrar una nota de crédito de noviembre.",
+  },
+  "mercadeo.mensaje.solicitado.v1": {
+    sendId: SEND,
+    purpose: "promocional",
+    channel: "email",
+    to: "dueno@cliente.test",
+    subject: "Tu oficina, siempre en línea",
+    body: "Hola Ana, te contamos cómo cuidamos la red de tu oficina.",
+    unsubscribeUrl: "https://portal.vijornetworks.com/preferencias/abc",
+    campaignId: CAMPAIGN,
+    correlation: { leadId: LEAD },
+  },
+  "mercadeo.consentimiento.cambiado.v1": {
+    contactPointId: CONTACT_POINT,
+    channel: "email",
+    address: "dueno@cliente.test",
+    status: "baja",
+    source: "enlace_correo",
+    at: "2026-12-02T15:00:00.000Z",
+  },
+  "notificaciones.preferencia.cambiada.v1": {
+    messageId: "wamid.HBgLNTA3NjEyMzQ1NjcVAgASGBQzQUQ",
+    channel: "whatsapp",
+    address: "50761234567",
+    keyword: "baja",
+    optOut: true,
+    forwardedToSupport: true,
+    receivedAt: "2026-12-02T15:00:00.000Z",
+    matchedAccountId: A,
+  },
+};
+
+const P6_LEAD = {
+  leadId: LEAD,
+  source: "web",
+  channel: "formulario_soporte",
+  contact: { name: "Ana Pérez", phone: "50761234567", email: "ana@clientedemo.test" },
+  need: "soporte",
+  consent: true,
+};
+
+function p6(subject: string): Record<string, unknown> {
+  return { ...(P6_SAMPLES[subject] as Record<string, unknown>) };
+}
+
+describe("Phase 6 catalogue", () => {
+  it("knows 80 events: 74 up to Phase 5 + contabilidad 3 + mercadeo 2 + notificaciones.preferencia.cambiada", () => {
+    expect(ALL_EVENTS).toHaveLength(80);
+    expect(EVENTS_BY_SUBJECT.size).toBe(80);
+    const count = (m: string) => ALL_EVENTS.filter((e) => e.producer === m).length;
+    expect(
+      [count("catalogo"), count("ventas"), count("clientes"), count("mesa"), count("monitoreo"), count("notificaciones"), count("facturacion"), count("reportes"), count("contabilidad"), count("mercadeo")],
+    ).toEqual([7, 11, 9, 17, 12, 5, 12, 2, 3, 2]);
+    expect(Object.keys(notificacionesEvents)).toHaveLength(5);
+    expect(Object.keys(contabilidadEvents)).toEqual(["AsientoPendiente", "PeriodoCerrado", "PeriodoReabierto"]);
+    expect(Object.keys(mercadeoEvents)).toEqual(["MensajeSolicitado", "ConsentimientoCambiado"]);
+    expect(streamNameFor("contabilidad")).toBe("VIJOR_CONTABILIDAD");
+    expect(streamNameFor("mercadeo")).toBe("VIJOR_MERCADEO");
+  });
+
+  it("registers the six new subjects exactly once, with their typed definitions", () => {
+    expect(new Set(P6_NEW_SUBJECTS).size).toBe(6);
+    const defs = [AsientoPendiente, PeriodoCerrado, PeriodoReabierto, MensajeSolicitado, ConsentimientoCambiado, PreferenciaCambiada];
+    expect(defs.map((d) => d.subject).sort()).toEqual([...P6_NEW_SUBJECTS].sort());
+    for (const d of defs) expect(EVENTS_BY_SUBJECT.get(d.subject)).toBe(d);
+    expect(AsientoPendiente.producer).toBe("contabilidad");
+    expect(MensajeSolicitado.producer).toBe("mercadeo");
+    expect(PreferenciaCambiada.producer).toBe("notificaciones");
+  });
+
+  it("has one P6 sample per new subject", () => {
+    expect(Object.keys(P6_SAMPLES).sort()).toEqual([...P6_NEW_SUBJECTS].sort());
+  });
+
+  it.each([...P6_NEW_SUBJECTS])("%s accepts its sample and keeps every field", (subject) => {
+    const def = EVENTS_BY_SUBJECT.get(subject);
+    expect(def).toBeDefined();
+    const r = def?.safeParse(envelopeFor(subject, P6_SAMPLES[subject]));
+    expect(r && !r.success ? r.error.issues : []).toEqual([]);
+    expect(r?.success && r.data.payload).toEqual(P6_SAMPLES[subject]);
+  });
+
+  it("the new enums are exactly the contract's", () => {
+    expect(clickIdKindSchema.options).toEqual(["gclid", "fbclid", "msclkid"]);
+    expect(accountingSourceKindSchema.options).toEqual(["factura", "pago", "nota_credito", "reembolso"]);
+    expect(pendingEntryCodeSchema.options).toEqual(["rol_sin_cuenta", "datos_invalidos", "descuadre", "documento_simulado", "factura_desconocida"]);
+    expect(marketingPurposeSchema.options).toEqual(["seguimiento", "promocional"]);
+    expect(consentStatusSchema.options).toEqual(["aceptado", "baja"]);
+    expect(consentSourceSchema.options).toEqual(["staff", "whatsapp_palabra", "enlace_correo"]);
+  });
+
+  it("asiento.pendiente parses with code factura_desconocida (no number, no roles) and every other kind", () => {
+    const { documentNumber: _n, missingRoles: _m, ...rest } = p6(AsientoPendiente.subject);
+    const unknownInvoice = { ...rest, kind: "pago", businessKey: `pago:${PAY}`, code: "factura_desconocida", detail: "La factura del pago aún no llegó." };
+    expect(AsientoPendiente.parse(envelopeFor(AsientoPendiente.subject, unknownInvoice)).payload).toEqual(unknownInvoice);
+    for (const kind of ["factura", "pago", "nota_credito", "reembolso"]) expect(parses(AsientoPendiente.subject, { ...p6(AsientoPendiente.subject), kind })).toBe(true);
+    for (const code of ["datos_invalidos", "descuadre", "documento_simulado"]) expect(parses(AsientoPendiente.subject, { ...p6(AsientoPendiente.subject), code })).toBe(true);
+  });
+
+  it("mensaje.solicitado: a WhatsApp follow-up with a Meta template and an account correlation parses", () => {
+    const wa = {
+      sendId: SEND,
+      purpose: "seguimiento",
+      channel: "whatsapp",
+      to: "50761234567",
+      body: "Hola Ana, ¿pudiste revisar la cotización que te enviamos?",
+      waTemplate: { name: "vijor_seguimiento_1", language: "es", params: ["Ana"] },
+      sequenceCode: "seguimiento_cotizacion",
+      correlation: { leadId: LEAD, accountId: A },
+    };
+    expect(MensajeSolicitado.parse(envelopeFor(MensajeSolicitado.subject, wa)).payload).toEqual(wa);
+    expect(parses(MensajeSolicitado.subject, { ...wa, correlation: {} })).toBe(true);
+  });
+
+  it("consentimiento.cambiado: a staff opt-in on WhatsApp and a keyword opt-out parse", () => {
+    const optIn = { ...p6(ConsentimientoCambiado.subject), channel: "whatsapp", address: "50761234567", status: "aceptado", source: "staff" };
+    expect(parses(ConsentimientoCambiado.subject, optIn)).toBe(true);
+    expect(parses(ConsentimientoCambiado.subject, { ...optIn, status: "baja", source: "whatsapp_palabra" })).toBe(true);
+  });
+
+  it("preferencia.cambiada: STOP from a lead (not forwarded to support) parses", () => {
+    const { matchedAccountId: _a, ...rest } = p6(PreferenciaCambiada.subject);
+    const fromLead = { ...rest, keyword: "stop", forwardedToSupport: false, matchedLeadId: LEAD };
+    expect(PreferenciaCambiada.parse(envelopeFor(PreferenciaCambiada.subject, fromLead)).payload).toEqual(fromLead);
+  });
+
+  it("a correlation keeps sendId; mensaje.enviado and .fallido carry it", () => {
+    expect(correlationRefsSchema.parse({ leadId: LEAD, sendId: SEND })).toEqual({ leadId: LEAD, sendId: SEND });
+    const sent = { messageId: CHANGE, channel: "email", to: "dueno@cliente.test", correlation: { leadId: LEAD, sendId: SEND } };
+    expect(MensajeEnviado.parse(envelopeFor(MensajeEnviado.subject, sent)).payload).toEqual(sent);
+    const failed = { messageId: CHANGE, channel: "whatsapp", to: "50761234567", error: "suprimido", correlation: { sendId: SEND } };
+    expect(MensajeFallido.parse(envelopeFor(MensajeFallido.subject, failed)).payload).toEqual(failed);
+  });
+
+  it("the event files keep their import rules: ventas imports no module file, notificaciones never imports mercadeo, mercadeo only notificaciones", () => {
+    const importsOf = (file: string) =>
+      [...readFileSync(new URL(`./${file}`, import.meta.url), "utf8").matchAll(/^import\s.*from\s+"([^"]+)";/gm)].map((m) => m[1]);
+    expect(importsOf("ventas.ts").sort()).toEqual(["./envelope.js", "zod"]);
+    expect(importsOf("notificaciones.ts")).not.toContain("./mercadeo.js");
+    expect(importsOf("mercadeo.ts").sort()).toEqual(["./envelope.js", "./notificaciones.js", "zod"]);
+    expect(importsOf("contabilidad.ts").sort()).toEqual(["./envelope.js", "zod"]);
+  });
+});
+
+describe("Phase 6 attribution (ventas.lead.creado)", () => {
+  it("a lead with firstTouch and clickIdKind parses and keeps every field", () => {
+    const firstTouch: Touch = { source: "google", medium: "cpc", campaign: "soporte_pyme", term: "soporte ti panama", landingPath: "/soporte", clickIdKind: "gclid", at: "2026-11-01T14:00:00.000Z" };
+    const attribution: Attribution = { source: "facebook", medium: "social", campaign: "otono", referrer: "https://l.facebook.com/", landingPath: "/", clickIdKind: "fbclid", at: "2026-11-05T14:00:00.000Z", firstTouch };
+    const payload = { ...P6_LEAD, attribution };
+    expect(LeadCreado.parse(envelopeFor(LeadCreado.subject, payload)).payload).toEqual(payload);
+    expect(touchSchema.parse(firstTouch)).toEqual(firstTouch);
+    expect(attributionSchema.parse({ firstTouch: {} })).toEqual({ firstTouch: {} });
+  });
+
+  it("Phase-5 lead.creado payloads (flat attribution only, and none) still parse and round-trip", () => {
+    const flat = { ...P6_LEAD, attribution: { source: "google", medium: "organic", referrer: "https://www.google.com/", landingPath: "/soporte" } };
+    expect(LeadCreado.parse(envelopeFor(LeadCreado.subject, flat)).payload).toEqual(flat);
+    expect(LeadCreado.parse(envelopeFor(LeadCreado.subject, P6_LEAD)).payload).toEqual(P6_LEAD);
+  });
+
+  it('clickIdKind "otro" is refused (flat and in firstTouch); a click id value is never carried', () => {
+    expect(parses(LeadCreado.subject, { ...P6_LEAD, attribution: { clickIdKind: "otro" } })).toBe(false);
+    expect(parses(LeadCreado.subject, { ...P6_LEAD, attribution: { firstTouch: { clickIdKind: "otro" } } })).toBe(false);
+    const parsed = LeadCreado.parse(envelopeFor(LeadCreado.subject, { ...P6_LEAD, attribution: { clickIdKind: "gclid", gclid: "Cj0KCQiA-secret" } }));
+    expect(parsed.payload.attribution).toEqual({ clickIdKind: "gclid" });
+  });
+
+  it("touch limits and dates are enforced", () => {
+    expect(touchSchema.safeParse({ source: "x".repeat(201) }).success).toBe(false);
+    expect(touchSchema.safeParse({ referrer: "x".repeat(501) }).success).toBe(false);
+    expect(touchSchema.safeParse({ at: "ayer" }).success).toBe(false);
+    expect(parses(LeadCreado.subject, { ...P6_LEAD, attribution: { at: "2026-11-05" } })).toBe(false);
+  });
+});
+
+describe("Phase 6 negatives", () => {
+  it("a correlation.sendId that is not a UUID is refused", () => {
+    expect(correlationRefsSchema.safeParse({ sendId: "envio-1" }).success).toBe(false);
+    const sent = { messageId: CHANGE, channel: "email", to: "dueno@cliente.test", correlation: { sendId: "envio-1" } };
+    expect(parses(MensajeEnviado.subject, sent)).toBe(false);
+  });
+
+  it('mensaje.solicitado refuses waTemplate.name "Vijor Seguimiento", more than 10 params, channel sms and purpose newsletter', () => {
+    const base6 = p6(MensajeSolicitado.subject);
+    expect(parses(MensajeSolicitado.subject, { ...base6, channel: "whatsapp", to: "50761234567", waTemplate: { name: "Vijor Seguimiento", language: "es", params: [] } })).toBe(false);
+    expect(parses(MensajeSolicitado.subject, { ...base6, waTemplate: { name: "vijor_x", language: "es", params: Array.from({ length: 11 }, () => "p") } })).toBe(false);
+    expect(parses(MensajeSolicitado.subject, { ...base6, channel: "sms" })).toBe(false);
+    expect(parses(MensajeSolicitado.subject, { ...base6, purpose: "newsletter" })).toBe(false);
+    expect(parses(MensajeSolicitado.subject, { ...base6, unsubscribeUrl: "preferencias/abc" })).toBe(false);
+    const { correlation: _c, ...noCorrelation } = base6;
+    expect(parses(MensajeSolicitado.subject, noCorrelation)).toBe(false);
+  });
+
+  it("periodo.reabierto refuses a 9-character reason; periodo.cerrado refuses bare-string money, period 2026-13 and closeCount 0", () => {
+    expect(parses(PeriodoReabierto.subject, { ...p6(PeriodoReabierto.subject), reason: "123456789" })).toBe(false);
+    expect(parses(PeriodoReabierto.subject, { ...p6(PeriodoReabierto.subject), reason: "1234567890" })).toBe(true);
+    expect(parses(PeriodoReabierto.subject, { ...p6(PeriodoReabierto.subject), reopenedBy: { sub: "" } })).toBe(false);
+    expect(parses(PeriodoCerrado.subject, { ...p6(PeriodoCerrado.subject), debit: "12345.67" })).toBe(false);
+    expect(parses(PeriodoCerrado.subject, { ...p6(PeriodoCerrado.subject), period: "2026-13" })).toBe(false);
+    expect(parses(PeriodoCerrado.subject, { ...p6(PeriodoCerrado.subject), closeCount: 0 })).toBe(false);
+    expect(accountingActorSchema.safeParse({ sub: "x".repeat(121) }).success).toBe(false);
+  });
+
+  it("preferencia.cambiada refuses optOut false, a missing forwardedToSupport, keyword alto and channel email", () => {
+    expect(parses(PreferenciaCambiada.subject, { ...p6(PreferenciaCambiada.subject), optOut: false })).toBe(false);
+    const { forwardedToSupport: _f, ...noForward } = p6(PreferenciaCambiada.subject);
+    expect(parses(PreferenciaCambiada.subject, noForward)).toBe(false);
+    expect(parses(PreferenciaCambiada.subject, { ...p6(PreferenciaCambiada.subject), keyword: "alto" })).toBe(false);
+    expect(parses(PreferenciaCambiada.subject, { ...p6(PreferenciaCambiada.subject), channel: "email" })).toBe(false);
+  });
+
+  it("asiento.pendiente refuses an unknown code or kind, a non-ISO date and more than 30 missing roles", () => {
+    expect(parses(AsientoPendiente.subject, { ...p6(AsientoPendiente.subject), code: "otro" })).toBe(false);
+    expect(parses(AsientoPendiente.subject, { ...p6(AsientoPendiente.subject), kind: "recibo" })).toBe(false);
+    expect(parses(AsientoPendiente.subject, { ...p6(AsientoPendiente.subject), documentDate: "01/12/2026" })).toBe(false);
+    expect(parses(AsientoPendiente.subject, { ...p6(AsientoPendiente.subject), missingRoles: Array.from({ length: 31 }, (_, i) => `rol_${i}`) })).toBe(false);
+  });
+
+  it("consentimiento.cambiado refuses status pendiente and source formulario", () => {
+    expect(parses(ConsentimientoCambiado.subject, { ...p6(ConsentimientoCambiado.subject), status: "pendiente" })).toBe(false);
+    expect(parses(ConsentimientoCambiado.subject, { ...p6(ConsentimientoCambiado.subject), source: "formulario" })).toBe(false);
+  });
+});
+
+describe("Phase 6 additive fields (older payloads still parse)", () => {
+  it("every Phase-3, A1, Phase-4 and Phase-5 sample still parses", () => {
+    for (const subject of PHASE3_SUBJECTS) expect(parses(subject, SAMPLES[subject])).toBe(true);
+    for (const subject of A1_SUBJECTS) expect(parses(subject, A1_SAMPLES[subject])).toBe(true);
+    for (const subject of P4_SUBJECTS) expect(parses(subject, P4_SAMPLES[subject])).toBe(true);
+    for (const def of CONSULTA_EVENTS) expect(parses(def.subject, accessSample())).toBe(true);
+    expect(parses(MicrosoftUsuarioCambiado.subject, M365_SAMPLE)).toBe(true);
+    expect(parses(ReporteMensualGenerado.subject, REPORT_SAMPLE)).toBe(true);
+    expect(parses(ReporteMensualFallido.subject, REPORT_FAILED_SAMPLE)).toBe(true);
+  });
+
+  it("whatsapp.recibido keeps its payload (BAJA from a customer is still published there)", () => {
+    const msg = { messageId: "wamid.1", conversationId: T, from: "50761234567", text: "BAJA", receivedAt: "2026-12-02T15:00:00.000Z", matchedAccountId: A };
+    expect(WhatsappRecibido.parse(envelopeFor(WhatsappRecibido.subject, msg)).payload).toEqual(msg);
   });
 });
