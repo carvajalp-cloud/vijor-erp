@@ -24,6 +24,7 @@ export type StageCounts = Record<
 export class SweepService implements OnApplicationBootstrap, OnModuleDestroy {
   private timer: NodeJS.Timeout | undefined;
   private running = false;
+  private lastSweep: Date | null = null;
 
   constructor(
     @Inject(DB) private readonly db: FactDb,
@@ -49,7 +50,16 @@ export class SweepService implements OnApplicationBootstrap, OnModuleDestroy {
     if (this.timer) clearInterval(this.timer);
   }
 
-  private async tick(): Promise<void> {
+  /**
+   * Phase 7 (CONTRACT §10.1, critique M14): end of the last all-accounts run (interval tick or `/jobs/billing/run`), in
+   * memory; set also with `BILLING_ENABLED=false` (the loop keeps ticking), read by `vijor_billing_last_sweep_timestamp_seconds`.
+   */
+  get lastSweepAt(): Date | null {
+    return this.lastSweep;
+  }
+
+  /** One interval pass (public for the metrics integration test; never overlaps a running sweep). */
+  async tick(): Promise<void> {
     if (this.running) return;
     try {
       await this.run(new Date(), {});
@@ -96,7 +106,10 @@ export class SweepService implements OnApplicationBootstrap, OnModuleDestroy {
         await stage("charge", true, () => this.payments.chargeDue(now, scope));
         await stage("refunds", true, () => this.payments.refundsDue(now, scope));
       }
-      if (!opts.accountId) await this.settings.recordSweep(new Date()).catch(() => undefined);
+      if (!opts.accountId) {
+        this.lastSweep = new Date();
+        await this.settings.recordSweep(this.lastSweep).catch(() => undefined);
+      }
       return { at: now.toISOString(), stages };
     } finally {
       this.running = false;

@@ -115,6 +115,15 @@ reactivations → closings → refunds → expired setups. Each stage logs its o
 calls (PAC, gateways, Gotenberg for invoices) happen outside database transactions with 2-minute leases; one advisory
 lock per account while issuing. No Redis.
 
+## Metrics (Phase 7, CONTRACT §10.1)
+`GET /metrics` (kit, outside `/api`; off with `METRICS_ENABLED=false`) adds `src/infrastructure/metrics.ts`:
+`vijor_billing_last_sweep_timestamp_seconds` (end of the last all-accounts run — interval tick or `/jobs/billing/run` —
+kept in memory by `SweepService.lastSweepAt`; recorded on **every** tick, also with `BILLING_ENABLED=false`, so A8 never
+fires on a first deploy with billing off; the process start until the first run), `vijor_billing_sweep_interval_seconds`
+(`BILLING_SWEEP_MS / 1000`), `vijor_billing_enabled` (1/0), `vijor_billing_invoices_awaiting_pac` (invoices and credit
+notes in `borrador` + PAC `pendiente` issued more than 1 h ago; A23) and `vijor_billing_charges_failed_24h` (automatic
+charges `rechazado` in the last 24 h; A24). Proven by `test/metrics.int.test.ts` (booted with `BILLING_ENABLED=false`).
+
 ## Modes and simulated behaviours
 `PAYMENTS_MODE` / `PAC_MODE` = `simulated` (default; refused in prod while `BILLING_ENABLED=true`) or `real` (the
 adapters in `src/infrastructure/{payments,pac}` validate their variables at boot; provider mappings are written in

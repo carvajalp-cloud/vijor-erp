@@ -92,6 +92,15 @@ where reportes starts later, run clientes `POST /api/v1/admin/republish` (accoun
 (120), `ACCESS_LOG_RETENTION_DAYS` (730), and the **required** footer values `VIJOR_WHATSAPP_DISPLAY`, `ISSUER_NAME`,
 `ISSUER_RUC`, `ISSUER_DV` (boot error when empty; the dev `.env` copies them from facturacion's and the root `.env`).
 
+## Metrics (Phase 7, CONTRACT §10.1)
+`GET /metrics` (kit, outside `/api`; off with `METRICS_ENABLED=false`) adds `src/infrastructure/metrics.ts`:
+`vijor_reports_last_sweep_timestamp_seconds` (end of the last interval pass, in memory via `SweepService.lastSweepAt`;
+recorded on **every** pass, also with `REPORTS_ENABLED=false`, so A9 never fires on a first deploy with reports off; the
+process start until the first pass), `vijor_reports_sweep_interval_seconds` (`REPORTS_SWEEP_MS / 1000`),
+`vijor_reports_enabled` (1/0), `vijor_reports_failed` (status `fallido`; A10) and `vijor_reports_pending` (`pendiente` +
+`reintento`) — both without accounts named `TEST …` — and `vijor_reports_event_lag` (summed lag of the four data
+durables; omitted from a scrape when none is readable). Proven by `test/metrics.int.test.ts` (`REPORTS_ENABLED=false`).
+
 ## Regenerate a dev report
 Delete the row by id (`delete from monthly_reports where id = '<id>'` in `vijor_reportes`) and its object
 `reportes/<accountId>/<period>/<id>.pdf`, then `POST /api/v1/dev/reports/run {"at": "<day 1 08:00 Panamá>", "accountId": "<id>"}`.

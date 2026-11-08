@@ -32,6 +32,7 @@ import { PublicController } from "./http/public.controller.js";
 import { WebhooksController } from "./http/webhooks.controller.js";
 import * as schema from "./infrastructure/db/index.js";
 import { facturacionEnvShape, validateBillingEnv } from "./infrastructure/env.js";
+import { BillingMetrics } from "./infrastructure/metrics.js";
 import { ELECTRONIC_INVOICE_PROVIDER, buildPac } from "./infrastructure/pac/index.js";
 import { PAYMENT_GATEWAYS, buildGateways } from "./infrastructure/payments/index.js";
 
@@ -65,6 +66,7 @@ export const FACTURACION_TRUST_PROXY = "loopback, linklocal, uniquelocal";
     ViewsService,
     PortalService,
     SweepService,
+    BillingMetrics,
     FixturesService,
     ClientesConsumer,
     MesaConsumer,

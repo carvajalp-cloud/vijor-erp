@@ -35,6 +35,7 @@ import { StatsController } from "./http/stats.controller.js";
 import { TicketsController } from "./http/tickets.controller.js";
 import { VisitsController } from "./http/visits.controller.js";
 import * as schema from "./infrastructure/db/index.js";
+import { MesaMetrics } from "./infrastructure/metrics.js";
 
 /** CONTRACT §4.6. Jobs: Redis DB /4 (`REDIS_URL`); photos: Garage bucket `fotos` (`S3_*`). */
 export const envSchema = {
@@ -80,6 +81,7 @@ export type MesaEnv = StorageEnv & {
     NotificacionesConsumer,
     MonitoreoConsumer,
     MesaJobs,
+    MesaMetrics,
   ],
 })
 export class AppModule {}

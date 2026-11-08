@@ -23,6 +23,7 @@ import { StaffController } from "./http/staff.controller.js";
 import { StatusController } from "./http/status.controller.js";
 import * as schema from "./infrastructure/db/index.js";
 import { type ReportesEnv, reportesEnvShape } from "./infrastructure/env.js";
+import { ReportsMetrics } from "./infrastructure/metrics.js";
 
 /** CONTRACT §14: the kit's base env + reportes' shape (which spreads the kit's storage and PDF shapes). */
 export const env: ReportesEnv = loadEnv({ ...reportesEnvShape });
@@ -41,6 +42,7 @@ export const env: ReportesEnv = loadEnv({ ...reportesEnvShape });
     LagService,
     ReportsService,
     SweepService,
+    ReportsMetrics,
     ClientesConsumer,
     MesaConsumer,
     MonitoreoConsumer,

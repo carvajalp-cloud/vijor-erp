@@ -45,6 +45,7 @@ export class SweepService implements OnApplicationBootstrap, OnModuleDestroy {
   private timer: NodeJS.Timeout | undefined;
   private first: NodeJS.Timeout | undefined;
   private ticking = false;
+  private lastSweep: Date | null = null;
   /** How long a single-account run waits for the lag to drain (tests set 0). */
   lagWaitMs = SINGLE_ACCOUNT_LAG_WAIT_MS;
   /** Integration tests only: an interval-style run touches only these accounts (see `Scope.within`). */
@@ -73,6 +74,14 @@ export class SweepService implements OnApplicationBootstrap, OnModuleDestroy {
     if (this.timer) clearInterval(this.timer);
   }
 
+  /**
+   * Phase 7 (CONTRACT §10.1, critique M14): end of the last interval pass, in memory; set also with
+   * `REPORTS_ENABLED=false` (the loop keeps ticking for the purge), read by `vijor_reports_last_sweep_timestamp_seconds`.
+   */
+  get lastSweepAt(): Date | null {
+    return this.lastSweep;
+  }
+
   /** One interval pass: purge (once a Panamá day), then the reports (skipped entirely when REPORTS_ENABLED=false). */
   async tick(now = new Date()): Promise<RunResult | null> {
     if (this.ticking) return null;
@@ -80,7 +89,8 @@ export class SweepService implements OnApplicationBootstrap, OnModuleDestroy {
     try {
       await this.purge(now);
       const res = await this.run(now, { honourEnabled: true });
-      await this.settings.recordSweep(new Date()).catch(() => undefined);
+      this.lastSweep = new Date();
+      await this.settings.recordSweep(this.lastSweep).catch(() => undefined);
       return res;
     } catch (err) {
       this.log.error({ err }, "reports sweep failed");
