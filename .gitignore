@@ -13,6 +13,15 @@ coverage/
 .env.*
 !.env.example
 !**/.env.example
+# Phase 7 (critique B3): env templates such as infra/compose/.env.staging.example are committed
+!**/.env.*.example
+# Phase 7: real compose env files, deploy state and generated secrets never leave the host
+infra/compose/.env.staging
+infra/compose/.env.production
+infra/compose/.env.rehearsal
+infra/compose/state/*
+!infra/compose/state/.gitkeep
+infra/compose/secrets/*/
 
 # local tooling (portable node/git if used) and editor state
 .tools/

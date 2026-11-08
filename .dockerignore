@@ -13,3 +13,10 @@ docs
 infra
 *.tar
 *.log
+# Phase 7 (CONTRACT 6.4): deploy state, generated secrets, test output, docs, CI and the e2e runner stay out of every image
+infra/compose/state
+infra/compose/secrets
+**/test-results
+**/playwright-report
+.github
+tools/e2e
