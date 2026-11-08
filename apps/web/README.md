@@ -22,6 +22,9 @@ All visitor-facing text lives in `messages/es-PA.json` (`lib/t.ts`). Spanish of 
 ## Forms and booking
 `components/lead-form.tsx` (four kinds) and `components/booking.tsx` post to the site's own route handlers (`src/app/api/*`), which call ventas. Honeypot field `website`, Cloudflare Turnstile (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`; dev uses the always-pass test key), consent checkbox, UTM/referrer attribution. The booking shows mesa's real slots (via ventas' read model) and `/agenda/<id>` follows the saga until `confirmada`/`rechazada`.
 
+## Attribution (Phase 6, CONTRACT D28)
+First-party only: no cookie, no third-party script, no visible change. `components/attribution-capture.tsx` (a server component rendered once in the root layout) emits one small inline `<script>` (`captureScript()` of `lib/attribution.ts`, the self-contained `attributionCore` serialized with `toString`) that reads the URL and referrer at load and stores the touch when the browser is idle (`requestIdleCallback`, else `setTimeout`). It is not a client component on purpose: a client component in the root layout adds a layout chunk to every page and cost Lighthouse mobile points on `/`. It runs once per document load; client-side navigations carry no utm and no external referrer, so they are never a touch. The rules: a touch exists when the URL has `utm_*` or a click id (`gclid`, `fbclid`, `msclkid`, stored as the kind only, never the value) or the referrer is another site (stored as origin + path, no query). The browser keeps `{ v: 1, first, last }` under `vijor_atr_v1` for 90 days: `first` is set once (again after 90 days), `last` is replaced by every later non-direct touch. `lead-form.tsx` and `booking.tsx` send `attribution = { ...last, at, clickIdKind, firstTouch: first }`; without stored state (private mode, blocked storage) they send the current URL's fields, and storage errors never block a submit. `NEXT_PUBLIC_ATTRIBUTION_STORAGE=session` switches to `sessionStorage` (lawyer fallback L3); the value is inlined at build time and `turbo.json` declares no `env` for it, so switching it needs `corepack pnpm turbo run build --filter=@vijor/web --force`. ventas passes the fields through to `ventas.lead.creado.attribution`; mercadeo classifies them.
+
 ## Quotes and signature (`/cotizacion/<id>?token=`, `/firma/<id>?token=`)
 - **Plan quote**: the customer accepts with the legal data and, optionally, an e-mail for security and personal-data notices (`securityContactEmail`) → ventas generates the contract.
 - **Signature** (A1): the code goes to the verified WhatsApp only (the e-mail button appears only when ventas allows it for that contract); the page shows the SHA-256 of the document presented for signature; the signer gives the name, the identity document (type + number), the role and checks the three declarations served by ventas (`declarations`, never written in the site).
@@ -39,7 +42,7 @@ Both pages are tokenized links that facturacion sends by WhatsApp and e-mail (th
 ```
 cp .env.example .env                 # CATALOGO_URL, VENTAS_URL, FACTURACION_URL, NEXT_PUBLIC_*
 pnpm --filter @vijor/web dev         # http://localhost:3100
-pnpm --filter @vijor/web test        # unit (format helpers, security list)
+pnpm --filter @vijor/web test        # unit (format helpers, security list, attribution)
 pnpm --filter @vijor/web build && pnpm --filter @vijor/web start
 pnpm --filter @vijor/web test:e2e    # Playwright, needs the site + catalogo + ventas + mesa (+ facturacion, simulated, for pagos.spec.ts) running (see docs/runbooks/dev.md)
 ```

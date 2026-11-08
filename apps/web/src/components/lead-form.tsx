@@ -4,6 +4,7 @@ import { Button, Checkbox, Field, Input, Select, Textarea } from "@vijor/ui";
 import { type FormEvent, useEffect, useState } from "react";
 
 import { Turnstile } from "@/components/turnstile";
+import { currentAttribution } from "@/lib/attribution";
 import { t } from "@/lib/t";
 
 export type LeadKind = "cobertura" | "planes" | "cotizacion" | "contacto";
@@ -23,19 +24,9 @@ export interface LeadFormProps {
 
 type Errors = Partial<Record<"name" | "phone" | "email" | "consent" | "captcha" | "form", string>>;
 
+/** Phase 6 (D28): stored first/last touch (`attributionFor(readState(), touchFromLocation(…))`), else the current URL's fields. */
 function attribution() {
-  if (typeof window === "undefined") return undefined;
-  const q = new URLSearchParams(window.location.search);
-  const pick = (k: string) => q.get(k) ?? undefined;
-  return {
-    source: pick("utm_source"),
-    medium: pick("utm_medium"),
-    campaign: pick("utm_campaign"),
-    content: pick("utm_content"),
-    term: pick("utm_term"),
-    referrer: document.referrer || undefined,
-    landingPath: window.location.pathname,
-  };
+  return currentAttribution();
 }
 
 /** One form for the four public enquiries; posts to the site's own /api/leads, which talks to ventas server-side. */

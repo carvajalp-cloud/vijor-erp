@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 
 import { Turnstile } from "@/components/turnstile";
+import { currentAttribution } from "@/lib/attribution";
 import { formatRange, formatTime, groupByDay } from "@/lib/format";
 import { t } from "@/lib/t";
 import type { Availability } from "@/lib/ventas";
@@ -65,7 +66,6 @@ export function Booking() {
 
     setStatus("sending");
     const users = Number(field("users"));
-    const q = new URLSearchParams(window.location.search);
     const body = {
       name,
       company: field("company") || undefined,
@@ -76,7 +76,7 @@ export function Booking() {
       need: field("need") || undefined,
       message: field("message") || undefined,
       users: Number.isInteger(users) && users > 0 ? users : undefined,
-      attribution: { source: q.get("utm_source") ?? undefined, medium: q.get("utm_medium") ?? undefined, campaign: q.get("utm_campaign") ?? undefined, referrer: document.referrer || undefined, landingPath: "/agenda" },
+      attribution: currentAttribution(),
       consent: true,
       website: field("website"),
       turnstileToken: token ?? undefined,
