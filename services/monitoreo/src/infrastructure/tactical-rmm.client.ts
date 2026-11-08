@@ -3,7 +3,42 @@ import type { Logger } from "@vijor/service-kit";
 import { isUuid, mapSeverity, parsePyDate, pyBool, pyNull } from "../domain/rmm-webhook.js";
 
 import { isTimeout, networkReason } from "./net-errors.js";
-import { RmmApiError, type RmmAgentInfo, type RmmClient, type RmmOpenAlert } from "./rmm.client.js";
+import {
+  RmmApiError,
+  type RemoteAccessAction,
+  type RmmAgentInfo,
+  type RmmAuditEntry,
+  type RmmClient,
+  type RmmOpenAlert,
+} from "./rmm.client.js";
+
+/**
+ * Phase 5 audit pull (CONTRACT §5.4) — **verify in staging**: built from the Tactical RMM 1.6.1 sources
+ * (`logs/views.py` `GetAuditLogs.patch`, `logs/models.py` `AuditActionType`), never exercised against a live TRMM.
+ * Only these actions are customer-device accesses; sessions opened directly in MeshCentral are absent from the log.
+ */
+export const AUDIT_ACTIONS: Readonly<Record<string, RemoteAccessAction>> = {
+  remote_session: "sesion_remota",
+  execute_command: "comando",
+  execute_script: "script",
+};
+export const AUDIT_PAGE_SIZE = 100;
+/** Safety cap per pull (10 000 entries); the cursor resumes from the last ingested entry on the next run. */
+export const AUDIT_MAX_PAGES = 100;
+const DAY_MS = 86_400_000;
+
+/** Maps one TRMM audit row; anything that is not a device access (or lacks ids) → null. */
+export function mapAuditEntry(row: Record<string, unknown>): RmmAuditEntry | null {
+  const action = AUDIT_ACTIONS[pyNull(row["action"]) ?? ""];
+  if (!action) return null;
+  const id = pyNull(row["id"]);
+  const rmmAgentId = pyNull(row["agent_id"]);
+  const technicianId = pyNull(row["username"]);
+  const at = parsePyDate(row["entry_time"]);
+  if (id === null || rmmAgentId === null || technicianId === null || at === null) return null;
+  if (id.length > 120 || rmmAgentId.length > 120) return null;
+  return { rmmSessionId: id, rmmAgentId, technicianId: technicianId.slice(0, 120), action, at };
+}
 
 /**
  * `RMM_MODE=real`: the Tactical RMM REST API (tactical-rmm-spec §1–§3). Classic API = bare JSON arrays, no
@@ -181,6 +216,32 @@ export class TacticalRmmClient implements RmmClient {
       resolved: pyBool(body["resolved"]) === true,
       resolvedOn: parsePyDate(body["resolved_on"]),
     };
+  }
+
+  /**
+   * Phase 5 (verify in staging): `PATCH /logs/audit/` with `{ pagination: { sortBy: "entry_time", descending: false,
+   * page, rowsPerPage: 100 }, timeFilter }` (`timeFilter` = days back, TRMM filters `entry_time >= now - days`); the
+   * answer is `{ audit_logs: [...], total }` (a bare array is accepted too). Entries before `since` are dropped here.
+   * The API-key user needs `can_view_auditlogs`.
+   */
+  async listAuditLogs(q: { since: Date }, now = new Date()): Promise<RmmAuditEntry[]> {
+    const timeFilter = Math.max(1, Math.ceil((now.getTime() - q.since.getTime()) / DAY_MS) + 1);
+    const out: RmmAuditEntry[] = [];
+    for (let page = 1; page <= AUDIT_MAX_PAGES; page++) {
+      const body = await this.request("PATCH", "/logs/audit/", {
+        pagination: { sortBy: "entry_time", descending: false, page, rowsPerPage: AUDIT_PAGE_SIZE },
+        timeFilter,
+      });
+      const rows = Array.isArray(body) ? records(body) : isRecord(body) ? records(body["audit_logs"]) : [];
+      for (const r of rows) {
+        const e = mapAuditEntry(r);
+        if (e && e.at.getTime() >= q.since.getTime()) out.push(e);
+      }
+      const total = isRecord(body) && typeof body["total"] === "number" ? body["total"] : null;
+      if (Array.isArray(body) || rows.length < AUDIT_PAGE_SIZE) break;
+      if (total !== null && page * AUDIT_PAGE_SIZE >= total) break;
+    }
+    return out.sort((a, b) => a.at.getTime() - b.at.getTime());
   }
 
   /** Custom field pks, read once per sync (`listAgents` call). */

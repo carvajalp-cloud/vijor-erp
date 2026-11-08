@@ -92,7 +92,26 @@ export const linkIncidentPatch = z
   .object({ carrierClaimNumber: z.string().trim().min(1).max(80).nullable() })
   .strict();
 export const probeBody = z.object({ monitorId: uuid.optional() }).strict();
-export const deviceCountBody = z.object({ period: periodSchema.optional() }).strict();
+/** Phase 5 (§19 B8): optional `accountIds` narrows the run; without it every account with agents is counted (unchanged). */
+export const deviceCountBody = z
+  .object({ period: periodSchema.optional(), accountIds: z.array(uuid).min(1).max(500).optional() })
+  .strict();
+/** Phase 5 dev simulator of a remote session (CONTRACT §5.4); same `RemoteAccessService.ingest` as the real audit pull. */
+export const devSessionBody = z
+  .object({
+    rmmAgentId: z.string().trim().min(1).max(120),
+    technicianId: z.string().trim().min(1).max(120),
+    technicianName: z.string().trim().min(1).max(120).optional(),
+    action: z.enum(["sesion_remota", "comando", "script"]).default("sesion_remota"),
+    /** default now */
+    at: z.string().datetime({ offset: true }).optional(),
+    /** default `sim-<uuidv7>`; re-posting the same id ingests nothing */
+    rmmSessionId: z.string().trim().min(1).max(120).optional(),
+  })
+  .strict();
+export const remoteAccessQuery = z
+  .object({ limit: z.coerce.number().int().min(1).max(200).default(50) })
+  .strict();
 export const rmmMappingBody = z.object({ rmmClientId: z.string().trim().min(1).max(40).nullable() }).strict();
 export const agentPatchBody = z
   .object({
@@ -141,3 +160,6 @@ export type DevForceLinkBody = z.infer<typeof devForceLinkBody>;
 export type AgentPatchBody = z.infer<typeof agentPatchBody>;
 export type ListQuery = z.infer<typeof listQuery>;
 export type DevOutboxQuery = z.infer<typeof devOutboxQuery>;
+export type DeviceCountBody = z.infer<typeof deviceCountBody>;
+export type DevSessionBody = z.infer<typeof devSessionBody>;
+export type RemoteAccessQuery = z.infer<typeof remoteAccessQuery>;

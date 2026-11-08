@@ -1007,6 +1007,7 @@ describe("real-mode reconciliation (F9.8) against a fake Tactical RMM", () => {
         },
       ]),
     getAlert: (id) => Promise.resolve(id === staleId ? { id, resolved: true, resolvedOn: new Date() } : null),
+    listAuditLogs: () => Promise.resolve([]), // Phase 5: no remote sessions in this suite
   };
   const info = (rmmAgentId: string, hostname: string, extra: Partial<RmmAgentInfo> = {}): RmmAgentInfo => ({
     rmmAgentId,

@@ -1,12 +1,22 @@
 import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { type AuthUser, CurrentUser, DB, ENV, Roles, ZodValidationPipe } from "@vijor/service-kit";
+import {
+  AccessRecorder,
+  type AuthUser,
+  CurrentUser,
+  CustomerData,
+  DB,
+  ENV,
+  Roles,
+  ZodValidationPipe,
+} from "@vijor/service-kit";
 
 import { AgentsService } from "../application/agents.service.js";
 import { BackupsService } from "../application/backups.service.js";
 import { DevicesService } from "../application/device-count.service.js";
 import { LinksService } from "../application/links.service.js";
 import { ReadModelService } from "../application/read-model.service.js";
+import { RemoteAccessService } from "../application/remote-access.service.js";
 import { RmmIngestService } from "../application/rmm-ingest.service.js";
 import { StatusService } from "../application/status.service.js";
 import type { MonitoreoDb } from "../application/support.js";
@@ -18,15 +28,17 @@ import {
   type LinkMonitorBody,
   type LinkMonitorPatch,
   type ListQuery,
+  type RemoteAccessQuery,
   agentPatchBody,
   idParam,
   linkIncidentPatch,
   linkMonitorBody,
   linkMonitorPatch,
   listQuery,
+  remoteAccessQuery,
   rmmMappingBody,
 } from "./dto.js";
-import type { MonitoreoAccountView } from "./views.js";
+import type { BackupView, MonitoreoAccountView, RemoteAccessView } from "./views.js";
 
 /** CONTRACT §4 abbreviations: R1 reads, R2 changes. `admin` always passes. */
 const R1 = ["admin", "coordinador", "tecnico"] as const;
@@ -48,6 +60,8 @@ export class MonitoringController {
     @Inject(BackupsService) private readonly backups: BackupsService,
     @Inject(DevicesService) private readonly devices: DevicesService,
     @Inject(LinksService) private readonly links: LinksService,
+    @Inject(RemoteAccessService) private readonly remoteAccess: RemoteAccessService,
+    @Inject(AccessRecorder) private readonly recorder: AccessRecorder,
   ) {}
 
   @Roles(...R1)
@@ -81,6 +95,7 @@ export class MonitoringController {
 
   @Roles(...R1)
   @Get("agents")
+  @CustomerData({ resource: "monitoreo", account: "query:accountId" })
   agentsList(@Query(new ZodValidationPipe(listQuery)) q: ListQuery) {
     return this.agents.list({ accountId: q.accountId, unmapped: q.unmapped, limit: q.limit });
   }
@@ -98,6 +113,7 @@ export class MonitoringController {
 
   @Roles(...R1)
   @Get("alerts")
+  @CustomerData({ resource: "monitoreo", account: "query:accountId" })
   alerts(@Query(new ZodValidationPipe(listQuery)) q: ListQuery) {
     return this.ingest.listAlerts({
       accountId: q.accountId,
@@ -110,10 +126,40 @@ export class MonitoringController {
     });
   }
 
+  /** Phase 5: recorded by account (decorator) or, for `?agentId=` alone, with the agent's account after loading it. */
   @Roles(...R1)
   @Get("backups")
-  backupsList(@Query(new ZodValidationPipe(listQuery)) q: ListQuery) {
-    return this.backups.list({ accountId: q.accountId, agentId: q.agentId, limit: q.limit });
+  @CustomerData({ resource: "respaldos", account: "query:accountId" })
+  async backupsList(
+    @Query(new ZodValidationPipe(listQuery)) q: ListQuery,
+    @CurrentUser() user: AuthUser | undefined,
+  ): Promise<BackupView[]> {
+    const rows = await this.backups.list({ accountId: q.accountId, agentId: q.agentId, limit: q.limit });
+    if (q.agentId && !q.accountId) {
+      const agent = await this.agents.byId(this.db, q.agentId);
+      if (agent?.accountId) {
+        void this.recorder.record(user, {
+          accountId: agent.accountId,
+          resource: "respaldos",
+          resourceId: agent.id,
+          resourceLabel: agent.hostname,
+          action: "consulta",
+        });
+      }
+    }
+    return rows;
+  }
+
+  /** Phase 5 (CONTRACT §5.4): technicians' remote sessions on the account's devices, newest first. */
+  @Roles(...R1)
+  @Get("accounts/:id/remote-access")
+  @CustomerData({ resource: "monitoreo", account: "param:id" })
+  @ApiOperation({ summary: "Remote sessions, commands and scripts on the account's devices (access log)" })
+  remoteAccessList(
+    @Param("id", new ZodValidationPipe(idParam)) id: string,
+    @Query(new ZodValidationPipe(remoteAccessQuery)) q: RemoteAccessQuery,
+  ): Promise<RemoteAccessView[]> {
+    return this.remoteAccess.listForAccount(id, q.limit);
   }
 
   @Roles(...R1)
@@ -124,6 +170,7 @@ export class MonitoringController {
 
   @Roles(...R1)
   @Get("link-monitors")
+  @CustomerData({ resource: "monitoreo", account: "query:accountId" })
   linkMonitors(@Query(new ZodValidationPipe(listQuery)) q: ListQuery) {
     return this.links.listMonitors({ accountId: q.accountId, limit: q.limit });
   }
@@ -174,6 +221,7 @@ export class MonitoringController {
 
   @Roles(...R1)
   @Get("link-incidents")
+  @CustomerData({ resource: "monitoreo", account: "query:accountId" })
   linkIncidents(@Query(new ZodValidationPipe(listQuery)) q: ListQuery) {
     return this.links.listIncidents({
       accountId: q.accountId,

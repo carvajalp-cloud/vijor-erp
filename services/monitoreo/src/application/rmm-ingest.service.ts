@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import { AlertaCritica, AlertaResuelta } from "@vijor/events";
 import { DB, LOGGER, type Logger, OutboxWriter } from "@vijor/service-kit";
 import { type SQL, and, desc, eq, inArray, isNotNull, isNull, lt } from "drizzle-orm";
@@ -11,6 +11,7 @@ import { RMM_CLIENT, RmmApiError, type RmmClient, type RmmOpenAlert } from "../i
 
 import { AgentsService } from "./agents.service.js";
 import { ReadModelService } from "./read-model.service.js";
+import { RemoteAccessService } from "./remote-access.service.js";
 import type { MonitoreoDb, MonitoreoTx } from "./support.js";
 
 type Reader = MonitoreoDb | MonitoreoTx;
@@ -94,6 +95,8 @@ export class RmmIngestService {
     @Inject(RMM_CLIENT) private readonly rmm: RmmClient,
     @Inject(ReadModelService) private readonly readModel: ReadModelService,
     @Inject(AgentsService) private readonly agents: AgentsService,
+    /** Phase 5: the TRMM audit pull (remote sessions) runs at the end of every real-mode sync. */
+    @Optional() @Inject(RemoteAccessService) private readonly remoteAccess?: RemoteAccessService,
   ) {}
 
   async handle(
@@ -189,6 +192,8 @@ export class RmmIngestService {
         );
         if (!r.duplicate) resolved++;
       }
+      // Phase 5 (CONTRACT F5.4): remote sessions from the TRMM audit log, after the agents are known
+      if (this.remoteAccess) await this.remoteAccess.pullAudit(now);
       await this.saveSync({
         lastRunAt: now.toISOString(),
         error: null,

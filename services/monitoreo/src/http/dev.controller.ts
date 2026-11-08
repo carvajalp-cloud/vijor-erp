@@ -15,11 +15,13 @@ import {
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { DB, ENV, Public, Roles, ZodValidationPipe } from "@vijor/service-kit";
 import { desc, eq, like } from "drizzle-orm";
+import { v7 as uuidv7 } from "uuid";
 
 import { AgentsService } from "../application/agents.service.js";
 import { BackupsService } from "../application/backups.service.js";
 import { LinksService } from "../application/links.service.js";
 import { type AccountRmRow, ReadModelService } from "../application/read-model.service.js";
+import { RemoteAccessService } from "../application/remote-access.service.js";
 import { RmmIngestService } from "../application/rmm-ingest.service.js";
 import { type MonitoreoDb, problem } from "../application/support.js";
 import { simAgentId } from "../domain/inventory.js";
@@ -33,11 +35,13 @@ import {
   type DevBackupBody,
   type DevForceLinkBody,
   type DevOutboxQuery,
+  type DevSessionBody,
   devAgentsBody,
   devAlertBody,
   devBackupBody,
   devForceLinkBody,
   devOutboxQuery,
+  devSessionBody,
   idParam,
   rmmAlertIdParam,
 } from "./dto.js";
@@ -114,6 +118,7 @@ export class DevController {
     @Inject(BackupsService) private readonly backups: BackupsService,
     @Inject(LinksService) private readonly links: LinksService,
     @Inject(ReadModelService) private readonly readModel: ReadModelService,
+    @Inject(RemoteAccessService) private readonly remoteAccess: RemoteAccessService,
   ) {}
 
   /** C8 gate; `rmm` adds the refusal in RMM real mode (same 403 `dev_only`). */
@@ -219,6 +224,47 @@ export class DevController {
       const row = await this.backups.upsertStatus(tx, agent, body, true, now);
       return backupView(row, agent.hostname, now, this.env.RMM_BACKUP_MAX_AGE_HOURS);
     });
+  }
+
+  /**
+   * Phase 5 (CONTRACT §5.4, F5.4): a technician's remote session on a device, through the same
+   * `RemoteAccessService.ingest` as the real audit pull. 403 `modo_real` with a real Tactical RMM (sessions then come
+   * only from its audit log); 404 for an unknown agent; a repeated `rmmSessionId` → `{ ingested: false }`.
+   */
+  @Public()
+  @Post("rmm/sessions")
+  @HttpCode(200)
+  @ApiOperation({ summary: "DEV ONLY: simulate a remote session / command / script on an agent (access log)" })
+  async simulateSession(
+    @Body(new ZodValidationPipe(devSessionBody)) body: DevSessionBody,
+  ): Promise<{ ingested: boolean; accessId?: string | undefined; published?: boolean | undefined }> {
+    this.devOnly(false);
+    if (this.env.RMM_MODE === "real") {
+      throw new ForbiddenException(
+        problem(
+          "modo_real",
+          "Con Tactical RMM conectado las sesiones remotas vienen de su bitácora; el simulador está apagado.",
+        ),
+      );
+    }
+    const r = await this.remoteAccess.ingest(
+      {
+        rmmSessionId: body.rmmSessionId ?? `sim-${uuidv7()}`,
+        rmmAgentId: body.rmmAgentId,
+        technicianId: body.technicianId,
+        technicianName: body.technicianName,
+        action: body.action,
+        at: body.at ? new Date(body.at) : new Date(),
+        source: "simulado",
+      },
+      { unknownAgent: "reject" },
+    );
+    if (r.reason === "agent_unknown") throw new NotFoundException("Equipo no encontrado");
+    return {
+      ingested: r.ingested,
+      ...(r.accessId ? { accessId: r.accessId } : {}),
+      ...(r.published !== undefined ? { published: r.published } : {}),
+    };
   }
 
   @Public()

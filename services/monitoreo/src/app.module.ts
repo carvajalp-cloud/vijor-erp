@@ -7,7 +7,9 @@ import { AgentsService } from "./application/agents.service.js";
 import { BackupsService } from "./application/backups.service.js";
 import { DevicesService } from "./application/device-count.service.js";
 import { LinksService } from "./application/links.service.js";
+import { PortalService } from "./application/portal.service.js";
 import { ReadModelService } from "./application/read-model.service.js";
+import { RemoteAccessService } from "./application/remote-access.service.js";
 import { RmmIngestService } from "./application/rmm-ingest.service.js";
 import { StatusService } from "./application/status.service.js";
 import { ClientesConsumer } from "./events/clientes.consumer.js";
@@ -15,6 +17,7 @@ import { MonitoreoJobs } from "./events/monitoreo.jobs.js";
 import { DevController } from "./http/dev.controller.js";
 import { JobsController } from "./http/jobs.controller.js";
 import { MonitoringController } from "./http/monitoring.controller.js";
+import { PortalController } from "./http/portal.controller.js";
 import { WebhooksController } from "./http/webhooks.controller.js";
 import * as schema from "./infrastructure/db/index.js";
 import { type MonitoreoEnv, assertMonitoreoEnv, monitoreoEnvSchema } from "./infrastructure/env.js";
@@ -44,7 +47,7 @@ function rmmClientFactory(e: MonitoreoEnv, log: Logger): RmmClient {
     }),
     ServiceExtrasModule.with({ jobs: true }),
   ],
-  controllers: [WebhooksController, MonitoringController, JobsController, DevController],
+  controllers: [WebhooksController, MonitoringController, JobsController, DevController, PortalController],
   providers: [
     Prober,
     { provide: RMM_CLIENT, useFactory: rmmClientFactory, inject: [ENV, LOGGER] },
@@ -53,7 +56,9 @@ function rmmClientFactory(e: MonitoreoEnv, log: Logger): RmmClient {
     AgentsService,
     DevicesService,
     LinksService,
+    RemoteAccessService,
     RmmIngestService,
+    PortalService,
     StatusService,
     ClientesConsumer,
     MonitoreoJobs,

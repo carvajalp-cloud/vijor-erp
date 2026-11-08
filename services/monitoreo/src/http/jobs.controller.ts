@@ -9,7 +9,7 @@ import { RmmIngestService, type RmmSyncResult } from "../application/rmm-ingest.
 import { previousPeriod } from "../domain/time.js";
 import { RmmApiError } from "../infrastructure/rmm.client.js";
 
-import { deviceCountBody, orEmpty, probeBody } from "./dto.js";
+import { type DeviceCountBody, deviceCountBody, orEmpty, probeBody } from "./dto.js";
 
 /** Manual runs of the scheduled work (CONTRACT §4.4, §7). Action POSTs answer 200 (C9). */
 @ApiTags("monitoreo · jobs")
@@ -26,10 +26,16 @@ export class JobsController {
   @Roles("admin")
   @Post("device-count")
   @HttpCode(200)
-  @ApiOperation({ summary: "Count billable devices for a period (default: previous Panamá month)" })
-  deviceCount(@Body(new ZodValidationPipe(orEmpty(deviceCountBody))) body: { period?: string | undefined }) {
+  @ApiOperation({
+    summary: "Count billable devices for a period (default: previous Panamá month); accountIds narrows the run",
+  })
+  deviceCount(@Body(new ZodValidationPipe(orEmpty(deviceCountBody))) body: DeviceCountBody) {
     const now = new Date();
-    return this.devices.count(body.period ?? previousPeriod(now), {}, now);
+    return this.devices.count(
+      body.period ?? previousPeriod(now),
+      body.accountIds ? { accountIds: body.accountIds } : {},
+      now,
+    );
   }
 
   @Roles("admin")

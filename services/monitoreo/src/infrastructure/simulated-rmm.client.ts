@@ -1,4 +1,4 @@
-import type { RmmAgentInfo, RmmClient, RmmOpenAlert } from "./rmm.client.js";
+import type { RmmAgentInfo, RmmAuditEntry, RmmClient, RmmOpenAlert } from "./rmm.client.js";
 
 /**
  * `RMM_MODE=simulated` (the default): there is no RMM to pull from. Agents, alerts and backups come from the dev
@@ -18,5 +18,10 @@ export class SimulatedRmmClient implements RmmClient {
 
   getAlert(_id: string): Promise<{ id: string; resolved: boolean; resolvedOn: Date | null } | null> {
     return Promise.resolve(null);
+  }
+
+  /** Phase 5: no audit log to pull; dev remote sessions come from `POST /dev/rmm/sessions`. */
+  listAuditLogs(_q: { since: Date }): Promise<RmmAuditEntry[]> {
+    return Promise.resolve([]);
   }
 }

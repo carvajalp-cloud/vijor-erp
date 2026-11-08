@@ -261,6 +261,34 @@ export const monitoreoSettings = pgTable("monitoreo_settings", {
   ...stamps,
 });
 
+/**
+ * Phase 5 (CONTRACT §7.3, D14, F5.4): remote sessions, commands and scripts run by technicians on customer devices,
+ * from the Tactical RMM audit log (real mode) or the dev simulator. One row per RMM session id; a row of an agent of no
+ * active customer (or retired) is stored without event (`published` false).
+ */
+export const remoteAccessLog = pgTable(
+  "remote_access_log",
+  {
+    id: uuid("id").primaryKey(),
+    rmmSessionId: text("rmm_session_id").notNull(),
+    accountId: uuid("account_id"), // null = agent of no active customer (stored, no event)
+    agentId: uuid("agent_id"),
+    rmmAgentId: text("rmm_agent_id").notNull(),
+    hostname: text("hostname").notNull(),
+    technicianId: text("technician_id").notNull(),
+    technicianName: text("technician_name"),
+    action: text("action", { enum: ["sesion_remota", "comando", "script"] }).notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    source: text("source", { enum: ["rmm", "simulado"] }).notNull(),
+    published: boolean("published").notNull().default(false),
+    ...common,
+  },
+  (t) => [
+    uniqueIndex("remote_access_log_session_uq").on(t.rmmSessionId),
+    index("remote_access_log_account_idx").on(t.accountId, t.at),
+  ],
+);
+
 export const monitoreoSchema = {
   accountRm,
   contractRm,
@@ -272,4 +300,5 @@ export const monitoreoSchema = {
   linkIncidents,
   jobRuns,
   monitoreoSettings,
+  remoteAccessLog,
 };

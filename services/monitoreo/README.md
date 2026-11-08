@@ -32,7 +32,9 @@ adapters, prober, `safely`) → `src/http` controllers + Zod DTOs + views → `s
 | DELETE | `/link-monitors/:id` | R2 | soft delete → `{active: false}`; the monitor keeps its last known state while inactive |
 | GET | `/link-incidents` | R1 | `?accountId=&monitorId=&open=&id=&ticketId=` (downAt desc); each with `carrierClaimNumber`, `carrierClaimNumberAt`, `creditClaimRequestedAt` (A1) |
 | PATCH | `/link-incidents/:id` | R2 | A1: `{carrierClaimNumber: string \| null}` (strict, 1–80 chars) → `LinkIncidentView`; `null` clears the number and its time; 404 `incident_unknown` ("No encontramos esa caída del enlace"); no event, the kit's audit log records who did it |
-| POST | `/jobs/device-count` | admin | `{period?}` (default previous Panamá month) → `{period, accounts: [{accountId, count, emitted}]}` |
+| GET | `/accounts/:id/remote-access` | R1 | Phase 5: `?limit=` (1–200, 50) → `[{at, hostname, technicianName, action}]` (remote sessions, commands, scripts on the account's devices, newest first) |
+| GET | `/portal/monitoring` | portal (`@PortalAccount`) | Phase 5: `{simulated, agents: [{rmmAgentId, hostname, online, lastSeenAt, backup: {ok, lastOkAt} \| null}], links: [{siteName, state: "arriba" \| "caido" \| "sin_datos", since}]}` of the signed-in account only (retired agents and inactive monitors excluded); staff, a cliente without account, staff+cliente or a non-`portal` client → 403 `solo_clientes` |
+| POST | `/jobs/device-count` | admin | `{period?, accountIds?}` (default previous Panamá month; Phase 5: `accountIds` narrows the run, without it every account with agents) → `{period, accounts: [{accountId, count, emitted}]}` |
 | POST | `/jobs/backup-check` | admin | manual check (always runs: it waits up to 5 s for a concurrent cron or catch-up run, then `skipped: "busy"`) → `{checkId, checked, failing, unmapped, events: [{agentId, ticketId}]}` |
 | POST | `/jobs/link-probe` | admin | `{monitorId?}` → `ProbeRunResult` (`skipped: "busy"` when another pass runs: call again) |
 | POST | `/jobs/rmm-sync` | admin | real mode: reconcile agents, backups and alerts; simulated → zeros; 502 when Tactical RMM fails |
@@ -40,6 +42,7 @@ adapters, prober, `safely`) → `src/http` controllers + Zod DTOs + views → `s
 | POST | `/dev/rmm/alerts` | dev gate | `{agentId \| rmmAgentId, severity, kind?, message}` → 201 `{alertId, duplicate: false, ticketId?}` |
 | POST | `/dev/rmm/alerts/:alertId/resolve` | dev gate | `:alertId` = the RMM alert id (`AlertView.rmmAlertId`, the `alertId` returned by `POST /dev/rmm/alerts`, `sim-…`), URL-encoded, no body → `{alertId, duplicate, ticketId?}` (404 unknown) |
 | POST | `/dev/rmm/backups` | dev gate | `{agentId, ok, lastOkAt?, detail?}` → `BackupView` |
+| POST | `/dev/rmm/sessions` | dev gate | Phase 5: `{rmmAgentId, technicianId, technicianName?, action? (sesion_remota \| comando \| script), at?, rmmSessionId?}` → `{ingested, accessId?, published?}`; same `RemoteAccessService.ingest` as the real audit pull; 404 unknown agent; a repeated `rmmSessionId` → `{ingested: false}`; 403 `modo_real` with `RMM_MODE=real` |
 | POST | `/dev/links/:id/force` | dev gate | `{status: "down" \| "up", at?}` → synthetic outcomes through the state machine; `at` (A1, default now) backdates them, so a demo can stage a long outage (`down` at now − 7 h, then `up`) |
 | GET | `/dev/outbox` | admin + dev gate | `?subject=monitoreo.…&limit=` → this service's outbox rows (`monitoreo.*` only) |
 
@@ -58,6 +61,15 @@ Body-less calls (`POST /jobs/backup-check`, `POST /jobs/rmm-sync`, `POST /dev/rm
 a failure that is not an RMM API error is stored as `error interno del monitoreo; revisa el registro del servicio`. Log
 lines stay English.
 
+**Access log (Phase 5, ADR-0013).** `@CustomerData` marks the staff reads filtered by account (`GET /agents`,
+`/alerts`, `/link-monitors`, `/link-incidents` with `?accountId=` → resource `monitoreo`; `GET /backups?accountId=` →
+`respaldos`; `GET /accounts/:id/remote-access`) and the portal read; `GET /backups?agentId=` alone records with the
+agent's account and hostname. The kit throttles to one entry per (actor, account, resource, id, action) per 10 minutes
+and publishes `monitoreo.consulta.registrada.v1`; unfiltered lists are not recorded. Remote sessions are a separate
+source: `remote_access_log` (one row per RMM session id, `webhook_inbox ("rmm_audit", id)`) and
+`monitoreo.acceso.registrado.v1`, only for a non-retired agent of a customer that is not cancelled (other rows are
+kept with `account_id null`, no event).
+
 ## Events
 
 Publishes (`VIJOR_MONITOREO`): `monitoreo.alerta.critica.v1` (critical alert of an `activo` account, with the
@@ -66,7 +78,9 @@ when the account's inventory hash changes), `monitoreo.respaldo.fallido.v1` (sta
 lasts), `monitoreo.respaldo.estado.v1`, `monitoreo.conteo_equipos.mensual.v1` (new row or changed `payload_hash`),
 `monitoreo.enlace.caido.v1` / `monitoreo.enlace.recuperado.v1` (incident `ticketId`; `reopened: true` after a flap),
 `monitoreo.sondeo.estado.v1` (control target blind / restored). Monitoring tickets use their ticket id as the
-envelope correlation id. `parche.aplicado` and `acceso.registrado` are real-adapter only and not produced yet.
+envelope correlation id. Phase 5: `monitoreo.acceso.registrado.v1` (remote session, command or script on a customer
+device: real audit pull or `/dev/rmm/sessions`; correlation id = the access id) and `monitoreo.consulta.registrada.v1`
+(access log, see above). `parche.aplicado` is real-adapter only and not produced yet.
 
 Consumes (durable `monitoreo-on-clientes`): `clientes.cuenta.creada.v1`, `clientes.cuenta.actualizada.v1`,
 `clientes.contrato.activado.v1`, `clientes.contrato.cancelado.v1`. The first start replays up to 30 days of
@@ -121,7 +135,7 @@ come from `contrato.activado.sites` or from the snapshot's `contracts[].sites` (
 | `device-count-monthly` | BullMQ cron | `0 11 1 * *` = 06:00 day 1 (previous month) | hourly catch-up of the previous month for accounts without a row or whose row was counted while the month was in progress (`window_end` before its end) + `POST /jobs/device-count` |
 | `backup-check-daily` | BullMQ cron | `0 12 * * *` = 07:00 | hourly catch-up after 07:00 (`job_runs`) + `POST /jobs/backup-check` |
 | maintenance | in-process | hourly and at boot | always on |
-| `rmm-sync` | in-process | every 10 min, real mode only | always on in real mode |
+| `rmm-sync` | in-process | every 10 min, real mode only (Phase 5: ends with the TRMM audit pull, cursor `monitoreo_settings.rmm_audit_cursor`, first run 24 h back) | always on in real mode |
 
 ## Environment (`.env.example`)
 
@@ -195,6 +209,15 @@ curl -s -XPOST $M/jobs/link-probe -H 'content-type: application/json' -d '{"moni
 7. Set `RMM_MODE=real`, restart, check `GET /status` (`mode: "real"`, `rmmSyncError: null`) and
    `POST /jobs/rmm-sync`. TRMM does not retry webhooks: `rmm-sync` (every 10 min) ingests missed failures and
    resolutions through the same idempotency keys.
+
+8. **Remote sessions (Phase 5, verify in staging).** The audit pull calls `PATCH /logs/audit/` with
+   `{pagination: {sortBy: "entry_time", descending: false, page, rowsPerPage: 100}, timeFilter: <days>}` and keeps the
+   entries whose `action` is `remote_session`, `execute_command` or `execute_script` with an `agent_id`
+   (`id` → session id, `username` → technician, `entry_time` → time). Field names come from the TRMM 1.6.1 sources
+   (`logs/views.py`), never exercised against a live server: add `can_view_auditlogs` to the API-key role, open a
+   remote session on a test agent, run `POST /jobs/rmm-sync` and check `GET /accounts/:id/remote-access`. Sessions
+   opened directly in MeshCentral (not through TRMM's "Take Control") are **not** in the TRMM audit log, so
+   `confidencialidad_bitacora` stays OFF until this is verified (CONTRACT D16).
 
 ## Run
 

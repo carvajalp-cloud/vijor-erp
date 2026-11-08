@@ -31,11 +31,31 @@ export interface RmmOpenAlert {
   time: Date | null;
 }
 
+/** What a technician did on a customer device (Phase 5 access log, `remote_access_log.action`). */
+export type RemoteAccessAction = "sesion_remota" | "comando" | "script";
+
+/**
+ * One Tactical RMM audit entry about a device (Phase 5, CONTRACT §5.4): a remote session (MeshCentral through TRMM), a
+ * command or a script run by a technician. Sessions opened directly in MeshCentral are not in the TRMM audit log.
+ */
+export interface RmmAuditEntry {
+  /** The audit row id (as a string): idempotency key of the access log. */
+  rmmSessionId: string;
+  rmmAgentId: string;
+  /** TRMM username of the technician. */
+  technicianId: string;
+  technicianName?: string | undefined;
+  action: RemoteAccessAction;
+  at: Date;
+}
+
 export interface RmmClient {
   readonly mode: "real" | "simulated";
   listAgents(): Promise<RmmAgentInfo[]>;
   listOpenAlerts(): Promise<RmmOpenAlert[]>;
   getAlert(id: string): Promise<{ id: string; resolved: boolean; resolvedOn: Date | null } | null>;
+  /** Phase 5: device audit entries at or after `since`, oldest first (real mode; simulated answers `[]`). */
+  listAuditLogs(q: { since: Date }): Promise<RmmAuditEntry[]>;
 }
 
 /**

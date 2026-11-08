@@ -143,7 +143,34 @@ export interface DevOutboxRow {
   payload: Record<string, unknown>;
 }
 
+/** Phase 5 `GET /portal/monitoring` (CONTRACT §5.4): the signed-in customer's live monitoring, no staff-only data. */
+export interface PortalAgentView {
+  rmmAgentId: string;
+  hostname: string;
+  online: boolean;
+  lastSeenAt: Iso | null;
+  backup: { ok: boolean; lastOkAt: Iso | null } | null;
+}
+export interface PortalLinkView {
+  siteName: string;
+  state: "arriba" | "caido" | "sin_datos";
+  since: Iso | null;
+}
+export interface PortalMonitoringView {
+  simulated: boolean;
+  agents: PortalAgentView[];
+  links: PortalLinkView[];
+}
+/** Phase 5 `GET /accounts/:id/remote-access` (staff). */
+export interface RemoteAccessView {
+  at: Iso;
+  hostname: string;
+  technicianName: string;
+  action: "sesion_remota" | "comando" | "script";
+}
+
 export type AgentRow = typeof schema.agents.$inferSelect;
+export type RemoteAccessRow = typeof schema.remoteAccessLog.$inferSelect;
 export type AlertRow = typeof schema.alerts.$inferSelect;
 export type BackupRow = typeof schema.backupStatus.$inferSelect;
 export type DeviceCountRow = typeof schema.deviceCounts.$inferSelect;
@@ -257,5 +284,48 @@ export function linkIncidentView(i: LinkIncidentRow): LinkIncidentView {
     carrierClaimNumber: i.carrierClaimNumber,
     carrierClaimNumberAt: iso(i.carrierClaimNumberAt),
     creditClaimRequestedAt: iso(i.creditClaimRequestedAt),
+  };
+}
+
+/**
+ * An agent is shown "En línea" when the RMM saw it within this window. `last_seen_at` is refreshed by `rmm-sync`
+ * (every 10 min in real mode) and the webhook, so the window covers one missed sync.
+ */
+export const ONLINE_WINDOW_MS = 20 * 60 * 1000;
+
+export function agentOnline(lastSeenAt: Date | null, now: Date): boolean {
+  return lastSeenAt !== null && now.getTime() - lastSeenAt.getTime() <= ONLINE_WINDOW_MS;
+}
+
+/** Portal agent: backup `ok` = not failing (last result ok and recent enough, `isBackupFailing`). */
+export function portalAgentView(
+  a: AgentRow,
+  b: BackupRow | null,
+  now: Date,
+  maxAgeHours: number,
+): PortalAgentView {
+  return {
+    rmmAgentId: a.rmmAgentId,
+    hostname: a.hostname,
+    online: agentOnline(a.lastSeenAt, now),
+    lastSeenAt: iso(a.lastSeenAt),
+    backup: b ? { ok: !isBackupFailing(b, now, maxAgeHours), lastOkAt: iso(b.lastOkAt) } : null,
+  };
+}
+
+export function portalLinkView(m: LinkMonitorRow): PortalLinkView {
+  return {
+    siteName: m.siteName,
+    state: m.status === "up" ? "arriba" : m.status === "down" ? "caido" : "sin_datos",
+    since: m.status === "unknown" ? null : iso(m.lastChangeAt),
+  };
+}
+
+export function remoteAccessView(r: RemoteAccessRow): RemoteAccessView {
+  return {
+    at: r.at.toISOString(),
+    hostname: r.hostname,
+    technicianName: r.technicianName ?? r.technicianId,
+    action: r.action,
   };
 }
