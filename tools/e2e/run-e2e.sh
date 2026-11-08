@@ -4,6 +4,7 @@
 #   tools/e2e/run-e2e.sh            # apps/web Playwright e2e (forms, booking, quote → signature)
 #   tools/e2e/run-e2e.sh erp        # apps/erp Playwright e2e (Keycloak login, lead, quote, tickets)
 #   tools/e2e/run-e2e.sh tecnico    # apps/tecnico Playwright e2e (PWA: offline check-in, equipment, installability)
+#   tools/e2e/run-e2e.sh portal     # apps/portal Playwright e2e (customer portal: tickets, invoices, M365, bitácora, reports)
 #   tools/e2e/run-e2e.sh lighthouse # Lighthouse mobile on /, /internet, /soporte-ti → docs/reports/
 # With monitoreo stopped, `E2E_MONITOREO_DOWN=1 tools/e2e/run-e2e.sh erp` runs only the @monitoreo-down spec.
 # The e2e, erp and tecnico suites run only while notificaciones sends nothing for real (CONTRACT N30): their numbers
@@ -12,6 +13,9 @@
 # Phase 4: the web and erp suites also create billing fixtures (POST facturacion /dev/fixtures/billing), so they run
 # only while facturacion charges and invoices nothing for real: GET :3016/api/v1/status must report paymentsMode and
 # pacMode "simulated" (exit 2 otherwise).
+# Phase 5: the portal suite creates customer fixtures (clientes /dev/fixtures/portal with a simulated Microsoft 365,
+# facturacion /dev/fixtures/billing, reportes /dev/reports/run), so it also needs clientes GET :3012/api/v1/status
+# with graphMode "simulated" (no real Microsoft 365 directory is ever touched) and reportes ready (exit 2 otherwise).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 IMAGE="mcr.microsoft.com/playwright:v1.52.0-noble"
@@ -49,6 +53,25 @@ require_billing_simulated() {
   echo "facturacion en modo simulado (pagos y PAC): las pruebas no cobran ni emiten nada real"
 }
 
+require_graph_simulated() {
+  local url="${CLIENTES_URL:-http://localhost:3012}/api/v1/status" body
+  if ! body="$(curl -fsS --max-time 10 "$url" 2>/dev/null)"; then
+    echo "e2e detenido: no se pudo leer $url; las pruebas del portal corren solo con Microsoft 365 simulado en clientes" >&2
+    exit 2
+  fi
+  if ! grep -Eq '"graphMode"[[:space:]]*:[[:space:]]*"simulated"' <<<"$body"; then
+    echo "e2e detenido: clientes no tiene Microsoft 365 simulado (graphMode no es simulated); las pruebas crean y" \
+      "bloquean usuarios y no deben tocar un Microsoft 365 real" >&2
+    exit 2
+  fi
+  local rep="${REPORTES_URL:-http://localhost:3019}/health/ready"
+  if ! curl -fsS --max-time 10 -o /dev/null "$rep" 2>/dev/null; then
+    echo "e2e detenido: reportes no responde en $rep" >&2
+    exit 2
+  fi
+  echo "clientes con Microsoft 365 simulado y reportes listo: las pruebas del portal no tocan nada real"
+}
+
 run_pw() {
   local app="$1" base="$2"
   docker run --rm --network host --ipc=host -v "$ROOT:$ROOT" -w "$ROOT/apps/$app" -e E2E_BASE_URL="$base" -e CI=1 \
@@ -56,6 +79,7 @@ run_pw() {
     -e MESA_URL="${MESA_URL:-http://localhost:3013}" -e CLIENTES_URL="${CLIENTES_URL:-http://localhost:3012}" \
     -e MONITOREO_URL="${MONITOREO_URL:-http://localhost:3014}" \
     -e FACTURACION_URL="${FACTURACION_URL:-http://localhost:3016}" -e E2E_MONITOREO_DOWN="${E2E_MONITOREO_DOWN:-}" \
+    -e REPORTES_URL="${REPORTES_URL:-http://localhost:3019}" \
     -e E2E_USER -e E2E_DESK_USER -e E2E_ADMIN_USER -e E2E_PASSWORD "$IMAGE" \
     bash -lc 'corepack enable >/dev/null 2>&1; corepack pnpm exec playwright test'
 }
@@ -64,6 +88,7 @@ case "$MODE" in
   e2e) require_simulated; require_billing_simulated; run_pw web "${E2E_BASE_URL:-http://localhost:3100}" ;;
   erp) require_simulated; require_billing_simulated; run_pw erp "${E2E_BASE_URL:-http://localhost:3101}" ;;
   tecnico) require_simulated; run_pw tecnico "${E2E_BASE_URL:-http://localhost:3103}" ;;
+  portal) require_simulated; require_billing_simulated; require_graph_simulated; run_pw portal "${E2E_BASE_URL:-http://localhost:3102}" ;;
   lighthouse)
     mkdir -p "$ROOT/docs/reports"
     docker run --rm --network host -v "$ROOT:$ROOT" -w "$ROOT" "$IMAGE" bash -lc '
@@ -78,5 +103,5 @@ case "$MODE" in
         node -e "const r=require(\"./docs/reports/lighthouse-$name.report.json\");const c=r.categories;console.log(\"$page\", Object.fromEntries(Object.entries(c).map(([k,v])=>[k,Math.round(v.score*100)])))"
       done'
     ;;
-  *) echo "usage: $0 [e2e|erp|tecnico|lighthouse]" >&2; exit 64 ;;
+  *) echo "usage: $0 [e2e|erp|tecnico|portal|lighthouse]" >&2; exit 64 ;;
 esac

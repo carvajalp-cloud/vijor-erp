@@ -14,6 +14,8 @@ const services = {
   mesa: process.env.MESA_URL ?? "http://localhost:3013",
   // Phase 4: billing (invoices, credit notes, payment methods, termination preview) for the ERP and Phase-5 portal
   facturacion: process.env.FACTURACION_URL ?? "http://localhost:3016",
+  // Phase 5: monthly reports and the access log (ERP Reportes/Bitácora tabs; ADR-0013)
+  reportes: process.env.REPORTES_URL ?? "http://localhost:3019",
 };
 mkdirSync(join(here, "src", "generated"), { recursive: true });
 mkdirSync(join(here, "openapi"), { recursive: true });

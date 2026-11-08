@@ -28,9 +28,11 @@
     "demo:phase3": "node tools/demo/phase3.mjs",
     "demo:a1": "node tools/demo/amendment-a1.mjs",
     "demo:phase4": "node tools/demo/phase4.mjs",
+    "demo:phase5": "node tools/demo/phase5.mjs",
     "e2e": "bash tools/e2e/run-e2e.sh",
     "e2e:erp": "bash tools/e2e/run-e2e.sh erp",
     "e2e:tecnico": "bash tools/e2e/run-e2e.sh tecnico",
+    "e2e:portal": "bash tools/e2e/run-e2e.sh portal",
     "lighthouse": "bash tools/e2e/run-e2e.sh lighthouse"
   },
   "devDependencies": {

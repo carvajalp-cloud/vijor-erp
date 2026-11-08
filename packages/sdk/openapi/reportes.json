@@ -1,0 +1,350 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/status": {
+      "get": {
+        "operationId": "StatusController_status_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Reports switch, schedule, queue, storage, Gotenberg and event lag",
+        "tags": [
+          "reportes"
+        ]
+      }
+    },
+    "/api/v1/portal/reports": {
+      "get": {
+        "operationId": "PortalController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The account's generated monthly reports, newest first",
+        "tags": [
+          "reportes · portal"
+        ]
+      }
+    },
+    "/api/v1/portal/reports/{id}/pdf": {
+      "get": {
+        "operationId": "PortalController_pdf_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "PDF of one of the account's reports",
+        "tags": [
+          "reportes · portal"
+        ]
+      }
+    },
+    "/api/v1/portal/access-log": {
+      "get": {
+        "operationId": "PortalController_accessLogList_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Access log of the account (quien=vijor|equipo|todos)",
+        "tags": [
+          "reportes · portal"
+        ]
+      }
+    },
+    "/api/v1/portal/sessions": {
+      "post": {
+        "operationId": "PortalController_session_v1",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Records a portal sign-in (portal_login), throttled to one per 10 minutes",
+        "tags": [
+          "reportes · portal"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/reports": {
+      "get": {
+        "operationId": "StaffController_accountReports_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "An account's reports with delivery per channel (ERP tab)",
+        "tags": [
+          "reportes · personal"
+        ]
+      }
+    },
+    "/api/v1/reports": {
+      "get": {
+        "operationId": "StaffController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Reports of every account, optionally by period and status",
+        "tags": [
+          "reportes · personal"
+        ]
+      }
+    },
+    "/api/v1/reports/{id}/pdf": {
+      "get": {
+        "operationId": "StaffController_pdf_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "PDF of a generated report (recorded in the account's access log)",
+        "tags": [
+          "reportes · personal"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/access-log": {
+      "get": {
+        "operationId": "StaffController_accountAccessLog_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The account's access log, same rows as the portal (ERP tab)",
+        "tags": [
+          "reportes · personal"
+        ]
+      }
+    },
+    "/api/v1/jobs/reports": {
+      "post": {
+        "operationId": "StaffController_run_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Run the monthly-report sweep now (or as of `at`); held accounts and REPORTS_ENABLED are honoured",
+        "tags": [
+          "reportes · personal"
+        ]
+      }
+    },
+    "/api/v1/public/reports/{id}/pdf": {
+      "get": {
+        "operationId": "PublicController_pdf_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Report PDF with its download token",
+        "tags": [
+          "reportes · público"
+        ]
+      }
+    },
+    "/api/v1/dev/reports/run": {
+      "post": {
+        "operationId": "DevController_run_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Run the sweep as of `at` (with accountId: that account only, holds and REPORTS_ENABLED ignored)",
+        "tags": [
+          "reportes · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/dev/reports/hold": {
+      "post": {
+        "operationId": "DevController_hold_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Keep the interval sweep off an account or a company prefix (D29)",
+        "tags": [
+          "reportes · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/dev/reports/release": {
+      "post": {
+        "operationId": "DevController_release_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Remove a hold",
+        "tags": [
+          "reportes · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/dev/reports/preview": {
+      "get": {
+        "operationId": "DevController_preview_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The report model of an account and period computed now (nothing stored)",
+        "tags": [
+          "reportes · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/dev/outbox": {
+      "get": {
+        "operationId": "DevController_outbox_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Newest outbox rows of reportes.* subjects (demo checks)",
+        "tags": [
+          "reportes · desarrollo"
+        ]
+      }
+    },
+    "/api/v1/ping": {
+      "get": {
+        "operationId": "PingController_ping_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "reportes"
+        ]
+      }
+    },
+    "/health/live": {
+      "get": {
+        "operationId": "HealthController_live",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "HealthController_ready",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Vijor — reportes",
+    "description": "Monthly report (previous Panamá month, day 1 08:00, PDF in Garage, WhatsApp + e-mail through notificaciones) and the customer access log. Phase 5.",
+    "version": "1",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {}
+  }
+}

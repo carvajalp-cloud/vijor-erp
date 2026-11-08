@@ -1292,6 +1292,122 @@
         ]
       }
     },
+    "/api/v1/portal/tickets": {
+      "get": {
+        "operationId": "PortalController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The account's tickets, newest first (estado abiertos | resueltos | todos)",
+        "tags": [
+          "mesa · portal"
+        ]
+      },
+      "post": {
+        "operationId": "PortalController_create_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Open a ticket from the portal (idempotent by clientRequestId)",
+        "tags": [
+          "mesa · portal"
+        ]
+      }
+    },
+    "/api/v1/portal/tickets/{id}": {
+      "get": {
+        "operationId": "PortalController_detail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A ticket of the account: messages, status changes and visits (never internal notes or SLA)",
+        "tags": [
+          "mesa · portal"
+        ]
+      }
+    },
+    "/api/v1/portal/tickets/{id}/messages": {
+      "post": {
+        "operationId": "PortalController_reply_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Customer reply on an open ticket; 409 ticket_closed once resolved",
+        "tags": [
+          "mesa · portal"
+        ]
+      }
+    },
+    "/api/v1/portal/equipment": {
+      "get": {
+        "operationId": "PortalController_equipment_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The account's equipment (manual + RMM-synced, retired excluded)",
+        "tags": [
+          "mesa · portal"
+        ]
+      }
+    },
     "/health/live": {
       "get": {
         "operationId": "HealthController_live",

@@ -357,6 +357,99 @@
         ]
       }
     },
+    "/api/v1/portal/invoices": {
+      "get": {
+        "operationId": "PortalController_invoices_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The signed-in customer's invoices (emitida, pagada, acreditada) and emitted credit notes",
+        "tags": [
+          "facturacion · portal"
+        ]
+      }
+    },
+    "/api/v1/portal/invoices/{id}/pdf": {
+      "get": {
+        "operationId": "PortalController_invoicePdf_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Download one invoice PDF of the account (404 otherwise)",
+        "tags": [
+          "facturacion · portal"
+        ]
+      }
+    },
+    "/api/v1/portal/credit-notes/{id}/pdf": {
+      "get": {
+        "operationId": "PortalController_creditNotePdf_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Download one credit-note PDF of the account (404 otherwise)",
+        "tags": [
+          "facturacion · portal"
+        ]
+      }
+    },
+    "/api/v1/portal/billing": {
+      "get": {
+        "operationId": "PortalController_billing_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Payment method, balance due, overdue, suspension and the open setup link",
+        "tags": [
+          "facturacion · portal"
+        ]
+      }
+    },
+    "/api/v1/portal/payment-setups": {
+      "post": {
+        "operationId": "PortalController_paymentSetup_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Reuse or create the link to register a payment method (no medio_pago.solicitado)",
+        "tags": [
+          "facturacion · portal"
+        ]
+      }
+    },
     "/api/v1/public/invoices/{id}": {
       "get": {
         "operationId": "PublicController_invoice_v1",
@@ -598,7 +691,7 @@
             "description": ""
           }
         },
-        "summary": "A held TEST account with the S1 subscription, an emitted simulated invoice and an open setup (§17 M13)",
+        "summary": "A held TEST account (new, or `accountId`) with the S1 subscription, an emitted simulated invoice and an open setup (§17 M13, Phase 5 §5.3)",
         "tags": [
           "facturacion · desarrollo"
         ]
