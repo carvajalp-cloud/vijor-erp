@@ -9,6 +9,8 @@ export * from "./events/nats.js";
 export * from "./events/outbox.js";
 export * from "./events/consumer.js";
 export * from "./auth/jwt.js";
+export * from "./auth/portal.js";
+export * from "./access/access-log.js";
 export * from "./http/zod.pipe.js";
 export * from "./http/problem.filter.js";
 export * from "./http/audit.interceptor.js";

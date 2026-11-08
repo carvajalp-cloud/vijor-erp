@@ -7,6 +7,8 @@ import { type BaseEnv, optionalString } from "../env.js";
 import type { Logger } from "../logger.js";
 import { ENV, LOGGER } from "../tokens.js";
 
+import { CUSTOMER_ROLE, STAFF_ROLES } from "./portal.js";
+
 export const keycloakAdminEnvSchema = {
   KEYCLOAK_URL: z.string().url().default("http://localhost:8080"),
   KEYCLOAK_REALM: z.string().default("vijor"),
@@ -142,5 +144,67 @@ export class KeycloakAdminClient {
     }
     this.log.info({ email: input.email, id, created }, "keycloak user ensured");
     return { id, created };
+  }
+
+  /**
+   * Phase 5 (§19 B4, D4): a portal user of one account. Like `ensureUser` with role `cliente` and attribute `accountId`,
+   * but an existing user that holds a staff role, or belongs to another account, is refused and nothing is written.
+   */
+  async ensureCustomerUser(
+    input: CreateUserInput & { accountId: string },
+  ): Promise<{ id: string; created: boolean; refused?: "staff_role" | "other_account" | undefined }> {
+    const roles = [...new Set([...input.roles, CUSTOMER_ROLE])];
+    const attributes = { ...(input.attributes ?? {}), accountId: input.accountId };
+    const { accountId: _accountId, ...base } = input;
+    if (this.simulated) return this.ensureUser({ ...base, roles, attributes });
+    const existing = await this.findUserByEmail(input.email);
+    if (!existing) return this.ensureUser({ ...base, roles, attributes });
+    const id = existing.id;
+    const current = (await (await this.admin("GET", `/users/${id}`)).json()) as Record<string, unknown> & { email?: string; attributes?: Record<string, string[]> };
+    const mapped = (await (await this.admin("GET", `/users/${id}/role-mappings/realm`)).json()) as { name?: string }[];
+    if (mapped.some((r) => typeof r.name === "string" && (STAFF_ROLES as readonly string[]).includes(r.name))) {
+      this.log.warn({ email: input.email, id }, "keycloak: contact holds a staff role; no portal access");
+      return { id, created: false, refused: "staff_role" };
+    }
+    const owner = current.attributes?.["accountId"]?.[0];
+    if (owner && owner !== input.accountId) {
+      this.log.warn({ email: input.email, id }, "keycloak: contact belongs to another account; no portal access");
+      return { id, created: false, refused: "other_account" };
+    }
+    await this.admin("PUT", `/users/${id}`, {
+      ...current,
+      email: current.email ?? input.email,
+      attributes: { ...(current.attributes ?? {}), ...Object.fromEntries(Object.entries(attributes).map(([k, v]) => [k, [v]])) },
+    });
+    await this.assignRealmRoles(id, roles);
+    this.log.info({ email: input.email, id, created: false }, "keycloak customer user ensured");
+    return { id, created: false };
+  }
+
+  /**
+   * Phase 5 (dev portal fixture only): sets a password. `temporary: false` also removes the pending UPDATE_PASSWORD
+   * action (full representation PUT, Keycloak ≥ 24). Never logs the password.
+   */
+  async setPassword(userId: string, password: string, opts: { temporary: boolean }): Promise<void> {
+    if (this.simulated) return;
+    await this.admin("PUT", `/users/${encodeURIComponent(userId)}/reset-password`, { type: "password", value: password, temporary: opts.temporary });
+    if (!opts.temporary) {
+      const current = (await (await this.admin("GET", `/users/${encodeURIComponent(userId)}`)).json()) as Record<string, unknown> & { requiredActions?: string[] };
+      await this.admin("PUT", `/users/${encodeURIComponent(userId)}`, {
+        ...current,
+        requiredActions: (current.requiredActions ?? []).filter((a) => a !== "UPDATE_PASSWORD"),
+      });
+    }
+    this.log.info({ userId, temporary: opts.temporary }, "keycloak password set");
+  }
+
+  private async assignRealmRoles(id: string, names: string[]): Promise<void> {
+    if (names.length === 0) return;
+    const roles: { id: string; name: string }[] = [];
+    for (const name of names) {
+      const r = await this.admin("GET", `/roles/${encodeURIComponent(name)}`);
+      roles.push((await r.json()) as { id: string; name: string });
+    }
+    await this.admin("POST", `/users/${id}/role-mappings/realm`, roles);
   }
 }

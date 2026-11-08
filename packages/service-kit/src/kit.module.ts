@@ -1,7 +1,8 @@
-import { type DynamicModule, Global, Module } from "@nestjs/common";
+import { type DynamicModule, Global, Module, type Type } from "@nestjs/common";
 import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
 import { streamNameFor } from "@vijor/events";
 
+import { ACCESS_SINK, AccessLogInterceptor, AccessRecorder, type AccessSink, OutboxAccessSink } from "./access/access-log.js";
 import { JwtAuthGuard, RolesGuard } from "./auth/jwt.js";
 import { createDatabase, type DatabaseHandle, runMigrations } from "./db/database.js";
 import type { BaseEnv } from "./env.js";
@@ -19,6 +20,8 @@ export interface ServiceKitOptions<TSchema extends Record<string, unknown>> {
   schema: TSchema;
   /** Absolute path to the service's `drizzle/` folder. */
   migrationsFolder: string;
+  /** Phase 5: where `@CustomerData` accesses go; default `OutboxAccessSink` (`<service>.consulta.registrada`). reportes writes its own table. */
+  accessSink?: Type<AccessSink> | undefined;
 }
 
 /**
@@ -66,8 +69,11 @@ export class ServiceKitModule {
         { provide: APP_GUARD, useClass: JwtAuthGuard },
         { provide: APP_GUARD, useClass: RolesGuard },
         { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
+        { provide: ACCESS_SINK, useClass: opts.accessSink ?? OutboxAccessSink },
+        AccessRecorder,
+        { provide: APP_INTERCEPTOR, useClass: AccessLogInterceptor },
       ],
-      exports: [ENV, LOGGER, DB, PG_POOL, NATS, OUTBOX, EVENT_BUS, OutboxWriter, EventBus],
+      exports: [ENV, LOGGER, DB, PG_POOL, NATS, OUTBOX, EVENT_BUS, OutboxWriter, EventBus, AccessRecorder, ACCESS_SINK],
     };
   }
 }
