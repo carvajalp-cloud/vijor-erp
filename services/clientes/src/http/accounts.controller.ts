@@ -1,10 +1,11 @@
 import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, Param, Post, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { CuentaActualizada, UsuariosActualizados } from "@vijor/events";
-import { type AuthUser, type BaseEnv, CurrentUser, ENV, Public, Roles, ZodValidationPipe } from "@vijor/service-kit";
+import { ClientesConsultaRegistrada, CuentaActualizada, MicrosoftUsuarioCambiado, UsuariosActualizados } from "@vijor/events";
+import { type AuthUser, type BaseEnv, CurrentUser, CustomerData, ENV, Public, Roles, ZodValidationPipe } from "@vijor/service-kit";
 import { z } from "zod";
 
 import { AccountsService } from "../application/accounts.service.js";
+import { FixturesService } from "../application/fixtures.service.js";
 
 const uuid = z.string().uuid();
 const accountStatus = z.enum(["activo", "suspendido", "cancelado"]).optional();
@@ -21,6 +22,15 @@ const devCancelBody = z.object({ ...cancelFields, at: z.coerce.date() }).strict(
 const devOutboxQuery = z
   .object({ subject: z.string().min(3).max(120).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) })
   .strict();
+/** Phase 5 (§5.1): the dev portal fixture; the company must use a prefix the reportes dev sweep holds. */
+const devPortalFixtureBody = z
+  .object({
+    company: z.string().trim().regex(/^TEST .{3,80}$/),
+    email: z.string().trim().toLowerCase().email().max(200),
+    password: z.string().min(12).max(64),
+    m365: z.boolean().optional(),
+  })
+  .strict();
 /** A1 (§5.7): the dev lifecycle run for one contract at a chosen instant. */
 const devLifecycleBody = z.object({ at: z.coerce.date(), contractId: z.string().uuid() }).strict();
 /**
@@ -28,7 +38,13 @@ const devLifecycleBody = z.object({ at: z.coerce.date(), contractId: z.string().
  * `clientes.cuenta.actualizada` (Phase 4, demo step 8 §17 M4) only on explicit request and reduced to
  * `{ accountId, status, reason }`: the envelope instant is what the demo needs, never the contacts.
  */
-const DEV_OUTBOX_SUBJECTS: readonly string[] = [UsuariosActualizados.subject, CuentaActualizada.subject];
+const DEV_OUTBOX_SUBJECTS: readonly string[] = [
+  UsuariosActualizados.subject,
+  CuentaActualizada.subject,
+  // Phase 5 (§19 B7): answered whole — neither ever carries a secret (demo step 6 searches the password string here)
+  MicrosoftUsuarioCambiado.subject,
+  ClientesConsultaRegistrada.subject,
+];
 /** Without `subject` the endpoint keeps listing only the user counts. */
 const DEV_OUTBOX_DEFAULT: readonly string[] = [UsuariosActualizados.subject];
 const DEV_OUTBOX_REDACTED: Readonly<Record<string, readonly string[]>> = { [CuentaActualizada.subject]: ["accountId", "status", "reason"] };
@@ -45,6 +61,7 @@ export class AccountsController {
   constructor(
     @Inject(AccountsService) private readonly accounts: AccountsService,
     @Inject(ENV) private readonly env: BaseEnv,
+    @Inject(FixturesService) private readonly fixtures?: FixturesService,
   ) {}
 
   @Roles("admin", "ventas", "coordinador", "contador", "tecnico")
@@ -55,12 +72,14 @@ export class AccountsController {
 
   @Roles("admin", "ventas", "coordinador", "contador", "tecnico")
   @Get("accounts/:id")
+  @CustomerData({ resource: "cuenta", account: "param:id" })
   get(@Param("id", new ZodValidationPipe(uuid)) id: string) {
     return this.accounts.get(id);
   }
 
   @Roles("admin", "ventas", "coordinador", "contador")
   @Get("accounts/:id/user-counts")
+  @CustomerData({ resource: "contratos", account: "param:id" })
   @ApiOperation({ summary: "Monthly user counts of the account's support contracts (monitoreo device count; billed = max(contracted, counted)), newest period first" })
   userCounts(@Param("id", new ZodValidationPipe(uuid)) id: string) {
     return this.accounts.userCounts(id);
@@ -125,6 +144,18 @@ export class AccountsController {
     }
     const rows = await this.accounts.devOutbox(q.subject !== undefined ? [q.subject] : [...DEV_OUTBOX_DEFAULT], q.limit);
     return rows.map(redactDevRow);
+  }
+
+  @Public()
+  @Post("dev/fixtures/portal")
+  @ApiOperation({
+    summary:
+      "Dev/test only: a customer account (TEST WP / TEST DEMO5 / TEST E2E prefix) with a portal user that can sign in, optionally with a simulated Microsoft 365 directory; idempotent by company",
+  })
+  devPortalFixture(@Body(new ZodValidationPipe(devPortalFixtureBody)) body: z.infer<typeof devPortalFixtureBody>) {
+    this.devOnly();
+    if (!this.fixtures) throw new ForbiddenException({ message: "solo en desarrollo", errors: [{ path: "", code: "dev_only", message: "solo en desarrollo" }] });
+    return this.fixtures.portal(body);
   }
 
   /** C8: dev simulators answer 403 dev_only unless ENV_NAME is dev|test. */

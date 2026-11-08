@@ -45,7 +45,7 @@ const events = async (subject: string, match: (p: Record<string, unknown>) => bo
   (await db.select().from(outbox).where(and(eq(outbox.subject, subject), gte(outbox.occurredAt, testStart)))).filter((r) => match(payloadOf(r)));
 
 const cleanup = async () => {
-  const rows = await db.select({ id: schema.accounts.id }).from(schema.accounts).where(like(schema.accounts.company, "TEST %"));
+  const rows = await db.select({ id: schema.accounts.id }).from(schema.accounts).where(like(schema.accounts.company, "TEST %, S.A."));
   if (rows.length > 0) await db.delete(schema.accounts).where(inArray(schema.accounts.id, rows.map((r) => r.id))); // cascades
 };
 

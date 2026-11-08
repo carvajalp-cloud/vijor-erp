@@ -1,5 +1,7 @@
 import { boolean, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
+import { m365SimDirectory } from "../graph/sim-directory.schema.js";
+
 // Kit tables (outbox, inbox, webhook_inbox, audit_log) migrate with this module's tables (ADR-0004).
 export * from "@vijor/service-kit/schema";
 
@@ -117,4 +119,94 @@ export const contractUserCounts = pgTable(
   (t) => [uniqueIndex("contract_user_counts_period_uq").on(t.contractId, t.period)],
 );
 
-export const clientesSchema = { accounts, contacts, sites, contracts, contractUserCounts };
+// ── Phase 5: Microsoft 365 through the Graph adapter (CONTRACT §7.2, D9–D13) ──
+
+/** One linked Microsoft 365 directory per account; the user counts are refreshed after every change and by the reconciliation. */
+export const m365Tenants = pgTable(
+  "m365_tenants",
+  {
+    accountId: uuid("account_id")
+      .primaryKey()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    /** Microsoft directory (tenant) id; `tenantId` stays the Vijor tenant column of `common`. */
+    msTenantId: uuid("ms_tenant_id").notNull(),
+    domain: text("domain").notNull(),
+    defaultSkuId: uuid("default_sku_id").notNull(),
+    defaultSkuName: text("default_sku_name").notNull(),
+    portalChangesEnabled: boolean("portal_changes_enabled").notNull().default(true),
+    /** Staff-set UPNs (lower case) the portal can never disable (§19 M8). */
+    protectedUpns: jsonb("protected_upns").$type<string[]>().notNull().default([]),
+    licensedUsers: integer("licensed_users").notNull().default(0),
+    enabledUsers: integer("enabled_users").notNull().default(0),
+    licencesTotal: integer("licences_total"),
+    licencesConsumed: integer("licences_consumed"),
+    lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+    lastSyncError: text("last_sync_error"),
+    ...common,
+  },
+  (t) => [uniqueIndex("m365_tenants_ms_uq").on(t.msTenantId)],
+);
+
+/** Mirror of the directory's users (Graph is the truth; the mirror answers the portal and the counts). */
+export const m365Users = pgTable(
+  "m365_users",
+  {
+    id: uuid("id").primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    graphUserId: text("graph_user_id").notNull(),
+    userPrincipalName: text("user_principal_name").notNull(),
+    upnNorm: text("upn_norm").notNull(),
+    displayName: text("display_name").notNull(),
+    enabled: boolean("enabled").notNull(),
+    licensed: boolean("licensed").notNull(),
+    skuIds: jsonb("sku_ids").$type<string[]>().notNull().default([]),
+    /** Holds a directory role (refreshed by every sync and checked again before a baja). */
+    privileged: boolean("privileged").notNull().default(false),
+    source: text("source", { enum: ["portal", "erp", "sync"] }).notNull(),
+    ...common,
+  },
+  (t) => [uniqueIndex("m365_users_upn_uq").on(t.accountId, t.upnNorm), uniqueIndex("m365_users_graph_uq").on(t.accountId, t.graphUserId)],
+);
+
+/** Every alta/baja request (who, what, outcome); never a password. */
+export const m365Changes = pgTable(
+  "m365_changes",
+  {
+    id: uuid("id").primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    clientRequestId: uuid("client_request_id").notNull(),
+    action: text("action", { enum: ["alta", "baja"] }).notNull(),
+    status: text("status", { enum: ["pendiente", "aplicado", "fallido"] }).notNull().default("pendiente"),
+    userPrincipalName: text("user_principal_name").notNull(),
+    displayName: text("display_name").notNull(),
+    m365UserId: uuid("m365_user_id"),
+    graphUserId: text("graph_user_id"),
+    requestedByKind: text("requested_by_kind", { enum: ["cliente", "staff"] }).notNull(),
+    requestedBySub: text("requested_by_sub").notNull(),
+    requestedByName: text("requested_by_name"),
+    app: text("app", { enum: ["portal", "erp"] }).notNull(),
+    ticketId: uuid("ticket_id").notNull(),
+    errorCode: text("error_code"),
+    /** Graph message clipped to 300 chars, never a secret. */
+    errorDetail: text("error_detail"),
+    attempts: integer("attempts").notNull().default(0),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    appliedAt: timestamp("applied_at", { withTimezone: true }),
+    simulated: boolean("simulated").notNull(),
+    ...common,
+  },
+  (t) => [
+    uniqueIndex("m365_changes_request_uq").on(t.accountId, t.clientRequestId),
+    index("m365_changes_status_idx").on(t.status, t.leaseUntil),
+    index("m365_changes_account_idx").on(t.accountId, t.createdAt),
+  ],
+);
+
+/** GRAPH_MODE=simulated only (dev/test): the fake directory, owned by the graph lane (§19 M6). */
+export { m365SimDirectory };
+
+export const clientesSchema = { accounts, contacts, sites, contracts, contractUserCounts, m365Tenants, m365Users, m365Changes, m365SimDirectory };

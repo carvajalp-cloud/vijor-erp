@@ -130,6 +130,8 @@ export class AccountsService {
 
   /**
    * Signed contract → account (new or existing by RUC) + contacts + sites + contract(s) + portal users.
+   * Public on purpose: the `ventas.contrato.firmado` consumer and the dev portal fixture (Phase 5) both call it.
+   * Portal users go through `ensureCustomerUser` (§19 B4): a refused contact is stored without portal access.
    * Idempotent: the sales contract id is unique per kind; a redelivery finds the rows and stops.
    * A new customer gets `cuenta.creada`; an existing one gets `cuenta.actualizada {reason "contrato_nuevo"}` with
    * its new contacts, sites and contract list (trap #47) and, when it had been cancelled, is active again.
@@ -179,20 +181,30 @@ export class AccountsService {
       const contactId = existing?.id ?? uuidv7();
       let keycloakUserId = existing?.keycloakUserId ?? undefined;
       let temporaryPassword: string | undefined;
+      let portalAccess = c.portalAccess || (existing?.portalAccess ?? false);
       if (c.portalAccess && c.email && !keycloakUserId) {
         temporaryPassword = KeycloakAdminClient.temporaryPassword();
         const [firstName, ...rest] = c.name.split(" ");
-        const user = await this.keycloak.ensureUser({ email: c.email, firstName: firstName ?? c.name, lastName: rest.join(" ") || undefined, roles: ["cliente"], attributes: { accountId }, temporaryPassword });
-        keycloakUserId = user.id;
-        if (!user.created) temporaryPassword = undefined;
-        keycloakUserIds.add(user.id);
+        // Phase 5 (§19 B4, D4): a user of another account is never moved here and a staff user never gets `cliente`
+        const user = await this.keycloak.ensureCustomerUser({ email: c.email, firstName: firstName ?? c.name, lastName: rest.join(" ") || undefined, roles: ["cliente"], accountId, temporaryPassword });
+        if (user.refused) {
+          // stored without portal access; staff resolve it by hand (owner item O8). No e-mail in the log.
+          this.log.warn({ contactId, reason: user.refused }, "portal access refused");
+          temporaryPassword = undefined;
+          keycloakUserId = undefined;
+          portalAccess = false;
+        } else {
+          keycloakUserId = user.id;
+          if (!user.created) temporaryPassword = undefined;
+          keycloakUserIds.add(user.id);
+        }
       }
       if (existing) {
-        await tx.update(schema.contacts).set({ name: c.name, role: c.role ?? existing.role, portalAccess: c.portalAccess || existing.portalAccess, keycloakUserId: keycloakUserId ?? null, updatedAt: now, updatedBy: "ventas" }).where(eq(schema.contacts.id, existing.id));
+        await tx.update(schema.contacts).set({ name: c.name, role: c.role ?? existing.role, portalAccess, keycloakUserId: keycloakUserId ?? null, updatedAt: now, updatedBy: "ventas" }).where(eq(schema.contacts.id, existing.id));
       } else {
-        await tx.insert(schema.contacts).values({ id: contactId, accountId, name: c.name, role: c.role ?? null, phone: c.phone ?? null, email: c.email ?? null, portalAccess: c.portalAccess, keycloakUserId: keycloakUserId ?? null, createdBy: "ventas", updatedBy: "ventas" });
+        await tx.insert(schema.contacts).values({ id: contactId, accountId, name: c.name, role: c.role ?? null, phone: c.phone ?? null, email: c.email ?? null, portalAccess, keycloakUserId: keycloakUserId ?? null, createdBy: "ventas", updatedBy: "ventas" });
       }
-      contactsOut.push({ contactId, name: c.name, ...(c.role ? { role: c.role } : {}), ...(c.phone ? { phone: c.phone } : {}), ...(c.email ? { email: c.email } : {}), portalAccess: c.portalAccess, ...(keycloakUserId ? { keycloakUserId } : {}), ...(temporaryPassword ? { temporaryPassword } : {}) });
+      contactsOut.push({ contactId, name: c.name, ...(c.role ? { role: c.role } : {}), ...(c.phone ? { phone: c.phone } : {}), ...(c.email ? { email: c.email } : {}), portalAccess, ...(keycloakUserId ? { keycloakUserId } : {}), ...(temporaryPassword ? { temporaryPassword } : {}) });
     }
     await tx.update(schema.accounts).set({ keycloakUserIds: [...keycloakUserIds], updatedAt: now }).where(eq(schema.accounts.id, accountId));
     if (!created && account.status === "cancelado") {
@@ -617,6 +629,29 @@ export class AccountsService {
       limit: 200,
       with: { account: { columns: { id: true, company: true, ruc: true } } },
     });
+  }
+
+  /**
+   * Dev portal fixture only (Phase 5): gives a contact the portal user the fixture re-bound to this account (an orphan
+   * whose account was deleted). Contact gets portal access, the account lists the user, and read models get the
+   * new contact state through `cuenta.actualizada {reason "republish"}` (a refresh, no side effect). Takes the
+   * snapshot lock order (contracts, then the account). Idempotent.
+   */
+  async bindPortalUser(tx: ClientesTx, accountId: string, contactId: string, keycloakUserId: string, actor: string, now = new Date()): Promise<void> {
+    await tx.select({ id: schema.contracts.id }).from(schema.contracts).where(eq(schema.contracts.accountId, accountId)).for("share");
+    const [account] = await tx.select().from(schema.accounts).where(eq(schema.accounts.id, accountId)).for("update");
+    if (!account) throw new NotFoundException({ message: "cuenta no encontrada", errors: [{ path: "", code: "account_unknown", message: "cuenta no encontrada" }] });
+    const [contact] = await tx
+      .select({ keycloakUserId: schema.contacts.keycloakUserId, portalAccess: schema.contacts.portalAccess })
+      .from(schema.contacts)
+      .where(and(eq(schema.contacts.id, contactId), eq(schema.contacts.accountId, accountId)));
+    if (!contact) throw new NotFoundException({ message: "contacto no encontrado", errors: [{ path: "", code: "contact_unknown", message: "contacto no encontrado" }] });
+    const ids = new Set<string>((account.keycloakUserIds as string[]) ?? []);
+    if (contact.keycloakUserId === keycloakUserId && contact.portalAccess && ids.has(keycloakUserId)) return;
+    ids.add(keycloakUserId);
+    await tx.update(schema.contacts).set({ keycloakUserId, portalAccess: true, updatedAt: now, updatedBy: actor }).where(eq(schema.contacts.id, contactId));
+    await tx.update(schema.accounts).set({ keycloakUserIds: [...ids], updatedAt: now, updatedBy: actor }).where(eq(schema.accounts.id, accountId));
+    await this.publishSnapshot(tx, accountId, "republish", { occurredAt: now, actor: { kind: "system" } });
   }
 
   /** Reads one account inside `tx` (this transaction's own writes included) and emits its snapshot. */
