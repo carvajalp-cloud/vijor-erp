@@ -19,8 +19,9 @@ export const RMM_REQUIRED = "Requiere Tactical RMM conectado";
 /**
  * Promise flags with no control implemented yet (A1 §0.4): their switch stays disabled whatever the environment, until
  * the phase that builds the control removes them from this list. Phase 4 built the billing controls of
- * `precio_congelado_12m` and `salida_por_sla` (they now follow `billingLock`). `mfa_cuentas` needs the customer's
- * e-mail MFA (real Graph) and portal MFA, Phase 7 (Phase 5 CONTRACT §0.4, D27).
+ * `precio_congelado_12m` and `salida_por_sla` (they now follow `billingLock`). `mfa_cuentas` needs the MFA report of
+ * the customer's Microsoft 365 accounts (Graph), not built yet; Phase 7 added only its prerequisites (portal MFA +
+ * real Graph, `mfaLock`, evaluated after this check). It stays here until that report exists (Phase 7 CONTRACT §0.4).
  * Switching OFF stays possible (same pattern as N35).
  */
 export const NO_CONTROL_FLAGS: readonly string[] = ["mfa_cuentas"];
@@ -106,6 +107,30 @@ export function graphLock(flag: string, status: GraphLockStatus | null): string 
   if (!status) return LOCK_GRAPH;
   if (status.graphMode !== "real") return LOCK_GRAPH;
   if (!DEV_ENVS.includes(status.envName) && !status.portalMfa) return LOCK_GRAPH_MFA;
+  return null;
+}
+
+// ── Phase 7: portal MFA as a prerequisite of mfa_cuentas (CONTRACT §0.4, §13.4) ─────────────────────────────────
+
+/** Flags whose prerequisites are portal MFA and the real Microsoft Graph (§13.4). They stay in NO_CONTROL_FLAGS too. */
+export const MFA_FLAGS: readonly string[] = ["mfa_cuentas"];
+
+export function isMfaFlag(key: string): boolean {
+  return MFA_FLAGS.includes(key);
+}
+
+/**
+ * Phase 7 (CONTRACT §0.4): PREREQUISITE lock of mfa_cuentas — portal MFA enforced AND the real Microsoft Graph.
+ * Evaluated after the no-control check, so in Phase 7 the visible text stays NO_CONTROL; when a later change adds the
+ * Graph MFA report and empties NO_CONTROL_FLAGS, this lock is already in place. No dev/test exemption (6 rows, T-MFA):
+ * not an MFA flag → null; clientes `/status` failing → LOCK_GRAPH; portal MFA off → LOCK_GRAPH_MFA; Graph not real →
+ * LOCK_GRAPH; else null.
+ */
+export function mfaLock(flag: string, status: GraphLockStatus | null): string | null {
+  if (!isMfaFlag(flag)) return null;
+  if (!status) return LOCK_GRAPH;
+  if (!status.portalMfa) return LOCK_GRAPH_MFA;
+  if (status.graphMode !== "real") return LOCK_GRAPH;
   return null;
 }
 

@@ -13,9 +13,11 @@ import {
   graphLock,
   isBillingFlag,
   isGraphDependentFlag,
+  isMfaFlag,
   isNoControlFlag,
   isReportFlag,
   isRmmDependentFlag,
+  mfaLock,
   reportLock,
 } from "@/lib/flags";
 import { CONTRACT_EXIT, LINK_STATE, dateTime, dayLabel, dueDateOf, extraQuoteLabel, periodLabel } from "@/lib/format";
@@ -571,6 +573,12 @@ export async function setFlagAction(_prev: ActionResult | null, fd: FormData): P
   // A1 §0.4: a promise without its control is never published (switching it OFF always works)
   if (implemented && isNoControlFlag(key)) return { ok: false, message: `${NO_CONTROL}.` };
   try {
+    // Phase 7 (§0.4, §13.4): mfa_cuentas also needs its prerequisites (portal MFA + real Graph), after the no-control check
+    if (implemented && isMfaFlag(key)) {
+      const status = await apiResult<ClientesStatus>("clientes", "/status");
+      const locked = mfaLock(key, status.ok ? status.data : null);
+      if (locked) return { ok: false, message: `${locked}.` };
+    }
     // N35: an RMM-dependent promise is never switched ON while monitoreo is not connected to a real Tactical RMM
     if (implemented && isRmmDependentFlag(key)) {
       const status = await apiResult<MonitoreoStatus>("monitoreo", "/status");

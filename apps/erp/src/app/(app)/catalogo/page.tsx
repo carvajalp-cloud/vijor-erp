@@ -4,7 +4,7 @@ import { ActionForm } from "@/components/action-form";
 import { Empty, PageHeader, ServiceProblem } from "@/components/ui";
 import { setFlagAction, updatePlanPriceAction } from "@/lib/actions";
 import { apiResult, tryApi } from "@/lib/api";
-import { NO_CONTROL, RMM_REQUIRED, type ReportLockStatuses, billingLock, graphLock, isNoControlFlag, isRmmDependentFlag, reportLock } from "@/lib/flags";
+import { NO_CONTROL, RMM_REQUIRED, type ReportLockStatuses, billingLock, graphLock, isNoControlFlag, isRmmDependentFlag, mfaLock, reportLock } from "@/lib/flags";
 import { ADDON_BILLING, money } from "@/lib/format";
 import type { AddonView, ClientesStatus, FacturacionStatus, MonitoreoStatus, NotificacionesStatus, ReportesStatus } from "@/lib/types";
 
@@ -52,6 +52,9 @@ function lockReason(
   reports: ReportLockStatuses,
 ): string | null {
   if (isNoControlFlag(key)) return NO_CONTROL;
+  // Phase 7 (§0.4, §13.4): prerequisite lock of mfa_cuentas (portal MFA + real Graph), after the no-control check
+  const mfaReason = mfaLock(key, clientes);
+  if (mfaReason) return mfaReason;
   if (isRmmDependentFlag(key) && !rmmReal) return rmmReason;
   // Phase 4 (§10.1, §17 B5): billing promises need the real gateways and PAC outside dev/test
   const billingReason = billingLock(key, billing);

@@ -5,6 +5,7 @@ import {
   LOCK_GRAPH_MFA,
   LOCK_REPORTE,
   LOCK_REPORTE_OFF,
+  MFA_FLAGS,
   NO_CONTROL,
   NO_CONTROL_FLAGS,
   REPORTES_UNAVAILABLE,
@@ -13,6 +14,7 @@ import {
   type GraphLockStatus,
   type ReportLockStatuses,
   graphLock,
+  mfaLock,
   reportLock,
 } from "../src/lib/flags";
 
@@ -53,6 +55,18 @@ test.describe("graphLock (§12.2 table, 4 rows)", () => {
     expect(graphLock("m365_administrado", st())).toBeNull();
     expect(graphLock("reporte_mensual", null)).toBeNull();
     expect(graphLock("mfa_cuentas", null)).toBeNull();
+    // Phase 7 (CONTRACT §13.4, T-MFA1…6): mfaLock, the prerequisite lock of mfa_cuentas (no dev/test exemption); the
+    // flag stays in NO_CONTROL_FLAGS, so the catalogue still shows NO_CONTROL first
+    expect(MFA_FLAGS).toEqual(["mfa_cuentas"]);
+    expect(mfaLock("mfa_cuentas", null)).toBe(LOCK_GRAPH);
+    expect(mfaLock("mfa_cuentas", st({ envName: "dev", graphMode: "simulated", portalMfa: false }))).toBe(LOCK_GRAPH_MFA);
+    expect(mfaLock("mfa_cuentas", st({ envName: "prod", graphMode: "simulated", portalMfa: true }))).toBe(LOCK_GRAPH);
+    expect(mfaLock("mfa_cuentas", st({ envName: "prod", graphMode: "real", portalMfa: false }))).toBe(LOCK_GRAPH_MFA);
+    expect(mfaLock("mfa_cuentas", st({ envName: "prod", graphMode: "real", portalMfa: true }))).toBeNull();
+    for (const s of [null, st(), st({ envName: "dev", graphMode: "simulated", portalMfa: false })]) {
+      expect(mfaLock("m365_administrado", s)).toBeNull();
+    }
+    expect(graphLock("m365_administrado", st())).toBeNull();
   });
 });
 

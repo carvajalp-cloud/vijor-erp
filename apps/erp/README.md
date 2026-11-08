@@ -51,6 +51,12 @@ Data from contabilidad (`CONTABILIDAD_URL`, 3017) and mercadeo (`MERCADEO_URL`, 
 - `/leads/[id]`: panel **Origen** (`components/lead-attribution.tsx`): first and last contact (canal, fuente / medio, campaña, página de entrada, fecha) and the funnel (visita, cotización, contrato, facturado sin ITBMS, cobrado); hidden when mercadeo is down or does not know the lead (`tryApi`).
 - e2e (§17.3): `contabilidad.spec.ts` (3: contador's nav, Diario download with BOM + exact header, chart banner; user `E2E_CONTADOR_USER`, default `contador@vijor.test`) and `mercadeo.spec.ts` (3: ventas' nav, a ventas campaign shows no "Aprobar" and is cancelled by the test, Atribución headers as admin). They need contabilidad and mercadeo running their Phase-6 builds.
 
+## Phase 7 (producción, CONTRACT §0.4, §13.4): prerequisite lock of `mfa_cuentas`
+No UI change. `src/lib/flags.ts` adds `MFA_FLAGS = ["mfa_cuentas"]`, `isMfaFlag` and `mfaLock(flag, clientesStatus)`, the **prerequisite** lock of `mfa_cuentas`: not an MFA flag → null; clientes `/status` failing → "Requiere Microsoft Graph conectado"; `portalMfa` false (`PORTAL_MFA_ENFORCED` off) → "Requiere verificación en dos pasos en el portal"; `graphMode` ≠ `real` → "Requiere Microsoft Graph conectado"; else null. Unlike `graphLock` there is no dev/test exemption.
+- `mfa_cuentas` **stays in `NO_CONTROL_FLAGS`**: its copy promises two-step verification on the customer's Microsoft 365 accounts, whose control (the per-account MFA report from Graph) is not built. Portal MFA is a prerequisite, not the control.
+- Lock order in `/catalogo` (`lockReason`) and in `setFlagAction`: no-control → mfa → RMM → billing → graph → report. So the visible text of `flag-mfa_cuentas` is still `NO_CONTROL`; once a later change adds the Graph MFA report and removes the flag from `NO_CONTROL_FLAGS`, `mfaLock` already guards the switch. Switching OFF always works.
+- e2e: the six T-MFA rows are `expect`s inside the existing "graphLock … 4 ·" test of `portal-admin.spec.ts` (no new test; the erp suite stays at 26). `facturacion.spec.ts` and demo:phase5 are unchanged.
+
 ## Roles
 Keycloak realm roles decide what the services allow (`admin`, `ventas`, `coordinador`, `contador`, `tecnico`); the UI only hides what a role cannot do (help-desk edits for admin/coordinador/tecnico, assignment, visits, link monitors and billing toggles for admin/coordinador, jobs for admin). Dev users: `infra/keycloak/seed-dev-users.sh` (`admin@vijor.test` … password `vijor-dev-2026`).
 
@@ -59,7 +65,7 @@ Keycloak realm roles decide what the services allow (`admin`, `ventas`, `coordin
 cp .env.example .env     # AUTH_SECRET (openssl rand -base64 32); the issuer must be the URL the browser uses (port-forward 8080)
 pnpm --filter @vijor/erp dev     # http://localhost:3101
 pnpm --filter @vijor/erp build && pnpm --filter @vijor/erp start
-pnpm e2e:erp                     # = bash tools/e2e/run-e2e.sh erp — Playwright in its container: erp.spec.ts (lead → quote) + tickets.spec.ts (ticket → reply → resolve) + facturacion.spec.ts (billingLock table; fixture invoice → manual payment → Pagada, frozen prices, termination preview) + portal-admin.spec.ts (graphLock and reportLock tables; Microsoft 365 / Reportes / Bitácora tabs; catalogue locks)
+pnpm e2e:erp                     # = bash tools/e2e/run-e2e.sh erp — Playwright in its container: erp.spec.ts (lead → quote) + tickets.spec.ts (ticket → reply → resolve) + facturacion.spec.ts (billingLock table; fixture invoice → manual payment → Pagada, frozen prices, termination preview) + portal-admin.spec.ts (graphLock, mfaLock and reportLock tables; Microsoft 365 / Reportes / Bitácora tabs; catalogue locks)
 # with monitoreo stopped (killport 3014): only the @monitoreo-down tests of unavailable.spec.ts
 E2E_MONITOREO_DOWN=1 bash tools/e2e/run-e2e.sh erp
 ```
