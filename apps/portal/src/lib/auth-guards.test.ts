@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { safeCallbackUrl, withoutTokens } from "./auth-guards";
@@ -83,6 +85,15 @@ describe("routeDecision (middleware, F1.2)", () => {
 
   it("a customer's page passes", () => {
     expect(routeDecision("/facturas", "", customer)).toEqual({ kind: "pass" });
+  });
+
+  it("the middleware matcher leaves /r/*, /preferencias/* and /api/preferencias/* public (Phase 6 §5.5)", () => {
+    const source = readFileSync(new URL("../middleware.ts", import.meta.url), "utf8");
+    const pattern = /matcher:\s*\[\s*"([^"]+)"\s*\]/.exec(source)?.[1];
+    expect(pattern).toBe("/((?!_next/|favicon.ico|r/|preferencias/|api/preferencias/).*)");
+    const intercepted = (path: string): boolean => new RegExp(`^${pattern ?? ""}$`).test(path);
+    for (const path of ["/preferencias/x", `/preferencias/${"a".repeat(48)}`, "/api/preferencias/x", "/r/x"]) expect(intercepted(path), path).toBe(false);
+    for (const path of ["/", "/facturas", "/api/tickets", "/api/auth/session", "/login"]) expect(intercepted(path), path).toBe(true);
   });
 });
 

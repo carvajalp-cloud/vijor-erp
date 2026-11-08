@@ -47,9 +47,30 @@ Mutations carry a `clientRequestId` generated in the browser and kept across ret
 ledger and clientes' `m365_changes` answer a replay). A 409 `m365_en_proceso` (or a timeout) shows "Estamos aplicando el
 cambio. Revisa la lista en unos segundos." and refreshes the list after 5 s.
 
+## Message preferences (Phase 6, CONTRACT D25, F7, §5.5, §13.2)
+Every mercadeo e-mail ends with `PORTAL_URL/preferencias/<token>` and carries
+`List-Unsubscribe: <PORTAL_URL/api/preferencias/<token>>` + `List-Unsubscribe-Post: List-Unsubscribe=One-Click`.
+Both routes are public: they sit outside the middleware matcher
+(`/((?!_next/|favicon.ico|r/|preferencias/|api/preferencias/).*)`; `src/lib/route-decision.ts` unchanged), read no
+session and set no cookie.
+
+| Route | Behaviour |
+|---|---|
+| `/preferencias/[token]` (page) | token `/^[0-9a-f]{48}$/` checked first; mercadeo `GET /public/preferences/:token` server-side (`src/lib/mercadeo.ts`, Zod, 5 s); shows the masked address and a "Confirmar" form (POST — a link scanner's GET never unsubscribes); `?listo=1` → done text, already `baja` → "Ya no recibes…", unknown token → invalid text (never `/login`), mercadeo down → error text |
+| `POST /api/preferencias/[token]` | mercadeo `POST /public/preferences/:token/opt-out` (idempotent); form → 303 `/preferencias/<token>?listo=1` (`?error=1` on failure); RFC 8058 body `List-Unsubscribe=One-Click` → 200 text `Listo.` (503 on failure); bad/unknown token → 404 invalid text; no GET handler (405) |
+
+**Failed-lookup throttle (M8, `src/lib/failed-lookups.ts`).** In memory, per client IP (first `x-forwarded-for`
+address set by Caddy, else `x-real-ip`, else one `local` bucket — Next 15 does not expose the socket address). Only
+failures count (bad format, mercadeo 404): an IP with 30 failures in the last 60 s gets 429 + the invalid text (the page
+shows the invalid text) without calling mercadeo until the window slides. A valid token never records anything, so a
+burst of one-click POSTs from a mail provider's servers always gets 200. Bounded to 10 000 IPs × 30 timestamps; one
+limiter per process (restarts reset it). mercadeo itself has no IP limit (every call arrives from the portal's IP).
+
 ## Environment (`.env.example`)
 `AUTH_SECRET`, `AUTH_URL=http://localhost:3102`, `AUTH_TRUST_HOST=true`, `AUTH_KEYCLOAK_ISSUER`, `AUTH_KEYCLOAK_ID=portal`,
-`CLIENTES_URL`, `MESA_URL`, `MONITOREO_URL`, `FACTURACION_URL`, `REPORTES_URL`, `PORTAL_DEV_IDENTITY`.
+`CLIENTES_URL`, `MESA_URL`, `MONITOREO_URL`, `FACTURACION_URL`, `REPORTES_URL`, `MERCADEO_URL` (Phase 6, default
+`http://localhost:3018`), `PORTAL_DEV_IDENTITY`. `ENV_NAME` (optional, read at run time): any value other than `prod`
+shows the internal "Texto pendiente de revisión de abogado." marker on `/preferencias/<token>`.
 
 **Dev identity rule (D5).** The dev services run with `AUTH_DISABLED=true` and ignore bearer tokens. With
 `PORTAL_DEV_IDENTITY=true` (dev server only) the portal also sends `x-vijor-dev-user` = base64url JSON
@@ -73,10 +94,13 @@ cd apps/portal && corepack pnpm exec next start -p 3102            # never `next
 ## Tests
 - Unit (`corepack pnpm --filter @vijor/portal test`): `auth-guards` (safe callback, session without tokens, middleware
   `routeDecision`, dev identity header), `bitacora` (every resource, source and app), `format` (Panamá dates, money in
-  cents, alias rule, messages, equipment merge), `schemas` (service answers and browser bodies).
+  cents, alias rule, messages, equipment merge), `schemas` (service answers and browser bodies), `failed-lookups`
+  (throttle window, per-IP, memory bound, client IP, mercadeo client mapping); `auth-guards` also proves the matcher
+  leaves `/preferencias/*` and `/api/preferencias/*` public.
 - e2e (`bash tools/e2e/run-e2e.sh portal`, Playwright container, base `http://localhost:3102`; needs notificaciones and
   facturacion simulated and clientes `graphMode simulated`; tecnico stopped for RAM): `portal.spec.ts`,
-  `isolation.spec.ts`, `session.spec.ts`. Fixtures (`e2e/fixtures.ts`) hold `TEST E2E` in reportes and facturacion first,
+  `isolation.spec.ts`, `session.spec.ts`, `preferencias.spec.ts` (Phase 6, 3 tests; needs mercadeo ready on 3018 —
+  `MERCADEO_URL` passed by `run-e2e.sh` — and uses its `/dev/fixtures/contact-point`). Fixtures (`e2e/fixtures.ts`) hold `TEST E2E` in reportes and facturacion first,
   then create accounts A (with a simulated Microsoft 365) and B through clientes `/dev/fixtures/portal` (password
   `E2E_PASSWORD`, default `vijor-dev-2026`), A's invoice (facturacion `/dev/fixtures/billing {accountId}`), a staff ticket
   of B, and both previous-month reports (`/dev/reports/run` at day 1 08:00 PA). Idempotent: reruns reuse them.

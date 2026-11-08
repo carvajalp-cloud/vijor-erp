@@ -227,6 +227,16 @@
     "invalid": "Este enlace no es válido o ya venció.",
     "portal": "También lo encuentras en el portal de clientes."
   },
+  "preferencias": {
+    "title": "Tus preferencias de mensajes",
+    "intro": "Vas a dejar de recibir mensajes promocionales y de seguimiento de Vijor Networks en {{address}}.",
+    "confirm": "Confirmar",
+    "done": "Listo. Ya no te enviaremos mensajes promocionales ni de seguimiento a {{address}}. Si eres cliente, seguirás recibiendo los avisos de tus servicios, como facturas y tickets.",
+    "already": "Ya no recibes mensajes promocionales ni de seguimiento en {{address}}.",
+    "invalid": "Este enlace no es válido o ya venció. Si quieres dejar de recibir mensajes por WhatsApp, respóndenos BAJA.",
+    "error": "No pudimos guardar tu preferencia en este momento. Intenta de nuevo en unos minutos.",
+    "legal": "Texto pendiente de revisión de abogado."
+  },
   "common": {
     "notFound": "No encontramos lo que buscas.",
     "noAccess": "Este portal es solo para clientes de Vijor Networks. Si eres parte del equipo, usa el sistema interno.",
