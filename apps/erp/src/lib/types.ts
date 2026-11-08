@@ -694,3 +694,133 @@ export interface TerminationPreview {
   unservedCredit: Money;
   lastComponent: boolean;
 }
+
+// ── Phase 5: clientes Microsoft 365, reportes and the access log (CONTRACT §5.1, §5.5, §12.2) ───────────────────
+/** clientes `GET /status`. */
+export interface ClientesStatus {
+  envName: string;
+  graphMode: "real" | "simulated" | "no_disponible";
+  portalMfa: boolean;
+  keycloakAdminMode: string;
+  m365Tenants: number;
+  m365Pending: number;
+}
+export interface M365UserView {
+  id: string;
+  userPrincipalName: string;
+  displayName: string;
+  enabled: boolean;
+  licensed: boolean;
+  protected: boolean;
+  source: "portal" | "erp" | "sync";
+  createdAt: Iso;
+}
+export interface M365ChangeView {
+  id: string;
+  action: "alta" | "baja";
+  status: "pendiente" | "aplicado" | "fallido";
+  userPrincipalName: string;
+  displayName: string;
+  requestedByName: string | null;
+  app: "portal" | "erp";
+  errorCode: string | null;
+  at: Iso;
+}
+/** clientes `GET /accounts/:id/m365` (staff variant of `M365View`). */
+export interface M365StaffView {
+  available: boolean;
+  linked: boolean;
+  domain: string | null;
+  sku: { skuId: string; name: string } | null;
+  licensedUsers: number;
+  enabledUsers: number;
+  licences: { total: number; consumed: number } | null;
+  users: M365UserView[];
+  changes: M365ChangeView[];
+  graphMode: "real" | "simulated" | "no_disponible";
+  tenantId?: string | null | undefined;
+  lastSyncAt?: Iso | null | undefined;
+  lastSyncError?: string | null | undefined;
+  portalChangesEnabled?: boolean | undefined;
+  protectedUpns?: string[] | undefined;
+}
+/** `GET /accounts/:id/m365/skus?msTenantId=` */
+export interface M365SkuView {
+  skuId: string;
+  skuPartNumber: string;
+  name: string;
+  total: number;
+  consumed: number;
+}
+/** Staff alta/baja answer (`POST /accounts/:id/m365/users[/:userId/disable]`). */
+export interface M365ChangeResult {
+  change: M365ChangeView;
+  user: M365UserView | null;
+  temporaryPassword?: string | undefined;
+  replayed: boolean;
+}
+/** reportes `GET /status` (public). */
+export interface ReportesStatus {
+  envName: string;
+  reportsEnabled: boolean;
+  sendHour: number;
+  lastSweepAt: Iso | null;
+  nextDue: { period: string; dueAt: Iso };
+  pending: number;
+  failed: number;
+  storageOk: boolean;
+  gotenbergOk: boolean;
+  lag: Record<string, number | null>;
+  oldestEventAt: Record<string, Iso | null>;
+}
+/** notificaciones `GET /status` (the part the report lock reads). */
+export interface NotificacionesStatus {
+  envName: string;
+  whatsappMode: string;
+  emailMode: string;
+}
+/** reportes `GET /accounts/:id/reports`. */
+export interface StaffReportView {
+  id: string;
+  period: string;
+  periodLabel?: string | undefined;
+  status: "pendiente" | "reintento" | "generado" | "fallido";
+  dueAt?: Iso | undefined;
+  generatedAt: Iso | null;
+  late: boolean;
+  attempts: number;
+  error: string | null;
+  deliveredWhatsappAt: Iso | null;
+  deliveredEmailAt: Iso | null;
+  /** Per channel (`whatsapp`, `email`): the failure text, or `sin_destinatario`. */
+  deliveryErrors: Record<string, string>;
+}
+/** reportes `GET /accounts/:id/access-log` (same rows as the portal). */
+export interface AccessLogItem {
+  id: string;
+  at: Iso;
+  source: "consulta" | "sesion_remota" | "m365" | "portal_login";
+  actor: { kind: "staff" | "cliente" | "sistema"; name: string | null; app: "erp" | "portal" | "tecnico" | "api" };
+  resource: string;
+  resourceLabel: string | null;
+  action: "consulta" | "descarga" | "cambio";
+  detail: Record<string, unknown>;
+}
+export interface AccessLogPage {
+  items: AccessLogItem[];
+  nextCursor: string | null;
+}
+
+/**
+ * Spanish text of each Microsoft 365 error code (§5.1, §6, the portal's §12.1 texts in the staff voice): shared by the
+ * account's Microsoft 365 tab (history) and its server actions.
+ */
+export const M365_ERROR: Readonly<Record<string, string>> = {
+  m365_usuario_existe: "Ya existe un usuario con ese correo.",
+  m365_sin_licencias: "No quedan licencias disponibles en el directorio del cliente.",
+  m365_no_disponible: "Microsoft 365 no está disponible en este momento. Inténtalo más tarde.",
+  m365_sin_permiso: "No tenemos permiso para hacer cambios en el Microsoft 365 del cliente.",
+  m365_no_encontrado: "Microsoft no encontró ese usuario.",
+  m365_error: "Microsoft no aceptó el cambio.",
+  m365_en_proceso: "Estamos aplicando el cambio. Revisa la lista en unos segundos.",
+};

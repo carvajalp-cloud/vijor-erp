@@ -3,7 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { auth } from "@/auth";
+import { AccountAccessLogTab } from "@/components/account-access-log";
 import { EquipmentTable, NewEquipmentForm, checkinsOf } from "@/components/account-equipment";
+import { AccountM365Tab } from "@/components/account-m365";
+import { AccountReportsTab } from "@/components/account-reports";
 import { type AccountTab, AccountTabs, AccountTicketsTable, AccountVisitsTable, QuotaSummary, accountTab } from "@/components/account-tabs";
 import { AccountBillingTab } from "@/components/billing-account";
 import { ContractCancelForm } from "@/components/contract-cancel-form";
@@ -191,8 +194,15 @@ async function VisitsTab({ a }: { a: Account }) {
   );
 }
 
-function TabContent({ tab, a, roles, counts }: { tab: AccountTab; a: Account; roles: string[]; counts: ApiResult<UserCountView[]> | null }) {
+function TabContent({ tab, a, roles, counts, sp }: { tab: AccountTab; a: Account; roles: string[]; counts: ApiResult<UserCountView[]> | null; sp: SearchParams }) {
   switch (tab) {
+    // Phase 5 (§12.2)
+    case "m365":
+      return <AccountM365Tab accountId={a.id} roles={roles} msTenantId={one(sp["msTenantId"])} />;
+    case "reportes":
+      return <AccountReportsTab accountId={a.id} />;
+    case "bitacora":
+      return <AccountAccessLogTab accountId={a.id} quien={one(sp["quien"])} desde={one(sp["desde"])} hasta={one(sp["hasta"])} cursor={one(sp["cursor"])} />;
     case "tickets":
       return <TicketsTab a={a} />;
     case "equipos":
@@ -239,7 +249,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
     <div className="space-y-6">
       <PageHeader title={a.company} subtitle={`RUC ${a.ruc} DV ${a.dv} · ${a.legalRepresentative ?? ""}`} actions={<Pill value={a.status === "suspendido" ? "vencida" : a.status} label={a.status === "suspendido" ? "Suspendido por mora" : (CONTRACT_STATUS[a.status] ?? a.status)} />} />
       <AccountTabs accountId={a.id} active={tab} />
-      <TabContent tab={tab} a={a} roles={session?.roles ?? []} counts={counts} />
+      <TabContent tab={tab} a={a} roles={session?.roles ?? []} counts={counts} sp={sp} />
     </div>
   );
 }

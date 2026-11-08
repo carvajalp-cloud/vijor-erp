@@ -6,13 +6,19 @@ import { Pill } from "@/components/ui";
 import { PRIORITY, TICKET_CHANNEL, TICKET_KIND, TICKET_STATUS, VISIT_KIND, VISIT_STATUS, dateTime, periodLabel } from "@/lib/format";
 import type { QuotaView, TicketListItem, VisitView } from "@/lib/types";
 
-/** Tabs of /clientes/[id] (decision 15; Phase 4 adds facturacion): `?tab=resumen|tickets|equipos|visitas|facturacion`, resumen by default. */
+/**
+ * Tabs of /clientes/[id] (decision 15; Phase 4 adds facturacion; Phase 5 §12.2 adds m365, reportes and bitacora):
+ * `?tab=resumen|tickets|equipos|visitas|facturacion|m365|reportes|bitacora`, resumen by default.
+ */
 export const ACCOUNT_TABS = [
   { key: "resumen", label: "Resumen" },
   { key: "tickets", label: "Tickets" },
   { key: "equipos", label: "Equipos" },
   { key: "visitas", label: "Visitas" },
   { key: "facturacion", label: "Facturación" },
+  { key: "m365", label: "Microsoft 365" },
+  { key: "reportes", label: "Reportes" },
+  { key: "bitacora", label: "Bitácora" },
 ] as const;
 export type AccountTab = (typeof ACCOUNT_TABS)[number]["key"];
 

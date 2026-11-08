@@ -4,12 +4,26 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { ApiError, api, apiResult } from "@/lib/api";
-import { BILLING_UNAVAILABLE, NO_CONTROL, RMM_REQUIRED, billingLock, isBillingFlag, isNoControlFlag, isRmmDependentFlag } from "@/lib/flags";
+import {
+  BILLING_UNAVAILABLE,
+  NO_CONTROL,
+  REPORTES_UNAVAILABLE,
+  RMM_REQUIRED,
+  billingLock,
+  graphLock,
+  isBillingFlag,
+  isGraphDependentFlag,
+  isNoControlFlag,
+  isReportFlag,
+  isRmmDependentFlag,
+  reportLock,
+} from "@/lib/flags";
 import { CONTRACT_EXIT, LINK_STATE, dateTime, dayLabel, dueDateOf, extraQuoteLabel, periodLabel } from "@/lib/format";
 import { isUuid, qs } from "@/lib/params";
 import type {
   AgentView,
   BackupCheckResult,
+  ClientesStatus,
   DevAlertResult,
   DeviceCountRunResult,
   EquipmentView,
@@ -19,9 +33,13 @@ import type {
   ScheduleVisitResult,
   SweepResult,
   FacturacionStatus,
+  M365ChangeResult,
+  NotificacionesStatus,
+  ReportesStatus,
   TerminationPreview,
   TicketDetail,
 } from "@/lib/types";
+import { M365_ERROR } from "@/lib/types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; message: string };
 
@@ -50,7 +68,8 @@ function fail(err: unknown): ActionResult {
   if (err instanceof ApiError) {
     const first = err.errors[0];
     // a domain code carries the service's Spanish detail; Zod issues are English, so they keep their field path
-    if (first?.code && DOMAIN_CODES.has(first.code)) return { ok: false, message: first.message };
+    // Phase 5: every Microsoft 365 code of clientes (`m365_*`, §5.1) carries a Spanish message too
+    if (first?.code && (DOMAIN_CODES.has(first.code) || first.code.startsWith("m365_"))) return { ok: false, message: first.message };
     if (first && !first.code && SPANISH_PATHS.has(first.path)) return { ok: false, message: first.message };
     if (err.status === 409 && !first && /^contract is /.test(err.message)) return { ok: false, message: "Este contrato ya no está esperando la firma." };
     if (first) return { ok: false, message: first.path ? `${first.path}: ${first.message}` : first.message };
@@ -403,6 +422,125 @@ export async function reactivateAccountAction(_prev: ActionResult | null, fd: Fo
   }
 }
 
+// ── Microsoft 365 (clientes, Phase 5 §5.1, F4.1, F4.4b) ─────────────────────
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ALIAS_RE = /^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?$/;
+const DOMAIN_RE = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+/** Graph calls take up to 10 s each (GRAPH_TIMEOUT_MS): alta = create + licence, baja = roles + block + sessions + licences. */
+const ALTA_TIMEOUT_MS = 35_000;
+const BAJA_TIMEOUT_MS = 45_000;
+
+function revalidateM365(accountId: string): void {
+  if (isUuid(accountId)) revalidatePath(`/clientes/${accountId}`);
+}
+
+/** "Vincular directorio": the customer's tenant id, domain, default licence and the portal switch (PUT /accounts/:id/m365). */
+export async function linkM365Action(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const accountId = str(fd, "accountId");
+  if (!isUuid(accountId)) return BAD_ID;
+  const msTenantId = str(fd, "msTenantId").toLowerCase();
+  const domain = str(fd, "domain").toLowerCase();
+  const defaultSkuId = str(fd, "defaultSkuId").toLowerCase();
+  if (!UUID_RE.test(msTenantId)) return { ok: false, message: "El directorio (tenant id) es un identificador como 00000000-0000-0000-0000-000000000000." };
+  if (!DOMAIN_RE.test(domain)) return { ok: false, message: "Escribe el dominio del cliente, por ejemplo empresa.com.pa." };
+  if (!UUID_RE.test(defaultSkuId)) return { ok: false, message: "Elige la licencia por defecto." };
+  try {
+    await api("clientes", `/accounts/${accountId}/m365`, {
+      method: "PUT",
+      body: { msTenantId, domain, defaultSkuId, portalChangesEnabled: checked(fd, "portalChangesEnabled") },
+      timeoutMs: ALTA_TIMEOUT_MS,
+    });
+    revalidateM365(accountId);
+    return { ok: true, message: "Directorio vinculado y sincronizado." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** "Usuarios protegidos": one e-mail per line (or comma separated), at most 50 (PUT /accounts/:id/m365/protected). */
+export async function protectedUpnsAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const accountId = str(fd, "accountId");
+  if (!isUuid(accountId)) return BAD_ID;
+  const upns = [...new Set(str(fd, "upns").split(/[\s,;]+/).map((u) => u.trim().toLowerCase()).filter(Boolean))];
+  if (upns.length > 50) return { ok: false, message: "Máximo 50 usuarios protegidos." };
+  const bad = upns.find((u) => !EMAIL_RE.test(u) || u.length > 200);
+  if (bad) return { ok: false, message: `«${bad}» no es un correo válido.` };
+  try {
+    await api("clientes", `/accounts/${accountId}/m365/protected`, { method: "PUT", body: { upns } });
+    revalidateM365(accountId);
+    return { ok: true, message: upns.length ? `Usuarios protegidos guardados (${upns.length}).` : "Ya no hay usuarios protegidos." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function syncM365Action(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const accountId = str(fd, "accountId");
+  if (!isUuid(accountId)) return BAD_ID;
+  try {
+    const v = await api<{ licensedUsers: number; lastSyncError?: string | null | undefined }>("clientes", `/accounts/${accountId}/m365/sync`, { method: "POST", timeoutMs: ALTA_TIMEOUT_MS });
+    revalidateM365(accountId);
+    if (v.lastSyncError) return { ok: false, message: `La sincronización falló: ${v.lastSyncError}` };
+    return { ok: true, message: `Sincronizado: ${v.licensedUsers} usuario(s) con licencia.` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** A change Graph refused: the change exists and mesa opened a ticket (§5.1: 201/200 with status fallido). */
+function m365Refused(r: M365ChangeResult): ActionResult {
+  const why = (r.change.errorCode ? M365_ERROR[r.change.errorCode] : undefined) ?? M365_ERROR["m365_error"] ?? "Microsoft no aceptó el cambio.";
+  return { ok: false, message: `${why} Quedó un ticket abierto en la mesa de ayuda para terminarlo.` };
+}
+
+/**
+ * Staff alta (§19 minor 14): the temporary password comes only in this answer and is shown once, in the form's
+ * message (the ERP never stores or logs it). `clientRequestId` is rendered with the form, so retrying the same
+ * submission is idempotent in clientes; a replay never carries the password.
+ */
+export async function m365AltaAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const accountId = str(fd, "accountId");
+  const clientRequestId = str(fd, "clientRequestId");
+  if (!isUuid(accountId) || !UUID_RE.test(clientRequestId)) return BAD_ID;
+  const firstName = str(fd, "firstName");
+  const lastName = str(fd, "lastName");
+  const alias = str(fd, "alias").toLowerCase();
+  if (!firstName || firstName.length > 60 || !lastName || lastName.length > 60) return { ok: false, message: "Escribe el nombre y el apellido (hasta 60 caracteres cada uno)." };
+  if (!ALIAS_RE.test(alias) || alias.includes("..")) {
+    return { ok: false, message: "El usuario admite letras minúsculas, números, punto, guion y guion bajo (hasta 64 caracteres), sin «..»." };
+  }
+  try {
+    const r = await api<M365ChangeResult>("clientes", `/accounts/${accountId}/m365/users`, { method: "POST", body: { clientRequestId, firstName, lastName, alias }, timeoutMs: ALTA_TIMEOUT_MS });
+    revalidateM365(accountId);
+    if (r.change.status === "fallido") return m365Refused(r);
+    const upn = r.change.userPrincipalName;
+    if (r.temporaryPassword) {
+      return { ok: true, message: `Contraseña temporal de ${upn}: ${r.temporaryPassword}. Cópiala ahora: no la volveremos a mostrar. Al entrar por primera vez deberá cambiarla.` };
+    }
+    if (r.replayed) return { ok: true, message: `Esa alta ya estaba registrada (${upn}). La contraseña temporal solo se muestra la primera vez.` };
+    return { ok: true, message: `Se creó ${upn}, pero no recibimos la contraseña temporal: restablécela en el centro de administración de Microsoft 365.` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Staff baja: blocks sign-in, revokes the sessions and frees the licence; never deletes (D10). Protected users refuse. */
+export async function m365BajaAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const accountId = str(fd, "accountId");
+  const userId = str(fd, "userId");
+  const clientRequestId = str(fd, "clientRequestId");
+  if (!isUuid(accountId) || !UUID_RE.test(userId) || !UUID_RE.test(clientRequestId)) return BAD_ID;
+  try {
+    const r = await api<M365ChangeResult>("clientes", `/accounts/${accountId}/m365/users/${userId}/disable`, { method: "POST", body: { clientRequestId }, timeoutMs: BAJA_TIMEOUT_MS });
+    revalidateM365(accountId);
+    if (r.change.status === "fallido") return m365Refused(r);
+    return { ok: true, message: `${r.change.userPrincipalName} quedó dado de baja: no puede entrar y su licencia quedó libre.` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
 // ── agenda / catalogue ──────────────────────────────────────────────────────
 export async function blockAgendaAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
   // the inputs are Panamá wall-clock time: `new Date(value)` on the UTC server would move the block 5 h earlier
@@ -435,6 +573,28 @@ export async function setFlagAction(_prev: ActionResult | null, fd: FormData): P
       const status = await apiResult<FacturacionStatus>("facturacion", "/status");
       const locked = billingLock(key, status.ok ? status.data : null);
       if (locked) return { ok: false, message: locked === BILLING_UNAVAILABLE ? `${BILLING_UNAVAILABLE}: no pudimos confirmar el modo de la facturación.` : `${locked}.` };
+    }
+    // Phase 5 (§0.4, §12.2): Microsoft 365 administrado needs the real Graph (and, outside dev/test, portal MFA)
+    if (implemented && isGraphDependentFlag(key)) {
+      const status = await apiResult<ClientesStatus>("clientes", "/status");
+      const locked = graphLock(key, status.ok ? status.data : null);
+      if (locked) return { ok: false, message: `${locked}.` };
+    }
+    // Phase 5 (§0.4, §19 M2): the monthly report needs reportes on with storage, and real WhatsApp, e-mail and RMM
+    if (implemented && isReportFlag(key)) {
+      const [reportes, notificaciones, monitoreo] = await Promise.all([
+        apiResult<ReportesStatus>("reportes", "/status"),
+        apiResult<NotificacionesStatus>("notificaciones", "/status"),
+        apiResult<MonitoreoStatus>("monitoreo", "/status"),
+      ]);
+      const locked = reportLock(key, {
+        reportes: reportes.ok ? reportes.data : null,
+        notificaciones: notificaciones.ok ? notificaciones.data : null,
+        monitoreo: monitoreo.ok ? monitoreo.data : null,
+      });
+      if (locked) {
+        return { ok: false, message: locked === REPORTES_UNAVAILABLE ? `${REPORTES_UNAVAILABLE}: no pudimos confirmar el estado de los reportes.` : `${locked}.` };
+      }
     }
     await api("catalogo", `/flags/${encodeURIComponent(key)}`, { method: "PUT", body: { implemented } });
     revalidatePath("/catalogo");

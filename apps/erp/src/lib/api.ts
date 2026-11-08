@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 
 /** Server-side calls to the modules with the user's Keycloak token (ADR-0006). Never used from the browser. */
-export type Service = "catalogo" | "ventas" | "clientes" | "mesa" | "monitoreo" | "notificaciones" | "facturacion";
+export type Service = "catalogo" | "ventas" | "clientes" | "mesa" | "monitoreo" | "notificaciones" | "facturacion" | "reportes";
 
 const urls: Record<Service, string> = {
   catalogo: process.env["CATALOGO_URL"] ?? "http://localhost:3010",
@@ -11,6 +11,8 @@ const urls: Record<Service, string> = {
   monitoreo: process.env["MONITOREO_URL"] ?? "http://localhost:3014",
   notificaciones: process.env["NOTIFICACIONES_URL"] ?? "http://localhost:3015",
   facturacion: process.env["FACTURACION_URL"] ?? "http://localhost:3016",
+  // Phase 5 (§12.2): monthly reports and the access log
+  reportes: process.env["REPORTES_URL"] ?? "http://localhost:3019",
 };
 
 /** One entry of a problem+json `errors` list: Zod issues (English) or a domain code with a Spanish message (CONTRACT §4.0). */
@@ -30,14 +32,15 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(service: Service, path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T>(service: Service, path: string, init: { method?: string; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
   const session = await auth();
   const res = await fetch(`${urls[service]}/api/v1${path}`, {
     method: init.method ?? "GET",
     headers: { "content-type": "application/json", ...(session?.accessToken ? { authorization: `Bearer ${session.accessToken}` } : {}) },
     ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
     cache: "no-store",
-    signal: AbortSignal.timeout(30_000),
+    // Phase 5: the staff Microsoft 365 alta/baja wait longer (several Graph calls of up to 10 s each, §19 B5)
+    signal: AbortSignal.timeout(init.timeoutMs ?? 30_000),
   });
   if (res.status === 204) return undefined as T;
   const json: unknown = await res.json().catch(() => null);

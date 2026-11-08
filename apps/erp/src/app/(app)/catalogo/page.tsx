@@ -4,9 +4,9 @@ import { ActionForm } from "@/components/action-form";
 import { Empty, PageHeader, ServiceProblem } from "@/components/ui";
 import { setFlagAction, updatePlanPriceAction } from "@/lib/actions";
 import { apiResult, tryApi } from "@/lib/api";
-import { NO_CONTROL, RMM_REQUIRED, billingLock, isNoControlFlag, isRmmDependentFlag } from "@/lib/flags";
+import { NO_CONTROL, RMM_REQUIRED, type ReportLockStatuses, billingLock, graphLock, isNoControlFlag, isRmmDependentFlag, reportLock } from "@/lib/flags";
 import { ADDON_BILLING, money } from "@/lib/format";
-import type { AddonView, FacturacionStatus, MonitoreoStatus } from "@/lib/types";
+import type { AddonView, ClientesStatus, FacturacionStatus, MonitoreoStatus, NotificacionesStatus, ReportesStatus } from "@/lib/types";
 
 interface Plan { code: string; name: string; type: string; price: string | null; maxUsers: number; visitsIncluded: number; recommended: boolean; active: boolean; description?: string | null | undefined }
 interface Flag { key: string; module: string; implemented: boolean; note: string | null }
@@ -43,24 +43,41 @@ const FLAG_LABEL: Record<string, string> = {
 };
 
 /** The reason a flag cannot be switched ON here, or null when it can (switching OFF always works). */
-function lockReason(key: string, rmmReal: boolean, rmmReason: string, billing: FacturacionStatus | null): string | null {
+function lockReason(
+  key: string,
+  rmmReal: boolean,
+  rmmReason: string,
+  billing: FacturacionStatus | null,
+  clientes: ClientesStatus | null,
+  reports: ReportLockStatuses,
+): string | null {
   if (isNoControlFlag(key)) return NO_CONTROL;
   if (isRmmDependentFlag(key) && !rmmReal) return rmmReason;
   // Phase 4 (§10.1, §17 B5): billing promises need the real gateways and PAC outside dev/test
   const billingReason = billingLock(key, billing);
   if (billingReason) return billingReason;
-  return null;
+  // Phase 5 (§0.4, §12.2): Microsoft 365 needs the real Graph (+ portal MFA outside dev/test); the monthly report needs
+  // reportes on with storage and, outside dev/test, real WhatsApp, e-mail and RMM
+  return graphLock(key, clientes) ?? reportLock(key, reports);
 }
 
 export default async function CatalogPage() {
-  const [plans, flags, products, addons, monitoreo, facturacion] = await Promise.all([
+  const [plans, flags, products, addons, monitoreo, facturacion, clientes, reportes, notificaciones] = await Promise.all([
     tryApi<Plan[]>("catalogo", "/plans", []),
     tryApi<Flag[]>("catalogo", "/flags", []),
     tryApi<Product[]>("catalogo", "/products", []),
     apiResult<AddonView[]>("catalogo", "/addons"),
     apiResult<MonitoreoStatus>("monitoreo", "/status"),
     apiResult<FacturacionStatus>("facturacion", "/status"),
+    apiResult<ClientesStatus>("clientes", "/status"),
+    apiResult<ReportesStatus>("reportes", "/status"),
+    apiResult<NotificacionesStatus>("notificaciones", "/status"),
   ]);
+  const reportStatuses: ReportLockStatuses = {
+    reportes: reportes.ok ? reportes.data : null,
+    notificaciones: notificaciones.ok ? notificaciones.data : null,
+    monitoreo: monitoreo.ok ? monitoreo.data : null,
+  };
   // N35: the RMM-dependent promises can be switched ON only with a real Tactical RMM behind monitoreo
   const rmmReal = monitoreo.ok && monitoreo.data.mode === "real";
   const rmmReason = monitoreo.ok ? `${RMM_REQUIRED}: hoy el monitoreo está en modo simulado.` : `${RMM_REQUIRED}: el monitoreo no responde.`;
@@ -113,7 +130,7 @@ export default async function CatalogPage() {
         <p className="mb-3 text-sm text-muted">Una promesa solo se publica cuando el sistema tiene el control que la mide y la cumple. Enciende un flag cuando su fase está en producción.</p>
         <div className="grid gap-2 md:grid-cols-2">
           {flags.map((f) => {
-            const locked = lockReason(f.key, rmmReal, rmmReason, facturacion.ok ? facturacion.data : null);
+            const locked = lockReason(f.key, rmmReal, rmmReason, facturacion.ok ? facturacion.data : null, clientes.ok ? clientes.data : null, reportStatuses);
             return (
               <div key={f.key} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-2 text-sm" data-testid={`flag-${f.key}`}>
                 <div>

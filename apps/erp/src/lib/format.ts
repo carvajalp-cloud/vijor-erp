@@ -106,6 +106,12 @@ export const LINK_STATE: Record<string, string> = { up: "En línea", down: "Caí
 export const EQUIPMENT_TYPE: Record<string, string> = { computadora: "Computadora", laptop: "Laptop", servidor: "Servidor", router: "Router", switch: "Switch", ap: "Punto de acceso", impresora: "Impresora", ups: "UPS", camara: "Cámara", otro: "Otro" };
 export const EQUIPMENT_STATUS: Record<string, string> = { activo: "Activo", retirado: "Retirado", desconocido: "Desconocido" };
 export const RESOLUTION: Record<string, string> = { resuelto_remoto: "Resuelto de forma remota", resuelto_en_sitio: "Resuelto en sitio", sin_respuesta_cliente: "Sin respuesta del cliente", duplicado: "Duplicado", no_procede: "No procede", alerta_resuelta: "Alerta resuelta", recuperado: "Enlace recuperado", mantenimiento_realizado: "Mantenimiento realizado" };
+/**
+ * Phase 5 (§5.2, §19 minor 4): mesa resolves the Microsoft 365 tickets with `aplicado_automatico`. The label is readable
+ * (`RESOLUTION[code]`) but non-enumerable, so the staff "Resolver" select (`Object.entries(RESOLUTION)`) never offers
+ * it: mesa's `STAFF_RESOLUTION_CODES` refuses it with 400.
+ */
+Object.defineProperty(RESOLUTION, "aplicado_automatico", { value: "Aplicado automáticamente", enumerable: false });
 
 /** Open ticket = status in this list (CONTRACT §0). */
 export const OPEN_TICKET_STATUSES: readonly string[] = ["nuevo", "asignado", "en_proceso", "esperando_cliente", "en_sitio"];

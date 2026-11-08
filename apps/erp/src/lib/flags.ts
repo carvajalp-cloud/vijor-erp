@@ -19,7 +19,8 @@ export const RMM_REQUIRED = "Requiere Tactical RMM conectado";
 /**
  * Promise flags with no control implemented yet (A1 §0.4): their switch stays disabled whatever the environment, until
  * the phase that builds the control removes them from this list. Phase 4 built the billing controls of
- * `precio_congelado_12m` and `salida_por_sla` (they now follow `billingLock`); `mfa_cuentas` waits for Phase 5.
+ * `precio_congelado_12m` and `salida_por_sla` (they now follow `billingLock`). `mfa_cuentas` needs the customer's
+ * e-mail MFA (real Graph) and portal MFA, Phase 7 (Phase 5 CONTRACT §0.4, D27).
  * Switching OFF stays possible (same pattern as N35).
  */
 export const NO_CONTROL_FLAGS: readonly string[] = ["mfa_cuentas"];
@@ -74,4 +75,70 @@ export function billingLock(flag: string, status: BillingLockStatus | null): str
       // combo_10, precio_congelado_12m, salida_por_sla
       return pacReal ? null : LOCK_PAC;
   }
+}
+
+// ── Phase 5: Microsoft 365 and the monthly report (CONTRACT §0.4, §12.2, §19 M2, M7) ───────────────────────────
+
+/** The part of clientes' `GET /status` the Graph lock reads (§5.1). */
+export interface GraphLockStatus {
+  envName: string;
+  graphMode: string; // "real" | "simulated" | "no_disponible"
+  portalMfa: boolean;
+}
+
+/** Flags whose control is the Microsoft Graph adapter of clientes (§0.4). */
+export const GRAPH_DEPENDENT_FLAGS: readonly string[] = ["m365_administrado"];
+
+export function isGraphDependentFlag(key: string): boolean {
+  return GRAPH_DEPENDENT_FLAGS.includes(key);
+}
+
+export const LOCK_GRAPH = "Requiere Microsoft Graph conectado";
+export const LOCK_GRAPH_MFA = "Requiere verificación en dos pasos en el portal";
+
+/**
+ * Why a Graph-dependent flag cannot be switched ON with this clientes status, or null when it can (§12.2, 4 rows):
+ * `/status` failing → LOCK_GRAPH; `graphMode` not `real` → LOCK_GRAPH in every environment (the simulated directory
+ * proves the flow but is not the customer's tenant); outside dev/test a portal without MFA → LOCK_GRAPH_MFA; else null.
+ */
+export function graphLock(flag: string, status: GraphLockStatus | null): string | null {
+  if (!isGraphDependentFlag(flag)) return null;
+  if (!status) return LOCK_GRAPH;
+  if (status.graphMode !== "real") return LOCK_GRAPH;
+  if (!DEV_ENVS.includes(status.envName) && !status.portalMfa) return LOCK_GRAPH_MFA;
+  return null;
+}
+
+/** The statuses the report lock reads: reportes, notificaciones and monitoreo `GET /status` (null = failed). */
+export interface ReportLockStatuses {
+  reportes: { envName: string; reportsEnabled: boolean; storageOk: boolean; gotenbergOk: boolean } | null;
+  notificaciones: { whatsappMode: string; emailMode: string } | null;
+  /** monitoreo exposes the RMM mode as `mode` ("real" | "simulated"). */
+  monitoreo: { mode: string } | null;
+}
+
+/** Flags whose control is the monthly report of reportes (§0.4). */
+export const REPORT_FLAGS: readonly string[] = ["reporte_mensual"];
+
+export function isReportFlag(key: string): boolean {
+  return REPORT_FLAGS.includes(key);
+}
+
+export const REPORTES_UNAVAILABLE = "Reportes no disponible";
+export const LOCK_REPORTE = "Requiere WhatsApp, correo y Tactical RMM reales";
+export const LOCK_REPORTE_OFF = "Reportes apagados o sin almacenamiento";
+
+/**
+ * Why a report flag cannot be switched ON, or null when it can (§12.2, §19 M2, 5 rows): any status failing →
+ * REPORTES_UNAVAILABLE; dev/test (reportes `envName`) → null (demo:phase5 proves the day-1 send there); reports off or
+ * storage/Gotenberg down → LOCK_REPORTE_OFF; WhatsApp, e-mail and the RMM (backups and devices of the report) must be
+ * real → LOCK_REPORTE; else null. UI-only, like `billingLock`.
+ */
+export function reportLock(flag: string, s: ReportLockStatuses): string | null {
+  if (!isReportFlag(flag)) return null;
+  if (!s.reportes || !s.notificaciones || !s.monitoreo) return REPORTES_UNAVAILABLE;
+  if (DEV_ENVS.includes(s.reportes.envName)) return null;
+  if (!s.reportes.reportsEnabled || !(s.reportes.storageOk && s.reportes.gotenbergOk)) return LOCK_REPORTE_OFF;
+  const real = s.notificaciones.whatsappMode === "real" && s.notificaciones.emailMode === "real" && s.monitoreo.mode === "real";
+  return real ? null : LOCK_REPORTE;
 }
