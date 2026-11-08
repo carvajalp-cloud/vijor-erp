@@ -1,7 +1,8 @@
 /**
  * Pure lead rules: phone normalisation for Panamá, spam heuristics, channel →
- * need mapping. No I/O. Tested.
+ * need mapping, attribution cleaning. No I/O. Tested.
  */
+import type { Attribution, Touch } from "@vijor/events";
 
 /** Panamá: mobiles are 8 digits starting with 6, landlines 7 digits starting with 2–9 (country code +507). */
 export function normalizePhone(raw: string | undefined): string | undefined {
@@ -61,23 +62,70 @@ export function looksLikeSpam(s: SpamSignals): boolean {
   return false;
 }
 
-export interface Attribution {
-  source?: string;
-  medium?: string;
-  campaign?: string;
-  content?: string;
-  term?: string;
-  referrer?: string;
-  landingPath?: string;
+/**
+ * Attribution as the event contract carries it (`ventas.lead.creado.attribution`, @vijor/events §3.1): flat fields =
+ * last non-direct touch (Phase 1 meaning), Phase 6 adds `clickIdKind`, `at` and `firstTouch` (D28, D29).
+ */
+export type { Attribution, Touch } from "@vijor/events";
+
+const TEXT_KEYS = ["source", "medium", "campaign", "content", "term", "referrer", "landingPath"] as const;
+const CLICK_ID_KINDS = ["gclid", "fbclid", "msclkid"] as const;
+type ClickIdKind = (typeof CLICK_ID_KINDS)[number];
+/** Existing Phase-1 bound: every text value is cut at 200 characters. */
+const MAX_TEXT = 200;
+const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
+
+/**
+ * Referrer minimisation (D28): keep `origin + pathname` only — no query, no fragment, no credentials.
+ * Anything that is not an absolute http(s) URL is dropped.
+ */
+export function sanitizeReferrer(url: string | undefined): string | undefined {
+  if (typeof url !== "string" || !url.trim()) return undefined;
+  let u: URL;
+  try {
+    u = new URL(url.trim());
+  } catch {
+    return undefined;
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return undefined;
+  return `${u.origin}${u.pathname}`;
 }
 
-/** Keeps only what the event contract carries, trimmed and bounded. */
-export function cleanAttribution(a: Partial<Record<keyof Attribution, unknown>> | undefined): Attribution | undefined {
-  if (!a) return undefined;
-  const out: Attribution = {};
-  for (const key of ["source", "medium", "campaign", "content", "term", "referrer", "landingPath"] as const) {
-    const v = a[key];
-    if (typeof v === "string" && v.trim()) out[key] = v.trim().slice(0, 200);
+/** A valid ISO date-time with zone → normalised UTC ISO string; anything else → undefined. */
+function cleanAt(v: unknown): string | undefined {
+  if (typeof v !== "string" || !ISO_DATETIME.test(v.trim())) return undefined;
+  const t = Date.parse(v.trim());
+  return Number.isNaN(t) ? undefined : new Date(t).toISOString();
+}
+
+function cleanTouch(a: Readonly<Record<string, unknown>>): Touch {
+  const out: Touch = {};
+  for (const key of TEXT_KEYS) {
+    const raw = a[key];
+    if (typeof raw !== "string" || !raw.trim()) continue;
+    const v = key === "referrer" ? sanitizeReferrer(raw) : raw.trim();
+    if (v) out[key] = v.slice(0, MAX_TEXT);
+  }
+  const kind = a["clickIdKind"];
+  if (typeof kind === "string" && (CLICK_ID_KINDS as readonly string[]).includes(kind)) out.clickIdKind = kind as ClickIdKind;
+  const at = cleanAt(a["at"]);
+  if (at) out.at = at;
+  return out;
+}
+
+const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Keeps only what the event contract carries, trimmed and bounded (D29): the flat (last-touch) fields, `clickIdKind`
+ * (the three kinds only), `at` (valid ISO only) and `firstTouch` cleaned with the same rules, one level deep
+ * (a `firstTouch` nested inside `firstTouch` is dropped). Unknown keys are dropped; empty → undefined.
+ */
+export function cleanAttribution(a: Readonly<Record<string, unknown>> | undefined): Attribution | undefined {
+  if (!isRecord(a)) return undefined;
+  const out: Attribution = cleanTouch(a);
+  if (isRecord(a["firstTouch"])) {
+    const first = cleanTouch(a["firstTouch"]);
+    if (Object.keys(first).length > 0) out.firstTouch = first;
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }

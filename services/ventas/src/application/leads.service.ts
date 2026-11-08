@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { type AgendaCupos, type EventOf, LeadCreado, type VisitaConfirmada, type VisitaRechazada, VisitaCancelada, VisitaSolicitada } from "@vijor/events";
+import { type AgendaCupos, type Attribution, type EventOf, LeadCreado, type VisitaConfirmada, type VisitaRechazada, VisitaCancelada, VisitaSolicitada } from "@vijor/events";
 import { DB, type Database, LOGGER, type Logger, OutboxWriter, type Tx } from "@vijor/service-kit";
 import { and, asc, desc, eq, gt } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
@@ -49,7 +49,8 @@ export class LeadsService {
   ): Promise<{ id: string }> {
     const id = uuidv7();
     const need = body.need ?? defaultNeed(kind);
-    const attribution = cleanAttribution(body.attribution);
+    // Phase 6 (D29): flat last touch + clickIdKind/at + firstTouch, sanitized; stored as is (jsonb) and carried by lead.creado.
+    const attribution: Attribution | undefined = cleanAttribution(body.attribution);
     const details: Record<string, unknown> = { ip: ctx.ip ?? null, userAgent: ctx.userAgent?.slice(0, 300) ?? null };
     if ("users" in body && body.users !== undefined) details["users"] = body.users;
     if ("zone" in body && body.zone) details["zone"] = body.zone;

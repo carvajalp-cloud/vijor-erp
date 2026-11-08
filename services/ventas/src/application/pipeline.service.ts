@@ -122,7 +122,7 @@ export class PipelineService {
   }
 
   /** `notificaciones.whatsapp.recibido`: a known open lead gets the message on its timeline; an unknown number becomes a lead. */
-  async applyWhatsappInbound(tx: VentasTx, p: EventOf<typeof WhatsappRecibido>["payload"]) {
+  async applyWhatsappInbound(tx: VentasTx, p: EventOf<typeof WhatsappRecibido>["payload"], meta?: { correlationId: string; causationId?: string }) {
     if (p.matchedAccountId) return; // a customer: mesa handles it (Phase 3)
     const phone = normalizePhone(p.from) ?? p.from;
     const existing = p.matchedLeadId
@@ -148,7 +148,14 @@ export class PipelineService {
     });
     await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: id, kind: "creado", data: { channel: "whatsapp", messageId: p.messageId } });
     await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: id, kind: "whatsapp_recibido", data: { messageId: p.messageId, text: p.text ?? null, at: p.receivedAt } });
-    await this.outbox.enqueue(tx, LeadCreado, { leadId: id, source: "whatsapp", channel: "whatsapp", contact: { name: p.profileName ?? phone, phone }, need: "otros", ...(p.text ? { message: p.text } : {}), consent: true });
+    // Phase 6 (D16/M2): the contact initiated it and no person created it — actor system, so mercadeo treats the lead
+    // as initiated by the contact (seguimiento). The causing message's correlation travels on when the consumer passes it.
+    await this.outbox.enqueue(
+      tx,
+      LeadCreado,
+      { leadId: id, source: "whatsapp", channel: "whatsapp", contact: { name: p.profileName ?? phone, phone }, need: "otros", ...(p.text ? { message: p.text } : {}), consent: true },
+      { actor: { kind: "system" }, ...(meta ? { correlationId: meta.correlationId, ...(meta.causationId ? { causationId: meta.causationId } : {}) } : {}) },
+    );
     this.log.info({ leadId: id, from: phone }, "lead created from WhatsApp");
   }
 

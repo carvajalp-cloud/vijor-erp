@@ -1,14 +1,24 @@
 import { z } from "zod";
 
+/** Phase 6 (D28, §5.3): click ids arrive as their kind only, never their value. */
+const clickIdKind = z.enum(["gclid", "fbclid", "msclkid"]);
+const touchFields = {
+  source: z.string().max(200).optional(),
+  medium: z.string().max(200).optional(),
+  campaign: z.string().max(200).optional(),
+  content: z.string().max(200).optional(),
+  term: z.string().max(200).optional(),
+  referrer: z.string().max(500).optional(),
+  landingPath: z.string().max(500).optional(),
+  clickIdKind: clickIdKind.optional(),
+  at: z.string().datetime({ offset: true }).optional(),
+};
+
+/** Flat fields = last non-direct touch (Phase 1); `firstTouch` = first visit (Phase 6). Unknown keys are stripped at both levels. */
 const attribution = z
   .object({
-    source: z.string().max(200).optional(),
-    medium: z.string().max(200).optional(),
-    campaign: z.string().max(200).optional(),
-    content: z.string().max(200).optional(),
-    term: z.string().max(200).optional(),
-    referrer: z.string().max(500).optional(),
-    landingPath: z.string().max(500).optional(),
+    ...touchFields,
+    firstTouch: z.object(touchFields).partial().optional(),
   })
   .partial()
   .optional();
