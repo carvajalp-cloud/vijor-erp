@@ -56,6 +56,12 @@ const DOMAIN_CODES: ReadonlySet<string> = new Set([
   "sin_medio_pago", "factura_sin_saldo", "cobro_en_curso", "monto_invalido", "no_rechazada", "sin_suspension", "pasarela_no_disponible",
   "consentimiento_requerido", "enlace_vencido", "modo_real", "sin_terminos", "retencion_invalida", "sin_aviso", "facturacion_desactivada",
   "fecha_no_aplica", "fecha_requerida", "fecha_invalida", "fecha_pasada", "fecha_posterior_vencimiento", "solo_admin", "motivo_requerido",
+  // Phase 6: contabilidad (§5.1) and mercadeo (§5.2)
+  "codigo_existe", "cuenta_usada", "cuenta_asignada", "cuenta_inactiva", "ya_revertido", "es_reverso", "sin_periodo_abierto", "no_pendiente",
+  "periodo_en_curso", "documentos_pendientes", "datos_en_camino", "ya_cerrado", "ya_abierto", "solo_desarrollo", "periodo_invalido",
+  "rango_invalido", "rol_sin_cuenta", "datos_invalidos", "no_encontrado", "campana_no_editable", "marcador_desconocido", "sin_mensaje",
+  "no_aprobada", "mercadeo_desactivado", "ya_terminada", "evidencia_requerida", "plantilla_requerida", "no_activa", "canal_no_incluido",
+  "asunto_requerido", "mensaje_largo", "direccion_invalida",
 ]);
 
 /**
@@ -67,6 +73,9 @@ const SPANISH_PATHS: ReadonlySet<string> = new Set(["channel", "contract", "sign
 function fail(err: unknown): ActionResult {
   if (err instanceof ApiError) {
     const first = err.errors[0];
+    // Phase 6: contabilidad's `datos_invalidos` keeps the raw (possibly English) Zod text in `errors[0].message`; the
+    // Spanish text for the user is the problem `detail` (ApiError.message)
+    if (first?.code === "datos_invalidos") return { ok: false, message: err.message };
     // a domain code carries the service's Spanish detail; Zod issues are English, so they keep their field path
     // Phase 5: every Microsoft 365 code of clientes (`m365_*`, §5.1) carries a Spanish message too
     if (first?.code && (DOMAIN_CODES.has(first.code) || first.code.startsWith("m365_"))) return { ok: false, message: first.message };
@@ -1189,4 +1198,316 @@ export async function runJobAction(_prev: ActionResult | null, fd: FormData): Pr
 
 function isRedirect(err: unknown): boolean {
   return typeof err === "object" && err !== null && "digest" in err && String((err as { digest?: unknown }).digest).startsWith("NEXT_REDIRECT");
+}
+
+// ── Phase 6: contabilidad (CONTRACT §5.1, §13.3) ─────────────────────────────
+const BAD_REF: ActionResult = { ok: false, message: "Referencia inválida: recarga la página e intenta de nuevo." };
+const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+function revalidateConta(): void {
+  revalidatePath("/contabilidad");
+}
+
+/** "Revertir asiento": mirror entry with a reason; "Volver a contabilizar con las cuentas actuales" = `repost`. */
+export async function reverseEntryAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_REF;
+  try {
+    const r = await api<{ reversal?: { number?: string }; repost?: { number?: string } }>("contabilidad", `/entries/${id}/reverse`, {
+      method: "POST",
+      body: { reason: str(fd, "reason"), repost: checked(fd, "repost") },
+    });
+    revalidateConta();
+    const parts = [r.reversal?.number ? `reverso ${r.reversal.number}` : "reverso registrado", r.repost?.number ? `nuevo asiento ${r.repost.number}` : null].filter(Boolean);
+    return { ok: true, message: `Asiento revertido · ${parts.join(" · ")}` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** "Reintentar" a pending source document now. */
+export async function retrySourceAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_REF;
+  try {
+    const r = await api<{ status: string }>("contabilidad", `/source-documents/${id}/retry`, { method: "POST", body: {} });
+    revalidateConta();
+    return r.status === "contabilizado" ? { ok: true, message: "Documento contabilizado" } : { ok: false, message: "El documento sigue pendiente: revisa el motivo." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** "Descartar con motivo" (B6): the document stays without an entry; the accountant books it outside. */
+export async function dismissSourceAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_REF;
+  try {
+    await api("contabilidad", `/source-documents/${id}/dismiss`, { method: "POST", body: { reason: str(fd, "reason") } });
+    revalidateConta();
+    return { ok: true, message: "Documento descartado" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function closePeriodAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const period = str(fd, "period");
+  if (!PERIOD.test(period)) return BAD_REF;
+  try {
+    await api("contabilidad", `/periods/${period}/close`, { method: "POST", body: {} });
+    revalidateConta();
+    return { ok: true, message: `Período ${periodLabel(period)} cerrado` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** "Reabrir período" (admin only, reason ≥ 10 characters). */
+export async function reopenPeriodAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const period = str(fd, "period");
+  if (!PERIOD.test(period)) return BAD_REF;
+  try {
+    await api("contabilidad", `/periods/${period}/reopen`, { method: "POST", body: { reason: str(fd, "reason") } });
+    revalidateConta();
+    return { ok: true, message: `Período ${periodLabel(period)} reabierto` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** "Nueva cuenta" of the chart. */
+export async function createAccountAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  try {
+    const a = await api<{ code: string }>("contabilidad", "/accounts", { method: "POST", body: { code: str(fd, "code"), name: str(fd, "name"), kind: str(fd, "kind") } });
+    revalidateConta();
+    return { ok: true, message: `Cuenta ${a.code} creada` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Rename an account, or activate/deactivate it (`active` = "true" | "false"). */
+export async function updateAccountAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_REF;
+  const body: Record<string, unknown> = {};
+  const name = str(fd, "name");
+  if (name) body["name"] = name;
+  const active = str(fd, "active");
+  if (active === "true" || active === "false") body["active"] = active === "true";
+  try {
+    await api("contabilidad", `/accounts/${id}`, { method: "PATCH", body });
+    revalidateConta();
+    return { ok: true, message: body["active"] === false ? "Cuenta desactivada" : body["active"] === true ? "Cuenta activada" : "Cuenta actualizada" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** "Conceptos y cuentas": map a concept to an account ("" unmaps); pending documents are retried by the service. */
+export async function setRoleAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const role = str(fd, "role");
+  const accountId = str(fd, "accountId");
+  if (!/^[a-z_]{3,40}$/.test(role) || (accountId !== "" && !isUuid(accountId))) return BAD_REF;
+  try {
+    await api("contabilidad", `/roles/${role}`, { method: "PUT", body: { accountId: accountId || null } });
+    revalidateConta();
+    return { ok: true, message: accountId ? "Cuenta asignada" : "Concepto sin cuenta" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+// ── Phase 6: mercadeo (CONTRACT §5.2, §13.3) ─────────────────────────────────
+function revalidateMerc(id?: string): void {
+  revalidatePath("/mercadeo");
+  if (id) revalidatePath(`/mercadeo/campanas/${id}`);
+}
+
+const many = (fd: FormData, k: string): string[] => fd.getAll(k).filter((v): v is string => typeof v === "string" && v.trim() !== "").map((v) => v.trim());
+const list = (s: string): string[] => s.split(/[,\n]/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+const tri = (s: string): boolean | undefined => (s === "si" ? true : s === "no" ? false : undefined);
+
+/** The `SegmentDef` (§5.2) of the campaign form: only the filled filters reach the strict DTO. */
+function segmentOf(fd: FormData): Record<string, unknown> {
+  const prefix = str(fd, "companyPrefix");
+  if (str(fd, "segmentKind") === "cuentas") {
+    const statuses = many(fd, "statuses");
+    const out: Record<string, unknown> = { kind: "cuentas", statuses: statuses.length ? statuses : ["activo"] };
+    const support = tri(str(fd, "withSupport"));
+    if (support !== undefined) out["withSupport"] = support;
+    const conecta = tri(str(fd, "withConecta"));
+    if (conecta !== undefined) out["withConecta"] = conecta;
+    const plans = list(str(fd, "planCodes"));
+    if (plans.length) out["planCodes"] = plans;
+    if (prefix) out["companyPrefix"] = prefix;
+    return out;
+  }
+  const out: Record<string, unknown> = { kind: "leads" };
+  for (const k of ["stages", "needs", "sources", "firstChannels"]) {
+    const v = many(fd, k);
+    if (v.length) out[k] = v;
+  }
+  const codes = list(str(fd, "campaignCodes"));
+  if (codes.length) out["campaignCodes"] = codes;
+  const from = str(fd, "createdFrom");
+  if (from) out["createdFrom"] = from;
+  const to = str(fd, "createdTo");
+  if (to) out["createdTo"] = to;
+  if (prefix) out["companyPrefix"] = prefix;
+  return out;
+}
+
+/** "Nueva campaña" → `borrador`, then the campaign page (messages, preview, approval). */
+export async function createCampaignAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const channels = many(fd, "channels");
+  if (channels.length === 0) return { ok: false, message: "Elige al menos un canal." };
+  let id: string;
+  try {
+    const r = await api<{ id: string }>("mercadeo", "/campaigns", {
+      method: "POST",
+      body: { code: str(fd, "code").toLowerCase(), name: str(fd, "name"), channels, segment: segmentOf(fd) },
+    });
+    id = r.id;
+  } catch (err) {
+    return fail(err);
+  }
+  revalidateMerc();
+  redirect(`/mercadeo/campanas/${id}`);
+}
+
+/** The message of one channel (WhatsApp or e-mail); the footer with the opt-out is added by mercadeo. */
+export async function saveCampaignMessageAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  const channel = str(fd, "channel");
+  if (!isUuid(id) || (channel !== "whatsapp" && channel !== "email")) return BAD_REF;
+  const body: Record<string, unknown> = { body: str(fd, "body") };
+  if (channel === "email") body["subject"] = str(fd, "subject");
+  const tpl = str(fd, "waTemplateName");
+  if (channel === "whatsapp" && tpl) {
+    body["waTemplateName"] = tpl;
+    body["waTemplateLanguage"] = str(fd, "waTemplateLanguage") || "es";
+  }
+  try {
+    const r = await api<{ warnings?: string[] }>("mercadeo", `/campaigns/${id}/messages/${channel}`, { method: "PUT", body });
+    revalidateMerc(id);
+    const w = r?.warnings ?? [];
+    return { ok: true, message: w.length ? `Mensaje guardado. Revisa antes de aprobar: ${w.join(" ")}` : "Mensaje guardado" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** "Aprobar" (admin): freezes segment and texts; the promise-word warnings are repeated in the answer (D23). */
+export async function approveCampaignAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_REF;
+  try {
+    const r = await api<{ warnings?: string[] }>("mercadeo", `/campaigns/${id}/approve`, { method: "POST", body: {} });
+    revalidateMerc(id);
+    const w = r.warnings ?? [];
+    return { ok: true, message: w.length ? `Campaña aprobada. Revisa antes de enviar: ${w.join(" ")}` : "Campaña aprobada" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** "Programar": `at` is Panamá wall-clock time from a `datetime-local` field. */
+export async function scheduleCampaignAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_REF;
+  const at = panamaInputToIso(str(fd, "at"));
+  if (!at) return { ok: false, message: "Escribe la fecha y la hora del envío." };
+  try {
+    await api("mercadeo", `/campaigns/${id}/schedule`, { method: "POST", body: { at } });
+    revalidateMerc(id);
+    return { ok: true, message: `Campaña programada para el ${dateTime(at)}` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function cancelCampaignAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_REF;
+  try {
+    await api("mercadeo", `/campaigns/${id}/cancel`, { method: "POST", body: {} });
+    revalidateMerc(id);
+    return { ok: true, message: "Campaña cancelada" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** "Activar" / "Desactivar" a sequence (admin). Deactivating stops its active enrolments. */
+export async function setSequenceActiveAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_REF;
+  const active = str(fd, "active") === "true";
+  try {
+    await api("mercadeo", `/sequences/${id}/${active ? "activate" : "deactivate"}`, { method: "POST", body: {} });
+    revalidateMerc();
+    revalidatePath(`/mercadeo/secuencias/${id}`);
+    return { ok: true, message: active ? "Secuencia activada" : "Secuencia desactivada" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Edit one step of a sequence (admin); promise-word warnings are repeated in the answer. */
+export async function saveStepAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  const ordinal = Number(str(fd, "ordinal"));
+  if (!isUuid(id) || !Number.isInteger(ordinal) || ordinal < 1) return BAD_REF;
+  const body: Record<string, unknown> = { delayHours: Number(str(fd, "delayHours")), channel: str(fd, "channel"), body: str(fd, "body") };
+  const subject = str(fd, "subject");
+  if (subject) body["subject"] = subject;
+  const emailBody = str(fd, "emailBody");
+  if (emailBody) body["emailBody"] = emailBody;
+  const tpl = str(fd, "waTemplateName");
+  if (tpl) {
+    body["waTemplateName"] = tpl;
+    body["waTemplateLanguage"] = str(fd, "waTemplateLanguage") || "es";
+  }
+  try {
+    const r = await api<{ warnings?: string[] }>("mercadeo", `/sequences/${id}/steps/${ordinal}`, { method: "PUT", body });
+    revalidatePath(`/mercadeo/secuencias/${id}`);
+    const w = r.warnings ?? [];
+    return { ok: true, message: w.length ? `Paso guardado. ${w.join(" ")}` : "Paso guardado" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** "Detener" (`manual`) or "Respondió por correo" (`respondio`) on an active enrolment. */
+export async function stopEnrollmentAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  const sequenceId = str(fd, "sequenceId");
+  if (!isUuid(id)) return BAD_REF;
+  const reason = str(fd, "reason") === "respondio" ? "respondio" : "manual";
+  try {
+    await api("mercadeo", `/enrollments/${id}/stop`, { method: "POST", body: { reason } });
+    if (isUuid(sequenceId)) revalidatePath(`/mercadeo/secuencias/${sequenceId}`);
+    revalidateMerc();
+    return { ok: true, message: reason === "respondio" ? "Seguimiento detenido: respondió" : "Seguimiento detenido" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** "Registrar autorización" (evidence required, D17) and "Registrar baja" of a contact point. */
+export async function consentAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_REF;
+  const optIn = str(fd, "op") === "opt-in";
+  const evidence = str(fd, "evidence");
+  if (optIn && evidence.length < 10) return { ok: false, message: "Escribe cómo y cuándo la persona aceptó recibir mensajes." };
+  try {
+    await api("mercadeo", `/contact-points/${id}/${optIn ? "opt-in" : "opt-out"}`, { method: "POST", body: evidence ? { evidence } : {} });
+    revalidateMerc();
+    return { ok: true, message: optIn ? "Autorización registrada" : "Baja registrada" };
+  } catch (err) {
+    return fail(err);
+  }
 }

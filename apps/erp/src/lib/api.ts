@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 
 /** Server-side calls to the modules with the user's Keycloak token (ADR-0006). Never used from the browser. */
-export type Service = "catalogo" | "ventas" | "clientes" | "mesa" | "monitoreo" | "notificaciones" | "facturacion" | "reportes";
+export type Service = "catalogo" | "ventas" | "clientes" | "mesa" | "monitoreo" | "notificaciones" | "facturacion" | "reportes" | "contabilidad" | "mercadeo";
 
 const urls: Record<Service, string> = {
   catalogo: process.env["CATALOGO_URL"] ?? "http://localhost:3010",
@@ -13,6 +13,9 @@ const urls: Record<Service, string> = {
   facturacion: process.env["FACTURACION_URL"] ?? "http://localhost:3016",
   // Phase 5 (§12.2): monthly reports and the access log
   reportes: process.env["REPORTES_URL"] ?? "http://localhost:3019",
+  // Phase 6 (§13.3): accounting and marketing
+  contabilidad: process.env["CONTABILIDAD_URL"] ?? "http://localhost:3017",
+  mercadeo: process.env["MERCADEO_URL"] ?? "http://localhost:3018",
 };
 
 /** One entry of a problem+json `errors` list: Zod issues (English) or a domain code with a Spanish message (CONTRACT §4.0). */
@@ -110,5 +113,48 @@ export async function proxyDocument(service: Service, path: string, filename: st
   } catch (err) {
     console.error(`[erp] ${service} ${path}:`, err instanceof Error ? err.message : err);
     return new Response("El documento no está disponible en este momento.", { status: 502, headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
+}
+
+const TEXT = { "content-type": "text/plain; charset=utf-8" } as const;
+
+/** The `filename` of an upstream `content-disposition` (the service decides the `-provisional` suffix, §10), sanitized. */
+function upstreamFilename(header: string | null): string | null {
+  const m = header ? /filename="?([^";]+)"?/i.exec(header) : null;
+  const name = m?.[1]?.trim();
+  return name ? name.replace(/[^A-Za-z0-9._-]/g, "_") : null;
+}
+
+/**
+ * Phase 6 (§13.3, F4): a CSV export (contabilidad `/exports/*.csv`, mercadeo `/attribution.csv`) proxied to the browser
+ * with the user's token, so the browser never talks to a service. The body is streamed byte for byte (BOM, CRLF); the
+ * file name is the service's when it sends one, else `filename`. A refusal keeps the service's Spanish message (400,
+ * 403, 404 and 409 keep their status); anything else is a short Spanish text with 502.
+ */
+export async function proxyCsv(service: Service, path: string, filename: string): Promise<Response> {
+  const session = await auth();
+  try {
+    const res = await fetch(`${urls[service]}/api/v1${path}`, {
+      headers: session?.accessToken ? { authorization: `Bearer ${session.accessToken}` } : {},
+      cache: "no-store",
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!res.ok || !res.body) {
+      const json = (await res.json().catch(() => null)) as { detail?: string; errors?: ApiErrorItem[] } | null;
+      const errs = json?.errors;
+      const first = Array.isArray(errs) ? errs[0] : undefined;
+      // contabilidad's `datos_invalidos` keeps the raw Zod text in errors[0]; its Spanish text is the problem `detail`
+      const message = first?.code === "datos_invalidos" && json?.detail ? json.detail : first?.code ? first.message : res.status === 403 ? "Tu usuario no tiene acceso a esta descarga." : res.status === 401 ? "Tu sesión venció. Sal y vuelve a entrar." : "El archivo no está disponible en este momento.";
+      const status = [400, 401, 403, 404, 409].includes(res.status) ? res.status : 502;
+      return new Response(message, { status, headers: TEXT });
+    }
+    const name = upstreamFilename(res.headers.get("content-disposition")) ?? filename.replace(/[^A-Za-z0-9._-]/g, "_");
+    return new Response(res.body, {
+      status: 200,
+      headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store" },
+    });
+  } catch (err) {
+    console.error(`[erp] ${service} ${path}:`, err instanceof Error ? err.message : err);
+    return new Response("El archivo no está disponible en este momento.", { status: 502, headers: TEXT });
   }
 }

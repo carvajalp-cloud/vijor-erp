@@ -7,15 +7,17 @@ import { auth, signOut } from "@/auth";
 /** Every ERP page reads the session and live service data: never pre-render at build time. */
 export const dynamic = "force-dynamic";
 
-/** `roles`: shown only to those roles (Phase 4 §10.1: Facturación for admin, contador and coordinador). */
+/** `roles`: shown only to those roles (Phase 4 §10.1: Facturación for admin, contador and coordinador; Phase 6 §13.3: Contabilidad, Mercadeo). */
 const nav: { href: string; label: string; roles?: readonly string[] }[] = [
   { href: "/", label: "Inicio" },
   { href: "/leads", label: "Leads" },
   { href: "/cotizaciones", label: "Cotizaciones" },
+  { href: "/mercadeo", label: "Mercadeo", roles: ["admin", "ventas"] },
   { href: "/contratos", label: "Contratos" },
   { href: "/clientes", label: "Clientes" },
   { href: "/tickets", label: "Mesa de ayuda" },
   { href: "/facturacion", label: "Facturación", roles: ["admin", "contador", "coordinador"] },
+  { href: "/contabilidad", label: "Contabilidad", roles: ["admin", "contador"] },
   { href: "/agenda", label: "Agenda" },
   { href: "/monitoreo", label: "Monitoreo" },
   { href: "/inventario", label: "Inventario" },

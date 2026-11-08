@@ -2,6 +2,7 @@ import { buttonClasses } from "@vijor/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { LeadAttributionPanel } from "@/components/lead-attribution";
 import { LeadPanel } from "@/components/lead-panel";
 import { QuoteForm } from "@/components/quote-form";
 import { PageHeader, Pill } from "@/components/ui";
@@ -91,6 +92,8 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
 
         <aside className="space-y-6">
           <LeadPanel id={lead.id} stage={lead.stage} ownerId={lead.ownerId} open={open} />
+          {/* Phase 6 (§13.3): origin and funnel from mercadeo; hidden when mercadeo is down */}
+          <LeadAttributionPanel leadId={lead.id} />
           <div className="rounded-xl border border-line bg-white p-5">
             <h2 className="font-bold">Línea de tiempo</h2>
             <ol className="mt-3 space-y-3 text-sm">

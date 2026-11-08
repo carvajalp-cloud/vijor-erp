@@ -824,3 +824,297 @@ export const M365_ERROR: Readonly<Record<string, string>> = {
   m365_error: "Microsoft no aceptó el cambio.",
   m365_en_proceso: "Estamos aplicando el cambio. Revisa la lista en unos segundos.",
 };
+
+// ── Phase 6: contabilidad (CONTRACT §5.1, port 3017) ─────────────────────────
+export type AccountKind = "activo" | "pasivo" | "patrimonio" | "ingreso" | "gasto";
+export interface ContabilidadStatus {
+  envName: string;
+  chartAccounts: number;
+  unmappedRoles: string[];
+  pendingDocuments: number;
+  openPeriods: string[];
+  lastClosedPeriod?: string | undefined;
+  lag: { facturacion: number | null; clientes: number | null };
+  oldestSourceAt?: Iso | undefined;
+  itbmsRate: string;
+}
+export interface ChartAccount {
+  id: string;
+  code: string;
+  name: string;
+  kind: AccountKind;
+  normalSide: string;
+  active: boolean;
+  seeded?: boolean | undefined;
+  roles: string[];
+  used: boolean;
+}
+export interface RoleMapping {
+  role: string;
+  label: string;
+  accountId: string | null;
+  accountCode?: string | undefined;
+  accountName?: string | undefined;
+}
+export interface JournalEntryItem {
+  id: string;
+  number: string;
+  entryDate: string;
+  period: string;
+  kind: "automatico" | "reverso";
+  memo: string;
+  late: boolean;
+  simulated: boolean;
+  totalDebit: string;
+  totalCredit: string;
+  documentNumber?: string | undefined;
+  businessKey?: string | undefined;
+  reversedBy?: string | undefined;
+  reverses?: string | undefined;
+  reason?: string | undefined;
+}
+export interface JournalEntryPage {
+  items: JournalEntryItem[];
+  next?: string | undefined;
+}
+export interface JournalLine {
+  lineNo: number;
+  accountCode: string;
+  accountName: string;
+  role: string;
+  debit: string;
+  credit: string;
+  thirdPartyName?: string | undefined;
+  thirdPartyRuc?: string | undefined;
+  thirdPartyDv?: string | undefined;
+  description: string;
+}
+export interface JournalEntryDetail extends JournalEntryItem {
+  documentDate?: string | undefined;
+  lines: JournalLine[];
+  sourceDocument?: { id: string; kind: string; businessKey: string; documentNumber: string; fiscalNumber?: string | undefined; cufe?: string | undefined } | undefined;
+}
+export interface SourceDocumentView {
+  id: string;
+  businessKey: string;
+  kind: "factura" | "pago" | "nota_credito" | "reembolso";
+  documentNumber: string;
+  fiscalNumber?: string | null | undefined;
+  documentDate: string;
+  period: string;
+  customerName?: string | null | undefined;
+  simulated: boolean;
+  status: "pendiente" | "contabilizado" | "ignorado";
+  errorCode: string | null;
+  detail: string | null;
+  missingRoles: string[];
+  attempts?: number | undefined;
+  entryId?: string | null | undefined;
+  dismissedBy?: string | undefined;
+  dismissedAt?: Iso | undefined;
+  dismissReason?: string | undefined;
+}
+export interface PeriodView {
+  period: string;
+  status: "abierto" | "cerrado";
+  closedAt?: Iso | undefined;
+  closedBy?: string | undefined;
+  /** How many times the month was closed (> 1 after a reopen and a new close). */
+  closeCount?: number | undefined;
+  reopenedAt?: Iso | undefined;
+  reopenReason?: string | undefined;
+  entries: number;
+  pendingDocuments: number;
+}
+export interface ReceivablesReport {
+  at: string;
+  provisional: boolean;
+  rows: { accountId: string; company: string; ruc: string | null; dv: string | null; balance: string }[];
+  total: string;
+}
+export interface ExportLogRow {
+  id: string;
+  kind: string;
+  fileName: string;
+  provisional: boolean;
+  rows: number;
+  sha256: string;
+  createdBy: string;
+  createdAt: Iso;
+  changedSinceLast: boolean;
+}
+
+// ── Phase 6: mercadeo (CONTRACT §5.2, port 3018) ─────────────────────────────
+export type MessageChannel = "whatsapp" | "email";
+export interface MercadeoStatus {
+  envName: string;
+  marketingEnabled: boolean;
+  waTemplatesRequired: boolean;
+  eventsSince?: Iso | undefined;
+  sendWindow: string;
+  activeSequences: number;
+  campaignsRunning: number;
+}
+export type SegmentDef =
+  | {
+      kind: "leads";
+      stages?: string[] | undefined;
+      needs?: string[] | undefined;
+      sources?: string[] | undefined;
+      createdFrom?: string | undefined;
+      createdTo?: string | undefined;
+      firstChannels?: string[] | undefined;
+      campaignCodes?: string[] | undefined;
+      companyPrefix?: string | undefined;
+    }
+  | {
+      kind: "cuentas";
+      statuses?: string[] | undefined;
+      withSupport?: boolean | undefined;
+      withConecta?: boolean | undefined;
+      planCodes?: string[] | undefined;
+      companyPrefix?: string | undefined;
+    };
+export type CampaignStatus = "borrador" | "aprobada" | "programada" | "enviando" | "terminada" | "cancelada";
+export interface CampaignView {
+  id: string;
+  code: string;
+  name: string;
+  status: CampaignStatus;
+  channels: MessageChannel[];
+  segment: SegmentDef;
+  scheduledAt: Iso | null;
+  approvedBy: string | null;
+  approvedAt: Iso | null;
+  startedAt: Iso | null;
+  finishedAt: Iso | null;
+  createdAt: Iso;
+}
+export interface CampaignMessage {
+  channel: MessageChannel;
+  subject?: string | undefined;
+  body: string;
+  waTemplateName?: string | undefined;
+  waTemplateLanguage?: string | undefined;
+}
+export interface CampaignDetail extends CampaignView {
+  messages: CampaignMessage[];
+  counts: { recipients: number; sends: Record<string, number>; skipped: Record<string, number>; exclusions: Record<string, number> };
+  warnings?: string[] | undefined;
+}
+export interface CampaignPreview {
+  at: Iso;
+  audience: { whatsapp: number; email: number };
+  excluded: Record<string, number>;
+  sample: { whatsapp?: { body: string } | undefined; email?: { subject?: string | undefined; body: string } | undefined };
+  warnings: string[];
+}
+export interface CampaignRecipient {
+  contactPointId: string;
+  channel: MessageChannel;
+  address: string;
+  name?: string | undefined;
+  company?: string | undefined;
+  eligible: boolean;
+  exclusion?: string | undefined;
+  status?: string | undefined;
+  skipReason?: string | undefined;
+  error?: string | undefined;
+  sentAt?: Iso | undefined;
+}
+export interface SequenceStep {
+  ordinal: number;
+  delayHours: number;
+  channel: "whatsapp" | "email" | "preferido";
+  subject?: string | undefined;
+  body: string;
+  emailBody?: string | undefined;
+  waTemplateName?: string | undefined;
+  waTemplateLanguage?: string | undefined;
+}
+export interface SequenceView {
+  id: string;
+  code: string;
+  name: string;
+  trigger: "lead_nuevo" | "cotizacion_enviada";
+  active: boolean;
+  maxDays: number;
+  steps: SequenceStep[];
+  counts: { activa: number; completada: number; detenida: number };
+  warnings?: string[] | undefined;
+}
+export interface EnrollmentView {
+  id: string;
+  leadId: string;
+  quoteId?: string | undefined;
+  status: "activa" | "completada" | "detenida";
+  stopReason?: string | undefined;
+  currentStep: number;
+  nextAt: Iso | null;
+  enrolledAt: Iso;
+  endsAt: Iso;
+  name?: string | undefined;
+  company?: string | undefined;
+}
+export interface ConsentEventView {
+  status: "aceptado" | "baja";
+  source: string;
+  evidence?: string | undefined;
+  actorName?: string | undefined;
+  at: Iso;
+}
+export interface ContactPointView {
+  id: string;
+  channel: MessageChannel;
+  address: string;
+  status: "sin_respuesta" | "aceptado" | "baja";
+  leadId?: string | undefined;
+  accountId?: string | undefined;
+  name?: string | undefined;
+  company?: string | undefined;
+  history: ConsentEventView[];
+}
+export interface AttributionRow {
+  key: string;
+  label: string;
+  leads: number;
+  visits: number;
+  quotes: number;
+  contracts: number;
+  signedMonthly: string;
+  invoicedNet: string;
+  collected: string;
+}
+export interface AttributionReportView {
+  model: "primer" | "ultimo";
+  by: "canal" | "fuente" | "campana";
+  from: string;
+  to: string;
+  rows: AttributionRow[];
+  totals: Omit<AttributionRow, "key" | "label">;
+}
+export interface TouchView {
+  source?: string | undefined;
+  medium?: string | undefined;
+  campaign?: string | undefined;
+  content?: string | undefined;
+  term?: string | undefined;
+  referrer?: string | undefined;
+  landingPath?: string | undefined;
+  clickIdKind?: string | undefined;
+  at?: Iso | undefined;
+  channel: string;
+  channelLabel: string;
+}
+export interface LeadAttribution {
+  leadId: string;
+  first?: TouchView | undefined;
+  last?: TouchView | undefined;
+  firstChannel: string;
+  firstChannelLabel?: string | undefined;
+  lastChannel: string;
+  lastChannelLabel?: string | undefined;
+  firstCampaign?: string | undefined;
+  lastCampaign?: string | undefined;
+  funnel: { visitRequested: boolean; quoteSent: boolean; contractSigned: boolean; signedMonthly?: string | undefined; invoicedNet: string; collected: string };
+}
