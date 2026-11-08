@@ -64,3 +64,8 @@ is `Caddyfile.live-20261108-staging`; the Phase-7 gate's "live Caddyfile = repo 
   and wait for health (script pattern `/tmp/run-webstaging-3.sh`; ≈ 7 min, public site and ERP stay up).
 - DNS: `id` created by the owner at ≈ 18:10 Panamá, certificate obtained on the first Caddy reload; `api` still absent
   at 18:30 (webhooks only, every adapter simulated — not blocking).
+- **18:45 Panamá — ERP home and sidebar by module** (owner QA feedback: "no lo veo por módulos"). `apps/erp` now has
+  `lib/modules.ts` (modules, pages, role gates), a grouped `ModuleNav` and a home with one card per module; image
+  `vijor/erp:p7` rebuilt with the pause pattern and deployed with `deploy.sh staging p7 --only erp` (healthy, 8 s).
+  Typecheck and lint green on the host; the Playwright erp suite could not run (dev stack stopped) — the selectors it
+  uses (`aside nav` links "Contabilidad"/"Mercadeo", heading "Pipeline", `helpdesk-stats`) were kept on purpose.
