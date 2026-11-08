@@ -38,12 +38,9 @@ erp.vijor.test {
 }
 
 portal.vijor.test {
+	# ADR-0013 (supersedes ADR-0006 for this host): the portal is a BFF; its own route handlers are the only API the
+	# browser sees, so no service route is proxied here (a /api/<module>/… route would shadow a portal handler).
 	encode zstd gzip
-	import api_route clientes clientes:3000
-	import api_route mesa mesa:3000
-	import api_route facturacion facturacion:3000
-	import api_route reportes reportes:3000
-	import api_route notificaciones notificaciones:3000
 	reverse_proxy host.docker.internal:3102
 }
 
