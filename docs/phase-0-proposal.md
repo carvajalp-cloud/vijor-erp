@@ -219,4 +219,20 @@ route (ADR-0013 supersedes ADR-0006 there). `reporte_mensual` goes ON in dev onl
 `m365_administrado`, `confidencialidad_bitacora` and `mfa_cuentas` stay OFF. Portal two-step verification is planned
 for Phase 7. Owner decisions O1–O10, lawyer items L1–L3 and the flags are listed in the Phase-5 plan.
 
+### Phase 7 delivered (production prepared, not deployed, 2026-11-08; ADR-0015, `docs/phase-7-plan.md`)
+
+Checklist note, not an amendment. Because the hosting decision of §7 is still open, Phase 7 prepares production and
+proves it on the development server without deploying anything: no change to the host Caddy that serves the holding
+page and the redirects, no DNS change, no Azure resource, no new server; `vijornetworks.com` keeps being served by the
+current engine and `lajavrac.com` keeps its 301 until the owner runs the cutover runbook. Delivered: 17 production
+images (generated service/app Dockerfiles, edge, Keycloak, ops), compose for staging and production in the two hosting
+layouts of §7 (own host recommended; behind today's host as fallback), a consumer-first deploy script with automatic
+rollback, the edge configuration as files, encrypted backups with a monthly automatic restore test (local or Azure
+Blob), metrics, 25 alerts by WhatsApp and e-mail, dashboards and uptime checks, portal two-step verification behind
+`PORTAL_MFA_ENFORCED` (off until the owner switches it), the production Keycloak realm, eleven runbooks, the secret
+inventory and the go-live checklist. Deviations from this proposal: ADR-0015 supersedes ADR-0006 for the app hosts (no
+service route on any public host; only webhooks on `api.`); `mfa_cuentas` stays without control (its copy promises MFA
+on the customer's Microsoft 365 accounts, whose Graph report is not built; portal MFA is its prerequisite only). No
+event, migration or flag was added or switched.
+
 Rough effort (one engineer, your approvals in between): Phase 0 ≈ 1 week · Phase 1 ≈ 2–3 weeks · Phase 2 ≈ 3–4 weeks · Phase 3 ≈ 4–5 weeks · Phase 4 ≈ 3–4 weeks · Phase 5 ≈ 2–3 weeks · Phase 6 ≈ 2–3 weeks · Phase 7 ≈ 1–2 weeks. This is a multi-month programme; the first visible result is the public site at the end of Phase 1.

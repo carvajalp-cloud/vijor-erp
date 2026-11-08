@@ -2,6 +2,8 @@
 
 The diagrams are the Phase-0 proposal; the "Phase N refinements" paragraphs under a module record what was actually built (the authority is each service's `src/infrastructure/db/schema.ts` and its generated migrations in `services/<svc>/drizzle/`).
 
+Phase 7 (production preparation, 2026-11-08; ADR-0015): **no schema change and no migration in any service**; notificaciones' two operation-alert templates are seed rows, and `tools/ops` has no database (backups are `pg_dump -Fc` per database, restored into temporary `drill_*` databases by the drill).
+
 One Postgres 16 instance, **one database and one role per module** (`vijor_catalogo` / role `catalogo`, …); a role can only connect to its own database. No module ever reads another module's tables — what it needs from others arrives as events and is stored locally as a *read model* (marked `RM` below).
 
 Columns every business table has (omitted from the diagrams): `tenant_id text not null default 'vijor'`, `created_at`, `updated_at` (timestamptz), and on mutable records `created_by`, `updated_by` (Keycloak subject or `system`). Every database also has:
