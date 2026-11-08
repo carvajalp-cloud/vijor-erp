@@ -20,7 +20,11 @@
     "subtitle": "Tus tickets, facturas, equipos y reportes en un solo lugar.",
     "error": "No pudimos iniciar tu sesión. Inténtalo de nuevo.",
     "expired": "Tu sesión venció. Entra de nuevo.",
-    "hint": "¿No tienes usuario? Escríbenos por WhatsApp y te ayudamos."
+    "hint": "¿No tienes usuario? Escríbenos por WhatsApp y te ayudamos.",
+    "mfaAviso": "Por tu seguridad, tu cuenta usa verificación en dos pasos. Después de tu contraseña te pediremos un código de 6 dígitos de tu app de autenticación (por ejemplo, Google Authenticator o Microsoft Authenticator).",
+    "mfaPrimeraVez": "Si es tu primera vez, te mostraremos un código QR para configurarla en menos de un minuto.",
+    "mfaAyuda": "¿Cambiaste de teléfono o ya no tienes la app? Escríbenos por WhatsApp y te ayudamos a configurarla de nuevo.",
+    "mfaRequerida": "Para continuar, entra de nuevo con tu código de verificación."
   },
   "noAccess": {
     "title": "Sin acceso al portal",

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { auth, signOut } from "@/auth";
 import { load } from "@/lib/api";
+import { requireMfa } from "@/lib/auth-guards";
 import { isPortalCustomer } from "@/lib/route-decision";
 import { meSchema } from "@/lib/schemas";
 import { type MessageKey, t } from "@/lib/t";
@@ -25,6 +26,8 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const session = await auth();
   if (!session?.accessToken || session.error) redirect("/login");
   if (!isPortalCustomer(session)) redirect("/sin-acceso");
+  // Phase 7 (§13.3): defence in depth when the middleware's environment differs (PORTAL_MFA_ENFORCED, read at run time)
+  if (!requireMfa(session)) redirect("/login?mfa=1");
   const me = await load("clientes", "/portal/me", meSchema);
   // "Microsoft 365" appears only when the account's tenant is linked (§12.1)
   const items = NAV.filter((n) => !n.m365 || (me.ok && me.data.m365.linked));

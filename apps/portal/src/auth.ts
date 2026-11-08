@@ -2,7 +2,8 @@ import NextAuth, { type DefaultSession, type NextAuthConfig } from "next-auth";
 import type { JWT } from "next-auth/jwt";
 import Keycloak from "next-auth/providers/keycloak";
 
-import { accountIdOf, decodeClaims, rolesOf } from "@/lib/dev-identity";
+import { accountIdOf, acrOf, decodeClaims, devAcr, rolesOf } from "@/lib/dev-identity";
+import { PORTAL_MFA_ACR, mfaEnforced } from "@/lib/route-decision";
 
 declare module "next-auth" {
   interface Session {
@@ -15,6 +16,8 @@ declare module "next-auth" {
     sub?: string | undefined;
     /** Set when the Keycloak refresh failed: pages go to /login, route handlers answer 401. */
     error?: "RefreshFailed" | undefined;
+    /** Phase 7: `acr` of the access token ("pwd" | "mfa"); server code only (dropped from `GET /api/auth/session`). */
+    acr?: string | undefined;
     user: DefaultSession["user"];
   }
 }
@@ -26,6 +29,8 @@ declare module "next-auth/jwt" {
     roles?: string[] | undefined;
     accountId?: string | null | undefined;
     error?: "RefreshFailed" | undefined;
+    /** Phase 7: `acr` claim of the access token, kept at sign-in and after every refresh. */
+    acr?: string | undefined;
   }
 }
 
@@ -63,7 +68,8 @@ function devHeaderOf(claims: Record<string, unknown>, accountId: string): string
   if (process.env["PORTAL_DEV_IDENTITY"] !== "true" || typeof claims["sub"] !== "string") return null;
   const name = typeof claims["name"] === "string" ? claims["name"].slice(0, 120) : undefined;
   const email = typeof claims["email"] === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(claims["email"]) ? claims["email"] : undefined;
-  const json = JSON.stringify({ sub: claims["sub"].slice(0, 120), ...(name ? { name } : {}), ...(email ? { email } : {}), roles: ["cliente"], accountId, clientId: "portal" });
+  const acr = devAcr(claims["acr"]);
+  const json = JSON.stringify({ sub: claims["sub"].slice(0, 120), ...(name ? { name } : {}), ...(email ? { email } : {}), roles: ["cliente"], accountId, clientId: "portal", ...(acr ? { acr } : {}) });
   const bytes = new TextEncoder().encode(json);
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);
@@ -91,9 +97,19 @@ async function recordSignIn(accessToken: string | undefined): Promise<void> {
 }
 
 /**
+ * Phase 7 (D25, F6): the authorization parameters of the Keycloak request. With `PORTAL_MFA_ENFORCED=true` (read
+ * from `process.env` when the server starts, never at build time) the portal asks for `acr_values=mfa`, so Keycloak's
+ * flow `portal browser` adds the OTP step (level 2); otherwise the request is the Phase-6 one (password only, client
+ * `default.acr.values` = pwd). The login page passes `acr_values` again on every `signIn`, read at that moment.
+ */
+export function authorizationParams(env: Readonly<Record<string, string | undefined>> = process.env): Record<string, string> {
+  return { scope: "openid profile email", ...(mfaEnforced(env) ? { acr_values: PORTAL_MFA_ACR } : {}) };
+}
+
+/**
  * Keycloak SSO (ADR-0005): public client `portal`, PKCE, scope `openid profile email` (the `vijor-account` default
- * scope adds `accountId` and `roles`). The access token stays on the server; Auth.js's own `GET /api/auth/session`
- * answers without it (src/app/api/auth/[...nextauth]/route.ts).
+ * scope adds `accountId` and `roles`; the `acr` scope adds `acr`). The access token and its `acr` stay on the server;
+ * Auth.js's own `GET /api/auth/session` answers without them (src/app/api/auth/[...nextauth]/route.ts).
  */
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
@@ -115,7 +131,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       issuer,
       client: { token_endpoint_auth_method: "none" },
       checks: ["pkce", "state"],
-      authorization: { params: { scope: "openid profile email" } },
+      authorization: { params: authorizationParams() },
       profile(profile: { sub: string; name?: string; preferred_username?: string; email?: string }) {
         return { id: profile.sub, name: profile.name ?? profile.preferred_username ?? profile.email ?? profile.sub, email: profile.email ?? null };
       },
@@ -135,6 +151,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.expiresAt = account.expires_at;
         token.roles = rolesOf(claims);
         token.accountId = accountIdOf(claims);
+        token.acr = acrOf(claims);
         return token;
       }
       if (token.expiresAt && Date.now() / 1000 < token.expiresAt - 30) return token;
@@ -146,6 +163,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       session.accountId = token.accountId ?? null;
       session.sub = token.sub;
       session.error = token.error;
+      session.acr = token.acr;
       return session;
     },
   },
@@ -170,6 +188,7 @@ async function refresh(token: JWT): Promise<JWT> {
       expiresAt: Math.floor(Date.now() / 1000) + json.expires_in,
       roles: rolesOf(claims),
       accountId: accountIdOf(claims),
+      acr: acrOf(claims),
       error: undefined,
     };
   } catch {

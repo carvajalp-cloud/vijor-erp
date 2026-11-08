@@ -20,6 +20,26 @@ access log ("Bitácora de accesos") and the monthly reports. Next.js 15 (App Rou
   only its button `/r/<id>/pdf?token=` downloads (reportes records it as the `sistema` download). A wrong or expired
   token → "Este enlace no es válido o ya venció." (§19 M5).
 
+## Portal MFA (Phase 7, CONTRACT D25, F6, §13.3, §16)
+`PORTAL_MFA_ENFORCED` (default `false`; the same variable every service reads in the kit's `portalAccountOf`) is read
+from `process.env` at run time (`mfaEnforced()` in `src/lib/route-decision.ts`), never inlined at build time, so the
+same image serves both values.
+- **Off (default, dev):** nothing changes — no `acr_values`, no check, password only (Keycloak's portal client has
+  `default.acr.values` = `pwd`); the login page renders exactly as in Phase 6.
+- **On:** every sign-in asks Keycloak for `acr_values=mfa` (`authorizationParams()` in `src/auth.ts` and the login
+  page's `signIn`), so the flow `portal browser` adds the OTP step (level 2; the first time Keycloak shows the QR code
+  and the manual key). The `jwt` callback keeps the access token's `acr` at sign-in and after every refresh;
+  `session.acr` is server-only (dropped from `GET /api/auth/session` like the token) and travels in the dev identity
+  header. The middleware (`routeDecision(…, { mfaEnforced })`) sends a customer session whose `acr` is not `mfa` to
+  `/login?mfa=1&callbackUrl=…` (pages) or answers 401 `{ code: "mfa_requerido", message, status, detail, errors }`
+  (`mfaRequired()` in `src/lib/problem.ts`; `/api/*`); login and access checks come first. The `(portal)` layout
+  repeats the check with `requireMfa(session)` (defence in depth). The login page shows `login.mfaAviso`,
+  `login.mfaPrimeraVez`, `login.mfaAyuda` and, with `?mfa=1`, `login.mfaRequerida`; a signed-in customer without
+  `acr=mfa` stays on it and steps up (Keycloak keeps the password session and asks only for the code).
+- Switching it on in an environment: set `PORTAL_MFA_ENFORCED=true` on the portal **and** every service (the services
+  then refuse portal tokens without `acr=mfa` with 403 `mfa_requerido`), restart them; smoke: `/login` shows the MFA
+  notice. The owner switches it in production (go-live checklist); it stays `false` in dev.
+
 ## Pages and route handlers
 | Page | Reads |
 |---|---|
@@ -69,7 +89,7 @@ limiter per process (restarts reset it). mercadeo itself has no IP limit (every 
 ## Environment (`.env.example`)
 `AUTH_SECRET`, `AUTH_URL=http://localhost:3102`, `AUTH_TRUST_HOST=true`, `AUTH_KEYCLOAK_ISSUER`, `AUTH_KEYCLOAK_ID=portal`,
 `CLIENTES_URL`, `MESA_URL`, `MONITOREO_URL`, `FACTURACION_URL`, `REPORTES_URL`, `MERCADEO_URL` (Phase 6, default
-`http://localhost:3018`), `PORTAL_DEV_IDENTITY`. `ENV_NAME` (optional, read at run time): any value other than `prod`
+`http://localhost:3018`), `PORTAL_DEV_IDENTITY`, `PORTAL_MFA_ENFORCED` (Phase 7, default `false`, read at run time). `ENV_NAME` (optional, read at run time): any value other than `prod`
 shows the internal "Texto pendiente de revisión de abogado." marker on `/preferencias/<token>`.
 
 **Dev identity rule (D5).** The dev services run with `AUTH_DISABLED=true` and ignore bearer tokens. With
@@ -92,8 +112,9 @@ cd apps/portal && corepack pnpm exec next start -p 3102            # never `next
 ```
 
 ## Tests
-- Unit (`corepack pnpm --filter @vijor/portal test`): `auth-guards` (safe callback, session without tokens, middleware
-  `routeDecision`, dev identity header), `bitacora` (every resource, source and app), `format` (Panamá dates, money in
+- Unit (`corepack pnpm --filter @vijor/portal test`): `auth-guards` (safe callback, session without tokens or `acr`,
+  middleware `routeDecision`, dev identity header with `acr`, `requireMfa`), `route-decision` (Phase 7 T-RD-M1…8,
+  `mfaEnforced`), `bitacora` (every resource, source and app), `format` (Panamá dates, money in
   cents, alias rule, messages, equipment merge), `schemas` (service answers and browser bodies), `failed-lookups`
   (throttle window, per-IP, memory bound, client IP, mercadeo client mapping); `auth-guards` also proves the matcher
   leaves `/preferencias/*` and `/api/preferencias/*` public.
@@ -104,3 +125,11 @@ cd apps/portal && corepack pnpm exec next start -p 3102            # never `next
   then create accounts A (with a simulated Microsoft 365) and B through clientes `/dev/fixtures/portal` (password
   `E2E_PASSWORD`, default `vijor-dev-2026`), A's invoice (facturacion `/dev/fixtures/billing {accountId}`), a staff ticket
   of B, and both previous-month reports (`/dev/reports/run` at day 1 08:00 PA). Idempotent: reruns reuse them.
+- MFA e2e (Phase 7, `e2e/mfa.spec.ts`, 2 tests, skipped unless `E2E_PORTAL_MFA=1`; run by `pnpm e2e:portal-mfa` /
+  `run-e2e.sh portal-mfa` against a portal restarted with `PORTAL_MFA_ENFORCED=true`, then restarted with `false`):
+  the caller creates a portal customer without OTP (clientes `/dev/fixtures/portal`, company `TEST E2E Portal MFA
+  <stamp>`, e-mail `mfa-wp7-<stamp>@vijor.test`) and passes `E2E_MFA_USER` / `E2E_MFA_PASSWORD`; it deletes the
+  Keycloak user afterwards. Test 1 signs in, reads the OTP setup key (`#kc-totp-secret-key`), sends a code
+  (`e2e/totp.ts`, RFC 6238) and reaches the portal; test 2 (fresh context) sends a wrong code (refused) and then the
+  right one. Keycloak refuses a code reused in the same 30-s period, so the spec waits for the next period before every
+  correct code (test timeout 150 s). The default `run-e2e.sh portal` run counts 18 passed + 2 skipped.

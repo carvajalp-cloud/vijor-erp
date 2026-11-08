@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { safeCallbackUrl, withoutTokens } from "./auth-guards";
-import { accountIdOf, decodeClaims, devIdentityEnabled, encodeDevUser, rolesOf } from "./dev-identity";
+import { requireMfa, safeCallbackUrl, withoutTokens } from "./auth-guards";
+import { accountIdOf, acrOf, decodeClaims, devAcr, devIdentityEnabled, encodeDevUser, rolesOf } from "./dev-identity";
 import { isPortalCustomer, routeDecision } from "./route-decision";
 
 const ACCOUNT = "0193f0c2-7a10-7c3e-9b61-3f2a5d8e9c01";
@@ -42,6 +42,13 @@ describe("withoutTokens (GET /api/auth/session never carries a Keycloak token)",
     expect(JSON.parse(text)).toEqual({ user: session.user, expires: session.expires, roles: ["cliente"], accountId: ACCOUNT });
     expect(out.headers.get("content-length")).toBeNull();
     expect(out.headers.getSetCookie()).toEqual(["portal.session-token=abc; Path=/; HttpOnly"]);
+  });
+
+  it("drops the acr too (Phase 7: server-only, like the token)", async () => {
+    const out = await withoutTokens(answer({ ...session, acr: "mfa" }));
+    expect(JSON.parse(await out.text())).toEqual({ user: session.user, expires: session.expires, roles: ["cliente"], accountId: ACCOUNT });
+    const onlyAcr = await withoutTokens(answer({ user: session.user, acr: "pwd" }));
+    expect(JSON.parse(await onlyAcr.text())).toEqual({ user: session.user });
   });
 
   it("returns an answer without a token untouched", async () => {
@@ -112,6 +119,16 @@ describe("dev identity header (D5)", () => {
     expect(encodeDevUser({ sub: "kc", accountId: "not-a-uuid" })).toBeNull();
   });
 
+  it("carries the session's acr when present (Phase 7), never an empty or oversized one", () => {
+    expect(decode(encodeDevUser({ sub: "kc-1", accountId: ACCOUNT, acr: "mfa" }) ?? "")).toEqual({ sub: "kc-1", roles: ["cliente"], accountId: ACCOUNT, clientId: "portal", acr: "mfa" });
+    for (const acr of [undefined, null, "", "x".repeat(17)]) {
+      expect(decode(encodeDevUser({ sub: "kc-1", accountId: ACCOUNT, acr }) ?? "")).toEqual({ sub: "kc-1", roles: ["cliente"], accountId: ACCOUNT, clientId: "portal" });
+    }
+    expect(devAcr("pwd")).toBe("pwd");
+    expect(devAcr("x".repeat(16))).toBe("x".repeat(16));
+    expect(devAcr(2)).toBeUndefined();
+  });
+
   it("is on only with PORTAL_DEV_IDENTITY=true", () => {
     expect(devIdentityEnabled({ PORTAL_DEV_IDENTITY: "true" })).toBe(true);
     expect(devIdentityEnabled({ PORTAL_DEV_IDENTITY: "false" })).toBe(false);
@@ -128,5 +145,43 @@ describe("dev identity header (D5)", () => {
     expect(accountIdOf({ accountId: "x" })).toBeNull();
     expect(decodeClaims("garbage")).toEqual({});
     expect(decodeClaims(undefined)).toEqual({});
+  });
+
+  it("reads the acr claim (Phase 7)", () => {
+    expect(acrOf({ acr: "mfa" })).toBe("mfa");
+    expect(acrOf({ acr: "pwd" })).toBe("pwd");
+    expect(acrOf({ acr: "" })).toBeUndefined();
+    expect(acrOf({ acr: 2 })).toBeUndefined();
+    expect(acrOf({})).toBeUndefined();
+  });
+});
+
+describe("requireMfa (Phase 7 §13.3: (portal) layout and route handlers)", () => {
+  const ON = { PORTAL_MFA_ENFORCED: "true" };
+
+  it("passes everyone while PORTAL_MFA_ENFORCED is not true (default, dev)", () => {
+    expect(requireMfa({ acr: "pwd" }, {})).toBe(true);
+    expect(requireMfa({}, { PORTAL_MFA_ENFORCED: "false" })).toBe(true);
+    expect(requireMfa(null, {})).toBe(true);
+  });
+
+  it("with enforcement only acr mfa passes", () => {
+    expect(requireMfa({ acr: "mfa" }, ON)).toBe(true);
+    expect(requireMfa({ acr: "pwd" }, ON)).toBe(false);
+    expect(requireMfa({}, ON)).toBe(false);
+    expect(requireMfa(undefined, ON)).toBe(false);
+  });
+
+  it("reads process.env when no env is given", () => {
+    const before = process.env["PORTAL_MFA_ENFORCED"];
+    try {
+      process.env["PORTAL_MFA_ENFORCED"] = "true";
+      expect(requireMfa({ acr: "pwd" })).toBe(false);
+      process.env["PORTAL_MFA_ENFORCED"] = "false";
+      expect(requireMfa({ acr: "pwd" })).toBe(true);
+    } finally {
+      if (before === undefined) delete process.env["PORTAL_MFA_ENFORCED"];
+      else process.env["PORTAL_MFA_ENFORCED"] = before;
+    }
   });
 });

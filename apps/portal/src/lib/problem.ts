@@ -26,6 +26,25 @@ export function noAccess(): NextResponse {
   return problem(403, t("common.noAccess"), [{ path: "", code: "solo_clientes", message: t("common.noAccess") }]);
 }
 
+/**
+ * Phase 7 (CONTRACT §16): the text of the 401 `mfa_requerido`, verbatim from the contract and equal to the kit's
+ * `portalAccountOf` 403 (packages/service-kit/src/auth/portal.ts); not a `messages` key (only the four `login.mfa*`
+ * keys were added in Phase 7).
+ */
+export const MFA_REQUERIDO = "Necesitas entrar con verificación en dos pasos.";
+
+/**
+ * 401 of the middleware and the route handlers when `PORTAL_MFA_ENFORCED=true` and the session's `acr` is not "mfa"
+ * (§13.3). Body = the contract's `{ code, message }` plus the portal's usual problem fields (`status`, `detail`,
+ * `errors`) so the client components read it like every other answer.
+ */
+export function mfaRequired(): NextResponse {
+  return NextResponse.json(
+    { status: 401, code: "mfa_requerido", message: MFA_REQUERIDO, detail: MFA_REQUERIDO, errors: [{ path: "", code: "mfa_requerido", message: MFA_REQUERIDO }] },
+    { status: 401, headers: NO_STORE },
+  );
+}
+
 /** 404 for an id that is not a uuid or that the service does not know for this account. */
 export function notFoundProblem(): NextResponse {
   return problem(404, t("common.notFound"), [{ path: "", code: "no_encontrado", message: t("common.notFound") }]);

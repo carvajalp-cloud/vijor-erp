@@ -1,14 +1,18 @@
+import { type SessionLike, mfaEnforced, mfaSatisfied } from "./route-decision";
+
 /**
- * Two guards around Auth.js (copied from apps/tecnico, CONTRACT §12.1), pure so they are unit-tested without Next.js:
+ * Guards around Auth.js (copied from apps/tecnico, CONTRACT §12.1), pure so they are unit-tested without Next.js:
  * - `safeCallbackUrl`: the page `/login?callbackUrl=` opens after the login, only ever a path of this app;
- * - `withoutTokens`: Auth.js's own `GET /api/auth/session` answer without the Keycloak tokens, which stay on the
- *   server (`auth()` hands them to the route handlers; the browser never holds one, D2).
+ * - `withoutTokens`: Auth.js's own `GET /api/auth/session` answer without the Keycloak tokens (and the `acr`), which
+ *   stay on the server (`auth()` hands them to the route handlers; the browser never holds one, D2);
+ * - `requireMfa` (Phase 7, §13.3): defence in depth for the `(portal)` layout and route handlers when the middleware's
+ *   environment differs.
  */
 
 const BASE = "http://portal.invalid";
 
 /** Fields of the Auth.js session that only server code may read. */
-const SERVER_ONLY: ReadonlySet<string> = new Set(["accessToken", "refreshToken", "idToken"]);
+const SERVER_ONLY: ReadonlySet<string> = new Set(["accessToken", "refreshToken", "idToken", "acr"]);
 
 function hasControlOrBackslash(value: string): boolean {
   for (let i = 0; i < value.length; i += 1) {
@@ -54,4 +58,13 @@ export async function withoutTokens(res: Response): Promise<Response> {
   for (const cookie of res.headers.getSetCookie()) headers.append("set-cookie", cookie);
   const safe = Object.fromEntries(entries.filter(([key]) => !SERVER_ONLY.has(key)));
   return new Response(JSON.stringify(safe), { status: res.status, statusText: res.statusText, headers });
+}
+
+/**
+ * Phase 7 (D25, §13.3): true when the session may use the portal — `PORTAL_MFA_ENFORCED` is not "true" (read at run
+ * time) or the session's `acr` is "mfa". The `(portal)` layout redirects to `/login?mfa=1` and a route handler answers
+ * `mfaRequired()` (401 `mfa_requerido`) when it is false.
+ */
+export function requireMfa(session: Pick<SessionLike, "acr"> | null | undefined, env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  return mfaSatisfied(session, mfaEnforced(env));
 }
