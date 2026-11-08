@@ -1,6 +1,6 @@
 # ADR-0006 — API style, SDK generation and the edge (Caddy)
 
-Status: proposed · Date: 2026-11-06
+Status: proposed · Date: 2026-11-06 · **Superseded for the portal host by ADR-0013** (Phase 5): the customer portal is a BFF and its host proxies no `/api/<module>` route; the ERP and public hosts keep the routes below.
 
 ## Context
 Each module exposes a versioned REST API; four apps consume them; the brief fixes Caddy with one host per app and `/api/<module>` routes.

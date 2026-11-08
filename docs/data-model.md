@@ -86,6 +86,13 @@ Phase 3 refinements (no schema change): `CONTRACT_USER_COUNT` (unique `(contract
 
 Phase 4 refinements (no migration): `ContratoActivado` passes through the signed snapshot (`priceTerms`, `termMonths`, `templateVersion`) and the whole contract's `signedMonthlyTotal`; nothing new is stored. `POST /contracts/:id/cancel` takes `exit` (`no_renovacion` | `anticipada` | `salida_sla` | `incumplimiento_proveedor`, admin only for the last) and the customer's `effectiveDate` (effective at 00:00 Panamá of the next day; inside the 30-day guarantee the exit is `garantia`, effective at once) — rules in `src/domain/lifecycle.ts` `cancellationPlan`; `ContratoCancelado` adds `exit`, `renewedCount`, `number`. `ACCOUNT.status` becomes `suspendido` / `activo` from `facturacion.cuenta.suspendida` / `reactivada` (`clientes-on-facturacion`, domain `billingStatusChange`; `cancelado` never changes) and is published as `clientes.cuenta.actualizada {reason "estado"}`. `shouldPublishUserCount` also publishes a recount that falls back to the plan.
 
+Phase 5 refinements (next migration, **4 new tables**; ADR-0013): Microsoft 365 behind the `GraphDirectory` interface (`GRAPH_MODE=simulated` by default).
+- `M365_TENANTS { uuid account_id PK FK  uuid ms_tenant_id UK "Microsoft directory id"  text domain  uuid default_sku_id  text default_sku_name  bool portal_changes_enabled  jsonb protected_upns "staff list, lower case"  int licensed_users  int enabled_users  int licences_total  int licences_consumed  timestamptz last_sync_at  text last_sync_error }` — one linked directory per account; counts updated after every change and by the reconciliation (`M365_SYNC_MS`); they never change billing (billed users stay the RMM device count).
+- `M365_USERS { uuid id PK  uuid account_id FK  text graph_user_id  text user_principal_name  text upn_norm  text display_name  bool enabled  bool licensed  jsonb sku_ids  bool privileged "directory role"  text source "portal|erp|sync" }` — the mirror; unique `(account_id, upn_norm)` and `(account_id, graph_user_id)`.
+- `M365_CHANGES { uuid id PK  uuid account_id FK  uuid client_request_id  text action "alta|baja"  text status "pendiente|aplicado|fallido"  text user_principal_name  text display_name  uuid m365_user_id  text graph_user_id  text requested_by_kind "cliente|staff"  text requested_by_sub  text requested_by_name  text app "portal|erp"  uuid ticket_id "pre-allocated mesa ticket"  text error_code  text error_detail  int attempts  timestamptz lease_until  timestamptz applied_at  bool simulated }` — unique `(account_id, client_request_id)` (idempotent portal/ERP requests), indexes `(status, lease_until)` for the M365 sweep and `(account_id, created_at)`. The temporary password is never stored here (nor in `audit_log`: `@AuditRedact("temporaryPassword")`).
+- `M365_SIM_DIRECTORY { uuid ms_tenant_id PK  text user_id PK  text user_principal_name  text display_name  bool account_enabled  jsonb sku_ids  jsonb directory_roles }` — the simulated directory (dev/test only; schema owned by `src/infrastructure/graph/sim-directory.schema.ts`), unique `(ms_tenant_id, user_principal_name)`.
+- `CONTACT` (no column change): onboarding uses `KeycloakAdminClient.ensureCustomerUser`; a contact whose e-mail already belongs to a staff user or to another account's user is stored with `portal_access false` and no `keycloak_user_id`.
+
 ## mesa
 
 ```mermaid
@@ -126,7 +133,7 @@ Phase 3 refinements (help desk, `services/mesa/src/infrastructure/db/schema.ts`,
 - `VISIT_PHOTO { uuid id PK  uuid visit_id FK  uuid client_event_id UK  text key "visits/<visitId>/<clientEventId>.<jpg|png|webp>"  text content_type  int bytes  timestamptz taken_at }` — the bytes live in the Garage bucket `fotos` (≤ 5 MiB per photo).
 - `VISIT_QUOTA` (`visit_quotas`, unique `(account_id, period)`, plus `contract_id` and `extra_used`): `included` is the soporte contract's `visits_included` at scheduling; `used`/`extra_used` are **recomputed from `visits` at every check-out**, never incremented. "Committed" (non-extra soporte/preventiva visits of the Panamá month that are not cancelada/no_show) is computed from `visits`; a new support visit is `billable_extra` when committed ≥ included; no rollover, preventa never counts, the preventive visit counts.
 - `EQUIPMENT` normalized columns `hostname_norm`, `serial_norm`, plus `site_id`, `os`, `source manual|rmm`, `note`; status `activo|retirado|desconocido` (an RMM row absent from a snapshot becomes `desconocido`, never deleted); partial unique `(account_id, asset_id)` and `(account_id, serial_norm)` + advisory lock 7302; RMM items match by asset id, then serial, then hostname.
-- `CLIENT_COMMAND` (`client_commands { uuid client_event_id PK  text op "checkin|checkout|no_show|visit_note|photo|ticket_status|ticket_resolve|ticket_event|equipment_create|equipment_update"  uuid target_id  uuid technician_id  text actor_sub  timestamptz device_at  timestamptz received_at  int status_code  jsonb response }`) — claim-first idempotency ledger of every command carrying a `clientEventId` (PWA offline queue, ERP); a replay returns the stored status and body with `Idempotent-Replayed: true`, the same id with another op or target is a 409.
+- `CLIENT_COMMAND` (`client_commands { uuid client_event_id PK  text op "checkin|checkout|no_show|visit_note|photo|ticket_status|ticket_resolve|ticket_event|equipment_create|equipment_update|portal_ticket|portal_message"  uuid target_id  uuid technician_id  text actor_sub  timestamptz device_at  timestamptz received_at  int status_code  jsonb response }`) — claim-first idempotency ledger of every command carrying a `clientEventId` (PWA offline queue, ERP); a replay returns the stored status and body with `Idempotent-Replayed: true`, the same id with another op or target is a 409. Phase 5 adds the ops `portal_ticket` and `portal_message` (portal create and reply; text column, no migration).
 - `TECHNICIAN.email` (unique, lowercase) is the anchor that links a Keycloak user (`keycloak_user_id` back-filled); the default technician carries `MESA_DEFAULT_TECHNICIAN_EMAIL`. Single technician capacity in Phase 3 (multi-technician scheduling deferred).
 - Preventive visits (F7) are a `VISIT` of kind `preventiva` plus a `TICKET` with `external_ref preventiva:<accountId>:<YYYY-MM>` (`sla_exempt`), booked once per account and Panamá month for accounts whose support contract started before that month. The automatic runs (cron on day 1 and the hourly catch-up on Panamá days 1–7) skip accounts whose company starts with `TEST ` (test fixtures); `POST /api/v1/jobs/preventive-visits {period, accountId}` always runs. An account created during a month (for example each `pnpm demo:phase3` account) is booked from the next month on.
 
@@ -177,7 +184,8 @@ Phase 3 refinements (new service, `services/monitoreo/src/infrastructure/db/sche
 - `LINK_INCIDENT` adds `account_id`, `site_id`, `detected_at`, `ticket_ref` (pre-allocated mesa ticket id), `carrier_claim_sent` (the claim was requested, to the carrier or to `NOTIF_INTERNAL_EMAIL` when the monitor has no carrier e-mail) and `reopened_count` (a down within `LINK_FLAP_WINDOW_MIN` of a recovery reopens the incident: no new notice or claim); one open incident per monitor (`up_at is null`).
 - `JOB_RUN { text job PK  text run_key PK  timestamptz started_at  timestamptz finished_at  jsonb result }` — once-per-key markers of the catch-up runs (backup check per Panamá day).
 - `MONITOREO_SETTINGS { text key PK  jsonb value }` — `probe_control`: the control-target state of the probe loop (failed runs, blind since), behind `monitoreo.sondeo.estado`.
-- **Deferred**: the `PATCH_RUN` and `ACCESS_LOG` tables (their events are defined, produced only by the real RMM adapter) and the `icmp` probe method (needs `CAP_NET_RAW`; probes are `http|tcp` from the monitoreo host).
+- **Deferred**: the `PATCH_RUN` table (its event is defined, produced only by the real RMM adapter) and the `icmp` probe method (needs `CAP_NET_RAW`; probes are `http|tcp` from the monitoreo host).
+- Phase 5 (migration `0002_panoramic_tiger_shark`, **1 new table**, replaces the deferred `ACCESS_LOG`): `REMOTE_ACCESS_LOG { uuid id PK  text rmm_session_id UK  uuid account_id "null = agent of no active customer"  uuid agent_id  text rmm_agent_id  text hostname  text technician_id  text technician_name  text action "sesion_remota|comando|script"  timestamptz at  text source "rmm|simulado"  bool published }` — remote sessions from the Tactical RMM audit log (real pull inside the hourly `rmm-sync`, cursor `monitoreo_settings.rmm_audit_cursor`; dev `POST /dev/rmm/sessions`), idempotent by `rmm_session_id` and `webhook_inbox (source "rmm_audit")`; a row of a customer's agent publishes `monitoreo.acceso.registrado` once. Index `(account_id, at)`.
 
 ## notificaciones
 
@@ -274,17 +282,42 @@ erDiagram
 
 ## reportes
 
+Built in Phase 5 (ADR-0013). Database `vijor_reportes`, migration `0000_*`: **19 tables** = 15 of reportes + the 4 kit tables (`outbox`, `inbox`, `webhook_inbox`, `audit_log`). Every table carries `tenant_id` (`stamps` = `tenant_id`, `created_at`, `updated_at`; `monthly_reports` the full `common` with `created_by/updated_by`; `access_log` its own `tenant_id`), and every query — consumers, sweep, portal and staff endpoints — filters `tenant_id = env.TENANT_ID`. Read models are fed by events only and upsert with a `last_event_at` guard (`meta.occurredAt`); balances come only from facturacion events, never derived.
+
 ```mermaid
 erDiagram
-  ACCOUNT_RM ||--o{ MONTHLY_REPORT : receives
-  MONTHLY_REPORT { uuid id PK  uuid account_id FK  text period UK  jsonb metrics "tickets, sla, backups, devices, visits, invoices"  text pdf_key  timestamptz generated_at  timestamptz sent_at }
-  FACT_TICKET { uuid ticket_id PK  uuid account_id  text period  text kind  int response_min  bool sla_ok  bool breached  timestamptz created_at  timestamptz resolved_at }
-  FACT_VISIT { uuid visit_id PK  uuid account_id  text period  text kind  bool extra  int duration_min }
-  FACT_BACKUP { uuid id PK  uuid account_id  text period  text hostname  bool ok  timestamptz last_ok_at }
-  FACT_DEVICE { uuid id PK  uuid account_id  text period  int count }
-  FACT_INVOICE { uuid invoice_id PK  uuid account_id  text period  numeric total  text status  int days_to_pay }
-  FACT_ACCESS { uuid id PK  uuid account_id  timestamptz at  text technician  text action }
-  ACCOUNT_RM { uuid account_id PK  text company  text owner_email  text owner_whatsapp  text status }
+  ACCOUNT_RM ||--o{ CONTRACT_RM : "eligibility (D19)"
+  ACCOUNT_RM ||--o{ MONTHLY_REPORTS : "one per period"
+  ACCOUNT_RM ||--o{ ACCESS_LOG : "bitácora"
+  ACCOUNT_RM ||--o{ TICKET_RM : ""
+  ACCOUNT_RM ||--o{ VISIT_RM : ""
+  ACCOUNT_RM ||--o{ ALERT_RM : ""
+  ACCOUNT_RM ||--o{ LINK_INCIDENT_RM : ""
+  ACCOUNT_RM ||--o{ BACKUP_DAY_RM : ""
+  ACCOUNT_RM ||--o{ DEVICE_COUNT_RM : ""
+  ACCOUNT_RM ||--o{ EQUIPMENT_RM : ""
+  ACCOUNT_RM ||--o{ INVOICE_RM : ""
+  INVOICE_RM ||--o{ CREDIT_NOTE_RM : credits
+  ACCOUNT_RM ||--o{ M365_CHANGE_RM : ""
+  SETTINGS { text key PK  jsonb value "last_purge_day | last_sweep_at | dev_holds" }
+  ACCOUNT_RM { uuid account_id PK  text company  text ruc  text dv  text whatsapp  text billing_email  text status "activo|suspendido|cancelado"  timestamptz last_event_at }
+  CONTRACT_RM { uuid contract_id PK  uuid account_id  text number  text kind "soporte|internet"  text plan_name  int users  int visits_included  timestamptz start_at  timestamptz end_at  timestamptz effective_end_at  text status  timestamptz last_event_at }
+  TICKET_RM { uuid ticket_id PK  uuid account_id  text number  text channel  text kind  text priority  text subject  text status  timestamptz opened_at  timestamptz first_response_at  timestamptz resolved_at  timestamptz closed_at  bool sla_exempt  int response_business_min  timestamptz breached_respuesta_at  timestamptz breached_sitio_at  timestamptz last_event_at }
+  VISIT_RM { uuid visit_id PK  uuid account_id  uuid ticket_id  text kind "preventa|soporte|preventiva"  timestamptz checkin_at  timestamptz checkout_at  int duration_min  timestamptz onsite_due_at  bool onsite_ok  bool billable_extra }
+  ALERT_RM { text alert_id PK  uuid account_id  text hostname  text kind  timestamptz at  timestamptz resolved_at  text resolved_by "rmm|tecnico"  bool simulated }
+  LINK_INCIDENT_RM { uuid incident_id PK  uuid account_id  text site_name  timestamptz down_at  timestamptz up_at  int downtime_min }
+  BACKUP_DAY_RM { uuid account_id PK  date day PK  uuid agent_id PK  text hostname  bool ok  timestamptz last_ok_at }
+  DEVICE_COUNT_RM { uuid account_id PK  text period PK  int count  timestamptz computed_at }
+  EQUIPMENT_RM { uuid equipment_id PK  uuid account_id  text type  text hostname  text status "activo|retirado|desconocido"  text source "manual|rmm"  timestamptz last_event_at }
+  INVOICE_RM { uuid invoice_id PK  uuid account_id  text number  text kind  text period  timestamptz issued_at  date due_date  text currency  numeric total  numeric balance  text status "emitida|pagada|vencida|acreditada"  bool pac_simulated  timestamptz last_event_at }
+  CREDIT_NOTE_RM { uuid credit_note_id PK  uuid account_id  uuid invoice_id  text number  timestamptz issued_at  numeric total  text currency }
+  M365_CHANGE_RM { uuid change_id PK  uuid account_id  text action "alta|baja"  text status "aplicado|fallido"  text user_principal_name  int licensed_users  timestamptz at }
+  ACCESS_LOG { text id PK "accessId | rmm:<session> | m365:<change> | uuidv7"  text tenant_id  uuid account_id  timestamptz at  text source "consulta|sesion_remota|m365|portal_login"  text producer  text actor_kind "staff|cliente|sistema"  text actor_sub  text actor_name  text actor_email  text app "erp|portal|tecnico|api"  text resource  text resource_id  text resource_label  text action "consulta|descarga|cambio"  jsonb detail }
+  MONTHLY_REPORTS { uuid id PK  uuid account_id  text period  text status "pendiente|reintento|generado|fallido"  timestamptz due_at  bool late  int attempts  timestamptz next_attempt_at  timestamptz lease_until  text last_error  timestamptz generated_at  text pdf_key  text sha256  int bytes  jsonb summary  jsonb data  text public_token  timestamptz token_expires_at  timestamptz delivered_whatsapp_at  timestamptz delivered_email_at  jsonb delivery_errors  uuid correlation_id }
 ```
 
-Notes: pure read models (`FACT_*`) filled from events all month; the day-1 job renders the PDF through Gotenberg and publishes `reportes.mensual.generado`. Dashboards in `apps/erp` query these tables through the `reportes` API only.
+- Indexes: `contract_rm (account_id)`, `ticket_rm (account_id, opened_at)` and `(account_id, resolved_at)`, `visit_rm (account_id, checkout_at)` and `(account_id, checkin_at)`, `alert_rm (account_id, at)`, `link_incident_rm (account_id, down_at)`, `equipment_rm (account_id, status)`, `invoice_rm (account_id, issued_at)`, `credit_note_rm (account_id, issued_at)`, `m365_change_rm (account_id, at)`, `access_log (tenant_id, account_id, at)` and `(at)`, **unique** `monthly_reports (tenant_id, account_id, period)` (idempotency per account and month, D20) and `monthly_reports (status, next_attempt_at)`.
+- `MONTHLY_REPORTS`: created by the sweep with `onConflictDoNothing`, claimed one at a time with `SELECT … FOR UPDATE SKIP LOCKED` and a 5-minute lease (no session advisory lock); the PDF lives in Garage `reportes/<accountId>/<period>/<reportId>.pdf` with its sha256; `public_token` (48 hex) backs the tokenized link (valid `REPORT_LINK_DAYS`, 45); `delivered_*_at` / `delivery_errors` come from `notificaciones.mensaje.enviado` / `.fallido` with `correlation.reportId`. Backoff 5/15/30/60 min, `fallido` after `REPORT_MAX_ATTEMPTS` (5).
+- `ACCESS_LOG`: idempotent by `id`; purged once a Panamá day (`at < now − ACCESS_LOG_RETENTION_DAYS`, 730) under `pg_advisory_xact_lock(hashtext('reportes-purge'))` re-checking `settings.last_purge_day`. `detail`: `sesion_remota` `{hostname, action}`, `m365` `{action, status, errorCode?}` — never a secret.
+- `SETTINGS.dev_holds` (`{ accounts: uuid[], prefixes: string[] }`, dev/test only; seeded `["TEST "]` at the first boot): accounts the interval sweep never reports in real time (`/dev/reports/hold|release`).
+- Not stored: contacts (and the Keycloak temporary passwords of `clientes.cuenta.creada`), prices, any money computation beyond sums.

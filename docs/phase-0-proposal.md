@@ -205,4 +205,18 @@ ACH) and PAC adapters behind real interfaces. The §8 checklist item on the SLA 
 fee per breached ticket, cap 100 %) is implemented as proposed. The owner decisions in force by default (O1–O13), the lawyer items (L1–L5) and the flags
 are listed in the Phase-4 plan; real providers and their credentials remain for the credentials phase.
 
+### Phase 5 delivered (customer portal and reports, 2026-11-07; ADR-0013, `docs/phase-5-plan.md`)
+
+Checklist note, not an amendment. `apps/portal` (port 3102) is a server-side portal for customers (tickets, invoices
+with "Ver y pagar" and the payment-method page, equipment, Microsoft 365 users, bitácora, monthly reports); each
+service answers only the signed-in customer's own account (proved per service). `services/reportes` (port 3019) keeps
+event-fed read models, the access log (two years) and the monthly report of the previous month, generated on day 1 at
+08:00 Panamá, stored in Garage and sent by WhatsApp and e-mail with a 45-day link, once per account and month.
+Microsoft 365 altas/bajas run in `clientes` behind a Microsoft Graph adapter (simulated until credentials exist; the
+temporary password is shown once and never stored). One deviation from the Phase-0 map: Microsoft 365 lives in
+clientes instead of portal + mesa (mesa receives a ticket for every change), and the portal host proxies no service
+route (ADR-0013 supersedes ADR-0006 there). `reporte_mensual` goes ON in dev only through `pnpm demo:phase5`;
+`m365_administrado`, `confidencialidad_bitacora` and `mfa_cuentas` stay OFF. Portal two-step verification is planned
+for Phase 7. Owner decisions O1–O10, lawyer items L1–L3 and the flags are listed in the Phase-5 plan.
+
 Rough effort (one engineer, your approvals in between): Phase 0 ≈ 1 week · Phase 1 ≈ 2–3 weeks · Phase 2 ≈ 3–4 weeks · Phase 3 ≈ 4–5 weeks · Phase 4 ≈ 3–4 weeks · Phase 5 ≈ 2–3 weeks · Phase 6 ≈ 2–3 weeks · Phase 7 ≈ 1–2 weeks. This is a multi-month programme; the first visible result is the public site at the end of Phase 1.
