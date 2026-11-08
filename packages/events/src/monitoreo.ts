@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { equipmentTypeSchema } from "./common.js";
+import { customerDataAccessSchema, equipmentTypeSchema } from "./common.js";
 import { defineEvent, periodSchema } from "./envelope.js";
 
 const uuid = z.string().uuid();
@@ -197,7 +197,7 @@ export const InventarioActualizado = defineEvent({
 export const AccesoRegistrado = defineEvent({
   type: "monitoreo.acceso.registrado",
   version: 1,
-  description: "A remote session on a customer device (real adapter only; portal access log in Phase 5).",
+  description: "A remote session on a customer device (RMM audit log; real adapter or dev simulator). reportes shows it in the portal access log (Phase 5).",
   payload: z.object({
     accountId: uuid,
     agentId: uuid,
@@ -223,6 +223,14 @@ export const SondeoEstado = defineEvent({
   }),
 });
 
+export const MonitoreoConsultaRegistrada = defineEvent({
+  type: "monitoreo.consulta.registrada",
+  version: 1,
+  description:
+    "Phase 5: access to the account's monitoring data (agents, backups, links) through the API (throttled). Remote sessions on devices are monitoreo.acceso.registrado.",
+  payload: customerDataAccessSchema,
+});
+
 export const monitoreoEvents = {
   AlertaCritica,
   AlertaResuelta,
@@ -235,4 +243,6 @@ export const monitoreoEvents = {
   InventarioActualizado,
   AccesoRegistrado,
   SondeoEstado,
+  // Phase 5 (11 → 12)
+  MonitoreoConsultaRegistrada,
 } as const;

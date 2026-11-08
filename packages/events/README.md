@@ -12,7 +12,7 @@ streamNameFor("catalogo") // "VIJOR_CATALOGO"
 
 Rules: subject `<module>.<entity>.<event>.v<N>` (the `type` regex forbids digits and hyphens: carry a level or a count in the payload, never in the subject); a breaking payload change is a new `v<N+1>` kept alongside the old one for one release; money is `moneySchema` = `{ amount: "<decimal string with 2 dp>", currency: "USD" }`, never a float and never a bare string (producers wrap with one `usd(x)` helper, consumers read `.amount`); dates are ISO-8601 with offset.
 
-Files: one per producing module (`catalogo.ts`, `ventas.ts`, `clientes.ts`, `mesa.ts`, `monitoreo.ts`, `notificaciones.ts`, `facturacion.ts`); `common.ts` holds vocabulary shared by two producers (`equipmentTypeSchema`, used by `mesa.ts` and `monitoreo.ts`, which never import each other); `index.ts` exposes `ALL_EVENTS` (52 events after Phase 3, 55 after Amendment A1, 66 after Phase 4) and `EVENTS_BY_SUBJECT` for tooling and tests. `EventMeta` (correlation and causation of the envelope a consumer handles) is a service-local type, not exported here.
+Files: one per producing module (`catalogo.ts`, `ventas.ts`, `clientes.ts`, `mesa.ts`, `monitoreo.ts`, `notificaciones.ts`, `facturacion.ts`, `reportes.ts`); `common.ts` holds vocabulary shared by several producers (`equipmentTypeSchema`, used by `mesa.ts` and `monitoreo.ts`, which never import each other; the Phase-5 access-log payload `customerDataAccessSchema`); `index.ts` exposes `ALL_EVENTS` (52 events after Phase 3, 55 after Amendment A1, 66 after Phase 4, 74 after Phase 5) and `EVENTS_BY_SUBJECT` for tooling and tests. `EventMeta` (correlation and causation of the envelope a consumer handles) is a service-local type, not exported here.
 
 ## Evolving a v1 payload: additive optional fields only
 
@@ -106,6 +106,25 @@ Widened subjects (optional fields only, v1 kept):
 | `notificaciones.*` `correlation` (`correlationRefsSchema`) | + `creditNoteId`, `setupId`, `paymentId`, `suspensionId` (UUIDs) | notificaciones keeps them through `NotifyService.queue` |
 
 facturacion also consumes, unchanged: `clientes.contrato.renovado`, `clientes.cuenta.creada`, `clientes.cuenta.actualizada`, `clientes.usuarios.actualizados` (billed users = max(plan users, counted)), `mesa.sla.incumplido` (simulated ones ignored), `mesa.visita.checkout` (`billableExtra: true` only), `mesa.visita_extra.anulada`, `catalogo.regla_descuento.actualizada` (informational read model) and `notificaciones.mensaje.enviado` (`aviso_suspension` only). `events.test.ts` keeps one `P4_SAMPLES` payload per new subject, the Phase-4 negatives (bare-string money, `chargeMode "solicitud"`, `gateway "efectivo"`, …) and the old payloads of every widened subject round-tripping.
+
+## Phase 5 events (portal del cliente + reportes; ADR-0013)
+
+Event count 66 → **74**: catalogo 7 + ventas 11 + clientes **9** + mesa **17** + monitoreo **12** + notificaciones **4** + facturacion **12** + **reportes 2** (stream `VIJOR_REPORTES`). No enum value is added to an existing enum; the new enums live in `common.ts` (`accessActorKindSchema`, `accessAppSchema`, `customerDataResourceSchema` — 19 resources incl. `mensajes`, `visita`, `sla` — `accessActionSchema`) and `clientes.ts` (`m365ActionSchema` = `alta | baja`, `m365ChangeStatusSchema` = `aplicado | fallido`).
+
+| Subject | Producer → consumers (durable) | Notes |
+|---|---|---|
+| `clientes.consulta.registrada.v1` | clientes (kit `OutboxAccessSink`) → reportes (`reportes-on-clientes`) | payload `customerDataAccessSchema`: who (`actor` kind staff/cliente/sistema, app erp/portal/tecnico/api), which account, which resource, `consulta`/`descarga`/`cambio`; throttled 10 min per actor+account+resource+id+action |
+| `mesa.consulta.registrada.v1` | mesa → reportes (`reportes-on-mesa`) | same payload (tickets, equipment, visits, SLA) |
+| `facturacion.consulta.registrada.v1` | facturacion → reportes (`reportes-on-facturacion`) | same payload (invoices, credit notes, payment method) |
+| `monitoreo.consulta.registrada.v1` | monitoreo → reportes (`reportes-on-monitoreo`) | same payload (agents, backups, links); remote sessions stay `monitoreo.acceso.registrado` |
+| `notificaciones.consulta.registrada.v1` | notificaciones → reportes (`reportes-on-notificaciones`) | staff read the account's messages (`GET /messages?accountId=`) |
+| `clientes.microsoft.usuario_cambiado.v1` | clientes → mesa (`mesa-on-clientes`, filter added), reportes | Microsoft 365 alta (create) or baja (block) through the Graph adapter, `aplicado` or `fallido` (+ `errorCode`); `ticketId` pre-allocated by clientes; `licensedUsers`/`enabledUsers` after the change; `simulated`; **never a password** (an extra `password` key is stripped by the schema) |
+| `reportes.reporte_mensual.generado.v1` | reportes → notificaciones (`notificaciones-on-reportes`, cutover `REPORTES_EVENTS_SINCE`) | one per account and period (`YYYY-MM`, previous Panamá month); `summary` = `reportSummarySchema` (tickets, `slaMetPercent`, visits, `onsiteOnTimePercent`, alerts, outages, `backupOkPercent`, devices, invoices, `balanceDue` and `overdueBalance` as money, `m365LicensedUsers`, `vijorAccesses`); tokenized `link` + `portalUrl`; `late`, `testData` |
+| `reportes.reporte_mensual.fallido.v1` | reportes → notificaciones (internal `reporte_mensual_fallido`) | after `REPORT_MAX_ATTEMPTS` |
+
+Widened (optional fields only, v1 kept): `facturacion.nota_credito.emitida.v1` + `invoiceBalanceAfter` (money; the credited invoice's balance after the note — reportes uses it, never derives a balance); `notificaciones.*` `correlation` + `reportId` (reportes matches the report's delivery by it). `monitoreo.acceso.registrado.v1` keeps its payload; its description now says the dev simulator also produces it and reportes shows it in the portal access log.
+
+Deploy order (consumer first): events → clientes, mesa, facturacion, monitoreo, notificaciones (producers of `consulta.registrada`; mesa also consumes the M365 event) → reportes (new durables replay their streams once; every handler is an idempotent read-model upsert) → notificaciones' `reportes` durable (cutover, never re-sends on replay) → apps. `events.test.ts` checks 74 events and the per-module counts, one shared sample builder for the five `consulta.registrada` events, the negatives (resource `contraseña`, app `web`, missing `accountId`, a 63-char `sha256`, a bare-string `balanceDue`, `slaMetPercent` 101, a missing `overdueBalance`) and that every Phase-3, A1 and Phase-4 sample still parses.
 
 ## Pre-allocated ticket ids (N1)
 

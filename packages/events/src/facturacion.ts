@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 
+import { customerDataAccessSchema } from "./common.js";
 import { defineEvent, moneySchema, periodSchema } from "./envelope.js";
 import { publicLinkSchema } from "./ventas.js";
 
@@ -184,6 +185,8 @@ export const NotaCreditoEmitida = defineEvent({
     pdfKey: z.string().min(1),
     link: publicLinkSchema,
     issuedAt: dt,
+    /** Phase 5: the credited invoice's balance after this note (facturacion fills it; reportes uses it, never derives it). */
+    invoiceBalanceAfter: moneySchema.optional(),
   }),
 });
 
@@ -260,6 +263,13 @@ export const ReembolsoProcesado = defineEvent({
   }),
 });
 
+export const FacturacionConsultaRegistrada = defineEvent({
+  type: "facturacion.consulta.registrada",
+  version: 1,
+  description: "Phase 5: access to the account's invoices, credit notes or billing data (throttled); reportes stores it in the access log.",
+  payload: customerDataAccessSchema,
+});
+
 export const facturacionEvents = {
   FacturaEmitida,
   FacturaPagada,
@@ -272,6 +282,8 @@ export const facturacionEvents = {
   DocumentoFiscalRechazado,
   PagoRegistrado,
   ReembolsoProcesado,
+  // Phase 5 (11 → 12)
+  FacturacionConsultaRegistrada,
 } as const;
 
 export type InvoiceKind = z.infer<typeof invoiceKindSchema>;

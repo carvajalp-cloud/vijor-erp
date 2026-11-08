@@ -49,7 +49,38 @@ import {
   priceTermsSchema,
   streamNameFor,
   ticketKindSchema,
+  AccesoRegistrado,
+  ClientesConsultaRegistrada,
+  FacturacionConsultaRegistrada,
+  MensajeEnviado,
+  MesaConsultaRegistrada,
+  MicrosoftUsuarioCambiado,
+  MonitoreoConsultaRegistrada,
+  NotificacionesConsultaRegistrada,
+  ReporteMensualFallido,
+  ReporteMensualGenerado,
+  accessActionSchema,
+  clientesEvents,
+  customerDataAccessSchema,
+  customerDataResourceSchema,
+  mesaEvents,
+  monitoreoEvents,
+  notificacionesEvents,
+  reportSummarySchema,
+  reportesEvents,
 } from "./index.js";
+
+/** The 8 subjects added in Phase 5 (CONTRACT §3): the historic count checks below exclude them. */
+const P5_NEW_SUBJECTS: readonly string[] = [
+  "clientes.consulta.registrada.v1",
+  "clientes.microsoft.usuario_cambiado.v1",
+  "mesa.consulta.registrada.v1",
+  "facturacion.consulta.registrada.v1",
+  "monitoreo.consulta.registrada.v1",
+  "notificaciones.consulta.registrada.v1",
+  "reportes.reporte_mensual.generado.v1",
+  "reportes.reporte_mensual.fallido.v1",
+];
 
 const base = {
   id: "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b2c",
@@ -213,12 +244,13 @@ function sample(subject: string): Record<string, unknown> {
 }
 
 describe("Phase 3 catalogue", () => {
-  it("knows 66 events: 28 of Phases 0–2 + 11 mesa + 11 monitoreo + 2 clientes + 3 of A1 (mesa 2, ventas 1) + 11 facturacion (Phase 4)", () => {
-    expect(ALL_EVENTS.length).toBe(66);
-    expect(ALL_EVENTS.filter((e) => e.producer === "mesa")).toHaveLength(16);
-    expect(ALL_EVENTS.filter((e) => e.producer === "ventas")).toHaveLength(11);
-    expect(ALL_EVENTS.filter((e) => e.producer === "monitoreo")).toHaveLength(11);
-    expect(ALL_EVENTS.filter((e) => e.producer === "clientes")).toHaveLength(7);
+  it("knew 66 events before Phase 5: 28 of Phases 0–2 + 11 mesa + 11 monitoreo + 2 clientes + 3 of A1 (mesa 2, ventas 1) + 11 facturacion (Phase 4)", () => {
+    const upToP4 = ALL_EVENTS.filter((e) => !P5_NEW_SUBJECTS.includes(e.subject));
+    expect(upToP4.length).toBe(66);
+    expect(upToP4.filter((e) => e.producer === "mesa")).toHaveLength(16);
+    expect(upToP4.filter((e) => e.producer === "ventas")).toHaveLength(11);
+    expect(upToP4.filter((e) => e.producer === "monitoreo")).toHaveLength(11);
+    expect(upToP4.filter((e) => e.producer === "clientes")).toHaveLength(7);
     expect(streamNameFor("monitoreo")).toBe("VIJOR_MONITOREO");
   });
 
@@ -604,16 +636,15 @@ function p4(subject: string): Record<string, unknown> {
 }
 
 describe("Phase 4 catalogue", () => {
-  it("facturacion has 11 events and the catalogue 66", () => {
-    expect(Object.keys(facturacionEvents)).toHaveLength(11);
-    expect(ALL_EVENTS.filter((e) => e.producer === "facturacion")).toHaveLength(11);
-    expect(ALL_EVENTS).toHaveLength(66);
-    expect(new Set(ALL_EVENTS.map((e) => e.subject)).size).toBe(66);
-    expect(EVENTS_BY_SUBJECT.size).toBe(66);
+  it("facturacion had 11 events and the catalogue 66 at the end of Phase 4", () => {
+    const upToP4 = ALL_EVENTS.filter((e) => !P5_NEW_SUBJECTS.includes(e.subject));
+    expect(upToP4.filter((e) => e.producer === "facturacion")).toHaveLength(11);
+    expect(upToP4).toHaveLength(66);
+    expect(new Set(upToP4.map((e) => e.subject)).size).toBe(66);
   });
 
-  it("the per-module counts are unchanged except facturacion", () => {
-    const count = (m: string) => ALL_EVENTS.filter((e) => e.producer === m).length;
+  it("the Phase-4 per-module counts are unchanged except facturacion", () => {
+    const count = (m: string) => ALL_EVENTS.filter((e) => e.producer === m && !P5_NEW_SUBJECTS.includes(e.subject)).length;
     expect([count("catalogo"), count("ventas"), count("clientes"), count("mesa"), count("monitoreo"), count("notificaciones"), count("facturacion")]).toEqual([7, 11, 7, 16, 11, 3, 11]);
   });
 
@@ -621,7 +652,7 @@ describe("Phase 4 catalogue", () => {
     expect(EVENTS_BY_SUBJECT.get("facturacion.factura.emitida.v1")).toBeDefined();
     expect(EVENTS_BY_SUBJECT.get(FacturaEmitida.subject)).toBe(FacturaEmitida);
     for (const ev of Object.values(facturacionEvents)) expect(EVENTS_BY_SUBJECT.get(ev.subject)).toBe(ev);
-    expect(Object.values(facturacionEvents).map((e) => e.subject).sort()).toEqual([...P4_SUBJECTS].sort());
+    expect(Object.values(facturacionEvents).map((e) => e.subject).filter((x) => !P5_NEW_SUBJECTS.includes(x)).sort()).toEqual([...P4_SUBJECTS].sort());
     expect(streamNameFor("facturacion")).toBe("VIJOR_FACTURACION");
   });
 
@@ -752,5 +783,211 @@ describe("Phase 4 additive fields round-trip (old payloads still parse)", () => 
     expect(correlationRefsSchema.parse(correlation)).toEqual(correlation);
     expect(correlationRefsSchema.parse({ accountId: A })).toEqual({ accountId: A });
     expect(correlationRefsSchema.safeParse({ creditNoteId: "nc-1" }).success).toBe(false);
+  });
+});
+
+// ── Phase 5 (CONTRACT §3): access log, Microsoft 365, monthly report ─────────
+const ACCESS_ID = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b50";
+const CHANGE = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b51";
+const REPORT = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b52";
+
+/** One builder for the five `<module>.consulta.registrada` events (same payload). */
+function accessSample(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    accessId: ACCESS_ID,
+    accountId: A,
+    actor: { kind: "staff", sub: "kc-user-123", name: "Ana Soporte", email: "ana@vijor.test", app: "erp" },
+    resource: "ticket",
+    resourceId: T,
+    resourceLabel: "TK-2026-0042",
+    action: "consulta",
+    at: "2026-11-06T12:00:00.000Z",
+    ...over,
+  };
+}
+
+const CONSULTA_EVENTS = [ClientesConsultaRegistrada, MesaConsultaRegistrada, FacturacionConsultaRegistrada, MonitoreoConsultaRegistrada, NotificacionesConsultaRegistrada];
+
+const M365_SAMPLE = {
+  changeId: CHANGE,
+  ticketId: T,
+  accountId: A,
+  company: "Cliente Demo SA",
+  action: "alta",
+  status: "aplicado",
+  userPrincipalName: "ana.demo@clientedemo.onmicrosoft.com",
+  displayName: "Ana Demo",
+  requestedBy: { kind: "cliente", sub: "kc-portal-1", name: "Dueño Demo", app: "portal" },
+  licensedUsers: 13,
+  enabledUsers: 13,
+  at: "2026-11-06T12:00:00.000Z",
+  simulated: true,
+};
+
+const SUMMARY = {
+  ticketsOpened: 4,
+  ticketsResolved: 3,
+  ticketsOpenAtEnd: 1,
+  slaMetPercent: 100,
+  visitsDone: 1,
+  onsiteOnTimePercent: null,
+  criticalAlerts: 1,
+  linkOutages: 0,
+  backupOkPercent: 96.7,
+  devicesManaged: 12,
+  invoicesIssued: 1,
+  balanceDue: usd("401.25"),
+  overdueBalance: usd("0.00"),
+  m365LicensedUsers: null,
+  vijorAccesses: 5,
+};
+
+const REPORT_SAMPLE = {
+  reportId: REPORT,
+  accountId: A,
+  company: "Cliente Demo SA",
+  period: "2026-10",
+  periodLabel: "octubre de 2026",
+  dueAt: "2026-11-01T13:00:00.000Z",
+  generatedAt: "2026-11-01T13:00:05.000Z",
+  late: false,
+  pdfKey: "reportes/2026-10/abc.pdf",
+  sha256: SHA,
+  link: { url: `https://portal.vijornetworks.com/r/${REPORT}?token=${"c".repeat(48)}`, expiresAt: "2026-12-16T13:00:05.000Z" },
+  portalUrl: "https://portal.vijornetworks.com",
+  summary: SUMMARY,
+  testData: true,
+};
+
+const REPORT_FAILED_SAMPLE = {
+  reportId: REPORT,
+  accountId: A,
+  company: "Cliente Demo SA",
+  period: "2026-10",
+  attempts: 5,
+  error: "gotenberg 503",
+  at: "2026-11-01T15:00:00.000Z",
+};
+
+describe("Phase 5 catalogue", () => {
+  it("knows 74 events: 66 up to Phase 4 + 5 consulta.registrada + microsoft.usuario_cambiado + 2 reportes", () => {
+    expect(ALL_EVENTS).toHaveLength(74);
+    expect(EVENTS_BY_SUBJECT.size).toBe(74);
+    const count = (m: string) => ALL_EVENTS.filter((e) => e.producer === m).length;
+    expect([count("catalogo"), count("ventas"), count("clientes"), count("mesa"), count("monitoreo"), count("notificaciones"), count("facturacion"), count("reportes")]).toEqual([7, 11, 9, 17, 12, 4, 12, 2]);
+    expect(Object.keys(clientesEvents)).toHaveLength(9);
+    expect(Object.keys(mesaEvents)).toHaveLength(17);
+    expect(Object.keys(monitoreoEvents)).toHaveLength(12);
+    expect(Object.keys(facturacionEvents)).toHaveLength(12);
+    expect(Object.keys(notificacionesEvents)).toHaveLength(4);
+    expect(Object.keys(reportesEvents)).toHaveLength(2);
+    expect(streamNameFor("reportes")).toBe("VIJOR_REPORTES");
+  });
+
+  it("registers every new subject exactly once", () => {
+    for (const subject of P5_NEW_SUBJECTS) expect(EVENTS_BY_SUBJECT.get(subject)).toBeDefined();
+    expect(new Set(P5_NEW_SUBJECTS).size).toBe(8);
+    expect(EVENTS_BY_SUBJECT.get(ReporteMensualGenerado.subject)).toBe(ReporteMensualGenerado);
+    expect(EVENTS_BY_SUBJECT.get(MicrosoftUsuarioCambiado.subject)).toBe(MicrosoftUsuarioCambiado);
+  });
+
+  it("every subject matches <module>.<entity>.<event>.v<N> without digits in names (the M365 event is clientes.microsoft.*)", () => {
+    for (const ev of ALL_EVENTS) expect(ev.subject).toMatch(/^[a-z]+\.[a-z_]+\.[a-z_]+\.v\d+$/);
+    expect(MicrosoftUsuarioCambiado.subject).toBe("clientes.microsoft.usuario_cambiado.v1");
+  });
+
+  it.each(CONSULTA_EVENTS.map((d) => d.subject))("%s accepts the shared access sample and keeps every field", (subject) => {
+    const def = EVENTS_BY_SUBJECT.get(subject);
+    const r = def?.safeParse(envelopeFor(subject, accessSample()));
+    expect(r && !r.success ? r.error.issues : []).toEqual([]);
+    expect(r?.success && r.data.payload).toEqual(accessSample());
+  });
+
+  it("a portal reader (cliente, app portal) without name, e-mail, id or label parses; the resources include mensajes, visita and sla", () => {
+    const portal = accessSample({ actor: { kind: "cliente", sub: "kc-portal-1", app: "portal" }, resource: "facturas", action: "descarga" });
+    delete portal["resourceId"];
+    delete portal["resourceLabel"];
+    expect(parses(FacturacionConsultaRegistrada.subject, portal)).toBe(true);
+    for (const resource of ["mensajes", "visita", "sla"]) expect(customerDataResourceSchema.safeParse(resource).success).toBe(true);
+    expect(customerDataResourceSchema.options).toHaveLength(19);
+    expect(accessActionSchema.options).toEqual(["consulta", "descarga", "cambio"]);
+    expect(customerDataAccessSchema.safeParse(accessSample({ actor: { kind: "sistema", sub: "rmm", app: "api" } })).success).toBe(true);
+  });
+
+  it("microsoft.usuario_cambiado: aplicado alta, fallido with errorCode, staff baja from the ERP, without company", () => {
+    expect(parses(MicrosoftUsuarioCambiado.subject, M365_SAMPLE)).toBe(true);
+    expect(parses(MicrosoftUsuarioCambiado.subject, { ...M365_SAMPLE, status: "fallido", errorCode: "m365_no_disponible" })).toBe(true);
+    expect(parses(MicrosoftUsuarioCambiado.subject, { ...M365_SAMPLE, action: "baja", requestedBy: { kind: "staff", sub: "kc-staff-1", app: "erp" }, licensedUsers: 12, enabledUsers: 12 })).toBe(true);
+    const { company: _c, ...noCompany } = M365_SAMPLE;
+    expect(parses(MicrosoftUsuarioCambiado.subject, noCompany)).toBe(true);
+  });
+
+  it("reporte_mensual.generado and .fallido accept their samples and keep every field", () => {
+    const g = ReporteMensualGenerado.parse(envelopeFor(ReporteMensualGenerado.subject, REPORT_SAMPLE));
+    expect(g.payload).toEqual(REPORT_SAMPLE);
+    expect(g.producer).toBe("reportes");
+    expect(ReporteMensualFallido.parse(envelopeFor(ReporteMensualFallido.subject, REPORT_FAILED_SAMPLE)).payload).toEqual(REPORT_FAILED_SAMPLE);
+    const other = { ...SUMMARY, slaMetPercent: null, backupOkPercent: null, onsiteOnTimePercent: 50, m365LicensedUsers: 13 };
+    expect(reportSummarySchema.parse(other)).toEqual(other);
+  });
+
+  it("monitoreo.acceso.registrado keeps its subject; only its description changed", () => {
+    expect(AccesoRegistrado.subject).toBe("monitoreo.acceso.registrado.v1");
+    expect(AccesoRegistrado.description).toContain("reportes shows it in the portal access log (Phase 5)");
+  });
+});
+
+describe("Phase 5 negatives", () => {
+  it.each(CONSULTA_EVENTS.map((d) => d.subject))("%s refuses resource contraseña, app web and a missing accountId", (subject) => {
+    expect(parses(subject, accessSample({ resource: "contraseña" }))).toBe(false);
+    expect(parses(subject, accessSample({ actor: { kind: "staff", sub: "x", app: "web" } }))).toBe(false);
+    const { accountId: _a, ...noAccount } = accessSample();
+    expect(parses(subject, noAccount)).toBe(false);
+    expect(parses(subject, accessSample({ accountId: "not-a-uuid" }))).toBe(false);
+    expect(parses(subject, accessSample({ action: "borrado" }))).toBe(false);
+  });
+
+  it("microsoft.usuario_cambiado strips an extra password key (Zod drops unknown keys) and refuses a bad UPN, action or app", () => {
+    const parsed = MicrosoftUsuarioCambiado.parse(envelopeFor(MicrosoftUsuarioCambiado.subject, { ...M365_SAMPLE, password: "Secreta123!" }));
+    expect(parsed.payload).not.toHaveProperty("password");
+    expect(JSON.stringify(parsed)).not.toContain("Secreta123!");
+    expect(parses(MicrosoftUsuarioCambiado.subject, { ...M365_SAMPLE, userPrincipalName: "ana.demo" })).toBe(false);
+    expect(parses(MicrosoftUsuarioCambiado.subject, { ...M365_SAMPLE, action: "borrar" })).toBe(false);
+    expect(parses(MicrosoftUsuarioCambiado.subject, { ...M365_SAMPLE, requestedBy: { kind: "cliente", sub: "x", app: "web" } })).toBe(false);
+  });
+
+  it("reporte_mensual.generado refuses a 63-char sha256, a bare-string balanceDue, slaMetPercent 101 and a missing overdueBalance", () => {
+    expect(parses(ReporteMensualGenerado.subject, { ...REPORT_SAMPLE, sha256: "a".repeat(63) })).toBe(false);
+    expect(parses(ReporteMensualGenerado.subject, { ...REPORT_SAMPLE, summary: { ...SUMMARY, balanceDue: "401.25" } })).toBe(false);
+    expect(parses(ReporteMensualGenerado.subject, { ...REPORT_SAMPLE, summary: { ...SUMMARY, slaMetPercent: 101 } })).toBe(false);
+    const { overdueBalance: _o, ...noOverdue } = SUMMARY;
+    expect(parses(ReporteMensualGenerado.subject, { ...REPORT_SAMPLE, summary: noOverdue })).toBe(false);
+    expect(parses(ReporteMensualGenerado.subject, { ...REPORT_SAMPLE, period: "2026-13" })).toBe(false);
+    expect(parses(ReporteMensualFallido.subject, { ...REPORT_FAILED_SAMPLE, attempts: 0 })).toBe(false);
+  });
+});
+
+describe("Phase 5 additive fields (older payloads still parse)", () => {
+  it("every Phase-3, A1 and Phase-4 sample still parses", () => {
+    for (const subject of PHASE3_SUBJECTS) expect(parses(subject, SAMPLES[subject])).toBe(true);
+    for (const subject of A1_SUBJECTS) expect(parses(subject, A1_SAMPLES[subject])).toBe(true);
+    for (const subject of P4_SUBJECTS) expect(parses(subject, P4_SAMPLES[subject])).toBe(true);
+  });
+
+  it("nota_credito.emitida parses without invoiceBalanceAfter (Phase 4) and keeps it when present", () => {
+    const old = p4(NotaCreditoEmitida.subject);
+    expect(old).not.toHaveProperty("invoiceBalanceAfter");
+    expect(NotaCreditoEmitida.parse(envelopeFor(NotaCreditoEmitida.subject, old)).payload).toEqual(old);
+    const withBalance = { ...old, invoiceBalanceAfter: usd("0.00") };
+    expect(NotaCreditoEmitida.parse(envelopeFor(NotaCreditoEmitida.subject, withBalance)).payload).toEqual(withBalance);
+    expect(parses(NotaCreditoEmitida.subject, { ...old, invoiceBalanceAfter: "0.00" })).toBe(false);
+  });
+
+  it("mensaje.enviado parses with and without correlation.reportId", () => {
+    const msg = { messageId: CHANGE, channel: "email", to: "dueno@cliente.test", templateCode: "reporte_mensual", correlation: { accountId: A } };
+    expect(parses(MensajeEnviado.subject, msg)).toBe(true);
+    const withReport = { ...msg, correlation: { accountId: A, reportId: REPORT } };
+    expect(MensajeEnviado.parse(envelopeFor(MensajeEnviado.subject, withReport)).payload).toEqual(withReport);
+    expect(correlationRefsSchema.safeParse({ reportId: "r-1" }).success).toBe(false);
   });
 });

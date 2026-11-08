@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { equipmentTypeSchema } from "./common.js";
+import { customerDataAccessSchema, equipmentTypeSchema } from "./common.js";
 import { defineEvent, periodSchema } from "./envelope.js";
 
 const uuid = z.string().uuid();
@@ -433,6 +433,13 @@ export const EquipoInventariado = defineEvent({
   }),
 });
 
+export const MesaConsultaRegistrada = defineEvent({
+  type: "mesa.consulta.registrada",
+  version: 1,
+  description: "Phase 5: access to the account's tickets, equipment or visits in mesa (throttled); reportes stores it in the access log.",
+  payload: customerDataAccessSchema,
+});
+
 export const mesaEvents = {
   VisitaConfirmada,
   VisitaRechazada,
@@ -451,4 +458,6 @@ export const mesaEvents = {
   // A1 (14 → 16)
   IncidenteSeguridadAviso,
   VisitaExtraAnulada,
+  // Phase 5 (16 → 17)
+  MesaConsultaRegistrada,
 } as const;

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { customerDataAccessSchema } from "./common.js";
 import { defineEvent, moneySchema, periodSchema } from "./envelope.js";
 import { priceTermsSchema } from "./ventas.js"; // Phase 4; ventas.ts never imports clientes.ts
 
@@ -190,4 +191,58 @@ export const UsuariosActualizados = defineEvent({
   }),
 });
 
-export const clientesEvents = { CuentaCreada, ContratoActivado, ContratoPorVencer, ContratoRenovado, ContratoCancelado, CuentaActualizada, UsuariosActualizados } as const;
+export const ClientesConsultaRegistrada = defineEvent({
+  type: "clientes.consulta.registrada",
+  version: 1,
+  description: "Phase 5: someone (staff or a portal user) read or changed this account's data in clientes (throttled, 10 min); reportes stores it in the access log.",
+  payload: customerDataAccessSchema,
+});
+
+// ── Phase 5: Microsoft 365 through the Graph adapter (CONTRACT §3.3) ─────────
+export const m365ActionSchema = z.enum(["alta", "baja"]);
+export const m365ChangeStatusSchema = z.enum(["aplicado", "fallido"]);
+
+export const MicrosoftUsuarioCambiado = defineEvent({
+  type: "clientes.microsoft.usuario_cambiado",
+  version: 1,
+  description:
+    "Phase 5: a Microsoft 365 user was created (alta) or blocked (baja) through the Graph adapter, or the attempt failed. mesa records ticket `ticketId` (resolved when aplicado, open when fallido); reportes logs it. Never carries a password.",
+  payload: z.object({
+    changeId: z.string().uuid(),
+    ticketId: z.string().uuid(),
+    accountId: z.string().uuid(),
+    company: z.string().min(1).optional(),
+    action: m365ActionSchema,
+    status: m365ChangeStatusSchema,
+    userPrincipalName: z.string().email().max(200),
+    displayName: z.string().min(1).max(120),
+    errorCode: z.string().min(1).max(60).optional(),
+    requestedBy: z.object({
+      /** "staff" + app "erp" = staff alta/baja from the ERP (§19 minor 14). */
+      kind: z.enum(["cliente", "staff"]),
+      sub: z.string().min(1).max(120),
+      name: z.string().min(1).max(120).optional(),
+      app: z.enum(["portal", "erp"]),
+    }),
+    licensedUsers: z.number().int().nonnegative(),
+    enabledUsers: z.number().int().nonnegative(),
+    at: z.string().datetime({ offset: true }),
+    simulated: z.boolean(),
+  }),
+});
+
+export type M365Action = z.infer<typeof m365ActionSchema>;
+export type M365ChangeStatus = z.infer<typeof m365ChangeStatusSchema>;
+
+export const clientesEvents = {
+  CuentaCreada,
+  ContratoActivado,
+  ContratoPorVencer,
+  ContratoRenovado,
+  ContratoCancelado,
+  CuentaActualizada,
+  UsuariosActualizados,
+  // Phase 5 (7 → 9)
+  ClientesConsultaRegistrada,
+  MicrosoftUsuarioCambiado,
+} as const;

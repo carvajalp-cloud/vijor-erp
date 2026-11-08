@@ -7,6 +7,7 @@ export * from "./mesa.js";
 export * from "./monitoreo.js";
 export * from "./notificaciones.js";
 export * from "./facturacion.js";
+export * from "./reportes.js";
 
 import { catalogoEvents } from "./catalogo.js";
 import { clientesEvents } from "./clientes.js";
@@ -15,9 +16,10 @@ import { facturacionEvents } from "./facturacion.js";
 import { mesaEvents } from "./mesa.js";
 import { monitoreoEvents } from "./monitoreo.js";
 import { notificacionesEvents } from "./notificaciones.js";
+import { reportesEvents } from "./reportes.js";
 import { ventasEvents } from "./ventas.js";
 
-/** Every event known to the system, keyed by subject. Phases 0–4; later phases append. */
+/** Every event known to the system, keyed by subject. Phases 0–5; later phases append. */
 export const ALL_EVENTS: readonly EventDefinition[] = [
   ...Object.values(catalogoEvents),
   ...Object.values(ventasEvents),
@@ -26,6 +28,7 @@ export const ALL_EVENTS: readonly EventDefinition[] = [
   ...Object.values(monitoreoEvents),
   ...Object.values(notificacionesEvents),
   ...Object.values(facturacionEvents),
+  ...Object.values(reportesEvents),
 ];
 
 export const EVENTS_BY_SUBJECT: ReadonlyMap<string, EventDefinition> = new Map(ALL_EVENTS.map((e) => [e.subject, e]));

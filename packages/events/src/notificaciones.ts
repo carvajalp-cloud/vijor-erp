@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { customerDataAccessSchema } from "./common.js";
 import { defineEvent } from "./envelope.js";
 
 export const channelSchema = z.enum(["whatsapp", "email"]);
@@ -17,6 +18,8 @@ export const correlationRefsSchema = z.object({
   setupId: z.string().uuid().optional(),
   paymentId: z.string().uuid().optional(),
   suspensionId: z.string().uuid().optional(),
+  // Phase 5: reportes matches the monthly report's delivery by it
+  reportId: z.string().uuid().optional(),
 });
 
 export const MensajeEnviado = defineEvent({
@@ -62,4 +65,17 @@ export const WhatsappRecibido = defineEvent({
   }),
 });
 
-export const notificacionesEvents = { MensajeEnviado, MensajeFallido, WhatsappRecibido } as const;
+export const NotificacionesConsultaRegistrada = defineEvent({
+  type: "notificaciones.consulta.registrada",
+  version: 1,
+  description: "Phase 5: staff read the account's WhatsApp/e-mail messages (GET /messages?accountId=, throttled); reportes stores it in the access log.",
+  payload: customerDataAccessSchema,
+});
+
+export const notificacionesEvents = {
+  MensajeEnviado,
+  MensajeFallido,
+  WhatsappRecibido,
+  // Phase 5 (3 → 4)
+  NotificacionesConsultaRegistrada,
+} as const;
