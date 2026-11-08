@@ -105,6 +105,20 @@ reportes marks `delivered_whatsapp_at` / `delivered_email_at` from this service'
 - **E-mail headers (D25, M5)**: every mercadeo e-mail carries `Reply-To` = `NOTIF_MARKETING_REPLY_TO` (default `NOTIF_INTERNAL_EMAIL`; none when both are empty), and with a preferences link also `List-Unsubscribe: <PORTAL_URL/api/preferencias/<token>>` + `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058). The headers are kept on the row in `variables.headers`; simulated mode sends none. There is no inbound e-mail: replies reach the sales mailbox and staff press "Respondió por correo" in the ERP.
 - **Accountant (O8)**: `NOTIF_ACCOUNTANT_EMAIL` (dev `contador@vijor.test`) receives a close, a reopen and every entry left pending; unset → that copy is skipped with a `warn` and the internal copy still goes.
 - 5 new codes (8 rows), `version: 1`, no `wa_template_name`; no earlier template changed (the template test pins the count of the 87 earlier rows and the Phase-5 fingerprint of the 83 Phase-2–4 rows).
+
+### Phase 7 (operation alerts, CONTRACT F5, §5.2, §13.2, §15)
+Prometheus rule → Alertmanager (group by `alertname, service`, `repeat_interval 4h`, `send_resolved: true`, `max_alerts: 20`) → `POST /api/v1/ops/alerts` with `Authorization: Bearer <OPS_ALERT_WEBHOOK_SECRET>` → internal messages.
+
+| Alert | Template | To | Dedupe key | Correlation |
+|---|---|---|---|---|
+| `firing` | `alerta_operacion` | internal WhatsApp + e-mail | `ops:<fingerprint>:firing:<startsAt ISO>:<4-hour bucket since startsAt>:wa\|email` | `{}` |
+| `resolved` | `alerta_operacion_resuelta` | internal WhatsApp + e-mail | `ops:<fingerprint>:resolved:<startsAt ISO>:wa\|email` | `{}` |
+
+- Rules in `src/domain/ops-alerts.ts` (`toOpsAlerts`, `opsAlertDedupeKey`, `envLabel`, `severityLabel`, `durationLabel`, `panamaDateTime`, `opsAlertTexts`; tests T-OA1…T-OA11, T-OA11 on `test/fixtures/alertmanager-webhook.json` — the complete Alertmanager 0.28 webhook — and on the payloads captured from a real Alertmanager 0.28.1 by the obs lane (`infra/grafana/prod/fixtures/alertmanager-webhook{,-resolved}.captured.json`: T-OA11b firing, T-OA11c resolved, required files; `test/ops-alerts.int.test.ts` also posts both end to end). Real-payload differences: no `env` label, empty `generatorURL`, child-route `groupKey`, 9 fractional digits in `startsAt`).
+- The two codes (4 rows, `version: 1`, internal, no `wa_template_name`) are seeded by `OpsAlertsService` from `OPS_ALERT_TEMPLATES` with the same upgrade rule as the other templates; they are kept out of `TEMPLATES` so the pinned counts and fingerprints of the earlier rows do not move. Optional parts of the text (detail line, "Qué hacer", "Y {n} alertas más en este grupo.") are whole-segment variables, empty when absent.
+- At most 20 alerts per request become messages; the rest are answered as `ignored` and mentioned in the last e-mail. An alert counts as `queued` when at least one of its rows is new and `deduplicated` when all existed (Alertmanager retries and re-notifications inside the same 4-hour bucket write nothing). No internal recipient configured → every alert `ignored` with a `warn`.
+- WhatsApp in production needs a Meta-approved utility template for these texts; until then e-mail is the reliable channel (and Alertmanager's own `email_configs` receiver covers `severity="critical"` when notificaciones is down).
+
 ### Rules
 - **Dedupe**: every Phase-3 message carries `messages.dedupe_key` (unique). `queue()` returns the existing message id on a repeat, so a redelivered or replayed event never sends twice (C5).
 - **Correlation** (REQ-21): UUIDs only, validated by `queue()` before anything is written (a non-UUID throws inside the consumer transaction, so the failure is visible as a retry/DLQ instead of a re-send loop). Customer messages: `{ticketId, accountId}` (+ `visitId` for visit messages); carrier claim: `{ticketId, accountId}`; internal messages: `{ticketId?, visitId?}` **without `accountId`**, so the staff number is never linked to a customer conversation; `monitoreo_*`: `{}`.
@@ -129,9 +143,14 @@ Consumers queue a `messages` row inside their transaction; the dispatcher (every
 - `GET /conversations?limit`, `POST /dispatch` (admin).
 - Dev/test only (`@Public`, 403 `dev_only` elsewhere): `POST /dev/whatsapp/inbound { from, text, name? }`.
 - Dev/test only, role `admin` (Phase 6, B2): `GET /dev/outbox?subject=&since=&limit≤200` — newest outbox rows of the allow-list `DEV_OUTBOX_SUBJECTS` (`notificaciones.preferencia.cambiada.v1`, `.whatsapp.recibido.v1`, `.mensaje.enviado.v1`, `.mensaje.fallido.v1`); any other subject answers `[]`; 403 `dev_only` outside dev|test.
+- Phase 7: `POST /ops/alerts` (`@Public`, Bearer `OPS_ALERT_WEBHOOK_SECRET` compared in constant time; checked before the body) — secret unset or shorter than 32 characters → 503 `alertas_no_configuradas`; missing or wrong → 401 `no_autorizado`; body not an Alertmanager webhook v4 with 1–100 alerts → 400; else 202 `{ queued, deduplicated, ignored }`. Internal network only: the edge never routes it.
+- Phase 7: `GET /metrics` (kit, outside `/api`, public, never routed by the edge).
+
+## Metrics
+Besides the kit built-ins: `vijor_messages_failed_24h{channel}` (outbound rows `failed` in the last 24 h, both channels always present), `vijor_messages_queued_oldest_age_seconds` (oldest outbound row still `queued`, 0 when none) — `src/infrastructure/metrics.ts`, cheap queries on `messages_status_idx` — and the counter `vijor_ops_alerts_received_total{status}` (alerts received by the webhook, `firing` / `resolved`). Tested by `test/metrics.int.test.ts`.
 
 ## Environment (`.env.example`)
-Phase 3 adds `NOTIF_INTERNAL_WHATSAPP` (dev `50769990000`), `NOTIF_INTERNAL_EMAIL` (dev `soporte@vijor.test`) and `ERP_URL` (default `http://localhost:3101`). Phase 6 adds `NOTIF_ACCOUNTANT_EMAIL` (dev `contador@vijor.test`) and `NOTIF_MARKETING_REPLY_TO` (empty = `NOTIF_INTERNAL_EMAIL`).
+Phase 3 adds `NOTIF_INTERNAL_WHATSAPP` (dev `50769990000`), `NOTIF_INTERNAL_EMAIL` (dev `soporte@vijor.test`) and `ERP_URL` (default `http://localhost:3101`). Phase 6 adds `NOTIF_ACCOUNTANT_EMAIL` (dev `contador@vijor.test`) and `NOTIF_MARKETING_REPLY_TO` (empty = `NOTIF_INTERNAL_EMAIL`). Phase 7 adds `OPS_ALERT_WEBHOOK_SECRET` (empty → the webhook answers 503; ≥ 32 characters; the dev `.env` gets a random 64-hex value; staging/prod: the same value goes into Alertmanager's credentials file). Phase 7 adds no migration.
 
 ## Data
 Migrations: `0000_*` (Phase 2), `0001_*` (Phase 3: `messages.dedupe_key` + unique index `messages_dedupe_uq`, table `settings`). Phase 4 adds none (templates are seeded rows; the cutover is a `settings` row). Phase 5 adds none either. Phase 6: `0002_*` with table `marketing_suppressions` (primary key tenant + channel + address).

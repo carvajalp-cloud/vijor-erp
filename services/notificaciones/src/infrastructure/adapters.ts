@@ -26,6 +26,8 @@ export const notificacionesEnvSchema = {
   NOTIF_ACCOUNTANT_EMAIL: optionalString(),
   /** Phase 6 (D19, M5): `Reply-To` of every mercadeo e-mail (the sales mailbox). Empty → NOTIF_INTERNAL_EMAIL; both empty → no header. */
   NOTIF_MARKETING_REPLY_TO: optionalString(),
+  /** Phase 7 (CONTRACT §5.2): Bearer secret of the Alertmanager webhook `POST /ops/alerts` (≥ 32 chars). Unset or shorter → 503. */
+  OPS_ALERT_WEBHOOK_SECRET: optionalString(),
 };
 export type NotificacionesEnv = BaseEnv & {
   WHATSAPP_MODE: "real" | "simulated";
@@ -43,6 +45,7 @@ export type NotificacionesEnv = BaseEnv & {
   ERP_URL: string;
   NOTIF_ACCOUNTANT_EMAIL?: string | undefined;
   NOTIF_MARKETING_REPLY_TO?: string | undefined;
+  OPS_ALERT_WEBHOOK_SECRET?: string | undefined;
 };
 
 export interface SendResult {

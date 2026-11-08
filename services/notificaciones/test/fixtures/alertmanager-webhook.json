@@ -1,0 +1,60 @@
+{
+  "receiver": "notificaciones",
+  "status": "firing",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "VijorServicioCaido",
+        "env": "prod",
+        "instance": "mesa:3000",
+        "job": "vijor-services",
+        "service": "mesa",
+        "severity": "critical"
+      },
+      "annotations": {
+        "description": "Prometheus no puede leer /metrics de mesa desde hace 2 minutos.",
+        "runbook_url": "https://github.com/vijor/vijor-erp/blob/main/docs/runbooks/incident.md#vijorserviciocaido",
+        "summary": "El servicio mesa no responde."
+      },
+      "startsAt": "2026-11-08T07:00:00.000Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph?g0.expr=up%7Bjob%3D%22vijor-services%22%7D+%3D%3D+0&g0.tab=1",
+      "fingerprint": "5f1c2a9b7d3e4c01"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "VijorServicioCaido",
+        "env": "prod",
+        "instance": "ventas:3000",
+        "job": "vijor-services",
+        "service": "ventas",
+        "severity": "critical"
+      },
+      "annotations": {
+        "runbook_url": "https://github.com/vijor/vijor-erp/blob/main/docs/runbooks/incident.md#vijorserviciocaido"
+      },
+      "startsAt": "2026-11-08T07:01:30.123456789Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph?g0.expr=up%7Bjob%3D%22vijor-services%22%7D+%3D%3D+0&g0.tab=1",
+      "fingerprint": "8a0d6e3f1b2c4d55"
+    }
+  ],
+  "groupLabels": {
+    "alertname": "VijorServicioCaido"
+  },
+  "commonLabels": {
+    "alertname": "VijorServicioCaido",
+    "env": "prod",
+    "job": "vijor-services",
+    "severity": "critical"
+  },
+  "commonAnnotations": {
+    "runbook_url": "https://github.com/vijor/vijor-erp/blob/main/docs/runbooks/incident.md#vijorserviciocaido"
+  },
+  "externalURL": "http://alertmanager:9093",
+  "version": "4",
+  "groupKey": "{}:{alertname=\"VijorServicioCaido\"}",
+  "truncatedAlerts": 0
+}
