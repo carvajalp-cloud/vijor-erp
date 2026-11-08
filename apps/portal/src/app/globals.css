@@ -1,0 +1,20 @@
+@import "tailwindcss";
+@import "@vijor/ui/styles.css";
+@source "../../../../packages/ui/src";
+
+body {
+  @apply bg-slate-50 text-ink antialiased;
+}
+
+table.data {
+  @apply w-full text-sm;
+}
+table.data th {
+  @apply border-b border-line bg-white px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted;
+}
+table.data td {
+  @apply border-b border-line bg-white px-3 py-2 align-top;
+}
+.pill {
+  @apply inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold;
+}
