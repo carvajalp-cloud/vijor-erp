@@ -467,7 +467,9 @@
       "clientRoles": {
         "realm-management": [
           "view-realm",
-          "manage-realm"
+          "manage-realm",
+          "view-clients",
+          "query-groups"
         ]
       }
     }
@@ -501,7 +503,9 @@
         "client": "vijor-ops",
         "roles": [
           "view-realm",
-          "manage-realm"
+          "manage-realm",
+          "view-clients",
+          "query-groups"
         ]
       }
     ],

@@ -165,9 +165,9 @@ describe("applyProductionOverrides (CONTRACT §11.1, §11.2)", () => {
     expect(clients.find((c) => c["clientId"] === "tecnico")?.["defaultClientScopes"]).toEqual(["roles", "acr"]);
     const ops = clients.find((c) => c["clientId"] === "vijor-ops");
     expect(ops).toMatchObject({ serviceAccountsEnabled: true, standardFlowEnabled: false, directAccessGrantsEnabled: false, fullScopeAllowed: false, secret: "${VIJOR_OPS_SECRET}" });
-    expect((r["users"] as J[]).find((u) => u["serviceAccountClientId"] === "vijor-ops")).toMatchObject({ realmRoles: ["admin"], clientRoles: { "realm-management": ["view-realm", "manage-realm"] } });
+    expect((r["users"] as J[]).find((u) => u["serviceAccountClientId"] === "vijor-ops")).toMatchObject({ realmRoles: ["admin"], clientRoles: { "realm-management": ["view-realm", "manage-realm", "view-clients", "query-groups"] } });
     expect(r["scopeMappings"]).toEqual([{ client: "vijor-ops", roles: ["admin"] }]);
-    expect(r["clientScopeMappings"]).toEqual({ "realm-management": [{ client: "vijor-ops", roles: ["view-realm", "manage-realm"] }] });
+    expect(r["clientScopeMappings"]).toEqual({ "realm-management": [{ client: "vijor-ops", roles: ["view-realm", "manage-realm", "view-clients", "query-groups"] }] });
     expect(JSON.stringify(applyProductionOverrides(r))).toBe(JSON.stringify(r));
     expect(findSecrets(r)).toEqual([]);
   });

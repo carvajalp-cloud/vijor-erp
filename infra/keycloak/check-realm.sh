@@ -116,8 +116,9 @@ try {
     const sa = await get(`/clients/${ops.id}/service-account-user`);
     const saRealm = names(await get(`/users/${sa.id}/role-mappings/realm`)), saRm = names(await get(`/users/${sa.id}/role-mappings/clients/${rm.id}`));
     const scRealm = names(await get(`/clients/${ops.id}/scope-mappings/realm`)), scRm = names(await get(`/clients/${ops.id}/scope-mappings/clients/${rm.id}`));
-    check(saRealm.includes("admin") && saRm.includes("view-realm") && saRm.includes("manage-realm"), `vijor-ops role mappings: ${saRealm.join(" ")} | ${saRm.join(" ")}`);
-    check(scRealm.includes("admin") && scRm.includes("view-realm") && scRm.includes("manage-realm"), `vijor-ops scope mappings: ${scRealm.join(" ")} | ${scRm.join(" ")}`);
+    const needRm = ["view-realm", "manage-realm", "view-clients", "query-groups"]; // partial export needs the last two
+    check(saRealm.includes("admin") && needRm.every((n) => saRm.includes(n)), `vijor-ops role mappings: ${saRealm.join(" ")} | ${saRm.join(" ")}`);
+    check(scRealm.includes("admin") && needRm.every((n) => scRm.includes(n)), `vijor-ops scope mappings: ${scRealm.join(" ")} | ${scRm.join(" ")}`);
     const t = await fetch(`${KC}/realms/${REALM}/protocol/openid-connect/token`, { method: "POST", body: new URLSearchParams({ grant_type: "client_credentials", client_id: "vijor-ops", client_secret: process.env.VIJOR_OPS_SECRET }) });
     const claims = t.ok ? JSON.parse(Buffer.from((await t.json()).access_token.split(".")[1], "base64url")) : {};
     const roles = claims.realm_access?.roles ?? [];

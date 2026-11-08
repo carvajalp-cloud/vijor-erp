@@ -55,7 +55,7 @@ try {
   check(!!realm.smtpServer?.host && !realm.smtpServer.host.startsWith("${"), "SMTP host set (placeholder resolved)");
   const flows = await get("/authentication/flows");
   check(flows.some((f) => f.alias === "portal browser") && flows.some((f) => f.alias === "vijor browser"), "flows \"portal browser\" and \"vijor browser\" present");
-  // vijor-ops holds view-realm/manage-realm only (no view-clients): the portal binding override, default.acr.values and the
+  // vijor-ops holds view-realm/manage-realm/view-clients/query-groups (the export needs them), not manage-clients: the portal binding override, default.acr.values and the
   // https redirect URIs of erp/portal/tecnico are checked in the admin console (checklist items 4–7).
 } catch (e) { check(false, e.message); }
 console.log(failed === 0 ? "VERIFY OK" : `VERIFY FAILED (${failed})`);

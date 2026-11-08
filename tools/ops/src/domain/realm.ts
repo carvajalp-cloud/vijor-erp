@@ -271,7 +271,9 @@ const VIJOR_OPS_CLIENT = {
   optionalClientScopes: [],
 };
 const OPS_REALM_ROLES = ["admin"];
-const OPS_MGMT_ROLES = ["view-realm", "manage-realm"];
+// view-clients and query-groups: Keycloak's partial export (exportClients=true&exportGroupsAndRoles=true) requires
+// them besides view-realm (found on the first staging backup, 2026-11-08: HTTP 403 without them).
+const OPS_MGMT_ROLES = ["view-realm", "manage-realm", "view-clients", "query-groups"];
 
 /** Removes a top-level flow and every sub-flow and authenticator config it references (recursively). */
 function removeFlowTree(flows: Record<string, unknown>[], configs: Record<string, unknown>[], alias: string): void {

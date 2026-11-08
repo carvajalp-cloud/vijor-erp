@@ -182,7 +182,7 @@ else {
 }
 
 // 4. client vijor-ops (confidential, service account, not full scope)
-console.log("== client vijor-ops (service account: realm role admin + realm-management view-realm, manage-realm)");
+console.log("== client vijor-ops (service account: realm role admin + realm-management view-realm, manage-realm, view-clients, query-groups)");
 const secret = process.env.VIJOR_OPS_SECRET || "vijor-ops-dev-secret";
 const desired = { clientId: "vijor-ops", name: "Operaciones (llamadas de administración post-despliegue y exportación del realm)", enabled: true,
   protocol: "openid-connect", publicClient: false, clientAuthenticatorType: "client-secret", secret, serviceAccountsEnabled: true,
@@ -193,7 +193,7 @@ else { await call("PUT", `/clients/${ops.id}`, { ...ops, ...desired }); console.
 const sa = await get(`/clients/${ops.id}/service-account-user`);
 const rm = (await get(`/clients?clientId=realm-management`))[0];
 const adminRole = await get(`/roles/admin`);
-const rmRoles = (await get(`/clients/${rm.id}/roles`)).filter((r) => ["view-realm", "manage-realm"].includes(r.name));
+const rmRoles = (await get(`/clients/${rm.id}/roles`)).filter((r) => ["view-realm", "manage-realm", "view-clients", "query-groups"].includes(r.name)); // partial export needs view-clients + query-groups
 await call("POST", `/users/${sa.id}/role-mappings/realm`, [adminRole]);
 await call("POST", `/users/${sa.id}/role-mappings/clients/${rm.id}`, rmRoles);
 await call("POST", `/clients/${ops.id}/scope-mappings/realm`, [adminRole]);
