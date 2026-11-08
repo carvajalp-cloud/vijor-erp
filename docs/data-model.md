@@ -1,4 +1,4 @@
-# Data model per module (proposal)
+# Data model per module
 
 The diagrams are the Phase-0 proposal; the "Phase N refinements" paragraphs under a module record what was actually built (the authority is each service's `src/infrastructure/db/schema.ts` and its generated migrations in `services/<svc>/drizzle/`).
 
@@ -205,6 +205,8 @@ Notes: an inbound WhatsApp message finds its `CONVERSATION` by phone; known cust
 
 Phase 3 refinements (migration `0001_*`): `MESSAGE.dedupe_key` (unique, nullable; null for Phase-2 messages) — the business idempotency key of every help-desk, visit and link message (`ticket_abierto:<ticketId>`, `ticket_escalado:<ticketId>:<level>:<channel>`, `enlace_caido:<incidentId>`, …), so a redelivered or replayed event never sends twice; `queue()` validates `correlation` (UUIDs only) before inserting. New `SETTINGS { text key PK  jsonb value }` with the replay cutover `monitoreo_events_since`. `TEMPLATE.wa_template_name` is seeded for the proactive customer templates (Meta-approved templates are needed before real mode; sending them outside the 24-hour window is not built yet). `CONVERSATION.open_ticket_id` is set on `mesa.ticket.creado` (and when mesa adopts the conversation of a manual ticket) and cleared on resuelto/cerrado; `ACCOUNT_RM` also takes `status` from `clientes.cuenta.actualizada`.
 
+Phase 6 refinements (migration `0002_*`, **1 new table**): `MARKETING_SUPPRESSIONS { text tenant_id PK  text channel PK "whatsapp|email"  text address PK  text source "whatsapp_palabra|enlace_correo|staff"  timestamptz at  timestamptz last_event_at }` — addresses that opted out of mercadeo messages; applied **only** to `template_code = 'mercadeo_mensaje'` (checked when queued and again when dispatched), never to transactional messages. `mercadeo.consentimiento.cambiado {baja}` upserts it (guarded by `last_event_at`), `{aceptado}` deletes it; the WhatsApp keyword BAJA/STOP inserts it directly in the inbound transaction. `MESSAGE.correlation` gains `sendId`; mercadeo messages keep `variables.headers` (`List-Unsubscribe`, `List-Unsubscribe-Post`, `Reply-To`) and `variables.waTemplate` beside the rendered text. `SETTINGS` gains the cutovers `contabilidad_events_since` and `mercadeo_events_since`. Templates `mercadeo_mensaje`, `baja_confirmada`, `contabilidad_asiento_pendiente`, `contabilidad_periodo_cerrado`, `contabilidad_periodo_reabierto` (seed `version: 1`).
+
 ## facturacion
 
 Built in Phase 4 (ADR-0012). Database `vijor_facturacion`, migration `0000_*`: **25 tables** = 21 of facturacion + the 4 kit tables (`outbox`, `inbox`, `webhook_inbox`, `audit_log`). Money `numeric(12,2)`, percents `numeric(5,2)`, rates `numeric(5,4)`. There is **no plan or add-on price read model**: every price comes from the signed snapshot stored on the subscription (`price_terms`) or from the price the customer accepted on an extra-visit quote.
@@ -253,32 +255,70 @@ Key indexes and rules:
 
 ## contabilidad
 
+Built in Phase 6 (ADR-0014). Database `vijor_contabilidad`, migration `0000_*`: **13 tables** = 9 of contabilidad + the 4 kit tables. Every table carries `tenant_id`, `created_at`, `updated_at` (mutable rows also `created_by/updated_by`) and every query filters `tenant_id = env.TENANT_ID`. Entries are fed **only** by facturacion events through `source_documents`; no endpoint creates an entry from free input (the only HTTP-created entries are the mirror reversal and the repost of an existing source document).
+
 ```mermaid
 erDiagram
-  ACCOUNT_CHART ||--o{ JOURNAL_LINE : posts
-  JOURNAL_ENTRY ||--o{ JOURNAL_LINE : lines
-  ACCOUNT_CHART { uuid id PK  text code UK  text name  text kind "activo|pasivo|ingreso|gasto|impuesto"  bool active }
-  JOURNAL_ENTRY { uuid id PK  text number UK  date entry_date  text source_type "factura|pago|nota_credito"  text source_event_id UK  text memo  text status "borrador|contabilizado" }
-  JOURNAL_LINE { uuid id PK  uuid entry_id FK  uuid account_id FK  numeric debit  numeric credit  text description }
-  EXPORT { uuid id PK  text period  text format "csv|xlsx"  text file_key  timestamptz generated_at  timestamptz sent_at }
+  CHART_ACCOUNTS ||--o{ ACCOUNT_ROLES : "role → account (data)"
+  CHART_ACCOUNTS ||--o{ JOURNAL_LINES : "posted to"
+  SOURCE_DOCUMENTS ||--o| JOURNAL_ENTRIES : "posted as (+ reversal / repost)"
+  JOURNAL_ENTRIES ||--|{ JOURNAL_LINES : "balanced lines"
+  PERIODS ||--o{ JOURNAL_ENTRIES : "Panamá month"
+  CUSTOMER_RM ||--o{ SOURCE_DOCUMENTS : "RUC / DV"
+  CHART_ACCOUNTS { uuid id PK  text code UK "per tenant"  text name  text kind "activo|pasivo|patrimonio|ingreso|gasto"  text normal_side "debito|credito"  bool active  bool seeded }
+  ACCOUNT_ROLES { text tenant_id PK  text role PK "22 roles"  uuid account_id FK "null = pending documents" }
+  CUSTOMER_RM { uuid account_id PK  text company  text ruc  text dv  timestamptz last_event_at }
+  SOURCE_DOCUMENTS { uuid id PK  text business_key UK "factura:|pago:|nota_credito:|reembolso:<id>"  text kind  uuid source_id  uuid customer_account_id  text customer_name  text customer_ruc  text customer_dv  bool third_party_pending  text document_number  text fiscal_number  text cufe  timestamptz document_at  date document_date  text period  bool simulated  jsonb data "normalized SourceDoc"  text status "pendiente|contabilizado|ignorado"  text error_code  text error_detail  jsonb missing_roles  uuid event_id  int attempts  timestamptz alerted_at  timestamptz first_attempt_at  uuid entry_id  int revision  text dismissed_by  timestamptz dismissed_at  text dismiss_reason }
+  JOURNAL_ENTRIES { uuid id PK  text number UK "AS-YYYY-NNNNNN"  text business_key UK "asiento:<docKey>#n | reverso:<entryId>"  uuid source_document_id FK  text kind "automatico|reverso"  date entry_date  text period  date document_date  bool late  bool simulated  text memo  text reason  uuid reverses_entry_id UK  uuid reversed_by_entry_id  numeric total_debit  numeric total_credit "CHECK debit = credit"  text currency }
+  JOURNAL_LINES { uuid id PK  uuid entry_id FK  int line_no  uuid account_id FK  text account_code "snapshot"  text account_name "snapshot"  text role  numeric debit  numeric credit "CHECK one side, >= 0"  text currency  uuid third_party_account_id  text third_party_name  text third_party_ruc  text third_party_dv  text description }
+  PERIODS { text tenant_id PK  text period PK "YYYY-MM"  text status "abierto|cerrado"  timestamptz closed_at  text closed_by  text closed_by_name  int close_count  timestamptz reopened_at  text reopened_by  text reopen_reason }
+  ENTRY_COUNTERS { text tenant_id PK  int year PK  int next }
+  EXPORT_LOG { uuid id PK  text kind "diario|balance|mayor|itbms|itbms_detalle|cxc"  jsonb params  text from_period  text to_period  bool provisional  int rows  text sha256  text file_name }
 ```
 
-Notes: every billing event becomes exactly one entry (`source_event_id` unique → idempotent). Full general ledger (manual entries, closing) is a later phase; Phase 6 ships automatic entries + accountant export.
+- **Two CHECK constraints** (generated by `db:generate`, drizzle `check()`): `journal_entries_balanced` (`total_debit = total_credit`) and `journal_lines_one_side` (`debit >= 0 and credit >= 0 and (debit = 0 or credit = 0)`); the domain `assertBalanced` runs first.
+- **Idempotency per business key**, never per event id: `source_documents_key_uq (tenant_id, business_key)` (a redelivery or a replay with a new event id inserts nothing), `journal_entries_key_uq (tenant_id, business_key)`, `journal_entries_reverses_uq (reverses_entry_id)` (an entry is reversed at most once), `journal_entries_number_uq` (numbers from `entry_counters … FOR UPDATE`, consecutive per Panamá year).
+- **Immutability**: no `update`/`delete` of `journal_lines`; on `journal_entries` only `reversed_by_entry_id` is ever set (a grep test over `src/` proves it). Corrections are reversal entries (into the original period while it is open) and an optional repost `asiento:<docKey>#<n+1>` with the current mapping; `source_documents.revision` counts reposts.
+- **Snapshots for reproducible exports (D13)**: every exported cell comes from `journal_lines.account_code/account_name/third_party_*` and `source_documents.cufe/fiscal_number/document_number`; the only mutable cells are RUC/DV of documents posted with `third_party_pending` (resolved through `customer_rm` at export). `export_log` keeps the sha256 of the exact bytes; `GET /exports` flags `changedSinceLast`. Indexes `export_log (tenant_id, created_at)` and `(tenant_id, kind, sha256)`.
+- **Periods**: Panamá calendar months created lazily `abierto`; posting takes the target row `FOR SHARE`, closing `FOR UPDATE`; a document dated in a closed month posts in the first open month after it (`late = true`, entry date = that month's first day).
+- **Seed** (`src/application/chart.seed.ts`, boot, one transaction, only when `chart_accounts` is empty): the `pyme_pa_v1` chart — **24 accounts, 22 role rows** — marked "pendiente revisión del contador" (CONTRACT §9). No account number appears in a posting rule (`src/domain/rules.ts` speaks in roles).
+- Not stored: contacts and the Keycloak temporary passwords of `clientes.cuenta.creada` (the consumer parses an account-level pick), export files (generated on demand and streamed, no bucket).
 
 ## mercadeo
 
+Built in Phase 6 (ADR-0014). Database `vijor_mercadeo`, migration `0000_*`: **17 tables** = 13 of mercadeo + the 4 kit tables. Read models are fed by events only (ventas, clientes, facturacion, notificaciones) with `last_event_at` guards; mercadeo never calls another module and never talks to a provider.
+
 ```mermaid
 erDiagram
-  CAMPAIGN ||--o{ SEQUENCE : runs
-  SEQUENCE ||--o{ SEQUENCE_STEP : steps
-  SEQUENCE ||--o{ ENROLLMENT : enrolls
-  CAMPAIGN { uuid id PK  text code UK  text name  text channel  text status  timestamptz starts_at  timestamptz ends_at  jsonb utm }
-  SEQUENCE { uuid id PK  uuid campaign_id FK  text name  text trigger "lead.creado|visita.hecha|contrato.vencido"  bool active }
-  SEQUENCE_STEP { uuid id PK  uuid sequence_id FK  int ordinal  text channel "whatsapp|email"  text template_code  int delay_hours }
-  ENROLLMENT { uuid id PK  uuid sequence_id FK  uuid lead_id  int current_step  timestamptz next_at  text status "activa|completada|detenida"  text stop_reason }
-  ATTRIBUTION { uuid id PK  uuid lead_id UK  uuid campaign_id  text source  text medium  text referrer  timestamptz first_touch_at }
-  CONSENT { uuid id PK  text phone_or_email UK  bool marketing_opt_in  timestamptz changed_at  text evidence }
+  LEAD_RM ||--o{ CONTACT_POINTS : "phone (WhatsApp-capable) / e-mail"
+  ACCOUNT_RM ||--o{ CONTACT_POINTS : "account WhatsApp / billing e-mail"
+  LEAD_RM ||--o{ CONTRACT_RM : "signed contracts"
+  ACCOUNT_RM ||--o{ REVENUE_RM : "invoiced / collected"
+  CONTACT_POINTS ||--o{ CONSENT_EVENTS : "append-only evidence"
+  SEQUENCES ||--o{ ENROLLMENTS : enrols
+  CAMPAIGNS ||--|{ CAMPAIGN_MESSAGES : "one per channel"
+  CAMPAIGNS ||--o{ CAMPAIGN_RECIPIENTS : "audience snapshot"
+  CONTACT_POINTS ||--o{ SENDS : "messages requested"
+  LEAD_RM { uuid lead_id PK  text source  text channel  text need  text stage  text contact_name  text company  text phone  text email  bool consent "informative only"  bool initiated_by_contact "seguimiento basis"  timestamptz lead_created_at  jsonb first_touch  jsonb last_touch  text first_channel  text last_channel  text first_campaign  text last_campaign  timestamptz visit_requested_at  timestamptz quote_sent_at  uuid account_id  timestamptz last_event_at }
+  ACCOUNT_RM { uuid account_id PK  uuid lead_id "originating lead"  text company  text status  text whatsapp  text billing_email  jsonb contracts  timestamptz last_event_at }
+  CONTRACT_RM { uuid sales_contract_id PK  uuid lead_id  text number  numeric monthly_total  timestamptz signed_at "signature.at" }
+  REVENUE_RM { text doc_key PK "factura:|nota_credito:|pago:|reembolso:<id>"  uuid account_id  text kind  numeric net  numeric collected  timestamptz at }
+  CONTACT_POINTS { uuid id PK  text channel "whatsapp|email"  text address UK "per tenant + channel"  uuid lead_id  uuid account_id  text name  text company  text status "sin_respuesta|aceptado|baja"  timestamptz status_changed_at  text public_token UK "48 hex"  timestamptz last_inbound_at }
+  CONSENT_EVENTS { uuid id PK  uuid contact_point_id FK  text status "aceptado|baja"  text source "staff|whatsapp_palabra|enlace_correo"  text evidence  text actor_sub  text actor_name  timestamptz at }
+  CAMPAIGNS { uuid id PK  text code UK  text name  text status "borrador|aprobada|programada|enviando|terminada|cancelada"  jsonb channels  jsonb segment "SegmentDef"  timestamptz scheduled_at  text approved_by  timestamptz approved_at  timestamptz started_at  timestamptz finished_at }
+  CAMPAIGN_MESSAGES { uuid id PK  uuid campaign_id FK  text channel UK "per campaign"  text subject  text body  text wa_template_name  text wa_template_language }
+  CAMPAIGN_RECIPIENTS { uuid id PK  uuid campaign_id FK  uuid contact_point_id FK  text channel  text person_key  bool eligible  text exclusion "sin_consentimiento|baja|sin_direccion|limite_frecuencia|otro_canal|duplicado"  uuid send_id }
+  SEQUENCES { uuid id PK  text code UK  text name  text trigger "lead_nuevo|cotizacion_enviada"  bool active "false when seeded"  int max_days  jsonb steps }
+  ENROLLMENTS { uuid id PK  text enroll_key UK  uuid sequence_id FK  uuid lead_id  uuid quote_id  jsonb variables  text status "activa|completada|detenida"  text stop_reason  int current_step  timestamptz next_at  timestamptz enrolled_at  timestamptz ends_at }
+  SENDS { uuid id PK  text dedupe_key UK "secuencia:<enrollmentId>:<n> | campana:<campaignId>:<contactPointId>"  text kind "campana|secuencia"  text purpose "seguimiento|promocional"  uuid campaign_id  uuid enrollment_id  int step_ordinal  uuid contact_point_id FK  text channel  text person_key  text to_addr  text status "solicitado|enviado|fallido|omitido"  text skip_reason  text error  timestamptz logical_at "caps count on it"  timestamptz sent_at }
+  SETTINGS { text key PK "events_since (enrolment cutover)"  jsonb value }
 ```
+
+- Indexes: `lead_rm (tenant_id, lead_created_at)` and `(account_id)`, `account_rm (lead_id)`, `contract_rm (lead_id)`, `revenue_rm (tenant_id, account_id)`, `contact_points (lead_id)`, `(account_id)`, **unique** `(tenant_id, channel, address)` and `(public_token)`, `consent_events (contact_point_id, at)`, `campaigns (tenant_id, status, scheduled_at)`, `enrollments (status, next_at)` and `(lead_id)`, `sends (contact_point_id, logical_at)` and `(tenant_id, person_key, logical_at)`.
+- **Caps per person** (`person_key`: the lead, else the account's originating lead, else the account, else the address) over sends whose `logical_at ∈ (now − window, now]`: a future `logical_at` (a dev run with a simulated `at`) never counts. One campaign reaches a person through one channel (`otro_canal`).
+- A WhatsApp contact point exists only for a WhatsApp-capable number (Panamá mobile `5076…` or a foreign E.164 number); landlines get none.
+- Seed (`src/application/sequences.seed.ts`, boot, `onConflictDoNothing` on code): `seguimiento_lead_nuevo` and `recordatorio_cotizacion`, **inactive**, texts of CONTRACT §12.1 (no price, no brief promise, no free visit). `settings.events_since` is written once at the first boot (D20: replays never enrol).
+- Not stored: contacts and passwords of `clientes.cuenta.creada`, click-id values (kind only), the full referrer (origin + path only).
 
 ## reportes
 

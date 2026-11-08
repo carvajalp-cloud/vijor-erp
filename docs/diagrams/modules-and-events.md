@@ -72,7 +72,6 @@ flowchart LR
   fact --> redis
   notif --> redis
   rep --> redis
-  merc --> redis
   ventas --> minio
   mesa --> minio
   fact --> minio
@@ -121,7 +120,6 @@ flowchart TB
   catalogo -->|catalogo.plan.actualizado / regla_descuento.actualizada| fact
 
   %% sales → everyone
-  ventas -->|ventas.lead.creado| merc
   ventas -->|ventas.lead.creado| notif
   ventas -->|ventas.visita.solicitada| mesa
   mesa -->|mesa.visita.confirmada / rechazada| ventas
@@ -152,18 +150,28 @@ flowchart TB
 
   %% notifications inbox
   notif -->|notificaciones.whatsapp.recibido| mesa
-  notif -->|notificaciones.whatsapp.recibido (unknown sender)| ventas
+  notif -->|notificaciones.whatsapp.recibido (unknown sender, never a BAJA/STOP from a non-customer)| ventas
 
   %% billing
-  fact -->|facturacion.factura.emitida / pagada / vencida / nota_credito.emitida| conta
+  fact -->|facturacion.factura.emitida / pago.registrado / nota_credito.emitida / reembolso.procesado| conta
+  fact -->|facturacion.factura.emitida / pago.registrado / nota_credito.emitida / reembolso.procesado| merc
   fact -->|facturacion.factura.emitida / cobro.fallido / cuenta.suspendida / reactivada| notif
   fact -->|facturacion.cuenta.suspendida / reactivada| clientes
   fact -->|facturacion.cuenta.suspendida / reactivada| mesa
   fact -->|facturacion.factura.* / suscripcion.*| rep
 
-  %% marketing & reports
-  merc -->|mercadeo.secuencia.paso_debido| notif
-  rep -->|reportes.mensual.generado| notif
+  %% accounting (Phase 6, ADR-0014): entries are not events; these drive internal and accountant messages
+  clientes -->|clientes.cuenta.creada / cuenta.actualizada (company, RUC, DV only)| conta
+  conta -->|contabilidad.asiento.pendiente / periodo.cerrado / periodo.reabierto| notif
+
+  %% marketing (Phase 6): mercadeo never talks to a provider; notificaciones is the only sender
+  ventas -->|ventas.lead.creado (attribution.firstTouch) / lead.actualizado / visita.solicitada / cotizacion.enviada / cotizacion.aceptada / contrato.firmado| merc
+  clientes -->|clientes.cuenta.creada / cuenta.actualizada / contrato.activado / contrato.cancelado| merc
+  merc -->|mercadeo.mensaje.solicitado / consentimiento.cambiado| notif
+  notif -->|notificaciones.mensaje.enviado / mensaje.fallido (correlation.sendId) / whatsapp.recibido / preferencia.cambiada| merc
+
+  %% reports
+  rep -->|reportes.reporte_mensual.generado / fallido| notif
 ```
 
 ## 3. Golden path — from the web form to the first invoice
@@ -212,4 +220,35 @@ flowchart LR
   nats -->|durable pull consumer| consumer["consumer (service-kit)"]
   consumer -->|insert event id first| inbox["inbox (idempotency)"]
   consumer --> handler["handler → business tables"]
+```
+
+## 5. Phase 6 — from an ad click to the accountant's file
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Browser (apps/web)
+  participant V as ventas
+  participant MK as mercadeo
+  participant N as notificaciones
+  participant F as facturacion
+  participant CT as contabilidad
+  participant P as apps/portal
+
+  B->>B: localStorage vijor_atr_v1 {first, last} (90 days, first-party)
+  B->>V: POST /api/leads { attribution: {…last, firstTouch} }
+  V-->>MK: ventas.lead.creado (initiated_by_contact → seguimiento_lead_nuevo, if active)
+  MK->>MK: sweep inside the Panamá send window (holidays, per-person caps, one channel)
+  MK-->>N: mercadeo.mensaje.solicitado { sendId, rendered body + footer, unsubscribeUrl? }
+  N->>N: suppression check → mercadeo_mensaje (simulated outside prod, Reply-To, List-Unsubscribe)
+  N-->>MK: notificaciones.mensaje.enviado { correlation.sendId }
+  Note over N: "BAJA" by WhatsApp → marketing_suppressions + preferencia.cambiada (customer: also whatsapp.recibido → mesa ticket)
+  P->>MK: POST /public/preferences/:token/opt-out (e-mail link)
+  MK-->>N: mercadeo.consentimiento.cambiado {baja}
+  Note over V,F: quote → signature → contract → invoice → payment (Phases 2–4)
+  F-->>CT: facturacion.factura.emitida / pago.registrado
+  CT->>CT: source_documents (business key) → roles → accounts → balanced entry in the open Panamá month
+  F-->>MK: facturacion.* → attribution: contracts, invoiced, collected per first/last touch
+  CT->>CT: close month (ended, nothing pending, lag 0) → CSV exports with sha256
+  CT-->>N: contabilidad.periodo.cerrado → e-mail to the accountant
 ```
