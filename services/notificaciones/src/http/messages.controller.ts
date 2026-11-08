@@ -1,6 +1,7 @@
 import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, Post, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { CustomerData, DB, type Database, ENV, Public, Roles, ZodValidationPipe } from "@vijor/service-kit";
+import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { NotifyService } from "../application/notify.service.js";
@@ -22,12 +23,42 @@ export const messagesQuery = z
 export type MessagesQuery = z.infer<typeof messagesQuery>;
 const devInboundBody = z.object({ from: z.string().min(6).max(20), text: z.string().min(1).max(4000), name: z.string().max(120).optional() }).strict();
 
+/**
+ * Phase 6 (CONTRACT §5.4, B2): the only subjects `GET /dev/outbox` shows (the demo and the e2e check the BAJA paths and
+ * the outcome of mercadeo messages with it).
+ */
+export const DEV_OUTBOX_SUBJECTS = [
+  "notificaciones.preferencia.cambiada.v1",
+  "notificaciones.whatsapp.recibido.v1",
+  "notificaciones.mensaje.enviado.v1",
+  "notificaciones.mensaje.fallido.v1",
+] as const;
+
+export const devOutboxQuery = z
+  .object({
+    subject: z.string().min(1).max(120).optional(),
+    since: z.string().datetime({ offset: true }).optional(),
+    limit: z.coerce.number().int().min(1).max(200).default(50),
+  })
+  .strict();
+export type DevOutboxQuery = z.infer<typeof devOutboxQuery>;
+
 export interface NotifStatus {
   envName: string;
   whatsappMode: "real" | "simulated";
   emailMode: "real" | "simulated";
   internalWhatsapp: boolean;
   internalEmail: boolean;
+  /** Phase 6 (§5.4): addresses suppressed for mercadeo messages (a count, never an address). */
+  suppressions: number;
+  accountantEmail: boolean;
+  marketingReplyTo: boolean;
+}
+
+function assertDev(env: NotificacionesEnv): void {
+  if (env.ENV_NAME !== "dev" && env.ENV_NAME !== "test") {
+    throw new ForbiddenException({ message: "solo en desarrollo", errors: [{ path: "", code: "dev_only", message: "solo en desarrollo" }] });
+  }
 }
 
 @ApiTags("notificaciones")
@@ -51,13 +82,16 @@ export class MessagesController {
   @Roles("admin", "ventas", "coordinador", "tecnico")
   @Get("status")
   @ApiOperation({ summary: "Adapter modes and internal recipients (the demo and e2e abort unless both modes are simulated, N30)" })
-  status(): NotifStatus {
+  async status(): Promise<NotifStatus> {
     return {
       envName: this.env.ENV_NAME,
       whatsappMode: this.env.WHATSAPP_MODE,
       emailMode: this.env.EMAIL_MODE,
       internalWhatsapp: !!this.env.NOTIF_INTERNAL_WHATSAPP,
       internalEmail: !!this.env.NOTIF_INTERNAL_EMAIL,
+      suppressions: await this.notify.countSuppressions(),
+      accountantEmail: !!this.env.NOTIF_ACCOUNTANT_EMAIL,
+      marketingReplyTo: !!this.notify.marketingReplyTo(),
     };
   }
 
@@ -80,12 +114,34 @@ export class MessagesController {
   @HttpCode(201)
   @ApiOperation({ summary: "DEV ONLY: simulate an inbound WhatsApp message" })
   async devInbound(@Body(new ZodValidationPipe(devInboundBody)) body: { from: string; text: string; name?: string }) {
-    if (this.env.ENV_NAME !== "dev" && this.env.ENV_NAME !== "test") {
-      throw new ForbiddenException({ message: "solo en desarrollo", errors: [{ path: "", code: "dev_only", message: "solo en desarrollo" }] });
-    }
+    assertDev(this.env);
     const from = waId(body.from);
     const messageId = `wamid.sim.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
     await this.db.transaction((tx) => this.notify.inbound(tx, { messageId, from, profileName: body.name, text: body.text, timestamp: new Date() }));
     return { messageId, from };
+  }
+
+  /** Dev/test only (Phase 6, B2; Phase-3 N23 pattern): newest outbox rows of the allow-listed subjects. */
+  @Roles("admin")
+  @Get("dev/outbox")
+  @ApiOperation({ summary: "DEV ONLY: newest outbox rows of preferencia.cambiada, whatsapp.recibido, mensaje.enviado and mensaje.fallido" })
+  async devOutbox(@Query(new ZodValidationPipe(devOutboxQuery)) q: DevOutboxQuery) {
+    assertDev(this.env);
+    const allowed: readonly string[] = DEV_OUTBOX_SUBJECTS;
+    if (q.subject && !allowed.includes(q.subject)) return [];
+    const rows = await this.db
+      .select()
+      .from(schema.outbox)
+      .where(and(q.subject ? eq(schema.outbox.subject, q.subject) : inArray(schema.outbox.subject, [...DEV_OUTBOX_SUBJECTS]), ...(q.since ? [gte(schema.outbox.occurredAt, new Date(q.since))] : [])))
+      .orderBy(desc(schema.outbox.occurredAt))
+      .limit(q.limit);
+    return rows.map((r) => ({
+      id: r.id,
+      subject: r.subject,
+      occurredAt: r.occurredAt.toISOString(),
+      correlationId: r.correlationId,
+      publishedAt: r.publishedAt?.toISOString() ?? null,
+      payload: (r.envelope as { payload: unknown }).payload,
+    }));
   }
 }

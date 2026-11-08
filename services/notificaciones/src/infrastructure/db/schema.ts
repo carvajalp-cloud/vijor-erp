@@ -1,4 +1,4 @@
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 // Kit tables (outbox, inbox, webhook_inbox, audit_log) migrate with this module's tables (ADR-0004).
 export * from "@vijor/service-kit/schema";
@@ -110,4 +110,25 @@ export const settings = pgTable("settings", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const notificacionesSchema = { templates, conversations, messages, leadRm, accountRm, settings };
+/**
+ * Phase 6 (CONTRACT §7.3, D18): addresses that opted out of mercadeo messages. Applied only to `templateCode =
+ * "mercadeo_mensaje"` (when queued and again when dispatched); transactional messages are never suppressed.
+ * `mercadeo.consentimiento.cambiado {baja}` upserts (guard `last_event_at`), `{aceptado}` deletes when its `at` ≥
+ * `last_event_at`; a WhatsApp BAJA/STOP keyword inserts directly (`source whatsapp_palabra`).
+ */
+export const marketingSuppressions = pgTable(
+  "marketing_suppressions",
+  {
+    channel: text("channel", { enum: ["whatsapp", "email"] }).notNull(),
+    address: text("address").notNull(),
+    source: text("source", { enum: ["whatsapp_palabra", "enlace_correo", "staff"] }).notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    lastEventAt: timestamp("last_event_at", { withTimezone: true }).notNull(),
+    tenantId: text("tenant_id").notNull().default("vijor"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.channel, t.address] })],
+);
+
+export const notificacionesSchema = { templates, conversations, messages, leadRm, accountRm, settings, marketingSuppressions };

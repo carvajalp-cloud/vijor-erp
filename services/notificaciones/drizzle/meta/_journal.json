@@ -15,6 +15,13 @@
       "when": 1794040151996,
       "tag": "0001_parched_big_bertha",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794108831860,
+      "tag": "0002_melted_hex",
+      "breakpoints": true
     }
   ]
 }

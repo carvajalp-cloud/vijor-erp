@@ -1,12 +1,13 @@
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import { type CuentaActualizada, MensajeEnviado, MensajeFallido, type PayloadOf, WhatsappRecibido, correlationRefsSchema } from "@vijor/events";
+import { type CuentaActualizada, MensajeEnviado, MensajeFallido, type PayloadOf, PreferenciaCambiada, WhatsappRecibido, correlationRefsSchema } from "@vijor/events";
 import { DB, type Database, ENV, LOGGER, type Logger, OutboxWriter, type Tx } from "@vijor/service-kit";
-import { type SQL, and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { type SQL, and, count, desc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
-import { TEMPLATES, invoiceLink, render, ticketLink, waId } from "../domain/templates.js";
+import { marketingEmailHeaders, optOutKeyword, suppressionAddress, waTemplateOf } from "../domain/optout.js";
+import { MARKETING_TEMPLATE_CODE, TEMPLATES, invoiceLink, render, ticketLink, waId } from "../domain/templates.js";
 import { type InboundMessage, type StatusUpdate, samePhone } from "../domain/webhook.js";
-import { EmailAdapter, type NotificacionesEnv, WhatsappAdapter } from "../infrastructure/adapters.js";
+import { EmailAdapter, type NotificacionesEnv, type SendResult, WhatsappAdapter } from "../infrastructure/adapters.js";
 import * as schema from "../infrastructure/db/index.js";
 
 import type { EventMeta } from "./event-meta.js";
@@ -16,7 +17,10 @@ export type NotifTx = Tx<typeof schema>;
 export type AccountRmRow = typeof schema.accountRm.$inferSelect;
 
 export type Correlation = Partial<
-  Record<"ticketId" | "leadId" | "accountId" | "invoiceId" | "visitId" | "quoteId" | "contractId" | "creditNoteId" | "setupId" | "paymentId" | "suspensionId", string>
+  Record<
+    "ticketId" | "leadId" | "accountId" | "invoiceId" | "visitId" | "quoteId" | "contractId" | "creditNoteId" | "setupId" | "paymentId" | "suspensionId" | "sendId",
+    string
+  >
 >;
 
 export interface QueueInput {
@@ -24,11 +28,28 @@ export interface QueueInput {
   to: string;
   templateCode: string;
   variables: Record<string, string | number | null | undefined>;
+  /** Stored in `messages.variables` beside `variables` but never rendered (Phase 6: `waTemplate`, e-mail `headers`). */
+  extra?: Record<string, unknown> | undefined;
   /** UUIDs only (ticket uuid, never TK-…); validated before anything is written (C2, N5). */
   correlation?: Correlation | undefined;
   /** Business idempotency key (CONTRACT §8.1): a second queue() with the same key returns the first message id. */
   dedupeKey?: string | undefined;
+  /**
+   * Phase 6 (§6): the row is written as `failed` with this error and `mensaje.fallido` is published in the same
+   * transaction (a mercadeo message to a suppressed address: `baja`). Only when the row is new (a dedupe hit publishes nothing).
+   */
+  failWith?: string | undefined;
 }
+
+export type SuppressionSource = "whatsapp_palabra" | "enlace_correo" | "staff";
+
+/** `messages.error` of a mercadeo WhatsApp refused in real mode: no Meta template and no customer message in the last 24 h (D26). */
+export const WA_TEMPLATE_REQUIRED = "plantilla_meta_requerida";
+/** `messages.error` of a mercadeo message to a suppressed address (D18). */
+export const SUPPRESSED = "baja";
+const WINDOW_24H_MS = 24 * 60 * 60 * 1000;
+
+type MessageRow = typeof schema.messages.$inferSelect;
 
 export interface MessageQuery {
   limit: number;
@@ -178,16 +199,22 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
         toAddr: to,
         conversationId,
         templateCode: input.templateCode,
-        variables: input.variables,
+        variables: input.extra ? { ...input.variables, ...input.extra } : input.variables,
         subject: subject ? render(subject, input.variables) : null,
         body: render(body, input.variables),
-        status: "queued",
+        status: input.failWith ? "failed" : "queued",
+        ...(input.failWith ? { error: input.failWith } : {}),
         correlation,
         dedupeKey: input.dedupeKey ?? null,
       })
       .onConflictDoNothing({ target: schema.messages.dedupeKey })
       .returning({ id: schema.messages.id });
-    if (inserted[0]) return inserted[0].id;
+    if (inserted[0]) {
+      if (input.failWith) {
+        await this.outbox.enqueue(tx, MensajeFallido, { messageId: inserted[0].id, channel: input.channel, to, error: input.failWith, correlation });
+      }
+      return inserted[0].id;
+    }
     // a concurrent transaction committed the same dedupe key between our check and our insert
     const winner = input.dedupeKey ? await this.messageByDedupe(tx, input.dedupeKey) : undefined;
     if (!winner) throw new Error(`message ${input.templateCode} was not inserted`);
@@ -219,6 +246,53 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
   private async messageByDedupe(tx: NotifTx, dedupeKey: string): Promise<string | undefined> {
     const [row] = await tx.select({ id: schema.messages.id }).from(schema.messages).where(eq(schema.messages.dedupeKey, dedupeKey)).limit(1);
     return row?.id;
+  }
+
+  /** Id of the message already written under this business key (handlers that must not repeat a side effect). */
+  findByDedupe(tx: NotifTx, dedupeKey: string): Promise<string | undefined> {
+    return this.messageByDedupe(tx, dedupeKey);
+  }
+
+  // ── marketing suppressions (Phase 6, CONTRACT §7.3, D18) ────────────────────
+
+  async isSuppressed(tx: NotifTx, channel: "whatsapp" | "email", address: string): Promise<boolean> {
+    const [row] = await tx
+      .select({ address: schema.marketingSuppressions.address })
+      .from(schema.marketingSuppressions)
+      .where(and(eq(schema.marketingSuppressions.channel, channel), eq(schema.marketingSuppressions.address, suppressionAddress(channel, address))))
+      .limit(1);
+    return !!row;
+  }
+
+  /** Opt-out: upsert guarded by `last_event_at` (an older event never overwrites a newer one). */
+  async suppress(tx: NotifTx, s: { channel: "whatsapp" | "email"; address: string; source: SuppressionSource; at: Date }): Promise<void> {
+    const values = { channel: s.channel, address: suppressionAddress(s.channel, s.address), source: s.source, at: s.at, lastEventAt: s.at };
+    await tx
+      .insert(schema.marketingSuppressions)
+      .values(values)
+      .onConflictDoUpdate({
+        target: [schema.marketingSuppressions.tenantId, schema.marketingSuppressions.channel, schema.marketingSuppressions.address],
+        set: { source: s.source, at: s.at, lastEventAt: s.at, updatedAt: new Date() },
+        setWhere: lte(schema.marketingSuppressions.lastEventAt, s.at),
+      });
+  }
+
+  /** Opt-in again (staff, with evidence): the suppression goes only when this event is not older than the row's last event. */
+  async unsuppress(tx: NotifTx, s: { channel: "whatsapp" | "email"; address: string; at: Date }): Promise<void> {
+    await tx
+      .delete(schema.marketingSuppressions)
+      .where(
+        and(
+          eq(schema.marketingSuppressions.channel, s.channel),
+          eq(schema.marketingSuppressions.address, suppressionAddress(s.channel, s.address)),
+          lte(schema.marketingSuppressions.lastEventAt, s.at),
+        ),
+      );
+  }
+
+  async countSuppressions(): Promise<number> {
+    const [row] = await this.db.select({ n: count() }).from(schema.marketingSuppressions);
+    return row?.n ?? 0;
   }
 
   private async ensureConversation(
@@ -258,21 +332,39 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     return id;
   }
 
-  /** One dispatch pass: sends queued messages through the adapters. Public for tests and demos. */
-  async tick(): Promise<number> {
+  /**
+   * One dispatch pass: sends queued messages through the adapters. Public for tests and demos; `onlyIds` limits the
+   * pass to those rows (tests with stubbed adapters never touch anybody else's queued messages).
+   */
+  async tick(onlyIds?: string[]): Promise<number> {
     if (this.running) return 0;
+    if (onlyIds && onlyIds.length === 0) return 0;
     this.running = true;
     let sent = 0;
     try {
       const rows = await this.db
         .select()
         .from(schema.messages)
-        .where(and(eq(schema.messages.direction, "out"), eq(schema.messages.status, "queued"), lt(schema.messages.attempts, MAX_ATTEMPTS)))
+        .where(
+          and(
+            eq(schema.messages.direction, "out"),
+            eq(schema.messages.status, "queued"),
+            lt(schema.messages.attempts, MAX_ATTEMPTS),
+            ...(onlyIds ? [inArray(schema.messages.id, onlyIds)] : []),
+          ),
+        )
         .orderBy(schema.messages.at)
         .limit(20);
       for (const m of rows) {
         try {
-          const r = m.channel === "whatsapp" ? await this.whatsapp.sendText(m.toAddr, m.body) : await this.email.send(m.toAddr, m.subject ?? "Vijor Networks", m.body);
+          // Phase 6 (§6): a mercadeo message is checked again right before it leaves (an opt-out may have arrived after it was queued)
+          const refusal = m.templateCode === MARKETING_TEMPLATE_CODE ? await this.db.transaction((tx) => this.marketingRefusal(tx, m)) : undefined;
+          if (refusal) {
+            await this.failNow(m, refusal);
+            this.log.info({ id: m.id, channel: m.channel, template: m.templateCode, reason: refusal }, "mercadeo message not sent");
+            continue;
+          }
+          const r = await this.send(m);
           await this.db.transaction(async (tx) => {
             await tx.update(schema.messages).set({ status: "sent", providerId: r.providerId, sentAt: new Date(), attempts: m.attempts + 1, error: null }).where(eq(schema.messages.id, m.id));
             await this.outbox.enqueue(tx, MensajeEnviado, { messageId: m.id, channel: m.channel, to: m.toAddr, ...(m.templateCode ? { templateCode: m.templateCode } : {}), correlation: m.correlation });
@@ -324,6 +416,50 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     return sent;
   }
 
+  /** The adapter call of one row; mercadeo rows use the Meta template (real WhatsApp) and the marketing e-mail headers. */
+  private send(m: MessageRow): Promise<SendResult> {
+    const marketing = m.templateCode === MARKETING_TEMPLATE_CODE;
+    const v = (m.variables ?? {}) as Record<string, unknown>;
+    if (m.channel === "whatsapp") {
+      const tpl = marketing ? waTemplateOf(v) : undefined;
+      return tpl && !this.whatsapp.simulated ? this.whatsapp.sendTemplate(m.toAddr, tpl.name, tpl.language, tpl.params) : this.whatsapp.sendText(m.toAddr, m.body);
+    }
+    const subject = m.subject ?? "Vijor Networks";
+    if (!marketing) return this.email.send(m.toAddr, subject, m.body);
+    const unsubscribeUrl = typeof v["unsubscribeUrl"] === "string" ? v["unsubscribeUrl"] : undefined;
+    return this.email.send(m.toAddr, subject, m.body, marketingEmailHeaders(unsubscribeUrl, this.marketingReplyTo()));
+  }
+
+  /** `Reply-To` of mercadeo e-mails: NOTIF_MARKETING_REPLY_TO, else NOTIF_INTERNAL_EMAIL, else none (M5). */
+  marketingReplyTo(): string | undefined {
+    return this.env.NOTIF_MARKETING_REPLY_TO ?? this.env.NOTIF_INTERNAL_EMAIL;
+  }
+
+  /**
+   * Why a queued mercadeo message must not leave (undefined = send): the address opted out (`baja`), or a real WhatsApp
+   * without a Meta template outside the 24-hour customer-service window (`plantilla_meta_requerida`, D26).
+   */
+  private async marketingRefusal(tx: NotifTx, m: MessageRow): Promise<string | undefined> {
+    if (await this.isSuppressed(tx, m.channel, m.toAddr)) return SUPPRESSED;
+    if (m.channel !== "whatsapp" || this.whatsapp.simulated) return undefined;
+    if (waTemplateOf((m.variables ?? {}) as Record<string, unknown>)) return undefined;
+    const [c] = await tx
+      .select({ lastInAt: schema.conversations.lastInAt })
+      .from(schema.conversations)
+      .where(and(eq(schema.conversations.channel, "whatsapp"), eq(schema.conversations.waId, m.toAddr)))
+      .limit(1);
+    const lastIn = c?.lastInAt?.getTime();
+    return lastIn !== undefined && lastIn >= Date.now() - WINDOW_24H_MS ? undefined : WA_TEMPLATE_REQUIRED;
+  }
+
+  /** Final failure without any retry (refused before sending): row `failed` + `mensaje.fallido`. */
+  private async failNow(m: MessageRow, error: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.update(schema.messages).set({ status: "failed", attempts: m.attempts + 1, error }).where(and(eq(schema.messages.id, m.id), eq(schema.messages.status, "queued")));
+      await this.outbox.enqueue(tx, MensajeFallido, { messageId: m.id, channel: m.channel, to: m.toAddr, error, correlation: m.correlation });
+    });
+  }
+
   // ── inbound ─────────────────────────────────────────────────────────────────
 
   /** Idempotent by Meta message id (webhook_inbox). Matches customer/lead by phone and publishes `notificaciones.whatsapp.recibido`. */
@@ -350,6 +486,30 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       at: m.timestamp,
     });
     await tx.update(schema.webhookInbox).set({ processedAt: new Date() }).where(and(eq(schema.webhookInbox.source, "whatsapp"), eq(schema.webhookInbox.externalId, m.messageId)));
+    // Phase 6 (D24, B1): "BAJA" / "STOP" alone → suppressed for mercadeo messages, in this same transaction
+    const keyword = optOutKeyword(m.text);
+    if (keyword) {
+      await this.suppress(tx, { channel: "whatsapp", address: from, source: "whatsapp_palabra", at: m.timestamp });
+      await this.outbox.enqueue(tx, PreferenciaCambiada, {
+        messageId: m.messageId,
+        channel: "whatsapp",
+        address: from,
+        keyword,
+        optOut: true,
+        forwardedToSupport: !!account,
+        receivedAt: m.timestamp.toISOString(),
+        ...(account ? { matchedAccountId: account.accountId } : {}),
+        ...(lead ? { matchedLeadId: lead.leadId } : {}),
+      });
+      if (!account) {
+        // a lead or an unknown number: confirmation, and no whatsapp.recibido (no lead in ventas, no ticket in mesa)
+        await this.queue(tx, { channel: "whatsapp", to: from, templateCode: "baja_confirmada", variables: {}, correlation: lead ? { leadId: lead.leadId } : {}, dedupeKey: `baja_confirmada:${m.messageId}` });
+        this.log.info({ messageId: m.messageId, keyword }, "whatsapp opt-out keyword from a non-customer; confirmed");
+        return { duplicate: false };
+      }
+      // a customer: "Baja" may mean "cancel my service"; mesa opens or updates the ticket as for any message
+      this.log.info({ messageId: m.messageId, keyword, accountId: account.accountId }, "whatsapp opt-out keyword from a customer; forwarded to support");
+    }
     await this.outbox.enqueue(tx, WhatsappRecibido, {
       messageId: m.messageId,
       conversationId,

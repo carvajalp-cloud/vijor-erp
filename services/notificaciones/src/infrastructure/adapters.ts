@@ -22,6 +22,10 @@ export const notificacionesEnvSchema = {
   NOTIF_INTERNAL_EMAIL: optionalString(),
   /** Base URL of the ERP for links in internal messages (`<ERP_URL>/tickets/<id>`). */
   ERP_URL: z.string().url().default("http://localhost:3101"),
+  /** Phase 6 (O8): the external accountant's mailbox (period closed/reopened, entry pending). Unset → that copy is skipped with a warn. */
+  NOTIF_ACCOUNTANT_EMAIL: optionalString(),
+  /** Phase 6 (D19, M5): `Reply-To` of every mercadeo e-mail (the sales mailbox). Empty → NOTIF_INTERNAL_EMAIL; both empty → no header. */
+  NOTIF_MARKETING_REPLY_TO: optionalString(),
 };
 export type NotificacionesEnv = BaseEnv & {
   WHATSAPP_MODE: "real" | "simulated";
@@ -37,6 +41,8 @@ export type NotificacionesEnv = BaseEnv & {
   NOTIF_INTERNAL_WHATSAPP?: string | undefined;
   NOTIF_INTERNAL_EMAIL?: string | undefined;
   ERP_URL: string;
+  NOTIF_ACCOUNTANT_EMAIL?: string | undefined;
+  NOTIF_MARKETING_REPLY_TO?: string | undefined;
 };
 
 export interface SendResult {
@@ -58,16 +64,34 @@ export class WhatsappAdapter {
 
   async sendText(to: string, body: string): Promise<SendResult> {
     if (this.simulated) return { providerId: `sim-wa-${randomUUID()}`, simulated: true };
+    return this.post({ messaging_product: "whatsapp", recipient_type: "individual", to, type: "text", text: { preview_url: true, body } });
+  }
+
+  /**
+   * Phase 6 (CONTRACT §6, D26): a Meta-approved template message (proactive WhatsApp outside the 24-hour window).
+   * Body parameters in order; the parameters are never logged.
+   */
+  async sendTemplate(to: string, name: string, language: string, params: string[]): Promise<SendResult> {
+    if (this.simulated) return { providerId: `sim-wa-${randomUUID()}`, simulated: true };
+    return this.post({
+      messaging_product: "whatsapp",
+      to,
+      type: "template",
+      template: { name, language: { code: language }, components: params.length ? [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }] : [] },
+    });
+  }
+
+  private async post(payload: Record<string, unknown>): Promise<SendResult> {
     if (!this.env.WHATSAPP_TOKEN || !this.env.WHATSAPP_PHONE_NUMBER_ID) throw new Error("WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID are required in real mode");
     const res = await fetch(`https://graph.facebook.com/${this.env.WHATSAPP_API_VERSION}/${this.env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
       method: "POST",
       headers: { authorization: `Bearer ${this.env.WHATSAPP_TOKEN}`, "content-type": "application/json" },
-      body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to, type: "text", text: { preview_url: true, body } }),
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(15_000),
     });
     const json = (await res.json().catch(() => ({}))) as { messages?: { id: string }[]; error?: { message?: string } };
     if (!res.ok || !json.messages?.[0]?.id) {
-      this.log.warn({ status: res.status, error: json.error?.message }, "whatsapp send failed");
+      this.log.warn({ status: res.status, error: json.error?.message, type: payload["type"] }, "whatsapp send failed");
       throw new Error(json.error?.message ?? `whatsapp ${res.status}`);
     }
     return { providerId: json.messages[0].id, simulated: false };
@@ -88,11 +112,17 @@ export class EmailAdapter {
     return this.env.EMAIL_MODE === "simulated";
   }
 
-  async send(to: string, subject: string, text: string): Promise<SendResult> {
+  /**
+   * `headers` (Phase 6, CONTRACT §6): extra e-mail headers (List-Unsubscribe, List-Unsubscribe-Post, Reply-To) passed to
+   * nodemailer; simulated ignores them (the message row keeps them in `variables.headers`).
+   */
+  async send(to: string, subject: string, text: string, headers?: Record<string, string>): Promise<SendResult> {
     if (this.simulated) return { providerId: `sim-mail-${randomUUID()}`, simulated: true };
     if (!this.env.SMTP_URL) throw new Error("SMTP_URL is required in real mode");
     this.transporter ??= nodemailer.createTransport(this.env.SMTP_URL);
-    const info = (await this.transporter.sendMail({ from: this.env.EMAIL_FROM, to, subject, text })) as { messageId: string };
+    const info = (await this.transporter.sendMail({ from: this.env.EMAIL_FROM, to, subject, text, ...(headers && Object.keys(headers).length > 0 ? { headers } : {}) })) as {
+      messageId: string;
+    };
     this.log.debug({ to, messageId: info.messageId }, "email sent");
     return { providerId: info.messageId, simulated: false };
   }

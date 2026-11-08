@@ -13,7 +13,12 @@ import {
   MEASURES_FALLBACK,
   NO_CARRIER_EMAIL_PREFIX,
   PAYMENT_CHANNEL_LABEL,
+  ACCOUNTING_KIND_LABEL,
+  ACCOUNTING_ROLE_LABEL,
+  MARKETING_TEMPLATE_CODE,
+  PENDING_REASON_TEXT,
   PERSONAL_DATA_LABEL,
+  PHASE6_CODES,
   PRIORITY_LABEL,
   REPORT_CUSTOMER_CODES,
   REPORT_INTERNAL_CODES,
@@ -26,6 +31,7 @@ import {
   TEMPLATES,
   TEST_DOCUMENT_NOTE,
   accountBillingLink,
+  accountingLink,
   accountItem,
   accountLine,
   accountReportsLink,
@@ -52,6 +58,7 @@ import {
   nextText,
   openedHoursNote,
   periodLabel,
+  pendingReasonText,
   periodText,
   portalReportsLink,
   refundText,
@@ -326,7 +333,9 @@ describe("A1 templates (CONTRACT A1 §5.6)", () => {
     expect(new Set(TEMPLATES.map((t) => `${t.code}/${t.channel}`)).size).toBe(TEMPLATES.length);
     // 52 up to A1 + 31 Phase-4 rows (9 customer codes × 2 channels + ticket_abierto_suspendida + 6 internal × 2)
     // + 4 Phase-5 rows (reporte_mensual, reporte_mensual_fallido × 2 channels)
-    expect(TEMPLATES).toHaveLength(87);
+    // + 8 Phase-6 rows (mercadeo_mensaje ×2, baja_confirmada, contabilidad_asiento_pendiente ×2,
+    //   contabilidad_periodo_cerrado, contabilidad_periodo_reabierto ×2)
+    expect(TEMPLATES).toHaveLength(95);
   });
 
   it("every A1 code renders with all its variables without {{, undefined or usted", () => {
@@ -715,7 +724,8 @@ describe("Phase-5 report templates (CONTRACT §11)", () => {
   });
 
   it("no Phase-2–4 template changed (fingerprint of the earlier 83 rows)", () => {
-    const earlier = TEMPLATES.filter((t) => !p5codes.includes(t.code));
+    const p6codes: readonly string[] = PHASE6_CODES;
+    const earlier = TEMPLATES.filter((t) => !p5codes.includes(t.code) && !p6codes.includes(t.code));
     expect(earlier).toHaveLength(PRE_PHASE5_COUNT);
     expect(createHash("sha256").update(JSON.stringify(earlier)).digest("hex")).toBe(PRE_PHASE5_SHA256);
   });
@@ -798,5 +808,113 @@ describe("Phase-5 helpers (§11.1)", () => {
     expect(reportTestNote(false)).toBe("");
     expect(portalReportsLink("https://portal.vijor.test")).toBe("https://portal.vijor.test/reportes");
     expect(accountReportsLink("https://erp.vijor.test//", T)).toBe(`https://erp.vijor.test/clientes/${T}?tab=reportes`);
+  });
+});
+
+// ── Phase 6 (CONTRACT §12.2, T-K templates) ─────────────────────────────────
+
+/** Fingerprint of every Phase-2–5 template taken on the Phase-5 build: Phase 6 changes none of them. */
+const PRE_PHASE6_COUNT = 87;
+
+describe("Phase-6 templates (CONTRACT §12.2)", () => {
+  const p6codes: readonly string[] = PHASE6_CODES;
+  const p6 = TEMPLATES.filter((t) => p6codes.includes(t.code));
+  const def = (code: string, channel: "whatsapp" | "email") => TEMPLATES.find((t) => t.code === code && t.channel === channel);
+  const r = (code: string, channel: "whatsapp" | "email", vars: Record<string, string | number>) => render(def(code, channel)?.body ?? "", vars);
+  const s = (code: string, vars: Record<string, string | number>) => render(def(code, "email")?.subject ?? "", vars);
+  const ERP = "http://localhost:3101";
+
+  it("5 codes on their channels (8 rows), version 1, no Meta template name; earlier rows unchanged in number", () => {
+    expect(MARKETING_TEMPLATE_CODE).toBe("mercadeo_mensaje");
+    expect(p6.map((t) => `${t.code}/${t.channel}`).sort()).toEqual([
+      "baja_confirmada/whatsapp",
+      "contabilidad_asiento_pendiente/email",
+      "contabilidad_asiento_pendiente/whatsapp",
+      "contabilidad_periodo_cerrado/email",
+      "contabilidad_periodo_reabierto/email",
+      "contabilidad_periodo_reabierto/whatsapp",
+      "mercadeo_mensaje/email",
+      "mercadeo_mensaje/whatsapp",
+    ]);
+    for (const t of p6) {
+      expect(t.version, `${t.code}/${t.channel}`).toBe(1);
+      expect(t.waTemplateName, `${t.code}/${t.channel}`).toBeUndefined();
+    }
+    expect(TEMPLATES.filter((t) => !p6codes.includes(t.code))).toHaveLength(PRE_PHASE6_COUNT);
+    expect(new Set(TEMPLATES.map((t) => `${t.code}/${t.channel}`)).size).toBe(TEMPLATES.length);
+  });
+
+  it("mercadeo_mensaje passes the rendered text through untouched (a placeholder inside the body is not re-rendered)", () => {
+    expect(def(MARKETING_TEMPLATE_CODE, "whatsapp")?.body).toBe("{{body}}");
+    expect(def(MARKETING_TEMPLATE_CODE, "email")?.subject).toBe("{{subject}}");
+    const body = "Hola, Ana: ¿pudiste revisar la cotización COT-2026-0001? {{nombre}}\n\nSi no quieres recibir más mensajes como este, responde BAJA.";
+    expect(r(MARKETING_TEMPLATE_CODE, "whatsapp", { body })).toBe(body);
+    expect(s(MARKETING_TEMPLATE_CODE, { subject: "Recibimos tu solicitud — Vijor Networks" })).toBe("Recibimos tu solicitud — Vijor Networks");
+  });
+
+  it("baja_confirmada is byte-exact", () => {
+    expect(r("baja_confirmada", "whatsapp", {})).toBe(
+      "Listo, ya no te enviaremos mensajes promocionales ni de seguimiento a este número. Si eres cliente, seguirás recibiendo los avisos de tus servicios. Si necesitas algo, escríbenos por aquí.",
+    );
+  });
+
+  it("contabilidad_asiento_pendiente renders the exact texts for every reason (incl. factura_desconocida)", () => {
+    const link = accountingLink(ERP, "pendientes");
+    expect(link).toBe("http://localhost:3101/contabilidad?tab=pendientes");
+    const base = { kindLabel: ACCOUNTING_KIND_LABEL.factura, document: "FAC-2026-000123", date: dayLabel("2026-11-20"), link };
+    const missing = { ...base, reason: pendingReasonText("rol_sin_cuenta", ["nc_garantia", "itbms_por_pagar"]) };
+    expect(r("contabilidad_asiento_pendiente", "whatsapp", missing)).toBe(
+      `Contabilidad — Factura FAC-2026-000123 sin asiento: falta asignar una cuenta a: Notas de crédito por garantía, ITBMS de ventas. Revísalo en el ERP: ${link}`,
+    );
+    expect(s("contabilidad_asiento_pendiente", missing)).toBe("Asiento pendiente: Factura FAC-2026-000123");
+    expect(r("contabilidad_asiento_pendiente", "email", missing)).toBe(
+      `Factura FAC-2026-000123 del 20 de noviembre de 2026 quedó sin asiento contable.\n\nMotivo: falta asignar una cuenta a: Notas de crédito por garantía, ITBMS de ventas\n\nRevísalo en el ERP: ${link}\n\nVijor Networks`,
+    );
+    const unknown = { ...base, kindLabel: ACCOUNTING_KIND_LABEL.pago, reason: pendingReasonText("factura_desconocida", undefined) };
+    expect(r("contabilidad_asiento_pendiente", "whatsapp", unknown)).toBe(
+      `Contabilidad — Pago de FAC-2026-000123 sin asiento: no encontramos la factura de este documento. Revísalo en el ERP: ${link}`,
+    );
+    expect(pendingReasonText("datos_invalidos", undefined)).toBe("los montos del documento no coinciden entre sí");
+    expect(pendingReasonText("descuadre", undefined)).toBe("el asiento no cuadra");
+    expect(pendingReasonText("documento_simulado", undefined)).toBe("es un documento de prueba y este ambiente es producción");
+    expect(pendingReasonText("factura_desconocida", ["x"])).toBe(PENDING_REASON_TEXT.factura_desconocida);
+    // an unknown role key is shown as is
+    expect(pendingReasonText("rol_sin_cuenta", ["rol_nuevo"])).toBe("falta asignar una cuenta a: rol_nuevo");
+    expect(ACCOUNTING_KIND_LABEL).toEqual({ factura: "Factura", pago: "Pago de", nota_credito: "Nota de crédito", reembolso: "Reembolso de" });
+    expect(Object.keys(ACCOUNTING_ROLE_LABEL)).toHaveLength(22);
+  });
+
+  it("contabilidad_periodo_cerrado renders the exact text with thousands separators", () => {
+    const link = accountingLink(ERP, "exportar&periodo=2026-11");
+    const vars = { periodLabel: periodLabel("2026-11"), entries: 42, debit: fmtAmount("12345.60"), credit: fmtAmount("12345.60"), link };
+    expect(s("contabilidad_periodo_cerrado", vars)).toBe("Cierre contable de noviembre de 2026 — Vijor Networks");
+    expect(r("contabilidad_periodo_cerrado", "email", vars)).toBe(
+      `Hola:\n\nCerramos el período contable de noviembre de 2026: 42 asientos, débitos $12,345.60 y créditos $12,345.60.\n\nYa puedes descargar el diario, el balance de comprobación, el mayor y el resumen de ITBMS en el ERP: http://localhost:3101/contabilidad?tab=exportar&periodo=2026-11\n\nLo que llegue después se registra en el siguiente período abierto.\n\nVijor Networks`,
+    );
+  });
+
+  it("contabilidad_periodo_reabierto renders the exact texts; a reason ending with a period keeps one", () => {
+    const link = accountingLink(ERP, "periodos");
+    const vars = { who: "Admin Vijor", periodLabel: periodLabel("2026-10"), reason: "Falta registrar una factura del proveedor", link };
+    expect(r("contabilidad_periodo_reabierto", "whatsapp", vars)).toBe(
+      `Contabilidad — Admin Vijor reabrió el período octubre de 2026. Motivo: Falta registrar una factura del proveedor. ${link}`,
+    );
+    expect(s("contabilidad_periodo_reabierto", vars)).toBe("Período octubre de 2026 reabierto — Vijor Networks");
+    expect(r("contabilidad_periodo_reabierto", "email", vars)).toBe(
+      `Admin Vijor reabrió el período contable de octubre de 2026.\n\nMotivo: Falta registrar una factura del proveedor\n\nLos archivos que descargaste de ese mes pueden cambiar cuando se vuelva a cerrar. Revísalo en el ERP: ${link}\n\nVijor Networks`,
+    );
+    expect(r("contabilidad_periodo_reabierto", "whatsapp", { ...vars, reason: "Corrección pedida por el contador." })).toContain("Motivo: Corrección pedida por el contador. http");
+  });
+
+  it("every Phase-6 code renders without {{, undefined, usted or a double period", () => {
+    for (const t of p6) {
+      const vars = Object.fromEntries(variablesOf(`${t.subject ?? ""} ${t.body}`).map((v) => [v, `valor ${v}`]));
+      for (const text of [render(t.body, vars), render(t.subject ?? "", vars)]) {
+        expect(text, `${t.code}/${t.channel}`).not.toContain("{{");
+        expect(text, `${t.code}/${t.channel}`).not.toContain("undefined");
+        expect(text, `${t.code}/${t.channel}`).not.toMatch(/usted/i);
+        expect(plain(text), `${t.code}/${t.channel}`).not.toMatch(/\.\./);
+      }
+    }
   });
 });

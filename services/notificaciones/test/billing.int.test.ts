@@ -20,7 +20,7 @@ import { and, eq, gte, inArray, isNull, like, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { BillingNotifier, FACTURACION_EVENTS_SINCE } from "../src/application/billing.notifier.js";
+import { ACCOUNT_RM_GRACE_MS, AccountNotYetKnownError, BillingNotifier, FACTURACION_EVENTS_SINCE } from "../src/application/billing.notifier.js";
 import type { EventMeta } from "../src/application/event-meta.js";
 import { HelpdeskNotifier } from "../src/application/helpdesk.notifier.js";
 import { type NotifTx, NotifyService } from "../src/application/notify.service.js";
@@ -431,14 +431,37 @@ describe("billing notifications (CONTRACT §7.4, §9)", () => {
     expect(await byKey(`reembolso_fallido:${approved.refundId}:whatsapp`, `reembolso_fallido:${approved.refundId}:email`)).toHaveLength(0);
   });
 
-  it("B10 a facturacion event older than the replay cutover is skipped; a missing account_rm row sends nothing to the customer", async () => {
+  it("B10 a facturacion event older than the replay cutover is skipped; a missing account_rm row sends nothing to the customer (recent → retryable throw, past the grace window → skipped)", async () => {
     const a = await seedAccount("Antigua");
     const old = issued(a);
     await inTx((t) => billing.onInvoiceIssued(t, old, meta("2020-01-01T00:00:00.000Z")));
     expect(await byKey(`factura_emitida:${old.invoiceId}:whatsapp`, `factura_emitida:${old.invoiceId}:email`)).toHaveLength(0);
     const ghost = issued({ ...a, accountId: uuidv7() });
-    await inTx((t) => billing.onInvoiceIssued(t, ghost, meta()));
+    await expect(inTx((t) => billing.onInvoiceIssued(t, ghost, meta()))).rejects.toBeInstanceOf(AccountNotYetKnownError);
     expect(await byKey(`factura_emitida:${ghost.invoiceId}:whatsapp`, `factura_emitida:${ghost.invoiceId}:email`)).toHaveLength(0);
+    const stale = new Date(Date.now() - ACCOUNT_RM_GRACE_MS - 60_000).toISOString();
+    await inTx((t) => billing.onInvoiceIssued(t, ghost, meta(stale)));
+    expect(await byKey(`factura_emitida:${ghost.invoiceId}:whatsapp`, `factura_emitida:${ghost.invoiceId}:email`)).toHaveLength(0);
+  });
+
+  it("B13 medio_pago.solicitado before clientes.cuenta.creada lands: throws (retry, nothing kept); after the account_rm upsert → one message per channel", async () => {
+    const accountId = uuidv7();
+    accounts.push(accountId);
+    const setupId = uuidv7();
+    const p = MedioPagoSolicitado.payload.parse({ accountId, setupId, reason: "alta", link: { url: `https://vijor.test/cobro-automatico/${setupId}?t=TEST` }, expiresAt: "2027-01-06T17:00:00.000Z" });
+    const m = meta();
+    const keys = [`medio_pago_solicitud:${setupId}:whatsapp`, `medio_pago_solicitud:${setupId}:email`];
+    await expect(inTx((t) => billing.onPaymentMethodRequested(t, p, m))).rejects.toBeInstanceOf(AccountNotYetKnownError);
+    expect(await byKey(...keys)).toHaveLength(0);
+    const local = testPhone();
+    const email = `pagos+carrera${RUN}@cliente.test`;
+    emails.push(email);
+    await inTx((t) => notify.upsertAccountRm(t, { accountId, company: `TEST Cobros Carrera ${RUN}, S.A.`, whatsapp: local, billingEmail: email, contacts: [{ name: "Ana Prueba", phone: local }], status: "activo" }));
+    await inTx((t) => billing.onPaymentMethodRequested(t, p, m));
+    await inTx((t) => billing.onPaymentMethodRequested(t, p, m));
+    const rows = await byKey(...keys);
+    expect(rows.map((r) => r.channel).sort()).toEqual(["email", "whatsapp"]);
+    for (const r of rows) expect(r.correlation).toEqual({ accountId, setupId });
   });
 
   it("B11 a suspended account still matches its WhatsApp and its new ticket gets ticket_abierto_suspendida; a security incident keeps ticket_abierto", async () => {

@@ -97,6 +97,12 @@ const EXPECTED_SUBJECTS = [
   // Phase 5 (CONTRACT §11.3, durable notificaciones-on-reportes)
   "reportes.reporte_mensual.generado.v1",
   "reportes.reporte_mensual.fallido.v1",
+  // Phase 6 (CONTRACT §3.7, durables notificaciones-on-mercadeo and notificaciones-on-contabilidad)
+  "mercadeo.mensaje.solicitado.v1",
+  "mercadeo.consentimiento.cambiado.v1",
+  "contabilidad.asiento.pendiente.v1",
+  "contabilidad.periodo.cerrado.v1",
+  "contabilidad.periodo.reabierto.v1",
 ];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -594,7 +600,8 @@ describe("helpdesk notifications (CONTRACT §8, §12.3)", () => {
     expect((await http.get("/api/v1/messages?limit=8").expect(200)).body.length).toBeLessThanOrEqual(8);
     await http.get("/api/v1/messages?ticketId=TK-2026-9001").expect(400);
     await http.get("/api/v1/messages?foo=1").expect(400);
-    expect((await http.get("/api/v1/status").expect(200)).body).toEqual({ envName: "test", whatsappMode: "simulated", emailMode: "simulated", internalWhatsapp: true, internalEmail: true });
+    // Phase 6 (§5.4) added suppressions / accountantEmail / marketingReplyTo (asserted in test/marketing.int.test.ts)
+    expect((await http.get("/api/v1/status").expect(200)).body).toMatchObject({ envName: "test", whatsappMode: "simulated", emailMode: "simulated", internalWhatsapp: true, internalEmail: true });
 
     const shared = testPhone();
     const both = testPhone();

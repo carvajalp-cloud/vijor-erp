@@ -49,12 +49,30 @@ export const FACTURACION_EVENTS_SINCE = "facturacion_events_since";
 const NOTICE_DAYS = 15;
 
 /**
+ * How long a customer billing event may wait for its account_rm row (clientes.cuenta.creada runs on another durable and
+ * can commit after facturacion's first event for a new account). Inside this window a missing row throws
+ * {@link AccountNotYetKnownError}: the transaction rolls back (inbox row included) and the kit naks with backoff
+ * 2, 4, 8, 16, 32, 60, 60… s. The window must end before the durable's max_deliver (10, ~300 s): at 180 s the 8th or
+ * 9th delivery falls past it and the event is skipped with a warn, never dead-lettered.
+ */
+export const ACCOUNT_RM_GRACE_MS = 180_000;
+
+/** Retryable: the account's read-model row has not landed yet (see {@link ACCOUNT_RM_GRACE_MS}). */
+export class AccountNotYetKnownError extends Error {
+  constructor(readonly accountId: string, readonly templateCode: string) {
+    super(`account_rm row ${accountId} not yet known for ${templateCode}; redelivery expected`);
+    this.name = "AccountNotYetKnownError";
+  }
+}
+
+/**
  * Every Phase-4 billing message (CONTRACT §7.4, §9): one public method per facturacion subject `(tx, payload, meta)`.
  * Customer messages go to `account_rm.whatsapp` and `account_rm.billing_email` with dedupe `<code>:<businessId>:<channel>`
  * and `correlation { accountId, invoiceId?, creditNoteId?, setupId?, paymentId?, suspensionId? }`; internal ones go to
  * `NOTIF_INTERNAL_*` without `accountId`, with an ERP link. Money is the event's `.amount` with thousands separators;
- * the due date is the event's Panamá `dueDate` (never `dueAt`). A missing account_rm row or recipient logs a `warn` and
- * returns (never throws: the event would loop to the DLQ).
+ * the due date is the event's Panamá `dueDate` (never `dueAt`). A missing account_rm row throws the retryable
+ * {@link AccountNotYetKnownError} while the event is younger than {@link ACCOUNT_RM_GRACE_MS} (cuenta.creada race);
+ * older, it logs a `warn` and returns (never to the DLQ). A missing recipient logs a `warn` and skips that channel.
  */
 @Injectable()
 export class BillingNotifier implements OnModuleInit {
@@ -71,7 +89,7 @@ export class BillingNotifier implements OnModuleInit {
   /** facturacion.factura.emitida → factura_emitida. */
   async onInvoiceIssued(tx: NotifTx, p: PayloadOf<typeof FacturaEmitida>, meta: EventMeta): Promise<void> {
     if (await this.beforeCutover(tx, meta, p.invoiceId)) return;
-    const account = await this.accountOf(tx, p.accountId, "factura_emitida");
+    const account = await this.accountOf(tx, p.accountId, "factura_emitida", meta);
     if (!account) return;
     const methodLabel = firstText(p.charge.methodLabel) ?? (p.charge.gateway ? PAYMENT_CHANNEL_LABEL[p.charge.gateway] : PAYMENT_CHANNEL_LABEL.manual);
     // M9: a 0.00 invoice is paid at emission, nothing to charge or pay
@@ -91,7 +109,7 @@ export class BillingNotifier implements OnModuleInit {
   /** facturacion.factura.pagada → pago_recibido. */
   async onInvoicePaid(tx: NotifTx, p: PayloadOf<typeof FacturaPagada>, meta: EventMeta): Promise<void> {
     if (await this.beforeCutover(tx, meta, p.invoiceId)) return;
-    const account = await this.accountOf(tx, p.accountId, "pago_recibido");
+    const account = await this.accountOf(tx, p.accountId, "pago_recibido", meta);
     if (!account) return;
     const vars: Vars = {
       company: this.company(undefined, account),
@@ -107,7 +125,7 @@ export class BillingNotifier implements OnModuleInit {
   async onChargeFailed(tx: NotifTx, p: PayloadOf<typeof CobroFallido>, meta: EventMeta): Promise<void> {
     if (await this.beforeCutover(tx, meta, p.invoiceId)) return;
     if (p.attempt !== 1 && !p.final) return;
-    const account = await this.accountOf(tx, p.accountId, "cobro_fallido");
+    const account = await this.accountOf(tx, p.accountId, "cobro_fallido", meta);
     if (!account) return;
     const vars: Vars = {
       company: this.company(undefined, account),
@@ -127,7 +145,7 @@ export class BillingNotifier implements OnModuleInit {
    */
   async onInvoiceOverdue(tx: NotifTx, p: PayloadOf<typeof FacturaVencida>, meta: EventMeta): Promise<void> {
     if (await this.beforeCutover(tx, meta, p.invoiceId)) return;
-    const account = await this.accountOf(tx, p.accountId, "factura_vencida");
+    const account = await this.accountOf(tx, p.accountId, "factura_vencida", meta);
     const company = this.company(undefined, account);
     const correlation: Correlation = { accountId: p.accountId, invoiceId: p.invoiceId };
     const balance = fmtAmount(p.balance.amount);
@@ -157,7 +175,7 @@ export class BillingNotifier implements OnModuleInit {
   /** facturacion.cuenta.suspendida → cuenta_suspendida (customer) + cuenta_suspendida_interna. */
   async onAccountSuspended(tx: NotifTx, p: PayloadOf<typeof CuentaSuspendida>, meta: EventMeta): Promise<void> {
     if (await this.beforeCutover(tx, meta, p.suspensionId)) return;
-    const account = await this.accountOf(tx, p.accountId, "cuenta_suspendida");
+    const account = await this.accountOf(tx, p.accountId, "cuenta_suspendida", meta);
     const company = this.company(undefined, account);
     const balance = fmtAmount(p.balance.amount);
     if (account) {
@@ -175,7 +193,7 @@ export class BillingNotifier implements OnModuleInit {
   /** facturacion.cuenta.reactivada (payment or admin) → cuenta_reactivada. */
   async onAccountReactivated(tx: NotifTx, p: PayloadOf<typeof CuentaReactivada>, meta: EventMeta): Promise<void> {
     if (await this.beforeCutover(tx, meta, p.suspensionId)) return;
-    const account = await this.accountOf(tx, p.accountId, "cuenta_reactivada");
+    const account = await this.accountOf(tx, p.accountId, "cuenta_reactivada", meta);
     if (!account) return;
     await this.toAccount(tx, account, "cuenta_reactivada", { company: this.company(undefined, account) }, { accountId: p.accountId, suspensionId: p.suspensionId }, `cuenta_reactivada:${p.suspensionId}`);
   }
@@ -183,7 +201,7 @@ export class BillingNotifier implements OnModuleInit {
   /** facturacion.nota_credito.emitida → nota_credito_emitida; a manual refund also → internal reembolso_manual (F8.3). */
   async onCreditNoteIssued(tx: NotifTx, p: PayloadOf<typeof NotaCreditoEmitida>, meta: EventMeta): Promise<void> {
     if (await this.beforeCutover(tx, meta, p.creditNoteId)) return;
-    const account = await this.accountOf(tx, p.accountId, "nota_credito_emitida");
+    const account = await this.accountOf(tx, p.accountId, "nota_credito_emitida", meta);
     const company = this.company(undefined, account);
     const refund = p.refund ? { amount: p.refund.amount.amount, status: p.refund.status, methodLabel: firstText(p.refund.methodLabel) ?? PAYMENT_CHANNEL_LABEL[p.refund.channel] } : undefined;
     if (account) {
@@ -212,7 +230,7 @@ export class BillingNotifier implements OnModuleInit {
   /** facturacion.medio_pago.solicitado → medio_pago_solicitud (card or ACH only, §17 B4). */
   async onPaymentMethodRequested(tx: NotifTx, p: PayloadOf<typeof MedioPagoSolicitado>, meta: EventMeta): Promise<void> {
     if (await this.beforeCutover(tx, meta, p.setupId)) return;
-    const account = await this.accountOf(tx, p.accountId, "medio_pago_solicitud");
+    const account = await this.accountOf(tx, p.accountId, "medio_pago_solicitud", meta);
     if (!account) return;
     const vars: Vars = { company: this.company(undefined, account), reasonText: SETUP_REASON_TEXT[p.reason], link: p.link.url, expires: fmtDate(p.expiresAt) };
     await this.toAccount(tx, account, "medio_pago_solicitud", vars, { accountId: p.accountId, setupId: p.setupId }, `medio_pago_solicitud:${p.setupId}`);
@@ -258,10 +276,20 @@ export class BillingNotifier implements OnModuleInit {
 
   // ── helpers ─────────────────────────────────────────────────────────────────
 
-  private async accountOf(tx: NotifTx, accountId: string, templateCode: string): Promise<AccountRmRow | undefined> {
+  /**
+   * The account's read-model row. Missing and the event is recent → throw (retry until clientes.cuenta.creada lands);
+   * missing past {@link ACCOUNT_RM_GRACE_MS} → warn and undefined (customer message skipped).
+   */
+  private async accountOf(tx: NotifTx, accountId: string, templateCode: string, meta: EventMeta): Promise<AccountRmRow | undefined> {
     const account = await this.notify.account(tx, accountId);
-    if (!account) this.log.warn({ accountId, template: templateCode }, "billing message for an account without account_rm row; customer message skipped");
-    return account;
+    if (account) return account;
+    const age = Date.now() - Date.parse(meta.occurredAt);
+    if (Number.isFinite(age) && age < ACCOUNT_RM_GRACE_MS) {
+      this.log.info({ accountId, template: templateCode, ageMs: age }, "billing message for an account not yet in account_rm; retrying");
+      throw new AccountNotYetKnownError(accountId, templateCode);
+    }
+    this.log.warn({ accountId, template: templateCode }, "billing message for an account without account_rm row; customer message skipped");
+    return undefined;
   }
 
   private company(given: string | undefined, account: AccountRmRow | undefined): string {

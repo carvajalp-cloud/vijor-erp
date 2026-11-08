@@ -571,7 +571,59 @@ const PHASE5_TEMPLATES: TemplateDef[] = [
 export const REPORT_CUSTOMER_CODES = ["reporte_mensual"] as const;
 export const REPORT_INTERNAL_CODES = ["reporte_mensual_fallido"] as const;
 
-export const TEMPLATES: TemplateDef[] = [...PHASE2_TEMPLATES, ...PHASE3_TEMPLATES, ...A1_TEMPLATES, ...PHASE4_TEMPLATES, ...PHASE5_TEMPLATES];
+// ── Phase 6: mercadeo and contabilidad (CONTRACT §12.2) ──────────────────────
+
+/** The marketing template: mercadeo sends the rendered text (footer included); notificaciones only wraps it. */
+export const MARKETING_TEMPLATE_CODE = "mercadeo_mensaje";
+
+const PHASE6_TEMPLATES: TemplateDef[] = [
+  { code: MARKETING_TEMPLATE_CODE, channel: "whatsapp", version: 1, body: "{{body}}" },
+  { code: MARKETING_TEMPLATE_CODE, channel: "email", version: 1, subject: "{{subject}}", body: "{{body}}" },
+  {
+    code: "baja_confirmada",
+    channel: "whatsapp",
+    version: 1,
+    body: "Listo, ya no te enviaremos mensajes promocionales ni de seguimiento a este número. Si eres cliente, seguirás recibiendo los avisos de tus servicios. Si necesitas algo, escríbenos por aquí.",
+  },
+  {
+    code: "contabilidad_asiento_pendiente",
+    channel: "whatsapp",
+    version: 1,
+    body: "Contabilidad — {{kindLabel}} {{document}} sin asiento: {{reason}}. Revísalo en el ERP: {{link}}",
+  },
+  {
+    code: "contabilidad_asiento_pendiente",
+    channel: "email",
+    version: 1,
+    subject: "Asiento pendiente: {{kindLabel}} {{document}}",
+    body: "{{kindLabel}} {{document}} del {{date}} quedó sin asiento contable.\n\nMotivo: {{reason}}\n\nRevísalo en el ERP: {{link}}\n\nVijor Networks",
+  },
+  {
+    code: "contabilidad_periodo_cerrado",
+    channel: "email",
+    version: 1,
+    subject: "Cierre contable de {{periodLabel}} — Vijor Networks",
+    body: "Hola:\n\nCerramos el período contable de {{periodLabel}}: {{entries}} asientos, débitos ${{debit}} y créditos ${{credit}}.\n\nYa puedes descargar el diario, el balance de comprobación, el mayor y el resumen de ITBMS en el ERP: {{link}}\n\nLo que llegue después se registra en el siguiente período abierto.\n\nVijor Networks",
+  },
+  {
+    code: "contabilidad_periodo_reabierto",
+    channel: "whatsapp",
+    version: 1,
+    body: "Contabilidad — {{who}} reabrió el período {{periodLabel}}. Motivo: {{reason}}. {{link}}",
+  },
+  {
+    code: "contabilidad_periodo_reabierto",
+    channel: "email",
+    version: 1,
+    subject: "Período {{periodLabel}} reabierto — Vijor Networks",
+    body: "{{who}} reabrió el período contable de {{periodLabel}}.\n\nMotivo: {{reason}}\n\nLos archivos que descargaste de ese mes pueden cambiar cuando se vuelva a cerrar. Revísalo en el ERP: {{link}}\n\nVijor Networks",
+  },
+];
+
+/** The five Phase-6 codes (CONTRACT §12.2). */
+export const PHASE6_CODES = [MARKETING_TEMPLATE_CODE, "baja_confirmada", "contabilidad_asiento_pendiente", "contabilidad_periodo_cerrado", "contabilidad_periodo_reabierto"] as const;
+
+export const TEMPLATES: TemplateDef[] = [...PHASE2_TEMPLATES, ...PHASE3_TEMPLATES, ...A1_TEMPLATES, ...PHASE4_TEMPLATES, ...PHASE5_TEMPLATES, ...PHASE6_TEMPLATES];
 
 export function render(body: string, vars: Record<string, string | number | null | undefined>): string {
   return body.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}(\.?)/g, (_, key: string, dot: string) => {
@@ -873,4 +925,62 @@ export function portalReportsLink(portalUrl: string): string {
 /** ERP account page, reports tab (internal reporte_mensual_fallido). */
 export function accountReportsLink(erpUrl: string, accountId: string): string {
   return `${erpUrl.replace(/\/+$/, "")}/clientes/${accountId}?tab=reportes`;
+}
+
+// ── Phase 6 helpers (CONTRACT §12.2, §9) ─────────────────────────────────────
+
+export type AccountingKind = "factura" | "pago" | "nota_credito" | "reembolso";
+export type PendingCode = "rol_sin_cuenta" | "datos_invalidos" | "descuadre" | "documento_simulado" | "factura_desconocida";
+
+/** `kindLabel` of contabilidad_asiento_pendiente: payments and refunds are followed by their invoice / credit note number. */
+export const ACCOUNTING_KIND_LABEL: Record<AccountingKind, string> = {
+  factura: "Factura",
+  pago: "Pago de",
+  nota_credito: "Nota de crédito",
+  reembolso: "Reembolso de",
+};
+
+/** "Concepto" of each role of the default chart (§9), shown when a role has no account. */
+export const ACCOUNTING_ROLE_LABEL: Record<string, string> = {
+  banco_principal: "Cobros registrados a mano",
+  por_liquidar_tarjeta: "Cobros con tarjeta por liquidar",
+  por_liquidar_ach: "Cobros por ACH por liquidar",
+  por_liquidar_yappy: "Cobros por Yappy por liquidar",
+  cxc_clientes: "Cuentas por cobrar de clientes",
+  itbms_retenido_tarjeta: "ITBMS retenido en cobros con tarjeta",
+  itbms_retenido_clientes: "ITBMS retenido por clientes",
+  itbms_por_pagar: "ITBMS de ventas",
+  reembolsos_por_pagar: "Reembolsos pendientes de pago manual",
+  ingreso_soporte: "Ingresos de soporte (plan y usuarios)",
+  ingreso_conecta: "Ingresos de Conecta",
+  ingreso_instalacion: "Ingresos de instalación",
+  ingreso_visitas: "Ingresos de visitas adicionales",
+  ingreso_terminacion: "Cargos por terminación",
+  descuento_combo: "Descuento combo",
+  credito_sla: "Créditos por SLA en factura",
+  descuento_otros: "Otros descuentos",
+  nc_garantia: "Notas de crédito por garantía",
+  nc_terminacion: "Notas de crédito por terminación",
+  nc_ajuste: "Notas de crédito por ajuste",
+  nc_credito_sla: "Notas de crédito por SLA",
+  comisiones_cobro: "Comisiones de cobro",
+};
+
+export const PENDING_REASON_TEXT: Record<Exclude<PendingCode, "rol_sin_cuenta">, string> = {
+  datos_invalidos: "los montos del documento no coinciden entre sí",
+  descuadre: "el asiento no cuadra",
+  documento_simulado: "es un documento de prueba y este ambiente es producción",
+  factura_desconocida: "no encontramos la factura de este documento",
+};
+
+/** `reason` of contabilidad_asiento_pendiente; an unknown role key is shown as is. */
+export function pendingReasonText(code: PendingCode, missingRoles: readonly string[] | undefined): string {
+  if (code !== "rol_sin_cuenta") return PENDING_REASON_TEXT[code];
+  const labels = (missingRoles ?? []).map((r) => ACCOUNTING_ROLE_LABEL[r] ?? r);
+  return `falta asignar una cuenta a: ${labels.join(", ")}`;
+}
+
+/** ERP accounting page on a tab (`pendientes`, `periodos`, `exportar&periodo=…`). */
+export function accountingLink(erpUrl: string, tab: string): string {
+  return `${erpUrl.replace(/\/+$/, "")}/contabilidad?tab=${tab}`;
 }
