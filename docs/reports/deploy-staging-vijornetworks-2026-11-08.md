@@ -69,3 +69,11 @@ is `Caddyfile.live-20261108-staging`; the Phase-7 gate's "live Caddyfile = repo 
   `vijor/erp:p7` rebuilt with the pause pattern and deployed with `deploy.sh staging p7 --only erp` (healthy, 8 s).
   Typecheck and lint green on the host; the Playwright erp suite could not run (dev stack stopped) — the selectors it
   uses (`aside nav` links "Contabilidad"/"Mercadeo", heading "Pipeline", `helpdesk-stats`) were kept on purpose.
+- **19:40 Panamá — phone-first pass** (owner QA from the phone: "botones grandes, sin opciones desplegables"). `@vijor/ui`
+  `Select` renders up to 12 options as big radio buttons (longer lists stay native), buttons ≥ 44 px and fields ≥ 48 px
+  on small screens; the ERP drops the phone drop-down menu for a header with Inicio/Salir, a module page bar, a fixed
+  bottom bar and filters applied on tap. Images erp, tecnico, portal (`:p7`) and web (`:p7-staging`) rebuilt and
+  deployed (`deploy.sh staging p7 --only erp,tecnico,portal,web`), all healthy. Phone screenshots before/after in
+  OneDrive `Proyectos/vijor-erp/QA-movil-2026-11-08/` (`v2`, `v3`), taken with a throwaway `qa-movil` user deleted
+  afterwards. Four erp e2e specs changed from `selectOption` to checking the radio by value — not run yet (dev stack
+  stopped); run every Playwright suite in the next dev cycle.
