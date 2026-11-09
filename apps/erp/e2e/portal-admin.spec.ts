@@ -194,7 +194,7 @@ test.describe("pestañas Microsoft 365, Reportes y Bitácora", () => {
     }).toPass({ timeout: 45_000 });
     await expect(page.getByTestId("access-log-table")).toContainText("(Vijor Networks)");
     // the "Quién" filter: the customer's own team has no staff rows
-    await page.getByTestId("access-log-filters").getByLabel("Quién").selectOption("equipo");
+    await page.getByTestId("access-log-filters").getByLabel("Quién").locator('input[type="radio"][value="equipo"]').check({ force: true });
     await page.getByTestId("access-log-filters").getByRole("button", { name: "Filtrar" }).click();
     await page.waitForURL(/quien=equipo/);
     await expect(page.getByTestId("tab-bitacora")).not.toContainText("(Vijor Networks)");

@@ -21,3 +21,19 @@ table.data tr:hover td {
 .pill {
   @apply inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold;
 }
+
+/* Phone first (owner QA 2026-11-08): wide tables scroll sideways instead of squeezing; filter pills are tappable. */
+@media (max-width: 767px) {
+  table.data {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  table.data th,
+  table.data td {
+    white-space: nowrap;
+  }
+  a.pill {
+    @apply min-h-11 items-center px-4 text-sm;
+  }
+}

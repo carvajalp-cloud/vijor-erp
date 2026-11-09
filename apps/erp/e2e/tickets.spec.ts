@@ -31,7 +31,7 @@ test("login → manual ticket → reply → resolve", async ({ page }) => {
   await page.getByRole("button", { name: "Enviar respuesta" }).click();
   await expect(page.getByTestId("ticket-event").filter({ hasText: reply })).toBeVisible();
 
-  await page.getByLabel("Código de resolución").selectOption("resuelto_remoto");
+  await page.getByLabel("Código de resolución").locator('input[type="radio"][value="resuelto_remoto"]').check({ force: true });
   await page.getByRole("button", { name: "Resolver ticket" }).click();
   await expect(page.locator("span.pill", { hasText: "Resuelto" }).first()).toBeVisible();
 });

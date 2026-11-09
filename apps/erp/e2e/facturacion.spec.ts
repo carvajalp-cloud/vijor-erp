@@ -124,7 +124,8 @@ test.describe("facturación en el ERP", () => {
     await expect(cancel.getByLabel("Fecha de término")).toHaveCount(0);
     await cancel.getByRole("button", { name: "Calcular" }).click();
     await expect(cancel.getByTestId("termination-preview")).toContainText("Sin cargo");
-    await cancel.getByLabel("Tipo de salida").selectOption("anticipada");
+    // Select renders as buttons (radios) since 2026-11-08: pick the option by its value
+    await cancel.getByLabel("Tipo de salida").locator('input[type="radio"][value="anticipada"]').check({ force: true });
     const inTwoMonths = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
     await cancel.getByLabel("Fecha de término").fill(inTwoMonths);
     await cancel.getByRole("button", { name: "Calcular" }).click();

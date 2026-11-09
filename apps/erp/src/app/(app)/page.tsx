@@ -242,7 +242,7 @@ function ModuleCard({ m, wide = false, children }: { m: ModuleDef; wide?: boolea
       <div className="flex-1">{children}</div>
       <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
         {m.pages.map((p) => (
-          <Link key={p.href} href={p.href} className="rounded-md bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-dark hover:bg-brand hover:text-white">
+          <Link key={p.href} href={p.href} className="inline-flex min-h-11 items-center rounded-full bg-brand-soft px-4 text-sm font-semibold text-brand-dark hover:bg-brand hover:text-white md:min-h-8 md:text-xs">
             {p.label}
           </Link>
         ))}

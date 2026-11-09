@@ -39,7 +39,7 @@ test.describe("mercadeo en el ERP", () => {
     await form.getByLabel("Código", { exact: true }).fill(code);
     await form.getByLabel("Nombre", { exact: true }).fill(`TEST E2E campaña ${code}`);
     await form.locator("#c-ch-whatsapp").check();
-    await form.getByLabel("Segmento", { exact: true }).selectOption("leads");
+    await form.getByLabel("Segmento", { exact: true }).locator('input[type="radio"][value="leads"]').check({ force: true });
     await form.getByLabel("La empresa empieza con", { exact: true }).fill("TEST E2E ");
     await form.getByRole("button", { name: "Crear campaña" }).click();
     await page.waitForURL(/\/mercadeo\/campanas\/[0-9a-f-]{36}$/);
