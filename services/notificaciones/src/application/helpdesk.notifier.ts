@@ -41,6 +41,7 @@ import {
   ticketLink,
   waId,
 } from "../domain/templates.js";
+import { replyExcerpt } from "../domain/whatsapp.js";
 import type { NotificacionesEnv } from "../infrastructure/adapters.js";
 
 import type { EventMeta } from "./event-meta.js";
@@ -109,11 +110,13 @@ export class HelpdeskNotifier {
         this.log.warn({ ticketId: p.ticketId, template: "ticket_respuesta" }, "staff reply without destination or text; nothing sent");
         return;
       }
+      // `name` and `excerpt` feed the Meta template outside the 24-hour window (TICKET_REPLY_WA_BODY); the free text uses body/agent/number
+      const account = p.accountId ? await this.notify.account(tx, p.accountId) : undefined;
       await this.notify.queue(tx, {
         channel: "whatsapp",
         to: p.customerWhatsapp,
         templateCode: "ticket_respuesta",
-        variables: { body: p.replyText, agent: firstText(p.replyAuthor) ?? "Soporte", number: p.number },
+        variables: { body: p.replyText, agent: firstText(p.replyAuthor) ?? "Soporte", number: p.number, name: this.customerName(undefined, account, undefined), excerpt: replyExcerpt(p.replyText) },
         correlation: customerCorrelation(p.ticketId, p.accountId),
         dedupeKey: `ticket_respuesta:${ref}`,
       });

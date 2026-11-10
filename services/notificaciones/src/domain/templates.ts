@@ -11,29 +11,58 @@ export interface TemplateDef {
   body: string;
   /** Meta-approved template name for messages outside the 24-hour window (seeded into templates.wa_template_name). */
   waTemplateName?: string | undefined;
+  /**
+   * The body registered in Meta when it must differ from the free text (`src/domain/whatsapp.ts`): its `{{x}}`
+   * placeholders, in order, are the positional parameters of the template message. Absent = `body`. Code only (not
+   * seeded): the Meta template is what the inventory documents, never an ERP edit.
+   */
+  waTemplateBody?: string | undefined;
   /** Text version (D34): the boot seed upgrades a stored row only to a higher version and only when nobody edited it. Default 1. */
   version?: number | undefined;
 }
 
+/**
+ * Meta body of ticket_respuesta (2026-11-10): outside the window the staff reply cannot travel as a parameter (free text,
+ * line breaks, up to 4000 characters), so the customer gets a fixed notice with the first 120 characters (`replyExcerpt`).
+ */
+export const TICKET_REPLY_WA_BODY =
+  "Hola, {{name}}: tenemos una respuesta de {{agent}}, de Vijor Networks, a tu ticket {{number}}: «{{excerpt}}». Puedes contestar por este chat.";
+
+/** Meta body of bienvenida_portal (2026-11-10): the temporary password never travels in a template parameter; it goes by e-mail (always sent first). */
+export const PORTAL_WELCOME_WA_BODY =
+  "Hola, {{name}}: ya está listo tu acceso al portal del cliente de Vijor Networks. Usuario: {{email}}. Entra aquí: {{portalUrl}}\nLa contraseña temporal te la enviamos por correo; al entrar por primera vez te pediremos cambiarla. No compartas este mensaje.";
+
+/**
+ * Phase 2. Every business-initiated WhatsApp carries its Meta template name since 2026-11-10 (version bumped so the seed
+ * writes the name): outside the 24-hour window the dispatcher sends the template (`src/domain/whatsapp.ts`).
+ */
 const PHASE2_TEMPLATES: TemplateDef[] = [
   {
     code: "lead_recibido",
     channel: "whatsapp",
+    waTemplateName: "vijor_lead_recibido",
+    version: 2,
     body: "Hola {{name}}, soy el asistente de Vijor Networks. Recibimos tu solicitud{{what}}. Te contactamos en horario hábil (lunes a viernes de 8:00 a. m. a 6:00 p. m.). Si prefieres, escríbenos por aquí.",
   },
   {
     code: "visita_confirmada",
     channel: "whatsapp",
+    waTemplateName: "vijor_visita_confirmada",
+    version: 2,
     body: "Listo, {{name}}: tu visita sin costo quedó agendada para el {{day}}, de {{range}}, en {{address}}. Te visitará {{technician}}. Si necesitas cambiarla, respóndenos por aquí.",
   },
   {
     code: "visita_recordatorio",
     channel: "whatsapp",
+    waTemplateName: "vijor_visita_recordatorio",
+    version: 2,
     body: "Recordatorio de Vijor Networks: mañana {{day}}, de {{range}}, te visitamos en {{address}}. ¿Sigue en pie? Responde SÍ, o escríbenos para cambiarla.",
   },
   {
     code: "cotizacion_enviada",
     channel: "whatsapp",
+    waTemplateName: "vijor_cotizacion_enviada",
+    version: 2,
     body: "Hola {{name}}, aquí está tu cotización {{number}} de Vijor Networks: {{link}}\nMensualidad: ${{monthlyTotal}} (ITBMS incluido). Válida hasta el {{validUntil}}. Para aceptarla, entra al enlace y completa los datos de tu empresa.",
   },
   {
@@ -45,7 +74,8 @@ const PHASE2_TEMPLATES: TemplateDef[] = [
   {
     code: "contrato_para_firma",
     channel: "whatsapp",
-    version: 2,
+    waTemplateName: "vijor_contrato_para_firma",
+    version: 3,
     body: "{{name}}, tu contrato {{number}} con Vijor Networks está listo para firmar: {{link}}\nLa firma es con un código que te enviamos por WhatsApp. Toma 2 minutos.",
   },
   {
@@ -56,8 +86,12 @@ const PHASE2_TEMPLATES: TemplateDef[] = [
     body: "Hola {{name}},\n\nTu contrato {{number}} con Vijor Networks está listo para firmar: {{link}}\n\nLa firma es con un código que te enviamos por WhatsApp. Toma 2 minutos.\n\nVijor Networks",
   },
   {
+    // Meta category AUTHENTICATION: Meta fixes the text ("{{1}} es tu código de verificación…", 10-minute expiry) and the
+    // code travels as the body parameter and in the "copy code" button; the adapter never sends this body in real mode.
     code: "firma_otp",
     channel: "whatsapp",
+    waTemplateName: "vijor_firma_otp",
+    version: 2,
     body: "Tu código para firmar el contrato de Vijor Networks es {{code}}. Vence en 10 minutos. Si no lo pediste, ignora este mensaje.",
   },
   {
@@ -69,7 +103,8 @@ const PHASE2_TEMPLATES: TemplateDef[] = [
   {
     code: "bienvenida_cliente",
     channel: "whatsapp",
-    version: 2,
+    waTemplateName: "vijor_bienvenida_cliente",
+    version: 3,
     body: "¡Bienvenido a Vijor Networks, {{company}}! Desde hoy somos tu departamento de TI.\n\nEsto es lo que puedes hacer desde ahora:\n• Escribirnos por este WhatsApp para cualquier solicitud o problema: cada mensaje queda registrado con un número de seguimiento.\n• Llamarnos al +507 6112-4242 en horario hábil (lunes a viernes de 8:00 a. m. a 6:00 p. m., sábados de 8:00 a. m. a 12:00 m. solo remoto).\n• Coordinar por aquí la instalación y las visitas en sitio incluidas en tu plan.\n• Recibir tus facturas por correo.\n• Entrar al portal del cliente con tu usuario (te lo enviamos por separado) para ver tus tickets, facturas y equipos a medida que lo vayamos activando.\n\nTe enviamos por separado el enlace para descargar tu contrato firmado. Gracias por confiar en nosotros.",
   },
   {
@@ -86,8 +121,12 @@ const PHASE2_TEMPLATES: TemplateDef[] = [
     body: "Hola {{name}},\n\nEste es tu acceso al portal del cliente de Vijor Networks:\n\nPortal: {{portalUrl}}\nUsuario: {{email}}\nContraseña temporal: {{password}}\n\nAl entrar por primera vez te pediremos cambiarla. No compartas este correo.\n\nVijor Networks",
   },
   {
+    // Free text (inside the window) keeps the temporary password; the Meta template sends the access link instead.
     code: "bienvenida_portal",
     channel: "whatsapp",
+    waTemplateName: "vijor_bienvenida_portal",
+    waTemplateBody: PORTAL_WELCOME_WA_BODY,
+    version: 2,
     body: "Hola {{name}}, tu acceso al portal del cliente de Vijor Networks:\nPortal: {{portalUrl}}\nUsuario: {{email}}\nContraseña temporal: {{password}}\nAl entrar por primera vez te pediremos cambiarla. No compartas este mensaje.",
   },
 ];
@@ -107,9 +146,12 @@ const PHASE3_TEMPLATES: TemplateDef[] = [
     body: "Agregamos tu mensaje a tu ticket {{number}}.{{hoursNote}}",
   },
   {
+    // Inside the window the reply itself goes out (body); outside it the fixed Meta notice with a 120-character excerpt.
     code: "ticket_respuesta",
     channel: "whatsapp",
     waTemplateName: "vijor_ticket_respuesta",
+    waTemplateBody: TICKET_REPLY_WA_BODY,
+    version: 2,
     body: "{{body}}\n\n— {{agent}}, Vijor Networks · ticket {{number}}",
   },
   {
@@ -349,9 +391,11 @@ const PHASE4_TEMPLATES: TemplateDef[] = [
     body: "Hola, {{company}}:\n\n{{reasonText}} Regístralo aquí, en un enlace seguro:\n{{link}}\n\nPuedes usar tarjeta o débito a tu cuenta bancaria (ACH). El enlace vence el {{expires}}. Nunca te pediremos los datos de tu tarjeta por WhatsApp ni por correo.\n\nVijor Networks",
   },
   {
+    // Meta body (2026-11-10) without {{testNote}}: it never has a value in production (6 parameters).
     code: "factura_emitida",
     channel: "whatsapp",
     waTemplateName: "vijor_factura_emitida",
+    waTemplateBody: "Hola, {{company}}: ya está tu factura {{number}}{{periodText}} por ${{total}} (ITBMS incluido). Puedes verla y descargarla aquí: {{link}}\n{{chargeText}}",
     body: "Hola, {{company}}: ya está tu factura {{number}}{{periodText}} por ${{total}} (ITBMS incluido). Puedes verla y descargarla aquí: {{link}}\n{{chargeText}}{{testNote}}",
   },
   {
@@ -538,9 +582,12 @@ export const BILLING_INTERNAL_CODES = ["documento_fiscal_rechazado", "cuenta_sus
 const PHASE5_TEMPLATES: TemplateDef[] = [
   // ── customer (§11.1) ────────────────────────────────────────────────────────
   {
+    // Meta body (2026-11-10) without {{testNote}}: it never has a value in production (8 parameters).
     code: "reporte_mensual",
     channel: "whatsapp",
     waTemplateName: "vijor_reporte_mensual",
+    waTemplateBody:
+      "Hola, {{company}}: ya está tu reporte de {{periodLabel}} con tus tickets, visitas, alertas, respaldos, equipos y facturas.\nTickets atendidos: {{ticketsResolved}} · Respuesta a tiempo: {{slaText}} · Visitas en sitio: {{visitsDone}}\nDescárgalo aquí: {{link}} (el enlace vence el {{expires}}). También lo encuentras en tu portal: {{portalUrl}}",
     version: 1,
     body: "Hola, {{company}}: ya está tu reporte de {{periodLabel}} con tus tickets, visitas, alertas, respaldos, equipos y facturas.\nTickets atendidos: {{ticketsResolved}} · Respuesta a tiempo: {{slaText}} · Visitas en sitio: {{visitsDone}}\nDescárgalo aquí: {{link}} (el enlace vence el {{expires}}). También lo encuentras en tu portal: {{portalUrl}}{{testNote}}",
   },

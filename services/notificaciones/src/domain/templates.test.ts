@@ -89,7 +89,7 @@ const link = ticketLink("http://localhost:3101", T);
 const PHASE3_SAMPLES: Record<string, Record<string, string | number>> = {
   ticket_abierto: { name: "Ana Pérez", number, hoursNote: openedHoursNote("2026-11-12T23:30:00.000Z", "2026-11-13T13:00:00.000Z") },
   ticket_mensaje_agregado: { number, hoursNote: ackHoursNote(false) },
-  ticket_respuesta: { body: "Hola, Ana: ya estamos revisando tu enlace de forma remota.", agent: "Soporte", number },
+  ticket_respuesta: { body: "Hola, Ana: ya estamos revisando tu enlace de forma remota.", agent: "Soporte", number, name: "Ana Pérez", excerpt: "Hola, Ana: ya estamos revisando tu enlace de forma remota." },
   ticket_resuelto: { name: "Ana Pérez", number, summaryLine: summaryLine("Cambiamos el cable del router y el enlace quedó estable.") },
   ticket_escalado: { number, company, priority: PRIORITY_LABEL.critica, elapsed: 60, level: 60, due: fmtWhen(AT), subject: "No tenemos internet", assignee: "sin asignar", link },
   sla_incumplido: { number, company, kindLabel: SLA_KIND_LABEL.respuesta, due: fmtWhen(AT), link },
@@ -124,6 +124,15 @@ describe("Phase-3 templates (CONTRACT §8.1)", () => {
     expect(channels("monitoreo_control_restablecido")).toEqual(["email", "whatsapp"]);
     const wa = Object.fromEntries(TEMPLATES.filter((t) => t.waTemplateName).map((t) => [t.code, t.waTemplateName]));
     expect(wa).toEqual({
+      // Phase 2 (2026-11-10: every business-initiated WhatsApp has its Meta name; firma_otp is the AUTHENTICATION template)
+      lead_recibido: "vijor_lead_recibido",
+      visita_confirmada: "vijor_visita_confirmada",
+      visita_recordatorio: "vijor_visita_recordatorio",
+      cotizacion_enviada: "vijor_cotizacion_enviada",
+      contrato_para_firma: "vijor_contrato_para_firma",
+      firma_otp: "vijor_firma_otp",
+      bienvenida_cliente: "vijor_bienvenida_cliente",
+      bienvenida_portal: "vijor_bienvenida_portal",
       ticket_abierto: "vijor_ticket_abierto",
       ticket_mensaje_agregado: "vijor_ticket_mensaje_agregado",
       ticket_respuesta: "vijor_ticket_respuesta",
@@ -158,10 +167,10 @@ describe("Phase-3 templates (CONTRACT §8.1)", () => {
     expect(new Set(TEMPLATES.map((t) => `${t.code}/${t.channel}`)).size).toBe(TEMPLATES.length);
   });
 
-  it("the handlers' variables cover every placeholder of each Phase-3 template", () => {
+  it("the handlers' variables cover every placeholder of each Phase-3 template (the Meta body included)", () => {
     for (const [code, vars] of Object.entries(PHASE3_SAMPLES)) {
       for (const t of TEMPLATES.filter((x) => x.code === code)) {
-        const used = variablesOf(`${t.subject ?? ""} ${t.body}`);
+        const used = variablesOf(`${t.subject ?? ""} ${t.body} ${t.waTemplateBody ?? ""}`);
         expect(used.filter((v) => !(v in vars)), `${code}/${t.channel}`).toEqual([]);
       }
     }
@@ -406,9 +415,25 @@ describe("A1 templates (CONTRACT A1 §5.6)", () => {
 
   it("version-2 texts: welcome without internet resale or automatic billing, signing code by WhatsApp only, carrier claim with the account bullet", () => {
     for (const code of ["bienvenida_cliente", "contrato_para_firma", "reclamo_operador"]) {
-      for (const t of TEMPLATES.filter((x) => x.code === code)) expect(t.version, `${code}/${t.channel}`).toBe(2);
+      // the WhatsApp rows reached version 3 on 2026-11-10 (Meta template name seeded); the e-mail rows stay at 2
+      for (const t of TEMPLATES.filter((x) => x.code === code)) expect(t.version, `${code}/${t.channel}`).toBe(t.channel === "whatsapp" && code !== "reclamo_operador" ? 3 : 2);
     }
-    expect(TEMPLATES.filter((t) => (t.version ?? 1) > 1).map((t) => t.code).sort()).toEqual(["bienvenida_cliente", "bienvenida_cliente", "contrato_para_firma", "contrato_para_firma", "reclamo_operador"]);
+    // 2026-11-10: every Phase-2 WhatsApp got its Meta name (version bump so the seed writes wa_template_name); ticket_respuesta carries its Meta body
+    const versioned = Object.fromEntries(TEMPLATES.filter((t) => (t.version ?? 1) > 1).map((t) => [`${t.code}/${t.channel}`, t.version]));
+    expect(versioned).toEqual({
+      "lead_recibido/whatsapp": 2,
+      "visita_confirmada/whatsapp": 2,
+      "visita_recordatorio/whatsapp": 2,
+      "cotizacion_enviada/whatsapp": 2,
+      "contrato_para_firma/whatsapp": 3,
+      "contrato_para_firma/email": 2,
+      "firma_otp/whatsapp": 2,
+      "bienvenida_cliente/whatsapp": 3,
+      "bienvenida_cliente/email": 2,
+      "bienvenida_portal/whatsapp": 2,
+      "ticket_respuesta/whatsapp": 2,
+      "reclamo_operador/email": 2,
+    });
     for (const t of TEMPLATES.filter((x) => x.code === "bienvenida_cliente")) {
       expect(t.body).not.toContain("proveedor de internet");
       expect(t.body).not.toContain("cobro automático");
@@ -522,7 +547,7 @@ describe("Phase-4 billing templates (CONTRACT §9)", () => {
     expect(Object.keys(P4_SAMPLES).sort()).toEqual([...BILLING_CUSTOMER_CODES, ...BILLING_INTERNAL_CODES].sort());
     for (const t of p4) {
       const vars = P4_SAMPLES[t.code] ?? {};
-      const used = variablesOf(`${t.subject ?? ""} ${t.body}`);
+      const used = variablesOf(`${t.subject ?? ""} ${t.body} ${t.waTemplateBody ?? ""}`);
       expect(used.filter((v) => !(v in vars)), `${t.code}/${t.channel}`).toEqual([]);
       for (const text of [render(t.body, vars), render(t.subject ?? "", vars)]) {
         expect(text, `${t.code}/${t.channel}`).not.toContain("{{");
@@ -608,7 +633,7 @@ describe("Phase-4 billing templates (CONTRACT §9)", () => {
     }
     for (const text of Object.values(CREDIT_NOTE_REASON_TEXT)) expect(text).not.toMatch(/sla|incumplimiento|tiempo de atención/i);
     for (const t of TEMPLATES.filter((x) => x.code === "bienvenida_cliente")) {
-      expect(t.version).toBe(2);
+      expect(t.version).toBeGreaterThanOrEqual(2);
       expect(t.body).not.toContain("cobro automático");
     }
   });
@@ -702,11 +727,14 @@ const P5_SAMPLES: Record<string, Record<string, string | number>> = {
 };
 
 /**
- * Fingerprint of every Phase-2–4 template (code, channel, subject, body, waTemplateName, version) taken on the Phase-4
- * build before Phase 5 added its codes: no earlier text may change (CONTRACT §11.3).
+ * Fingerprint of every Phase-2–4 template (code, channel, subject, body, waTemplateName, waTemplateBody, version) taken
+ * on the Phase-4 build before Phase 5 added its codes: no earlier text may change (CONTRACT §11.3). Re-pinned on
+ * 2026-11-10 (real WhatsApp): the Phase-2 WhatsApp rows got their Meta names (+ version), firma_otp `vijor_firma_otp`,
+ * ticket_respuesta and bienvenida_portal their Meta bodies (version 2), factura_emitida its Meta body without
+ * {{testNote}}. No `body` or `subject` changed.
  */
 const PRE_PHASE5_COUNT = 83;
-const PRE_PHASE5_SHA256 = "34e50470ea261207d1ed83012d3a84e3e17dc78cfee60e8d565f9713faa23825";
+const PRE_PHASE5_SHA256 = "e506ba770855dc11f3718a6bddd9765f072fffbb4ba4a4e7e651ef4e4ea1d2c7";
 
 describe("Phase-5 report templates (CONTRACT §11)", () => {
   const p5codes: readonly string[] = [...REPORT_CUSTOMER_CODES, ...REPORT_INTERNAL_CODES];
@@ -750,7 +778,7 @@ describe("Phase-5 report templates (CONTRACT §11)", () => {
   it("every Phase-5 code renders with all its variables without {{, undefined, usted or a double period", () => {
     for (const t of p5) {
       const vars = P5_SAMPLES[t.code] ?? {};
-      expect(variablesOf(`${t.subject ?? ""} ${t.body}`).filter((v) => !(v in vars)), `${t.code}/${t.channel}`).toEqual([]);
+      expect(variablesOf(`${t.subject ?? ""} ${t.body} ${t.waTemplateBody ?? ""}`).filter((v) => !(v in vars)), `${t.code}/${t.channel}`).toEqual([]);
       for (const text of [render(t.body, vars), render(t.subject ?? "", vars)]) {
         expect(text, `${t.code}/${t.channel}`).not.toContain("{{");
         expect(text, `${t.code}/${t.channel}`).not.toContain("undefined");

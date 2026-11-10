@@ -60,6 +60,10 @@ Going back to `simulated` is possible for every adapter **except WhatsApp and e-
   and `alerta_operacion_resuelta`); display name approved.
 - Env: `WHATSAPP_MODE=real`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`,
   `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_API_VERSION` (v21.0 or newer), `NOTIF_INTERNAL_WHATSAPP`.
+- notificaciones sends the Meta template outside the 24-hour window (never free text; a code without a template is
+  refused with `fuera_de_ventana_sin_plantilla`): register every name of the list in
+  `services/notificaciones/README.md` ("Real WhatsApp"), language `es`, `vijor_firma_otp` as AUTHENTICATION with the
+  copy-code button, with the exact `{{x}}` count of each registered body.
 - Verification:
   1. Meta → WhatsApp → Configuration → Webhook: callback `https://api.<apex>/notificaciones/v1/webhooks/whatsapp`,
      verify token = `WHATSAPP_VERIFY_TOKEN` → **Verify and save** succeeds (the GET handshake); subscribe `messages`.

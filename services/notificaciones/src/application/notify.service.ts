@@ -1,12 +1,13 @@
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { type CuentaActualizada, MensajeEnviado, MensajeFallido, type PayloadOf, PreferenciaCambiada, WhatsappRecibido, correlationRefsSchema } from "@vijor/events";
 import { DB, type Database, ENV, LOGGER, type Logger, OutboxWriter, type Tx } from "@vijor/service-kit";
-import { type SQL, and, count, desc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { type SQL, and, count, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
 import { marketingEmailHeaders, optOutKeyword, suppressionAddress, waTemplateOf } from "../domain/optout.js";
 import { MARKETING_TEMPLATE_CODE, TEMPLATES, invoiceLink, render, ticketLink, waId } from "../domain/templates.js";
 import { type InboundMessage, type StatusUpdate, samePhone } from "../domain/webhook.js";
+import { type TemplateVars, WINDOW_24H_MS, type WhatsappDelivery, whatsappDelivery } from "../domain/whatsapp.js";
 import { EmailAdapter, type NotificacionesEnv, type SendResult, WhatsappAdapter } from "../infrastructure/adapters.js";
 import * as schema from "../infrastructure/db/index.js";
 
@@ -47,7 +48,6 @@ export type SuppressionSource = "whatsapp_palabra" | "enlace_correo" | "staff";
 export const WA_TEMPLATE_REQUIRED = "plantilla_meta_requerida";
 /** `messages.error` of a mercadeo message to a suppressed address (D18). */
 export const SUPPRESSED = "baja";
-const WINDOW_24H_MS = 24 * 60 * 60 * 1000;
 
 type MessageRow = typeof schema.messages.$inferSelect;
 
@@ -364,13 +364,23 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
             this.log.info({ id: m.id, channel: m.channel, template: m.templateCode, reason: refusal }, "mercadeo message not sent");
             continue;
           }
-          const r = await this.send(m);
+          // real WhatsApp (2026-11-10): free text inside Meta's 24-hour window, the approved template outside it, else refused
+          const delivery = m.channel === "whatsapp" && m.templateCode !== MARKETING_TEMPLATE_CODE && !this.whatsapp.simulated ? await this.whatsappDeliveryOf(m) : undefined;
+          if (delivery?.kind === "failed") {
+            await this.failNow(m, delivery.reason);
+            this.log.warn({ id: m.id, template: m.templateCode, reason: delivery.reason }, "whatsapp outside the 24-hour window and no Meta template; not sent");
+            continue;
+          }
+          const r = await this.send(m, delivery);
           await this.db.transaction(async (tx) => {
             await tx.update(schema.messages).set({ status: "sent", providerId: r.providerId, sentAt: new Date(), attempts: m.attempts + 1, error: null }).where(eq(schema.messages.id, m.id));
             await this.outbox.enqueue(tx, MensajeEnviado, { messageId: m.id, channel: m.channel, to: m.toAddr, ...(m.templateCode ? { templateCode: m.templateCode } : {}), correlation: m.correlation });
           });
           sent++;
-          this.log.info({ id: m.id, channel: m.channel, to: m.toAddr, template: m.templateCode, simulated: r.simulated }, "message sent");
+          this.log.info(
+            { id: m.id, channel: m.channel, to: m.toAddr, template: m.templateCode, simulated: r.simulated, ...(delivery ? { delivery: delivery.kind, ...(delivery.kind === "template" ? { waTemplate: delivery.name } : {}) } : {}) },
+            "message sent",
+          );
         } catch (err) {
           const attempts = m.attempts + 1;
           const final = attempts >= MAX_ATTEMPTS;
@@ -416,13 +426,22 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     return sent;
   }
 
-  /** The adapter call of one row; mercadeo rows use the Meta template (real WhatsApp) and the marketing e-mail headers. */
-  private send(m: MessageRow): Promise<SendResult> {
+  /**
+   * The adapter call of one row. Mercadeo rows use their own Meta template (`variables.waTemplate`, D26) and the
+   * marketing e-mail headers; every other real WhatsApp follows `delivery` (`whatsappDeliveryOf`); simulated mode and
+   * e-mail send the rendered text as always.
+   */
+  private send(m: MessageRow, delivery?: WhatsappDelivery): Promise<SendResult> {
     const marketing = m.templateCode === MARKETING_TEMPLATE_CODE;
     const v = (m.variables ?? {}) as Record<string, unknown>;
     if (m.channel === "whatsapp") {
-      const tpl = marketing ? waTemplateOf(v) : undefined;
-      return tpl && !this.whatsapp.simulated ? this.whatsapp.sendTemplate(m.toAddr, tpl.name, tpl.language, tpl.params) : this.whatsapp.sendText(m.toAddr, m.body);
+      if (marketing) {
+        const tpl = waTemplateOf(v);
+        return tpl && !this.whatsapp.simulated ? this.whatsapp.sendTemplate(m.toAddr, tpl.name, tpl.language, tpl.params) : this.whatsapp.sendText(m.toAddr, m.body);
+      }
+      if (delivery?.kind === "failed") return Promise.reject(new Error(delivery.reason));
+      if (delivery?.kind === "template") return this.whatsapp.sendTemplate(m.toAddr, delivery.name, delivery.language, delivery.params, delivery.buttons);
+      return this.whatsapp.sendText(m.toAddr, m.body);
     }
     const subject = m.subject ?? "Vijor Networks";
     if (!marketing) return this.email.send(m.toAddr, subject, m.body);
@@ -433,6 +452,23 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
   /** `Reply-To` of mercadeo e-mails: NOTIF_MARKETING_REPLY_TO, else NOTIF_INTERNAL_EMAIL, else none (M5). */
   marketingReplyTo(): string | undefined {
     return this.env.NOTIF_MARKETING_REPLY_TO ?? this.env.NOTIF_INTERNAL_EMAIL;
+  }
+
+  /**
+   * The real-mode WhatsApp decision of one outbound row (`src/domain/whatsapp.ts`): the 24-hour window is the last
+   * inbound WhatsApp of the number in `messages` (direction `in`, `from_addr`, `at ≥ now − 24 h`); the Meta template
+   * (name, registered body, parameter order) is the code definition in `TEMPLATES`, never the stored row (the
+   * stored row only renders the free text). Public so the integration tests can assert the decision in simulated mode.
+   */
+  async whatsappDeliveryOf(m: Pick<MessageRow, "toAddr" | "templateCode" | "variables">, now = new Date()): Promise<WhatsappDelivery> {
+    const [inbound] = await this.db
+      .select({ at: schema.messages.at })
+      .from(schema.messages)
+      .where(and(eq(schema.messages.direction, "in"), eq(schema.messages.channel, "whatsapp"), eq(schema.messages.fromAddr, m.toAddr), gte(schema.messages.at, new Date(now.getTime() - WINDOW_24H_MS))))
+      .orderBy(desc(schema.messages.at))
+      .limit(1);
+    const template = m.templateCode ? TEMPLATES.find((t) => t.code === m.templateCode && t.channel === "whatsapp") : undefined;
+    return whatsappDelivery(template, (m.variables ?? {}) as TemplateVars, inbound?.at, now);
   }
 
   /**

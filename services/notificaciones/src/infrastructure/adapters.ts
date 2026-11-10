@@ -5,6 +5,8 @@ import { type BaseEnv, ENV, LOGGER, type Logger, optionalString } from "@vijor/s
 import nodemailer, { type Transporter } from "nodemailer";
 import { z } from "zod";
 
+import { type TemplateButtonParams, sanitizeTemplateParam } from "../domain/whatsapp.js";
+
 export const notificacionesEnvSchema = {
   WHATSAPP_MODE: z.enum(["real", "simulated"]).default("simulated"),
   WHATSAPP_TOKEN: optionalString(),
@@ -72,16 +74,18 @@ export class WhatsappAdapter {
 
   /**
    * Phase 6 (CONTRACT §6, D26): a Meta-approved template message (proactive WhatsApp outside the 24-hour window).
-   * Body parameters in order; the parameters are never logged.
+   * Body parameters in order, sanitized for Meta (one line, never empty, ≤ 1024 characters); `buttons` carries the
+   * button components (the AUTHENTICATION "copy code" button of `firma_otp`: `sub_type url`, `index "0"`, the code).
+   * The parameters are never logged.
    */
-  async sendTemplate(to: string, name: string, language: string, params: string[]): Promise<SendResult> {
+  async sendTemplate(to: string, name: string, language: string, params: string[], buttons: TemplateButtonParams[] = []): Promise<SendResult> {
     if (this.simulated) return { providerId: `sim-wa-${randomUUID()}`, simulated: true };
-    return this.post({
-      messaging_product: "whatsapp",
-      to,
-      type: "template",
-      template: { name, language: { code: language }, components: params.length ? [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }] : [] },
-    });
+    const components: Record<string, unknown>[] = [];
+    if (params.length) components.push({ type: "body", parameters: params.map((text) => ({ type: "text", text: sanitizeTemplateParam(text) })) });
+    for (const b of buttons) {
+      components.push({ type: "button", sub_type: b.subType, index: String(b.index), parameters: b.params.map((text) => ({ type: "text", text: sanitizeTemplateParam(text) })) });
+    }
+    return this.post({ messaging_product: "whatsapp", to, type: "template", template: { name, language: { code: language }, components } });
   }
 
   private async post(payload: Record<string, unknown>): Promise<SendResult> {
