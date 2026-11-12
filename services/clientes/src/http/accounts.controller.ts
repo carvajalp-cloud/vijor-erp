@@ -80,7 +80,7 @@ export class AccountsController {
   @Roles("admin", "ventas", "coordinador", "contador")
   @Get("accounts/:id/user-counts")
   @CustomerData({ resource: "contratos", account: "param:id" })
-  @ApiOperation({ summary: "Monthly user counts of the account's support contracts (monitoreo device count; billed = max(contracted, counted)), newest period first" })
+  @ApiOperation({ summary: "Monthly user counts of the account's support contracts (uso mensual de NetOps: devices counted, through integraciones; billed = max(contracted, counted)), newest period first" })
   userCounts(@Param("id", new ZodValidationPipe(uuid)) id: string) {
     return this.accounts.userCounts(id);
   }
@@ -128,7 +128,7 @@ export class AccountsController {
   @Roles("admin")
   @Post("admin/republish")
   @HttpCode(200)
-  @ApiOperation({ summary: "Re-emit every account as clientes.cuenta.actualizada (reason republish) so mesa, monitoreo and notificaciones rebuild their read models" })
+  @ApiOperation({ summary: "Re-emit every account as clientes.cuenta.actualizada (reason republish) so mesa, integraciones (Vijor NetOps) and notificaciones rebuild their read models" })
   republish(@CurrentUser() user: AuthUser | undefined) {
     return this.accounts.republish(user);
   }

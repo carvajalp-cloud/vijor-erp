@@ -3,7 +3,7 @@ import "reflect-metadata";
 import { fileURLToPath } from "node:url";
 
 import { OutboxWriter, createDatabase, createLogger, loadEnv, runMigrations } from "@vijor/service-kit";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { republishAll } from "./application/republish.js";
 import * as schema from "./infrastructure/db/index.js";
@@ -134,21 +134,22 @@ const FLAGS: [string, string][] = [
   ["en_sitio_siguiente_dia", "mesa"],
   ["visitas_incluidas", "mesa"],
   ["soporte_whatsapp_ilimitado", "notificaciones"],
-  ["monitoreo_antivirus", "monitoreo"],
-  ["respaldo_nube", "monitoreo"],
+  // Phase 8 (ADR-0016): the controls of these promises are Vijor NetOps', read through services/integraciones
+  ["monitoreo_antivirus", "integraciones"],
+  ["respaldo_nube", "integraciones"],
   ["m365_administrado", "portal"],
-  ["internet_lo_resolvemos", "monitoreo"],
+  ["internet_lo_resolvemos", "integraciones"],
   ["reporte_mensual", "reportes"],
   ["contrato_12_meses", "ventas"],
   ["garantia_primer_mes", "facturacion"],
   ["cobro_automatico", "facturacion"],
   ["confidencialidad_nda", "ventas"],
-  ["confidencialidad_bitacora", "monitoreo"],
+  ["confidencialidad_bitacora", "integraciones"],
   ["un_solo_responsable", "mesa"],
   // Amendment A1 (2026-11-07): new promises, OFF until their controls exist (CONTRACT A1 §0.4)
   ["precio_congelado_12m", "facturacion"],
   ["salida_por_sla", "facturacion"],
-  ["respaldo_probado_mensual", "monitoreo"],
+  ["respaldo_probado_mensual", "integraciones"],
   ["aviso_incidentes_seguridad", "mesa"],
   ["visita_adicional_cotizada", "ventas"],
   ["mfa_cuentas", "portal"],
@@ -163,8 +164,19 @@ await db
 // Phase 1 — a flag per promise that later phases implement; keep the list in sync with docs/phase-1-plan.md §3.
 await db
   .insert(schema.contentFlags)
-  .values([{ key: "usuario_adicional_automatico", module: "facturacion", implemented: false, createdBy: "seed", updatedBy: "seed" }])
+  .values([{ key: "usuario_adicional_automatico", module: "integraciones", implemented: false, createdBy: "seed", updatedBy: "seed" }])
   .onConflictDoNothing();
+
+// Phase 8 (ADR-0016, CONTRACT §5.4): the 6 flags whose control is now Vijor NetOps' move to the integraciones module in
+// existing databases. Only `module`, `updated_by` and `updated_at` change — never `implemented` (no flag is switched
+// by Phase 8); idempotent (the module filter makes a second run a no-op); republishAll below re-emits the flags. `reporte_mensual` stays reportes.
+const NETOPS_FLAGS = ["monitoreo_antivirus", "respaldo_nube", "respaldo_probado_mensual", "internet_lo_resolvemos", "confidencialidad_bitacora", "usuario_adicional_automatico"];
+const moved = await db
+  .update(schema.contentFlags)
+  .set({ module: "integraciones", updatedBy: "seed", updatedAt: new Date() })
+  .where(and(inArray(schema.contentFlags.key, NETOPS_FLAGS), inArray(schema.contentFlags.module, ["monitoreo", "facturacion"])))
+  .returning({ key: schema.contentFlags.key });
+if (moved.length > 0) log.info({ flags: moved.map((m) => m.key) }, "Phase 8: NetOps-controlled flags moved to module integraciones");
 
 // Equipment catalogue (brief §2: visible for SEO, no public prices). Generic item types, no brands or figures;
 // the owner completes them from the ERP. Idempotent: existing slugs are left untouched.

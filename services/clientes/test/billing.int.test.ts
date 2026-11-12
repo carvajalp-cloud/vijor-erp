@@ -338,20 +338,24 @@ describe("P4-5 a recount back to the plan publishes (CONTRACT §7.2.5)", () => {
     const { accountId } = await db.transaction((tx) => accounts.onboard(tx, signed({ company: "TEST P4 Reconteo, S.A.", users: 15 })));
     const [soporte] = await db.select().from(schema.contracts).where(and(eq(schema.contracts.accountId, accountId), eq(schema.contracts.kind, "soporte")));
     const period = "2026-10";
+    // Phase 8: the count arrives as NetOps' monthly usage (integraciones.uso.mensual); counted = devicesCounted
+    let revision = 0;
     const count = (n: number) => ({
       accountId,
       period,
-      count: n,
-      computedAt: new Date().toISOString(),
-      windowEnd: "2026-11-01T05:00:00.000Z",
-      agents: Array.from({ length: n }, (_, i) => ({ agentId: uuidv7(), rmmAgentId: `sim-${i}`, hostname: `TEST-PC-${i}`, countedForBilling: true })),
+      usersCounted: n + 5,
+      devicesCounted: n,
+      servers: 1,
+      revision: ++revision,
+      receivedAt: new Date().toISOString(),
+      simulated: true,
     });
     const usage = () => events("clientes.usuarios.actualizados.v1", (p) => p["contractId"] === soporte!.id && p["period"] === period);
-    expect(await db.transaction((tx) => accounts.applyDeviceCount(tx, count(20), meta()))).toMatchObject({ billed: 20, published: true });
-    expect(await db.transaction((tx) => accounts.applyDeviceCount(tx, count(12), meta()))).toMatchObject({ counted: 12, billed: 15, published: true });
-    expect(await db.transaction((tx) => accounts.applyDeviceCount(tx, count(13), meta()))).toMatchObject({ counted: 13, billed: 15, published: false });
+    expect(await db.transaction((tx) => accounts.applyUsage(tx, count(20), meta()))).toMatchObject({ billed: 20, published: true });
+    expect(await db.transaction((tx) => accounts.applyUsage(tx, count(12), meta()))).toMatchObject({ counted: 12, billed: 15, published: true });
+    expect(await db.transaction((tx) => accounts.applyUsage(tx, count(13), meta()))).toMatchObject({ counted: 13, billed: 15, published: false });
     const evs = (await usage()).map(payloadOf);
     expect(evs).toHaveLength(2);
-    expect(evs.find((p) => p["users"] === 12)).toEqual({ accountId, contractId: soporte!.id, period, users: 12, contractedUsers: 15, billedUsers: 15, source: "rmm_count" });
+    expect(evs.find((p) => p["users"] === 12)).toEqual({ accountId, contractId: soporte!.id, period, users: 12, contractedUsers: 15, billedUsers: 15, source: "netops_count" });
   });
 });

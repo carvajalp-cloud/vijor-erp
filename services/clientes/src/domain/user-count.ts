@@ -1,8 +1,18 @@
 import { activeAt } from "./lifecycle.js";
 
 /**
- * Billable users of a support contract for a month (REQ-14, CONTRACT F12.3 and §6.8). monitoreo counts the devices;
- * the contracted users are the floor of the bill: billed = max(contracted, counted). Pure.
+ * The counted value of NetOps' monthly usage (Phase 8, CONTRACT §6.9, critique B1): the managed end-user devices
+ * (`devicesCounted`, servers excluded unless NetOps flags them billable). The signed contract bills "según el conteo de
+ * equipos del sistema de monitoreo", so `usersCounted` and `servers` are informative and never reach the rules. Pure.
+ */
+export function countedFromUsage(u: { usersCounted: number; devicesCounted: number; servers: number }): number {
+  return u.devicesCounted;
+}
+
+/**
+ * Billable users of a support contract for a month (REQ-14, CONTRACT F12.3 and §6.8). Vijor NetOps counts the devices
+ * (uso mensual through integraciones since Phase 8; monitoreo before); the contracted users are the floor of the bill:
+ * billed = max(contracted, counted). Pure.
  */
 export function userCountOutcome(contractUsers: number, counted: number): { billed: number; exceeds: boolean } {
   return { billed: Math.max(contractUsers, counted), exceeds: counted > contractUsers };

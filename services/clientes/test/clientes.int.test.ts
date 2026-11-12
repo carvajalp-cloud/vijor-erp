@@ -125,7 +125,7 @@ describe("onboarding", () => {
     expect(after.body.status).toBe("cancelado");
     const mine = await eventsOf(accountId);
     expect(mine.filter((r) => r.subject === "clientes.contrato.cancelado.v1")).toHaveLength(2);
-    // the account-level change reaches mesa, monitoreo and notificaciones once, without credentials (F13.5, trap #45)
+    // the account-level change reaches mesa, integraciones and notificaciones once, without credentials (F13.5, trap #45)
     const updated = mine.filter((r) => r.subject === "clientes.cuenta.actualizada.v1");
     expect(updated).toHaveLength(1);
     expect(payloadOf(updated[0]!)).toMatchObject({ accountId, reason: "estado", status: "cancelado" });

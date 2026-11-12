@@ -81,7 +81,7 @@ export function inForceAt(c: ContractTerm, at: Date): boolean {
 
 /**
  * The account's service ended at `at`: it has contracts and none is in force any more. Only then does the account
- * become `cancelado`: mesa, monitoreo and notificaciones gate the service on the account status (N14, N36, trap #45),
+ * become `cancelado`: mesa, integraciones (Vijor NetOps) and notificaciones gate the service on the account status (N14, N36, trap #45),
  * so a customer who cancels outside the guarantee keeps the service until the end of the term.
  */
 export function serviceEnded(contracts: readonly ContractTerm[], at: Date): boolean {

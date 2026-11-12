@@ -1,6 +1,27 @@
 import { describe, expect, it } from "vitest";
 
-import { billingContractAt, shouldPublishUserCount, userCountOutcome } from "./user-count.js";
+import { billingContractAt, countedFromUsage, shouldPublishUserCount, userCountOutcome } from "./user-count.js";
+
+describe("countedFromUsage (Phase 8, CONTRACT §6.9, critique B1: the device count is billed)", () => {
+  it.each([
+    { usersCounted: 30, devicesCounted: 12, servers: 2, plan: 10, counted: 12, billed: 12, exceeds: true },
+    { usersCounted: 5, devicesCounted: 8, servers: 0, plan: 10, counted: 8, billed: 10, exceeds: false },
+    { usersCounted: 0, devicesCounted: 0, servers: 4, plan: 10, counted: 0, billed: 10, exceeds: false },
+  ])(
+    "users $usersCounted, devices $devicesCounted, servers $servers, plan $plan → counted $counted, billed $billed",
+    ({ usersCounted, devicesCounted, servers, plan, counted, billed, exceeds }) => {
+      const c = countedFromUsage({ usersCounted, devicesCounted, servers });
+      expect(c).toBe(counted);
+      expect(userCountOutcome(plan, c)).toEqual({ billed, exceeds });
+    },
+  );
+
+  it("revision 2 with a lower count back to the plan publishes; the same count with revision 2 publishes nothing", () => {
+    // revision is not an input of the rules: only the counted value of the period matters
+    expect(shouldPublishUserCount(10, countedFromUsage({ usersCounted: 30, devicesCounted: 9, servers: 1 }), 12)).toBe(true);
+    expect(shouldPublishUserCount(10, countedFromUsage({ usersCounted: 31, devicesCounted: 12, servers: 3 }), 12)).toBe(false);
+  });
+});
 
 describe("userCountOutcome (CONTRACT §6.8, REQ-14)", () => {
   it.each([

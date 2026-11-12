@@ -22,9 +22,9 @@ COPY services/catalogo/package.json services/catalogo/
 COPY services/clientes/package.json services/clientes/
 COPY services/contabilidad/package.json services/contabilidad/
 COPY services/facturacion/package.json services/facturacion/
+COPY services/integraciones/package.json services/integraciones/
 COPY services/mercadeo/package.json services/mercadeo/
 COPY services/mesa/package.json services/mesa/
-COPY services/monitoreo/package.json services/monitoreo/
 COPY services/notificaciones/package.json services/notificaciones/
 COPY services/reportes/package.json services/reportes/
 COPY services/ventas/package.json services/ventas/

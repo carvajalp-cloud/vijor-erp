@@ -30,7 +30,10 @@ database `vijor_facturacion`, stream `VIJOR_FACTURACION`, Garage bucket `factura
 - Termination (template 2026-11-A1): when the last component ends early, the waived installation is charged for the
   full months left of the initial term; never for a renewed period, a provider breach or an eligible SLA exit; leftover
   SLA credits become `credito_sla` credit notes, what does not fit is recorded in `termination.slaCreditUnapplied`.
-- Extra users from the RMM count are billed only with `BILLING_COUNTED_USERS=true` (dev/test until the real RMM).
+- Extra users from the counted users are billed only with `BILLING_COUNTED_USERS=true` (dev/test until Vijor NetOps
+  really counts). Since Phase 8 (ADR-0016) the count is the **NetOps device count** reaching facturacion through clientes
+  (`clientes.usuarios.actualizados {source "netops_count"}`; `rmm_count` is historical); facturacion's consumer and
+  money path are unchanged, and the content flag `usuario_adicional_automatico` stays OFF.
 
 ## API (`/api/v1`) — RB = admin, contador, coordinador · WB = admin, contador · A = admin
 | Method | Path | Auth | Purpose |

@@ -10,7 +10,7 @@ import { GRAPH_DIRECTORY, M365Service } from "./application/m365.service.js";
 import { M365Sweep } from "./application/m365.sweep.js";
 import { PortalService } from "./application/portal.service.js";
 import { FacturacionConsumer } from "./events/facturacion.consumer.js";
-import { MonitoreoConsumer } from "./events/monitoreo.consumer.js";
+import { IntegracionesConsumer } from "./events/integraciones.consumer.js";
 import { VentasConsumer } from "./events/ventas.consumer.js";
 import { AccountsController } from "./http/accounts.controller.js";
 import { M365Controller } from "./http/m365.controller.js";
@@ -45,7 +45,7 @@ validateGraphEnv(env);
   providers: [
     AccountsService,
     VentasConsumer,
-    MonitoreoConsumer,
+    IntegracionesConsumer,
     FacturacionConsumer,
     {
       provide: GRAPH_DIRECTORY,

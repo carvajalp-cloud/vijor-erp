@@ -112,7 +112,8 @@ export const contractUserCounts = pgTable(
     period: text("period").notNull(),
     counted: integer("counted").notNull(),
     billed: integer("billed").notNull(),
-    source: text("source", { enum: ["rmm", "manual"] }).notNull(),
+    /** `rmm` is historical (Phase ≤ 7, monitoreo device count); `netops` since Phase 8 (integraciones.uso.mensual, ADR-0016). */
+    source: text("source", { enum: ["rmm", "manual", "netops"] }).notNull(),
     approved: boolean("approved").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

@@ -1,6 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import {
-  type ConteoEquiposMensual,
   ContratoActivado,
   ContratoCancelado,
   type ContratoFirmado,
@@ -9,6 +8,7 @@ import {
   CuentaActualizada,
   CuentaCreada,
   type EventOf,
+  type IntegracionUsoMensual,
   type PayloadOf,
   UsuariosActualizados,
 } from "@vijor/events";
@@ -41,7 +41,7 @@ import {
   renewalDue,
   serviceEnded,
 } from "../domain/lifecycle.js";
-import { billingContractAt, shouldPublishUserCount, userCountOutcome } from "../domain/user-count.js";
+import { billingContractAt, countedFromUsage, shouldPublishUserCount, userCountOutcome } from "../domain/user-count.js";
 import * as schema from "../infrastructure/db/index.js";
 
 import { type SnapshotAccountRow, type SnapshotReason, accountSnapshot } from "./snapshot.js";
@@ -56,17 +56,17 @@ export interface EventMeta {
   occurredAt: string;
 }
 
-export type DeviceCountResult =
+export type UsageCountResult =
   | { recorded: false; reason: "sin_contrato_soporte" }
   | { recorded: true; contractId: string; counted: number; billed: number; published: boolean };
 
-/** `GET /accounts/:id/user-counts` row (CONTRACT §4.5). */
+/** `GET /accounts/:id/user-counts` row (CONTRACT §4.5). `rmm` rows are history (Phase ≤ 7); new rows are `netops`. */
 export interface UserCountView {
   contractId: string;
   period: string;
   counted: number;
   billed: number;
-  source: "rmm" | "manual";
+  source: "rmm" | "manual" | "netops";
   approved: boolean;
   createdAt: string;
 }
@@ -268,7 +268,8 @@ export class AccountsService {
           endAt: endAt.toISOString(),
           autoRenew: true,
           ...(p.promoCode ? { promoCode: p.promoCode } : {}),
-          // Phase 3 (decision 19): mesa and monitoreo build contract_rm from these; monitoreo reads the internet sites (N21)
+          // Phase 3 (decision 19): mesa and integraciones (Vijor NetOps, Phase 8) build their contract read models from
+          // these; integraciones reads the internet sites for the NetOps customer snapshot
           number: p.number,
           planName: k.planName,
           sites: k.sites,
@@ -408,7 +409,7 @@ export class AccountsService {
    * are `cancellationPlan`). Inside the 30-day guarantee it is effective now (exit `garantia`); `no_renovacion` serves
    * the term to its end; an early exit (`anticipada`, `salida_sla`, `incumplimiento_proveedor`) ends the service at
    * 00:00 Panamá after the date given. When no contract of the account is in force any more the account becomes
-   * `cancelado` and `cuenta.actualizada {reason "estado"}` tells mesa, monitoreo and notificaciones (trap #45, F13.5);
+   * `cancelado` and `cuenta.actualizada {reason "estado"}` tells mesa, integraciones and notificaciones (trap #45, F13.5);
    * an account that still has service stays as it is until closeEndedAccounts() closes it at the effective end.
    * `input` may be a bare reason (Phase-2/3 callers). An actor without the admin role cannot record a breach by Vijor;
    * no actor (system, dev run) counts as admin.
@@ -468,7 +469,7 @@ export class AccountsService {
 
   /**
    * `facturacion.cuenta.suspendida` / `reactivada` → the account status (P16, CONTRACT §7.2.4). clientes owns the
-   * status; mesa, monitoreo and notificaciones honour it from `clientes.cuenta.actualizada {reason "estado"}`, published
+   * status; mesa, integraciones and notificaciones honour it from `clientes.cuenta.actualizada {reason "estado"}`, published
    * once per change. Lock order of every snapshot writer: the account's contract rows (share), then the account row
    * (update), and the rule (`billingStatusChange`) is decided under the locks: a `cancelado` account never changes and
    * the same status (a redelivery, a replay) is a no-op.
@@ -526,26 +527,30 @@ export class AccountsService {
   }
 
   /**
-   * `monitoreo.conteo_equipos.mensual` → `contract_user_counts` (F12.3, REQ-14). The newest support contract active
-   * at `now` carries the count; billed = max(contracted users, counted). `clientes.usuarios.actualizados` leaves only
-   * when the count is new or changed for the period and the new or the previous count exceeds the contract (Phase 4:
-   * a recount back to the plan publishes, so billing drops a stale higher count), so a redelivery, a replay of the
-   * durable or a recount with the same number publishes nothing (C5).
+   * Phase 8 (ADR-0016, CONTRACT §6.9): `integraciones.uso.mensual` (Vijor NetOps' monthly usage) →
+   * `contract_user_counts` (F12.3, REQ-14). counted = `devicesCounted` (`countedFromUsage`: the signed contract bills
+   * the device count; `usersCounted`/`servers` are informative and stay in integraciones). The newest support contract
+   * active at `now` carries the count; billed = max(contracted users, counted). `clientes.usuarios.actualizados
+   * {source "netops_count"}` leaves only when the count is new or changed for the period and the new or the previous
+   * count exceeds the contract (Phase 4: a recount back to the plan publishes, so billing drops a stale higher count),
+   * so a redelivery, a replay of the durable, a NetOps correction (`revision`) with the same number publishes nothing
+   * (C5). A Phase ≤ 7 `rmm` row of the same period is taken over (source becomes `netops`).
    */
-  async applyDeviceCount(tx: ClientesTx, p: PayloadOf<typeof ConteoEquiposMensual>, meta: EventMeta, now = new Date()): Promise<DeviceCountResult> {
+  async applyUsage(tx: ClientesTx, p: PayloadOf<typeof IntegracionUsoMensual>, meta: EventMeta, now = new Date()): Promise<UsageCountResult> {
+    const counted = countedFromUsage(p);
     const candidates = await tx
       .select()
       .from(schema.contracts)
       .where(and(eq(schema.contracts.accountId, p.accountId), eq(schema.contracts.kind, "soporte")));
     const contract = billingContractAt(candidates, now);
     if (!contract) {
-      this.log.info({ accountId: p.accountId, period: p.period, count: p.count }, "device count for an account without an active support contract; nothing recorded");
+      this.log.info({ accountId: p.accountId, period: p.period, counted, revision: p.revision }, "NetOps usage for an account without an active support contract; nothing recorded");
       return { recorded: false, reason: "sin_contrato_soporte" };
     }
-    const { billed } = userCountOutcome(contract.users, p.count);
+    const { billed } = userCountOutcome(contract.users, counted);
     const inserted = await tx
       .insert(schema.contractUserCounts)
-      .values({ id: uuidv7(), contractId: contract.id, period: p.period, counted: p.count, billed, source: "rmm" })
+      .values({ id: uuidv7(), contractId: contract.id, period: p.period, counted, billed, source: "netops" })
       .onConflictDoNothing({ target: [schema.contractUserCounts.contractId, schema.contractUserCounts.period] })
       .returning({ id: schema.contractUserCounts.id });
     let previous: number | null = null;
@@ -557,21 +562,21 @@ export class AccountsService {
         .for("update");
       if (row) {
         previous = row.counted;
-        if (row.counted !== p.count || row.billed !== billed || row.source !== "rmm") {
-          await tx.update(schema.contractUserCounts).set({ counted: p.count, billed, source: "rmm" }).where(eq(schema.contractUserCounts.id, row.id));
+        if (row.counted !== counted || row.billed !== billed || row.source !== "netops") {
+          await tx.update(schema.contractUserCounts).set({ counted, billed, source: "netops" }).where(eq(schema.contractUserCounts.id, row.id));
         }
       }
     }
-    const published = shouldPublishUserCount(contract.users, p.count, previous);
+    const published = shouldPublishUserCount(contract.users, counted, previous);
     if (published) {
       await this.outbox.enqueue(
         tx,
         UsuariosActualizados,
-        { accountId: p.accountId, contractId: contract.id, period: p.period, users: p.count, contractedUsers: contract.users, billedUsers: billed, source: "rmm_count" },
+        { accountId: p.accountId, contractId: contract.id, period: p.period, users: counted, contractedUsers: contract.users, billedUsers: billed, source: "netops_count" },
         { correlationId: meta.correlationId, causationId: meta.causationId },
       );
     }
-    return { recorded: true, contractId: contract.id, counted: p.count, billed, published };
+    return { recorded: true, contractId: contract.id, counted, billed, published };
   }
 
   /** `GET /accounts/:id/user-counts`: every recorded month of the account's support contracts, newest period first. */

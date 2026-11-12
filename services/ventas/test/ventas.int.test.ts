@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import type { INestApplication } from "@nestjs/common";
 import { DB, type Database, bootstrapService, loadEnv, outbox } from "@vijor/service-kit";
-import { desc, like } from "drizzle-orm";
+import { and, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import request from "supertest";
 import { v7 as uuidv7 } from "uuid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -21,7 +21,8 @@ process.env["NATS_URL"] ??= "nats://localhost:4222";
 let app: INestApplication;
 let db: Database<typeof schema>;
 let leads: LeadsService;
-const NAME = "TEST Ana Pérez";
+/** Unique per run: the dev database is shared with other suites, the demos and the e2e runs (never "TEST %" globally). */
+const NAME = `TEST Ana Pérez ${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
 const TECH = "0191c0e0-0000-7000-8000-000000000001";
 
 beforeAll(async () => {
@@ -33,11 +34,33 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.delete(schema.leads).where(like(schema.leads.contactName, "TEST %")); // cascades to events + visit requests
-  await app.close();
+  try {
+    // only this run's leads, and never one a contract or a quote still points to
+    const mine = (await db.select({ id: schema.leads.id }).from(schema.leads).where(eq(schema.leads.contactName, NAME))).map((l) => l.id);
+    if (mine.length > 0) {
+      const held = [
+        ...(await db.select({ id: schema.contracts.leadId }).from(schema.contracts).where(inArray(schema.contracts.leadId, mine))),
+        ...(await db.select({ id: schema.quotes.leadId }).from(schema.quotes).where(inArray(schema.quotes.leadId, mine))),
+      ].map((r) => r.id);
+      const free = held.length > 0 ? and(inArray(schema.leads.id, mine), notInArray(schema.leads.id, held)) : inArray(schema.leads.id, mine);
+      await db.delete(schema.leads).where(free); // cascades to events + visit requests
+    }
+  } finally {
+    await app.close();
+  }
 });
 
-const lastSubjects = async (n: number) => (await db.select({ subject: outbox.subject }).from(outbox).orderBy(desc(outbox.occurredAt)).limit(n)).map((r) => r.subject);
+/**
+ * The outbox subjects of one aggregate (rows whose payload carries the given lead or visit-request id), sorted.
+ * Never "the last global row": the test app's own consumers and other suites write to the same outbox.
+ */
+const subjectsOf = async (ids: { leadId?: string; visitRequestId?: string }) => {
+  const conds = [
+    ...(ids.leadId ? [sql`${outbox.envelope}->'payload'->>'leadId' = ${ids.leadId}`] : []),
+    ...(ids.visitRequestId ? [sql`${outbox.envelope}->'payload'->>'visitRequestId' = ${ids.visitRequestId}`] : []),
+  ];
+  return (await db.select({ subject: outbox.subject }).from(outbox).where(or(...conds))).map((r) => r.subject).sort();
+};
 
 describe("public forms", () => {
   it("turns a plan enquiry into a lead and queues ventas.lead.creado", async () => {
@@ -49,7 +72,7 @@ describe("public forms", () => {
     const lead = await leads.getLead(res.body.id);
     expect(lead).toMatchObject({ channel: "formulario_planes", need: "soporte", phone: "+50761124242", stage: "nuevo" });
     expect((lead.details as { users: number }).users).toBe(12);
-    expect(await lastSubjects(1)).toEqual(["ventas.lead.creado.v1"]);
+    expect(await subjectsOf({ leadId: res.body.id })).toEqual(["ventas.lead.creado.v1"]);
   });
 
   it("rejects a form without consent or without any contact, as problem+json", async () => {
@@ -60,9 +83,9 @@ describe("public forms", () => {
   });
 
   it("answers 201 to a bot that filled the honeypot and stores nothing", async () => {
-    const before = await db.$count(schema.leads, like(schema.leads.contactName, "TEST %"));
+    const before = await db.$count(schema.leads, eq(schema.leads.contactName, NAME));
     await request(app.getHttpServer()).post("/api/v1/leads").send({ kind: "contacto", name: NAME, phone: "6112-4242", consent: true, website: "http://spam" }).expect(201);
-    expect(await db.$count(schema.leads, like(schema.leads.contactName, "TEST %"))).toBe(before);
+    expect(await db.$count(schema.leads, eq(schema.leads.contactName, NAME))).toBe(before);
   });
 });
 
@@ -96,9 +119,12 @@ describe("free-visit booking", () => {
       .expect(201);
     expect(booking.body).toMatchObject({ ok: true, status: "solicitada" });
     expect(booking.body.token).toMatch(/^[0-9a-f]{48}$/);
-    expect(await lastSubjects(2)).toEqual(["ventas.visita.solicitada.v1", "ventas.lead.creado.v1"]);
-
     const { visitRequestId, token } = booking.body as { visitRequestId: string; token: string };
+    // exactly one of each for this lead/request (a running mesa may answer the request later with its own events)
+    const booked = await subjectsOf({ leadId: booking.body.leadId, visitRequestId });
+    expect(booked.filter((s) => s === "ventas.lead.creado.v1")).toHaveLength(1);
+    expect(booked.filter((s) => s === "ventas.visita.solicitada.v1")).toHaveLength(1);
+
     await request(app.getHttpServer()).get(`/api/v1/visit-requests/${visitRequestId}?token=${"f".repeat(48)}`).expect(404);
     const pending = await request(app.getHttpServer()).get(`/api/v1/visit-requests/${visitRequestId}?token=${token}`).expect(200);
     expect(pending.body.status).toBe("solicitada");
@@ -122,7 +148,7 @@ describe("free-visit booking", () => {
     expect(lead.events.map((e) => e.kind)).toEqual(["creado", "visita_solicitada", "visita_confirmada"]);
 
     await request(app.getHttpServer()).delete(`/api/v1/visit-requests/${visitRequestId}?token=${token}`).send({ reason: "cambio de planes" }).expect(200);
-    expect(await lastSubjects(1)).toEqual(["ventas.visita.cancelada.v1"]);
+    expect((await subjectsOf({ visitRequestId })).filter((s) => s === "ventas.visita.cancelada.v1")).toHaveLength(1);
   });
 
   it("refuses a slot that is not on offer", async () => {

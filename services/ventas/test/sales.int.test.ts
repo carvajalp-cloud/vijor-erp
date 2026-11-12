@@ -43,7 +43,8 @@ if (!process.env["S3_ACCESS_KEY"]) {
 let app: INestApplication;
 let db: Database<typeof schema>;
 let storage: StorageService;
-const NAME = "TEST Cliente Fase 2";
+/** Unique per run: the dev database is shared with other suites, the demos and the e2e runs (never "TEST %" globally). */
+const NAME = `TEST Cliente Fase 2 ${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
 const startedAt = new Date();
 
 // ── trap T2: the catalogue read models are shared with the running service; snapshot → A1 values → restore ──
@@ -96,7 +97,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  const testLeads = await db.select({ id: schema.leads.id }).from(schema.leads).where(like(schema.leads.contactName, "TEST %"));
+  const testLeads = await db.select({ id: schema.leads.id }).from(schema.leads).where(like(schema.leads.contactName, `${NAME}%`)); // this run's leads only
   const ids = testLeads.map((l) => l.id);
   if (ids.length > 0) {
     const cs = await db.select({ id: schema.contracts.id }).from(schema.contracts).where(inArray(schema.contracts.leadId, ids));
