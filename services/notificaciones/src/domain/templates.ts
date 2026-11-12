@@ -131,7 +131,10 @@ const PHASE2_TEMPLATES: TemplateDef[] = [
   },
 ];
 
-/** Phase 3 (CONTRACT §8.1): help desk, visits and link monitoring. Customer-facing codes carry a waTemplateName. */
+/**
+ * Phase 3 (CONTRACT §8.1): help desk and visits. Customer-facing codes carry a waTemplateName. The link-monitor codes
+ * left in Phase 8 (`RETIRED_TEMPLATES`): Vijor NetOps sends link notices from its own WhatsApp (ADR-0016).
+ */
 const PHASE3_TEMPLATES: TemplateDef[] = [
   {
     code: "ticket_abierto",
@@ -205,52 +208,12 @@ const PHASE3_TEMPLATES: TemplateDef[] = [
     waTemplateName: "vijor_visita_preventiva",
     body: "Hola, {{name}}: agendamos tu visita de mantenimiento preventivo del mes para el {{day}}, de {{range}}, en {{address}}. Te visitará {{technician}}. Si ese horario no te funciona, respóndenos por aquí y lo cambiamos.",
   },
-  {
-    code: "enlace_caido",
-    channel: "whatsapp",
-    waTemplateName: "vijor_enlace_caido",
-    body: "Hola, {{name}}: detectamos que el internet de {{site}} está caído desde {{since}}. Ya estamos trabajando en eso y reportamos la falla al operador. Te avisamos por aquí apenas vuelva.",
-  },
-  {
-    code: "reclamo_operador",
-    channel: "email",
-    version: 2,
-    subject: "{{prefix}}Reclamo por caída del servicio · circuito {{circuit}} · {{company}}",
-    body: "Buen día, equipo de soporte de {{carrier}}:\n\nReportamos la caída del servicio de internet de nuestro cliente {{company}}.\n\n- Circuito: {{circuit}}\n- Sede: {{site}}, {{address}}{{accountItem}}\n- Sin servicio desde {{since}} (hora de Panamá)\n- Detectado por el monitoreo de Vijor Networks hacia {{target}}\n\nSolicitamos revisar el enlace y responder a este correo con el número de reclamo y el tiempo estimado de solución. Para coordinar, escríbenos o llámanos al +507 6112-4242.\n\nGracias,\nCentro de soporte de Vijor Networks",
-  },
-  {
-    code: "enlace_recuperado",
-    channel: "whatsapp",
-    waTemplateName: "vijor_enlace_recuperado",
-    body: "Buenas noticias, {{name}}: el internet de {{site}} volvió a funcionar {{at}}. Estuvo caído {{downtime}}. Si notas algo raro, escríbenos por aquí.",
-  },
-  {
-    code: "monitoreo_sin_control",
-    channel: "whatsapp",
-    body: "Atención: el monitoreo de enlaces no logra verificar su destino de control ({{target}}) desde {{since}}. Mientras tanto no detectamos caídas de internet de los clientes. Revisa la conexión del servidor de monitoreo.",
-  },
-  {
-    code: "monitoreo_sin_control",
-    channel: "email",
-    subject: "Monitoreo de enlaces sin control",
-    body: "El monitoreo de enlaces no logra verificar su destino de control ({{target}}) desde {{since}}.\n\nMientras tanto no detectamos caídas de internet de los clientes. Revisa la conexión del servidor de monitoreo.\n\nMesa de ayuda de Vijor Networks",
-  },
-  {
-    code: "monitoreo_control_restablecido",
-    channel: "whatsapp",
-    body: "El monitoreo de enlaces volvió a verificar su destino de control {{at}} (estuvo sin control {{downtime}}).",
-  },
-  {
-    code: "monitoreo_control_restablecido",
-    channel: "email",
-    subject: "Monitoreo de enlaces restablecido",
-    body: "El monitoreo de enlaces volvió a verificar su destino de control {{at}} (estuvo sin control {{downtime}}).\n\nMesa de ayuda de Vijor Networks",
-  },
 ];
 
 /**
- * Amendment A1 (CONTRACT A1 §5.6): signed copy, renewal notice, extra-visit messages, security notices and the carrier
- * credit request. Every text that states a legal duty is "pendiente revisión de abogado".
+ * Amendment A1 (CONTRACT A1 §5.6): signed copy, renewal notice, extra-visit messages and security notices (the carrier
+ * credit request was retired in Phase 8, `RETIRED_TEMPLATES`). Every text that states a legal duty is "pendiente
+ * revisión de abogado".
  */
 const A1_TEMPLATES: TemplateDef[] = [
   {
@@ -357,18 +320,6 @@ const A1_TEMPLATES: TemplateDef[] = [
     channel: "email",
     subject: "Aviso de incidente no entregado · ticket {{number}}",
     body: "No pudimos entregar el aviso de incidente de seguridad del ticket {{number}} a {{company}} por {{channelLabel}} ({{to}}): {{error}}.\n\nAvísale por otro medio de inmediato y deja constancia en el ticket: {{link}}\n\nMesa de ayuda de Vijor Networks",
-  },
-  {
-    code: "reclamo_operador_credito",
-    channel: "email",
-    subject: "{{prefix}}Solicitud de crédito por interrupción de {{duration}} · circuito {{circuit}} · {{company}}",
-    body: "Buen día, equipo de soporte de {{carrier}}:\n\nEl servicio de internet de nuestro cliente {{company}} (circuito {{circuit}}, sede {{site}}, {{address}}{{accountLine}}) estuvo interrumpido desde {{since}} hasta {{until}} (hora de Panamá): {{duration}} sin servicio, según el monitoreo de Vijor Networks.{{claimLine}}\n\nLa interrupción superó las {{threshold}}. En nombre de nuestro cliente, y conforme al artículo 244 del Decreto Ejecutivo 73 de 1997 (crédito proporcional por interrupciones) y a las condiciones de su contrato, solicitamos la acreditación proporcional del cargo fijo por el tiempo sin servicio en su próxima factura.\n\nAgradecemos confirmar la aplicación del crédito respondiendo a este correo.\n\nGracias,\nCentro de soporte de Vijor Networks",
-  },
-  {
-    code: "enlace_recuperado_credito",
-    channel: "whatsapp",
-    waTemplateName: "vijor_enlace_recuperado_credito",
-    body: "Buenas noticias, {{name}}: el internet de {{site}} volvió a funcionar {{at}}. Estuvo caído {{downtime}}. Como el corte superó las {{threshold}}, pedimos a tu proveedor de internet, en tu nombre, el crédito proporcional por el tiempo sin servicio; la decisión es de tu proveedor y, si lo aprueba, lo verás en su factura. Si notas algo raro, escríbenos por aquí.",
   },
 ];
 
@@ -582,7 +533,8 @@ export const BILLING_INTERNAL_CODES = ["documento_fiscal_rechazado", "cuenta_sus
 const PHASE5_TEMPLATES: TemplateDef[] = [
   // ── customer (§11.1) ────────────────────────────────────────────────────────
   {
-    // Meta body (2026-11-10) without {{testNote}}: it never has a value in production (8 parameters).
+    // Meta body (2026-11-10) without {{testNote}}: it never has a value in production (8 parameters). Phase 8 keeps this row
+    // at v1 (Meta-approved name) until `vijor_reporte_mensual_v2` is approved (REPORTE_MENSUAL_WA_V2, go-live checklist).
     code: "reporte_mensual",
     channel: "whatsapp",
     waTemplateName: "vijor_reporte_mensual",
@@ -592,11 +544,12 @@ const PHASE5_TEMPLATES: TemplateDef[] = [
     body: "Hola, {{company}}: ya está tu reporte de {{periodLabel}} con tus tickets, visitas, alertas, respaldos, equipos y facturas.\nTickets atendidos: {{ticketsResolved}} · Respuesta a tiempo: {{slaText}} · Visitas en sitio: {{visitsDone}}\nDescárgalo aquí: {{link}} (el enlace vence el {{expires}}). También lo encuentras en tu portal: {{portalUrl}}{{testNote}}",
   },
   {
+    // Phase 8 (CONTRACT §8): the commercial report; the technical part is a link to the NetOps report (`technicalLine`).
     code: "reporte_mensual",
     channel: "email",
-    version: 1,
+    version: 2,
     subject: "Tu reporte de {{periodLabel}} — Vijor Networks",
-    body: "Hola, {{company}}:\n\nYa está tu reporte mensual de {{periodLabel}}, con tus tickets, visitas, alertas, respaldos, equipos y facturas.\n\n- Tickets atendidos: {{ticketsResolved}}\n- Respuesta a tiempo: {{slaText}}\n- Visitas en sitio: {{visitsDone}}\n- Respaldos al día: {{backupText}}\n- Saldo vencido: ${{overdueBalance}}\n\nDescárgalo aquí: {{link}}\nEl enlace vence el {{expires}}. También lo encuentras en tu portal: {{portalUrl}}{{testNote}}\n\nVijor Networks",
+    body: "Hola, {{company}}:\n\nYa está tu reporte mensual de {{periodLabel}}, con tus tickets, visitas y facturas.\n\n- Tickets atendidos: {{ticketsResolved}}\n- Respuesta a tiempo: {{slaText}}\n- Visitas en sitio: {{visitsDone}}\n- Saldo vencido: ${{overdueBalance}}{{technicalLine}}\n\nDescárgalo aquí: {{link}}\nEl enlace vence el {{expires}}. También lo encuentras en tu portal: {{portalUrl}}{{testNote}}\n\nVijor Networks",
   },
   // ── internal (§11.2) ────────────────────────────────────────────────────────
   {
@@ -613,6 +566,22 @@ const PHASE5_TEMPLATES: TemplateDef[] = [
     body: "No se pudo generar el reporte de {{periodLabel}} de {{company}} después de {{attempts}} intentos.\n\nError: {{error}}\n\nRevísalo en el ERP: {{link}}\n\nVijor Networks",
   },
 ];
+
+/**
+ * Phase 8 (CONTRACT §8, critique M5): the WhatsApp reporte_mensual v2 text, **prepared, not shipped** (unused). Sending a
+ * template name Meta has not approved fails outside the 24-hour window, so the WhatsApp row stays v1. Enable after Meta
+ * approval of `vijor_reporte_mensual_v2`: replace the v1 WhatsApp row of PHASE5_TEMPLATES with this definition (go-live
+ * checklist row "WA `vijor_reporte_mensual_v2` + Meta approval").
+ */
+export const REPORTE_MENSUAL_WA_V2: TemplateDef = {
+  code: "reporte_mensual",
+  channel: "whatsapp",
+  waTemplateName: "vijor_reporte_mensual_v2",
+  waTemplateBody:
+    "Hola, {{company}}: ya está tu reporte de {{periodLabel}} con tus tickets, visitas y facturas.\nTickets atendidos: {{ticketsResolved}} · Respuesta a tiempo: {{slaText}} · Visitas en sitio: {{visitsDone}}\nDescárgalo aquí: {{link}} (el enlace vence el {{expires}}). También lo encuentras en tu portal: {{portalUrl}}",
+  version: 2,
+  body: "Hola, {{company}}: ya está tu reporte de {{periodLabel}} con tus tickets, visitas y facturas.\nTickets atendidos: {{ticketsResolved}} · Respuesta a tiempo: {{slaText}} · Visitas en sitio: {{visitsDone}}\nDescárgalo aquí: {{link}} (el enlace vence el {{expires}}). También lo encuentras en tu portal: {{portalUrl}}{{testNote}}",
+};
 
 /** Phase-5 codes (CONTRACT §11.3): 1 customer, 1 internal. */
 export const REPORT_CUSTOMER_CODES = ["reporte_mensual"] as const;
@@ -672,6 +641,31 @@ export const PHASE6_CODES = [MARKETING_TEMPLATE_CODE, "baja_confirmada", "contab
 
 export const TEMPLATES: TemplateDef[] = [...PHASE2_TEMPLATES, ...PHASE3_TEMPLATES, ...A1_TEMPLATES, ...PHASE4_TEMPLATES, ...PHASE5_TEMPLATES, ...PHASE6_TEMPLATES];
 
+/** A template row retired by the boot seed: `active = false` at `version` (the last shipped version + 1). */
+export interface RetiredTemplate {
+  code: string;
+  channel: "whatsapp" | "email";
+  version: number;
+}
+
+/**
+ * Phase 8 (CONTRACT §8, D6, ADR-0016): link notices, carrier claims and probe-control alerts are Vijor NetOps's (its own
+ * WhatsApp number). The seed sets these 9 rows `active = false` at the bumped version, whoever edited them; rows, bodies,
+ * `wa_template_name` and every sent message stay. The Meta names `vijor_enlace_caido`, `vijor_enlace_recuperado` and
+ * `vijor_enlace_recuperado_credito` move to NetOps's WhatsApp account (go-live checklist).
+ */
+export const RETIRED_TEMPLATES: readonly RetiredTemplate[] = [
+  { code: "enlace_caido", channel: "whatsapp", version: 2 },
+  { code: "enlace_recuperado", channel: "whatsapp", version: 2 },
+  { code: "enlace_recuperado_credito", channel: "whatsapp", version: 2 },
+  { code: "reclamo_operador", channel: "email", version: 3 },
+  { code: "reclamo_operador_credito", channel: "email", version: 2 },
+  { code: "monitoreo_sin_control", channel: "whatsapp", version: 2 },
+  { code: "monitoreo_sin_control", channel: "email", version: 2 },
+  { code: "monitoreo_control_restablecido", channel: "whatsapp", version: 2 },
+  { code: "monitoreo_control_restablecido", channel: "email", version: 2 },
+];
+
 export function render(body: string, vars: Record<string, string | number | null | undefined>): string {
   return body.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}(\.?)/g, (_, key: string, dot: string) => {
     const v = vars[key];
@@ -730,9 +724,6 @@ export const SLA_KIND_LABEL: Record<"respuesta" | "sitio", string> = { respuesta
 export const ACK_WITHIN_HOURS_NOTE = " Un técnico lo revisa y te responde por aquí.";
 export const ACK_OUTSIDE_HOURS_NOTE =
   " Te respondemos en horario hábil (lunes a viernes de 8:00 a. m. a 6:00 p. m.; sábados de 8:00 a. m. a 12:00 m., solo remoto).";
-/** reclamo_operador sent to the internal mailbox because the monitor has no carrier e-mail (N22). */
-export const NO_CARRIER_EMAIL_PREFIX = "[Sin correo del operador] ";
-
 /** ticket_abierto: when the SLA clock starts more than a minute after the message, tell the customer when we answer. */
 export function openedHoursNote(openedAt: string, slaClockStartsAt: string | undefined): string {
   if (!slaClockStartsAt) return "";
@@ -798,34 +789,6 @@ export const PERSONAL_DATA_LABEL: Record<"si" | "no" | "por_determinar", string>
 
 export const SUMMARY_FALLBACK = "Lo estamos investigando.";
 export const MEASURES_FALLBACK = "Estamos conteniendo el incidente y te avisaremos de cada avance.";
-
-/** "" or " Número de reclamo: R-123." */
-export function claimLine(claimNumber: string | undefined): string {
-  const text = claimNumber?.trim();
-  return text ? ` Número de reclamo: ${endSentence(text)}` : "";
-}
-
-/** "" or "; cuenta del cliente: 123-456" (inside the parenthesis of reclamo_operador_credito). */
-export function accountLine(accountRef: string | undefined): string {
-  const text = accountRef?.trim();
-  return text ? `; cuenta del cliente: ${text}` : "";
-}
-
-/** "" or "\n- Cuenta del cliente con el operador: 123-456" (bullet of reclamo_operador v2). */
-export function accountItem(accountRef: string | undefined): string {
-  const text = accountRef?.trim();
-  return text ? `\n- Cuenta del cliente con el operador: ${text}` : "";
-}
-
-/** 360 → "6 horas"; 60 → "1 hora"; 390 → "6 h 30 min" (fmtDuration otherwise). */
-export function thresholdText(thresholdMin: number): string {
-  const min = Math.max(0, Math.round(thresholdMin));
-  if (min > 0 && min % 60 === 0) {
-    const hours = min / 60;
-    return hours === 1 ? "1 hora" : `${hours} horas`;
-  }
-  return fmtDuration(min);
-}
 
 // ── Phase 4 helpers (CONTRACT §9.2, §9.3) ────────────────────────────────────
 
@@ -945,16 +908,19 @@ export function fmtPercent(p: number): string {
 }
 
 export const SLA_NONE_TEXT = "sin tickets con tiempo de respuesta";
-export const BACKUP_NONE_TEXT = "sin respaldos monitoreados";
 
 /** `slaText` of reporte_mensual: the percent, or the no-data text (null = no ticket with a response time). */
 export function slaText(slaMetPercent: number | null): string {
   return slaMetPercent === null ? SLA_NONE_TEXT : fmtPercent(slaMetPercent);
 }
 
-/** `backupText` of reporte_mensual: the percent, or the no-data text (null = no backup data). */
-export function backupText(backupOkPercent: number | null): string {
-  return backupOkPercent === null ? BACKUP_NONE_TEXT : fmtPercent(backupOkPercent);
+/**
+ * `technicalLine` of the reporte_mensual e-mail v2 (Phase 8): the link to the NetOps technical report of the month when
+ * the generated event carries one (`technicalReport.url`), else nothing.
+ */
+export function technicalLine(url: string | undefined): string {
+  const text = url?.trim();
+  return text ? `\n- Informe técnico del mes (equipos, respaldos y enlaces): ${text}` : "";
 }
 
 export const REPORT_TEST_NOTE = "\n(Reporte de prueba: puede contener datos simulados.)";

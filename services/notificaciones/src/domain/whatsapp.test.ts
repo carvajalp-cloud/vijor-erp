@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { PORTAL_WELCOME_WA_BODY, TEMPLATES, TICKET_REPLY_WA_BODY, openedHoursNote, periodText, summaryLine, testNote } from "./templates.js";
+import { PORTAL_WELCOME_WA_BODY, REPORTE_MENSUAL_WA_V2, TEMPLATES, TICKET_REPLY_WA_BODY, openedHoursNote, periodText, summaryLine, testNote } from "./templates.js";
 import {
   OUT_OF_WINDOW_NO_TEMPLATE,
   REPLY_EXCERPT_MAX,
@@ -185,7 +185,9 @@ describe("every Meta template of the catalogue", () => {
   const withName = TEMPLATES.filter((t) => t.channel === "whatsapp" && t.waTemplateName);
 
   it("has a valid, unique Meta name and at most 10 positional parameters in its registered body", () => {
-    expect(withName.length).toBeGreaterThanOrEqual(33);
+    // 33 until Phase 7; Phase 8 retired vijor_enlace_caido, vijor_enlace_recuperado, vijor_enlace_recuperado_credito (NetOps's own WhatsApp)
+    expect(withName.length).toBe(30);
+    for (const retired of ["vijor_enlace_caido", "vijor_enlace_recuperado", "vijor_enlace_recuperado_credito"]) expect(withName.map((t) => t.waTemplateName)).not.toContain(retired);
     const names = withName.map((t) => t.waTemplateName ?? "");
     expect(new Set(names).size).toBe(names.length);
     for (const t of withName) {
@@ -196,6 +198,15 @@ describe("every Meta template of the catalogue", () => {
     }
     // only e-mail rows and in-window / internal codes have no Meta name
     expect(TEMPLATES.filter((t) => t.channel === "email" && t.waTemplateName)).toEqual([]);
+  });
+
+  it("the prepared reporte_mensual v2 (Phase 8, not shipped) is a valid Meta template with the same 8 parameters as v1", () => {
+    const v2 = REPORTE_MENSUAL_WA_V2;
+    expect(v2.waTemplateName).toMatch(/^[a-z0-9_]{1,512}$/);
+    expect(withName.map((t) => t.waTemplateName)).not.toContain(v2.waTemplateName);
+    expect(templateParamNames(metaBodyOf(v2))).toEqual(templateParamNames(metaBodyOf(def("reporte_mensual"))));
+    expect(metaBodyOf(v2).length).toBeLessThanOrEqual(1024);
+    expect(v2.waTemplateBody).toBe(v2.body.replace("{{testNote}}", ""));
   });
 
   it("the registered body is the free text except for the four explicit Meta bodies", () => {

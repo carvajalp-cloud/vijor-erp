@@ -4,13 +4,13 @@ import { ENV, LOGGER, type Logger } from "@vijor/service-kit";
 
 import {
   accountReportsLink,
-  backupText,
   firstText,
   fmtAmount,
   fmtDate,
   periodLabel,
   reportTestNote,
   slaText,
+  technicalLine,
 } from "../domain/templates.js";
 import type { NotificacionesEnv } from "../infrastructure/adapters.js";
 
@@ -29,6 +29,8 @@ type ReportCorrelation = Correlation & { reportId: string };
  * `{ accountId, reportId }`, `templateCode` `reporte_mensual`; `link` and `portalUrl` taken from the event as is;
  * reportes marks the delivery from `mensaje.enviado` by `correlation.reportId` + that template code);
  * `reportes.reporte_mensual.fallido` → internal `reporte_mensual_fallido` (no `accountId`, correlation `{ reportId }`).
+ * Phase 8: the report is commercial; the e-mail (v2) adds `technicalLine` (link to the NetOps technical report, optional
+ * `technicalReport` of the event) and no longer carries `backupText`; the WhatsApp row stays v1 until Meta approves v2.
  * A missing account_rm row or recipient logs a `warn` and returns (never throws: the event would loop to the DLQ).
  */
 @Injectable()
@@ -58,7 +60,6 @@ export class ReportNotifier implements OnModuleInit {
       ticketsResolved: s.ticketsResolved,
       visitsDone: s.visitsDone,
       slaText: slaText(s.slaMetPercent),
-      backupText: backupText(s.backupOkPercent),
       // §19 M11: only what is already overdue, never the not-yet-due day-1 invoice
       overdueBalance: fmtAmount(s.overdueBalance.amount),
       // both customer links come from the event as is: reportes builds them from its PORTAL_URL
@@ -67,6 +68,8 @@ export class ReportNotifier implements OnModuleInit {
       expires: fmtDate(p.link.expiresAt),
       portalUrl: p.portalUrl,
       testNote: reportTestNote(p.testData),
+      // Phase 8: e-mail v2 links the NetOps technical report when reportes has one; the WhatsApp row (v1) has no such slot
+      technicalLine: technicalLine(p.technicalReport?.url),
     };
     const correlation: ReportCorrelation = { accountId: p.accountId, reportId: p.reportId };
     const base = `reporte_mensual:${p.reportId}`;

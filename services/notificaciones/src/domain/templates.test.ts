@@ -5,13 +5,11 @@ import { describe, expect, it } from "vitest";
 import {
   ACK_OUTSIDE_HOURS_NOTE,
   ACK_WITHIN_HOURS_NOTE,
-  BACKUP_NONE_TEXT,
   BILLING_CUSTOMER_CODES,
   BILLING_INTERNAL_CODES,
   CREDIT_NOTE_REASON_TEXT,
   DOC_LABEL,
   MEASURES_FALLBACK,
-  NO_CARRIER_EMAIL_PREFIX,
   PAYMENT_CHANNEL_LABEL,
   ACCOUNTING_KIND_LABEL,
   ACCOUNTING_ROLE_LABEL,
@@ -23,6 +21,8 @@ import {
   REPORT_CUSTOMER_CODES,
   REPORT_INTERNAL_CODES,
   REPORT_TEST_NOTE,
+  REPORTE_MENSUAL_WA_V2,
+  RETIRED_TEMPLATES,
   SECURITY_INTERNAL_STAGE_LABEL,
   SETUP_REASON_TEXT,
   SLA_KIND_LABEL,
@@ -32,14 +32,10 @@ import {
   TEST_DOCUMENT_NOTE,
   accountBillingLink,
   accountingLink,
-  accountItem,
-  accountLine,
   accountReportsLink,
-  backupText,
   ackHoursNote,
   capitalize,
   chargeText,
-  claimLine,
   dayLabel,
   deadlineText,
   endSentence,
@@ -68,8 +64,8 @@ import {
   securityPlazo,
   slaText,
   summaryLine,
+  technicalLine,
   testNote,
-  thresholdText,
   ticketLink,
   waId,
 } from "./templates.js";
@@ -81,7 +77,6 @@ const T = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b2e";
 const AT = "2026-11-12T15:30:00.000Z"; // Thu 12-Nov-2026 10:30 Panamá
 const number = "TK-2026-0042";
 const company = "Cliente Demo, S.A.";
-const site = "Sede principal";
 const address = "Calle 50, San Francisco";
 const link = ticketLink("http://localhost:3101", T);
 
@@ -96,11 +91,6 @@ const PHASE3_SAMPLES: Record<string, Record<string, string | number>> = {
   visita_sin_checkin: { technician: "Técnico Vijor", company: "sin cliente", address, when: fmtWhen(AT), grace: 15, number: "—" },
   visita_soporte_confirmada: { name: "Ana Pérez", number, day: fmtDay(AT), range: fmtRange(AT, 120), address, technician: "Técnico Vijor" },
   visita_preventiva_agendada: { name: "Ana Pérez", day: fmtDay(AT), range: fmtRange(AT, 120), address, technician: "Técnico Vijor" },
-  enlace_caido: { name: "Ana Pérez", site, since: fmtWhen(AT) },
-  reclamo_operador: { prefix: NO_CARRIER_EMAIL_PREFIX, carrier: "el operador", company, circuit: "CIR-1", site, address: "sin dato", accountItem: "", since: fmtWhen(AT), target: "http://127.0.0.1:9/" },
-  enlace_recuperado: { name: "Ana Pérez", site, at: fmtWhen(AT), downtime: fmtDuration(65) },
-  monitoreo_sin_control: { target: "https://dns.google", since: fmtWhen(AT) },
-  monitoreo_control_restablecido: { at: fmtWhen(AT), downtime: fmtDuration(12) },
 };
 
 const variablesOf = (text: string): string[] => [...text.matchAll(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g)].map((m) => m[1] ?? "");
@@ -117,11 +107,8 @@ describe("Phase-3 templates (CONTRACT §8.1)", () => {
     expect(channels("visita_sin_checkin")).toEqual(["email", "whatsapp"]);
     expect(channels("visita_soporte_confirmada")).toEqual(["whatsapp"]);
     expect(channels("visita_preventiva_agendada")).toEqual(["whatsapp"]);
-    expect(channels("enlace_caido")).toEqual(["whatsapp"]);
-    expect(channels("reclamo_operador")).toEqual(["email"]);
-    expect(channels("enlace_recuperado")).toEqual(["whatsapp"]);
-    expect(channels("monitoreo_sin_control")).toEqual(["email", "whatsapp"]);
-    expect(channels("monitoreo_control_restablecido")).toEqual(["email", "whatsapp"]);
+    // Phase 8: the link-monitor codes are retired (RETIRED_TEMPLATES), not defined any more
+    for (const code of ["enlace_caido", "reclamo_operador", "enlace_recuperado", "monitoreo_sin_control", "monitoreo_control_restablecido"]) expect(channels(code), code).toEqual([]);
     const wa = Object.fromEntries(TEMPLATES.filter((t) => t.waTemplateName).map((t) => [t.code, t.waTemplateName]));
     expect(wa).toEqual({
       // Phase 2 (2026-11-10: every business-initiated WhatsApp has its Meta name; firma_otp is the AUTHENTICATION template)
@@ -139,8 +126,6 @@ describe("Phase-3 templates (CONTRACT §8.1)", () => {
       ticket_resuelto: "vijor_ticket_resuelto",
       visita_soporte_confirmada: "vijor_visita_soporte",
       visita_preventiva_agendada: "vijor_visita_preventiva",
-      enlace_caido: "vijor_enlace_caido",
-      enlace_recuperado: "vijor_enlace_recuperado",
       // A1 customer-facing codes
       cotizacion_visita_extra: "vijor_cotizacion_visita_extra",
       visita_extra_no_aceptada: "vijor_visita_extra_no_aceptada",
@@ -148,7 +133,6 @@ describe("Phase-3 templates (CONTRACT §8.1)", () => {
       contrato_por_vencer: "vijor_contrato_por_vencer",
       incidente_seguridad_aviso: "vijor_incidente_seguridad",
       incidente_seguridad_recordatorio: "vijor_incidente_seguridad_recordatorio",
-      enlace_recuperado_credito: "vijor_enlace_recuperado_credito",
       // Phase 4 proactive billing codes (§9.3)
       medio_pago_solicitud: "vijor_medio_pago",
       factura_emitida: "vijor_factura_emitida",
@@ -213,20 +197,10 @@ describe("Phase-3 templates (CONTRACT §8.1)", () => {
     expect(plain(render(tpl("visita_soporte_confirmada").body, PHASE3_SAMPLES["visita_soporte_confirmada"] ?? {}))).toBe(
       "Listo, Ana Pérez: agendamos la visita de soporte de tu ticket TK-2026-0042 para el jueves, 12 de noviembre, de 10:30 a. m. a 12:30 p. m., en Calle 50, San Francisco. Te visitará Técnico Vijor. Si necesitas cambiarla, respóndenos por aquí.",
     );
-    // "a. m." closes the sentence: never "a. m.."
-    expect(plain(render(tpl("enlace_recuperado").body, PHASE3_SAMPLES["enlace_recuperado"] ?? {}))).toBe(
-      "Buenas noticias, Ana Pérez: el internet de Sede principal volvió a funcionar el jueves, 12 de noviembre a las 10:30 a. m. Estuvo caído 1 h 5 min. Si notas algo raro, escríbenos por aquí.",
-    );
-    expect(plain(render(tpl("enlace_caido").body, PHASE3_SAMPLES["enlace_caido"] ?? {}))).toBe(
-      "Hola, Ana Pérez: detectamos que el internet de Sede principal está caído desde el jueves, 12 de noviembre a las 10:30 a. m. Ya estamos trabajando en eso y reportamos la falla al operador. Te avisamos por aquí apenas vuelva.",
-    );
     for (const t of TEMPLATES) {
       const vars = PHASE3_SAMPLES[t.code];
       if (vars) expect(plain(render(t.body, vars)), `${t.code}/${t.channel}`).not.toMatch(/m\.\./);
     }
-    const claim = tpl("reclamo_operador", "email");
-    expect(render(claim.subject ?? "", PHASE3_SAMPLES["reclamo_operador"] ?? {})).toBe("[Sin correo del operador] Reclamo por caída del servicio · circuito CIR-1 · Cliente Demo, S.A.");
-    expect(render(claim.subject ?? "", { prefix: "", circuit: "sin dato", company })).toBe("Reclamo por caída del servicio · circuito sin dato · Cliente Demo, S.A.");
     expect(plain(render(tpl("ticket_escalado").body, PHASE3_SAMPLES["ticket_escalado"] ?? {}))).toBe(
       `Atención: el ticket TK-2026-0042 de Cliente Demo, S.A. (prioridad crítica) lleva 60 minutos hábiles sin respuesta (nivel 60). La respuesta vence el jueves, 12 de noviembre a las 10:30 a. m. Asunto: No tenemos internet. Responsable: sin asignar. http://localhost:3101/tickets/${T}`,
     );
@@ -308,21 +282,6 @@ const A1_SAMPLES: Record<string, Record<string, string | number>> = {
   incidente_seguridad_interno: { number, company, stage: SECURITY_INTERNAL_STAGE_LABEL.confirmado, deadline: fmtWhen(DEADLINE), link },
   incidente_seguridad_posible: { number, company, matched: "nos hackearon", link },
   incidente_seguridad_aviso_fallido: { number, company, channelLabel: "correo", to: "ana@cliente.test", error: "550 mailbox unavailable", link },
-  reclamo_operador_credito: {
-    prefix: "",
-    carrier: "Operador Demo",
-    company,
-    circuit: "CIR-1",
-    site,
-    address,
-    accountLine: accountLine("CTA-123"),
-    since: fmtWhen(AT),
-    until: fmtWhen("2026-11-12T22:30:00.000Z"),
-    duration: fmtDuration(420),
-    claimLine: claimLine("R-123"),
-    threshold: thresholdText(360),
-  },
-  enlace_recuperado_credito: { name: "Ana Pérez", site, at: fmtWhen("2026-11-12T22:30:00.000Z"), downtime: fmtDuration(420), threshold: thresholdText(360) },
 };
 
 const tplOf = (code: string, channel: "whatsapp" | "email") => {
@@ -337,14 +296,15 @@ describe("A1 templates (CONTRACT A1 §5.6)", () => {
     for (const code of ["cotizacion_visita_extra", "visita_extra_no_aceptada", "contrato_firmado", "contrato_por_vencer", "incidente_seguridad_aviso", "incidente_seguridad_recordatorio", "incidente_seguridad_interno", "incidente_seguridad_posible", "incidente_seguridad_aviso_fallido"]) {
       expect(channels(code), code).toEqual(["email", "whatsapp"]);
     }
-    expect(channels("reclamo_operador_credito")).toEqual(["email"]);
-    expect(channels("enlace_recuperado_credito")).toEqual(["whatsapp"]);
+    // Phase 8: the carrier credit request and its customer notice are retired (RETIRED_TEMPLATES)
+    expect(channels("reclamo_operador_credito")).toEqual([]);
+    expect(channels("enlace_recuperado_credito")).toEqual([]);
     expect(new Set(TEMPLATES.map((t) => `${t.code}/${t.channel}`)).size).toBe(TEMPLATES.length);
     // 52 up to A1 + 31 Phase-4 rows (9 customer codes × 2 channels + ticket_abierto_suspendida + 6 internal × 2)
     // + 4 Phase-5 rows (reporte_mensual, reporte_mensual_fallido × 2 channels)
     // + 8 Phase-6 rows (mercadeo_mensaje ×2, baja_confirmada, contabilidad_asiento_pendiente ×2,
-    //   contabilidad_periodo_cerrado, contabilidad_periodo_reabierto ×2)
-    expect(TEMPLATES).toHaveLength(95);
+    //   contabilidad_periodo_cerrado, contabilidad_periodo_reabierto ×2) = 95; − 9 rows retired in Phase 8
+    expect(TEMPLATES).toHaveLength(86);
   });
 
   it("every A1 code renders with all its variables without {{, undefined or usted", () => {
@@ -398,25 +358,10 @@ describe("A1 templates (CONTRACT A1 §5.6)", () => {
     expect(render(tplOf("incidente_seguridad_aviso_fallido", "email").subject ?? "", A1_SAMPLES["incidente_seguridad_aviso_fallido"] ?? {})).toBe("Aviso de incidente no entregado · ticket TK-2026-0042");
   });
 
-  it("renders the carrier credit request (art. 244, never 10130) and the customer line", () => {
-    const vars = A1_SAMPLES["reclamo_operador_credito"] ?? {};
-    const t = tplOf("reclamo_operador_credito", "email");
-    expect(render(t.subject ?? "", vars)).toBe("Solicitud de crédito por interrupción de 7 h · circuito CIR-1 · Cliente Demo, S.A.");
-    const body = plain(render(t.body, vars));
-    expect(body).toContain("(circuito CIR-1, sede Sede principal, Calle 50, San Francisco; cuenta del cliente: CTA-123) estuvo interrumpido desde el jueves, 12 de noviembre a las 10:30 a. m. hasta el jueves, 12 de noviembre a las 5:30 p. m. (hora de Panamá): 7 h sin servicio");
-    expect(body).toContain("según el monitoreo de Vijor Networks. Número de reclamo: R-123.\n\nLa interrupción superó las 6 horas.");
-    expect(body).toContain("artículo 244");
-    expect(`${t.subject ?? ""} ${t.body}`).not.toContain("10130");
-    const noRefs = plain(render(t.body, { ...vars, accountLine: accountLine(undefined), claimLine: claimLine(undefined) }));
-    expect(noRefs).toContain("San Francisco) estuvo interrumpido");
-    expect(noRefs).toContain("según el monitoreo de Vijor Networks.\n\nLa interrupción");
-    expect(plain(render(tplOf("enlace_recuperado_credito", "whatsapp").body, A1_SAMPLES["enlace_recuperado_credito"] ?? {}))).toContain("Estuvo caído 7 h. Como el corte superó las 6 horas, pedimos a tu proveedor de internet");
-  });
-
-  it("version-2 texts: welcome without internet resale or automatic billing, signing code by WhatsApp only, carrier claim with the account bullet", () => {
-    for (const code of ["bienvenida_cliente", "contrato_para_firma", "reclamo_operador"]) {
+  it("version-2 texts: welcome without internet resale or automatic billing, signing code by WhatsApp only", () => {
+    for (const code of ["bienvenida_cliente", "contrato_para_firma"]) {
       // the WhatsApp rows reached version 3 on 2026-11-10 (Meta template name seeded); the e-mail rows stay at 2
-      for (const t of TEMPLATES.filter((x) => x.code === code)) expect(t.version, `${code}/${t.channel}`).toBe(t.channel === "whatsapp" && code !== "reclamo_operador" ? 3 : 2);
+      for (const t of TEMPLATES.filter((x) => x.code === code)) expect(t.version, `${code}/${t.channel}`).toBe(t.channel === "whatsapp" ? 3 : 2);
     }
     // 2026-11-10: every Phase-2 WhatsApp got its Meta name (version bump so the seed writes wa_template_name); ticket_respuesta carries its Meta body
     const versioned = Object.fromEntries(TEMPLATES.filter((t) => (t.version ?? 1) > 1).map((t) => [`${t.code}/${t.channel}`, t.version]));
@@ -432,7 +377,8 @@ describe("A1 templates (CONTRACT A1 §5.6)", () => {
       "bienvenida_cliente/email": 2,
       "bienvenida_portal/whatsapp": 2,
       "ticket_respuesta/whatsapp": 2,
-      "reclamo_operador/email": 2,
+      // Phase 8: the commercial monthly report e-mail (the WhatsApp row stays v1 until Meta approves v2)
+      "reporte_mensual/email": 2,
     });
     for (const t of TEMPLATES.filter((x) => x.code === "bienvenida_cliente")) {
       expect(t.body).not.toContain("proveedor de internet");
@@ -443,10 +389,6 @@ describe("A1 templates (CONTRACT A1 §5.6)", () => {
       expect(t.body).not.toContain("correo");
       expect(t.body).toContain("La firma es con un código que te enviamos por WhatsApp.");
     }
-    const claim = tplOf("reclamo_operador", "email");
-    const vars = { ...(PHASE3_SAMPLES["reclamo_operador"] ?? {}), accountItem: accountItem("CTA-9") };
-    expect(render(claim.body, vars)).toContain("- Sede: Sede principal, sin dato\n- Cuenta del cliente con el operador: CTA-9\n- Sin servicio desde");
-    expect(render(claim.body, { ...vars, accountItem: accountItem(undefined) })).toContain("- Sede: Sede principal, sin dato\n- Sin servicio desde");
   });
 });
 
@@ -460,21 +402,6 @@ describe("A1 helpers", () => {
   it("deadlineText is fmtWhen without the article", () => {
     expect(plain(deadlineText("2026-11-13T11:00:00.000Z"))).toBe("viernes, 13 de noviembre a las 6:00 a. m.");
     expect(plain(deadlineText("2026-11-12T18:15:00.000Z"))).toBe("jueves, 12 de noviembre a la 1:15 p. m.");
-  });
-
-  it("thresholdText, claimLine, accountLine, accountItem", () => {
-    expect(thresholdText(360)).toBe("6 horas");
-    expect(thresholdText(390)).toBe("6 h 30 min");
-    expect(thresholdText(60)).toBe("1 hora");
-    expect(thresholdText(45)).toBe("45 min");
-    expect(claimLine(undefined)).toBe("");
-    expect(claimLine("  ")).toBe("");
-    expect(claimLine("R-123")).toBe(" Número de reclamo: R-123.");
-    expect(claimLine("R-123.")).toBe(" Número de reclamo: R-123.");
-    expect(accountLine(undefined)).toBe("");
-    expect(accountLine(" 123-456 ")).toBe("; cuenta del cliente: 123-456");
-    expect(accountItem(undefined)).toBe("");
-    expect(accountItem("123-456")).toBe("\n- Cuenta del cliente con el operador: 123-456");
   });
 
   it("labels and fallbacks", () => {
@@ -709,6 +636,7 @@ describe("Phase-4 helpers (§9.2)", () => {
 const REPORT_ID = "019a5b1e-6f2a-7c2b-9a7e-0f3c2e8a1b2e";
 const REPORT_LINK = `http://localhost:3102/r/${REPORT_ID}?token=${"ab".repeat(24)}`;
 const PORTAL = portalReportsLink("http://localhost:3102/");
+const NETOPS_REPORT = "https://netops.vijor.test/informes/2026-10/cliente-demo";
 const P5_SAMPLES: Record<string, Record<string, string | number>> = {
   reporte_mensual: {
     company,
@@ -716,8 +644,8 @@ const P5_SAMPLES: Record<string, Record<string, string | number>> = {
     ticketsResolved: 7,
     visitsDone: 2,
     slaText: slaText(85.7),
-    backupText: backupText(100),
     overdueBalance: fmtAmount("1234.50"),
+    technicalLine: technicalLine(NETOPS_REPORT),
     link: REPORT_LINK,
     expires: fmtDate("2026-12-16T13:00:00.000Z"),
     portalUrl: PORTAL,
@@ -731,40 +659,41 @@ const P5_SAMPLES: Record<string, Record<string, string | number>> = {
  * on the Phase-4 build before Phase 5 added its codes: no earlier text may change (CONTRACT §11.3). Re-pinned on
  * 2026-11-10 (real WhatsApp): the Phase-2 WhatsApp rows got their Meta names (+ version), firma_otp `vijor_firma_otp`,
  * ticket_respuesta and bienvenida_portal their Meta bodies (version 2), factura_emitida its Meta body without
- * {{testNote}}. No `body` or `subject` changed.
+ * {{testNote}}. No `body` or `subject` changed. Re-pinned in Phase 8: the 9 retired rows (RETIRED_TEMPLATES) left the
+ * list (83 → 74); the 74 remaining rows are byte-equal to the Phase-7 definitions.
  */
-const PRE_PHASE5_COUNT = 83;
-const PRE_PHASE5_SHA256 = "e506ba770855dc11f3718a6bddd9765f072fffbb4ba4a4e7e651ef4e4ea1d2c7";
+const PRE_PHASE5_COUNT = 74;
+const PRE_PHASE5_SHA256 = "a32281ab452d845653952f99fc970639c4144659f2fae53defb0907e81483d9a";
 
 describe("Phase-5 report templates (CONTRACT §11)", () => {
   const p5codes: readonly string[] = [...REPORT_CUSTOMER_CODES, ...REPORT_INTERNAL_CODES];
   const p5 = TEMPLATES.filter((t) => p5codes.includes(t.code));
   const def = (code: string, channel: "whatsapp" | "email") => TEMPLATES.find((t) => t.code === code && t.channel === channel);
 
-  it("2 codes × 2 channels, version 1, Meta template name only on the customer WhatsApp; codes unique per channel", () => {
+  it("2 codes × 2 channels, version 1 (the reporte_mensual e-mail is v2 since Phase 8), Meta template name only on the customer WhatsApp; codes unique per channel", () => {
     expect(REPORT_CUSTOMER_CODES).toEqual(["reporte_mensual"]);
     expect(REPORT_INTERNAL_CODES).toEqual(["reporte_mensual_fallido"]);
     expect(p5.map((t) => `${t.code}/${t.channel}`).sort()).toEqual(["reporte_mensual/email", "reporte_mensual/whatsapp", "reporte_mensual_fallido/email", "reporte_mensual_fallido/whatsapp"]);
-    for (const t of p5) expect(t.version, `${t.code}/${t.channel}`).toBe(1);
+    for (const t of p5) expect(t.version, `${t.code}/${t.channel}`).toBe(t.code === "reporte_mensual" && t.channel === "email" ? 2 : 1);
     expect(def("reporte_mensual", "whatsapp")?.waTemplateName).toBe("vijor_reporte_mensual");
     for (const t of p5.filter((x) => !(x.code === "reporte_mensual" && x.channel === "whatsapp"))) expect(t.waTemplateName, `${t.code}/${t.channel}`).toBeUndefined();
     expect(new Set(TEMPLATES.map((t) => `${t.code}/${t.channel}`)).size).toBe(TEMPLATES.length);
   });
 
-  it("no Phase-2–4 template changed (fingerprint of the earlier 83 rows)", () => {
+  it("no Phase-2–4 template changed (fingerprint of the earlier 74 rows; 83 before the Phase-8 retirement)", () => {
     const p6codes: readonly string[] = PHASE6_CODES;
     const earlier = TEMPLATES.filter((t) => !p5codes.includes(t.code) && !p6codes.includes(t.code));
     expect(earlier).toHaveLength(PRE_PHASE5_COUNT);
     expect(createHash("sha256").update(JSON.stringify(earlier)).digest("hex")).toBe(PRE_PHASE5_SHA256);
   });
 
-  it("the stored texts are byte-equal to §11.1–§11.2", () => {
+  it("the stored texts are byte-equal to §11.1–§11.2 (e-mail: Phase-8 §8 v2)", () => {
     expect(def("reporte_mensual", "whatsapp")?.body).toBe(
       "Hola, {{company}}: ya está tu reporte de {{periodLabel}} con tus tickets, visitas, alertas, respaldos, equipos y facturas.\nTickets atendidos: {{ticketsResolved}} · Respuesta a tiempo: {{slaText}} · Visitas en sitio: {{visitsDone}}\nDescárgalo aquí: {{link}} (el enlace vence el {{expires}}). También lo encuentras en tu portal: {{portalUrl}}{{testNote}}",
     );
     expect(def("reporte_mensual", "email")?.subject).toBe("Tu reporte de {{periodLabel}} — Vijor Networks");
     expect(def("reporte_mensual", "email")?.body).toBe(
-      "Hola, {{company}}:\n\nYa está tu reporte mensual de {{periodLabel}}, con tus tickets, visitas, alertas, respaldos, equipos y facturas.\n\n- Tickets atendidos: {{ticketsResolved}}\n- Respuesta a tiempo: {{slaText}}\n- Visitas en sitio: {{visitsDone}}\n- Respaldos al día: {{backupText}}\n- Saldo vencido: ${{overdueBalance}}\n\nDescárgalo aquí: {{link}}\nEl enlace vence el {{expires}}. También lo encuentras en tu portal: {{portalUrl}}{{testNote}}\n\nVijor Networks",
+      "Hola, {{company}}:\n\nYa está tu reporte mensual de {{periodLabel}}, con tus tickets, visitas y facturas.\n\n- Tickets atendidos: {{ticketsResolved}}\n- Respuesta a tiempo: {{slaText}}\n- Visitas en sitio: {{visitsDone}}\n- Saldo vencido: ${{overdueBalance}}{{technicalLine}}\n\nDescárgalo aquí: {{link}}\nEl enlace vence el {{expires}}. También lo encuentras en tu portal: {{portalUrl}}{{testNote}}\n\nVijor Networks",
     );
     expect(def("reporte_mensual_fallido", "whatsapp")?.body).toBe(
       "No se pudo generar el reporte de {{periodLabel}} de {{company}} después de {{attempts}} intentos: {{error}}. Revísalo en el ERP: {{link}}",
@@ -795,7 +724,7 @@ describe("Phase-5 report templates (CONTRACT §11)", () => {
     );
     expect(render(def("reporte_mensual", "email")?.subject ?? "", P5_SAMPLES["reporte_mensual"] ?? {})).toBe("Tu reporte de octubre de 2026 — Vijor Networks");
     expect(r("reporte_mensual", "email")).toBe(
-      `Hola, Cliente Demo, S.A.:\n\nYa está tu reporte mensual de octubre de 2026, con tus tickets, visitas, alertas, respaldos, equipos y facturas.\n\n- Tickets atendidos: 7\n- Respuesta a tiempo: 85.7 %\n- Visitas en sitio: 2\n- Respaldos al día: 100 %\n- Saldo vencido: $1,234.50\n\nDescárgalo aquí: ${REPORT_LINK}\nEl enlace vence el 16 de diciembre de 2026. También lo encuentras en tu portal: http://localhost:3102/reportes\n(Reporte de prueba: puede contener datos simulados.)\n\nVijor Networks`,
+      `Hola, Cliente Demo, S.A.:\n\nYa está tu reporte mensual de octubre de 2026, con tus tickets, visitas y facturas.\n\n- Tickets atendidos: 7\n- Respuesta a tiempo: 85.7 %\n- Visitas en sitio: 2\n- Saldo vencido: $1,234.50\n- Informe técnico del mes (equipos, respaldos y enlaces): ${NETOPS_REPORT}\n\nDescárgalo aquí: ${REPORT_LINK}\nEl enlace vence el 16 de diciembre de 2026. También lo encuentras en tu portal: http://localhost:3102/reportes\n(Reporte de prueba: puede contener datos simulados.)\n\nVijor Networks`,
     );
     const erpLink = `http://localhost:3101/clientes/${T}?tab=reportes`;
     expect(r("reporte_mensual_fallido", "whatsapp")).toBe(
@@ -809,18 +738,20 @@ describe("Phase-5 report templates (CONTRACT §11)", () => {
     expect(render(def("reporte_mensual_fallido", "whatsapp")?.body ?? "", { ...P5_SAMPLES["reporte_mensual_fallido"], error: "Tiempo agotado." })).toContain(": Tiempo agotado. Revísalo en el ERP:");
   });
 
-  it("the production report has no test note; no-data variants of slaText and backupText", () => {
-    const vars = { ...P5_SAMPLES["reporte_mensual"], slaText: slaText(null), backupText: backupText(null), testNote: reportTestNote(false) };
+  it("the production report has no test note; no-data slaText; without a NetOps report there is no technical line", () => {
+    const vars = { ...P5_SAMPLES["reporte_mensual"], slaText: slaText(null), technicalLine: technicalLine(undefined), testNote: reportTestNote(false) };
     const mail = render(def("reporte_mensual", "email")?.body ?? "", vars);
     expect(mail).toContain("- Respuesta a tiempo: sin tickets con tiempo de respuesta\n");
-    expect(mail).toContain("- Respaldos al día: sin respaldos monitoreados\n");
+    expect(mail).toContain("- Saldo vencido: $1,234.50\n\nDescárgalo aquí: ");
+    expect(mail).not.toContain("Informe técnico");
+    expect(mail).not.toContain("Respaldos");
     expect(mail).not.toContain("Reporte de prueba");
     expect(mail.endsWith("http://localhost:3102/reportes\n\nVijor Networks")).toBe(true);
   });
 });
 
 describe("Phase-5 helpers (§11.1)", () => {
-  it("fmtPercent, slaText, backupText, reportTestNote, links", () => {
+  it("fmtPercent, slaText, technicalLine, reportTestNote, links", () => {
     expect(fmtPercent(66.7)).toBe("66.7 %");
     expect(fmtPercent(100)).toBe("100 %");
     expect(fmtPercent(0)).toBe("0 %");
@@ -828,9 +759,9 @@ describe("Phase-5 helpers (§11.1)", () => {
     expect(slaText(null)).toBe(SLA_NONE_TEXT);
     expect(SLA_NONE_TEXT).toBe("sin tickets con tiempo de respuesta");
     expect(slaText(92.3)).toBe("92.3 %");
-    expect(backupText(null)).toBe(BACKUP_NONE_TEXT);
-    expect(BACKUP_NONE_TEXT).toBe("sin respaldos monitoreados");
-    expect(backupText(50)).toBe("50 %");
+    expect(technicalLine(undefined)).toBe("");
+    expect(technicalLine("  ")).toBe("");
+    expect(technicalLine(` ${NETOPS_REPORT} `)).toBe(`\n- Informe técnico del mes (equipos, respaldos y enlaces): ${NETOPS_REPORT}`);
     expect(reportTestNote(true)).toBe(REPORT_TEST_NOTE);
     expect(REPORT_TEST_NOTE).toBe("\n(Reporte de prueba: puede contener datos simulados.)");
     expect(reportTestNote(false)).toBe("");
@@ -841,8 +772,8 @@ describe("Phase-5 helpers (§11.1)", () => {
 
 // ── Phase 6 (CONTRACT §12.2, T-K templates) ─────────────────────────────────
 
-/** Fingerprint of every Phase-2–5 template taken on the Phase-5 build: Phase 6 changes none of them. */
-const PRE_PHASE6_COUNT = 87;
+/** Fingerprint of every Phase-2–5 template taken on the Phase-5 build: Phase 6 changes none of them (87 − 9 retired in Phase 8). */
+const PRE_PHASE6_COUNT = 78;
 
 describe("Phase-6 templates (CONTRACT §12.2)", () => {
   const p6codes: readonly string[] = PHASE6_CODES;
@@ -944,5 +875,76 @@ describe("Phase-6 templates (CONTRACT §12.2)", () => {
         expect(plain(text), `${t.code}/${t.channel}`).not.toMatch(/\.\./);
       }
     }
+  });
+});
+
+// ── Phase 8 (CONTRACT §6.11, §8): retired link-monitor templates, commercial report ──────────
+
+/** The Phase-5 WhatsApp reporte_mensual definition (Meta-approved): Phase 8 must not change it (critique M5). */
+const PHASE5_REPORT_WA = {
+  code: "reporte_mensual",
+  channel: "whatsapp",
+  waTemplateName: "vijor_reporte_mensual",
+  waTemplateBody:
+    "Hola, {{company}}: ya está tu reporte de {{periodLabel}} con tus tickets, visitas, alertas, respaldos, equipos y facturas.\nTickets atendidos: {{ticketsResolved}} · Respuesta a tiempo: {{slaText}} · Visitas en sitio: {{visitsDone}}\nDescárgalo aquí: {{link}} (el enlace vence el {{expires}}). También lo encuentras en tu portal: {{portalUrl}}",
+  version: 1,
+  body: "Hola, {{company}}: ya está tu reporte de {{periodLabel}} con tus tickets, visitas, alertas, respaldos, equipos y facturas.\nTickets atendidos: {{ticketsResolved}} · Respuesta a tiempo: {{slaText}} · Visitas en sitio: {{visitsDone}}\nDescárgalo aquí: {{link}} (el enlace vence el {{expires}}). También lo encuentras en tu portal: {{portalUrl}}{{testNote}}",
+};
+
+describe("Phase-8 templates (CONTRACT §8)", () => {
+  it("the retired list is exactly the 9 link-monitor rows, each at its last shipped version + 1", () => {
+    expect(RETIRED_TEMPLATES.map((r) => `${r.code}/${r.channel}@${r.version}`)).toEqual([
+      "enlace_caido/whatsapp@2",
+      "enlace_recuperado/whatsapp@2",
+      "enlace_recuperado_credito/whatsapp@2",
+      "reclamo_operador/email@3",
+      "reclamo_operador_credito/email@2",
+      "monitoreo_sin_control/whatsapp@2",
+      "monitoreo_sin_control/email@2",
+      "monitoreo_control_restablecido/whatsapp@2",
+      "monitoreo_control_restablecido/email@2",
+    ]);
+    expect(new Set(RETIRED_TEMPLATES.map((r) => `${r.code}/${r.channel}`)).size).toBe(9);
+  });
+
+  it("no TEMPLATES code is retired (the seed never re-activates a retired row)", () => {
+    const retiredCodes = new Set(RETIRED_TEMPLATES.map((r) => r.code));
+    expect(TEMPLATES.filter((t) => retiredCodes.has(t.code)).map((t) => `${t.code}/${t.channel}`)).toEqual([]);
+    for (const t of TEMPLATES) {
+      expect(t.body, `${t.code}/${t.channel}`).not.toContain("{{backupText}}");
+      expect(t.body, `${t.code}/${t.channel}`).not.toContain("{{carrier}}");
+    }
+  });
+
+  it("the WhatsApp reporte_mensual row equals the Phase-5 definition (v1, vijor_reporte_mensual, 8 Meta parameters)", () => {
+    const wa = TEMPLATES.find((t) => t.code === "reporte_mensual" && t.channel === "whatsapp");
+    expect(wa).toEqual(PHASE5_REPORT_WA);
+    expect(variablesOf(wa?.waTemplateBody ?? "")).toEqual(["company", "periodLabel", "ticketsResolved", "slaText", "visitsDone", "link", "expires", "portalUrl"]);
+  });
+
+  it("the e-mail reporte_mensual is v2: commercial, no backups line, the NetOps link only when there is one", () => {
+    const mail = TEMPLATES.find((t) => t.code === "reporte_mensual" && t.channel === "email");
+    expect(mail?.version).toBe(2);
+    expect(mail?.subject).toBe("Tu reporte de {{periodLabel}} — Vijor Networks");
+    expect(mail?.body).not.toContain("Respaldos al día");
+    expect(mail?.body).not.toContain("alertas, respaldos, equipos");
+    const vars = P5_SAMPLES["reporte_mensual"] ?? {};
+    const withUrl = render(mail?.body ?? "", vars);
+    expect(withUrl).toContain(`- Saldo vencido: $1,234.50\n- Informe técnico del mes (equipos, respaldos y enlaces): ${NETOPS_REPORT}\n\nDescárgalo aquí: `);
+    const without = render(mail?.body ?? "", { ...vars, technicalLine: technicalLine(undefined) });
+    expect(without).toContain("- Saldo vencido: $1,234.50\n\nDescárgalo aquí: ");
+    expect(without).not.toContain("Informe técnico");
+  });
+
+  it("the WhatsApp v2 text is prepared but not shipped (enable after Meta approval)", () => {
+    expect(REPORTE_MENSUAL_WA_V2).toMatchObject({ code: "reporte_mensual", channel: "whatsapp", waTemplateName: "vijor_reporte_mensual_v2", version: 2 });
+    expect(TEMPLATES).not.toContain(REPORTE_MENSUAL_WA_V2);
+    expect(TEMPLATES.some((t) => t.waTemplateName === "vijor_reporte_mensual_v2")).toBe(false);
+    expect(REPORTE_MENSUAL_WA_V2.body).toBe(
+      "Hola, {{company}}: ya está tu reporte de {{periodLabel}} con tus tickets, visitas y facturas.\nTickets atendidos: {{ticketsResolved}} · Respuesta a tiempo: {{slaText}} · Visitas en sitio: {{visitsDone}}\nDescárgalo aquí: {{link}} (el enlace vence el {{expires}}). También lo encuentras en tu portal: {{portalUrl}}{{testNote}}",
+    );
+    // same 8 Meta parameters as v1, so the dispatcher needs no change when the row is bumped
+    expect(variablesOf(REPORTE_MENSUAL_WA_V2.waTemplateBody ?? "")).toEqual(variablesOf(PHASE5_REPORT_WA.waTemplateBody));
+    expect(`${REPORTE_MENSUAL_WA_V2.body}`.replace("{{testNote}}", "")).toBe(REPORTE_MENSUAL_WA_V2.waTemplateBody);
   });
 });

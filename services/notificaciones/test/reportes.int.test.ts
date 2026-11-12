@@ -181,7 +181,7 @@ describe("monthly report delivery (CONTRACT §11)", () => {
     expect(typeof row?.value).toBe("string");
   });
 
-  it("R1 generado → reporte_mensual on WhatsApp + e-mail, byte-exact §11.1, correlation { accountId, reportId }; a replay sends nothing more", async () => {
+  it("R1 generado → reporte_mensual on WhatsApp (v1) + e-mail (Phase-8 v2, commercial), byte-exact, correlation { accountId, reportId }; a replay sends nothing more", async () => {
     const a = await seedAccount("Uno");
     const p = generated(a);
     await inTx((t) => reports.onReportGenerated(t, p, meta()));
@@ -198,10 +198,22 @@ describe("monthly report delivery (CONTRACT §11)", () => {
     );
     expect(mail).toMatchObject({ toAddr: a.email, subject: "Tu reporte de octubre de 2026 — Vijor Networks" });
     expect(mail?.body).toBe(
-      `Hola, ${a.company}:\n\nYa está tu reporte mensual de octubre de 2026, con tus tickets, visitas, alertas, respaldos, equipos y facturas.\n\n- Tickets atendidos: 7\n- Respuesta a tiempo: 85.7 %\n- Visitas en sitio: 2\n- Respaldos al día: 96.8 %\n- Saldo vencido: $1,204.50\n\nDescárgalo aquí: ${p.link.url}\nEl enlace vence el 16 de diciembre de 2026. También lo encuentras en tu portal: ${PORTAL}/reportes\n(Reporte de prueba: puede contener datos simulados.)\n\nVijor Networks`,
+      `Hola, ${a.company}:\n\nYa está tu reporte mensual de octubre de 2026, con tus tickets, visitas y facturas.\n\n- Tickets atendidos: 7\n- Respuesta a tiempo: 85.7 %\n- Visitas en sitio: 2\n- Saldo vencido: $1,204.50\n\nDescárgalo aquí: ${p.link.url}\nEl enlace vence el 16 de diciembre de 2026. También lo encuentras en tu portal: ${PORTAL}/reportes\n(Reporte de prueba: puede contener datos simulados.)\n\nVijor Networks`,
     );
     // §19 M11: the not-yet-due part of balanceDue (1605.00) is never shown as owed
     expect(mail?.body).not.toContain("1,605.00");
+  });
+
+  it("R1b Phase 8: with technicalReport the e-mail links the NetOps technical report; the WhatsApp row (v1) is unchanged", async () => {
+    const a = await seedAccount("Tecnico");
+    const url = "https://netops.vijor.test/informes/2026-10/cliente";
+    const p = generated(a, { technicalReport: { url, period: "2026-10" } });
+    await inTx((t) => reports.onReportGenerated(t, p, meta()));
+    const [mail] = await byKey(`reporte_mensual:${p.reportId}:email`);
+    expect(mail?.body).toContain(`- Saldo vencido: $1,204.50\n- Informe técnico del mes (equipos, respaldos y enlaces): ${url}\n\nDescárgalo aquí: ${p.link.url}`);
+    const [wa] = await byKey(`reporte_mensual:${p.reportId}:whatsapp`);
+    expect(wa?.body).not.toContain(url);
+    expect(wa?.body).toContain("con tus tickets, visitas, alertas, respaldos, equipos y facturas.");
   });
 
   it("R2 the dispatcher sends both and publishes mensaje.enviado with correlation.reportId (reportes marks the delivery)", async () => {
@@ -241,14 +253,15 @@ describe("monthly report delivery (CONTRACT §11)", () => {
     expect(await byReport(f.reportId)).toHaveLength(0);
   });
 
-  it("R4 production data, no SLA/backup data: no test note and the no-data texts", async () => {
+  it("R4 production data, no SLA data, no NetOps report: no test note, the no-data text and no technical line", async () => {
     const a = await seedAccount("Prod");
     const p = generated(a, { testData: false }, { slaMetPercent: null, backupOkPercent: null, overdueBalance: usd("0.00") });
     await inTx((t) => reports.onReportGenerated(t, p, meta()));
     const [mail] = await byKey(`reporte_mensual:${p.reportId}:email`);
     expect(mail?.body).toContain("- Respuesta a tiempo: sin tickets con tiempo de respuesta\n");
-    expect(mail?.body).toContain("- Respaldos al día: sin respaldos monitoreados\n");
-    expect(mail?.body).toContain("- Saldo vencido: $0.00\n");
+    expect(mail?.body).not.toContain("Respaldos");
+    expect(mail?.body).not.toContain("Informe técnico");
+    expect(mail?.body).toContain("- Saldo vencido: $0.00\n\nDescárgalo aquí: ");
     expect(mail?.body).not.toContain("Reporte de prueba");
     const [wa] = await byKey(`reporte_mensual:${p.reportId}:whatsapp`);
     expect(wa?.body.endsWith(`También lo encuentras en tu portal: ${PORTAL}/reportes`)).toBe(true);

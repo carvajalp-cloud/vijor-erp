@@ -5,7 +5,7 @@ import { type SQL, and, count, desc, eq, gte, inArray, isNull, lt, lte, or, sql 
 import { v7 as uuidv7 } from "uuid";
 
 import { marketingEmailHeaders, optOutKeyword, suppressionAddress, waTemplateOf } from "../domain/optout.js";
-import { MARKETING_TEMPLATE_CODE, TEMPLATES, invoiceLink, render, ticketLink, waId } from "../domain/templates.js";
+import { MARKETING_TEMPLATE_CODE, RETIRED_TEMPLATES, TEMPLATES, invoiceLink, render, ticketLink, waId } from "../domain/templates.js";
 import { type InboundMessage, type StatusUpdate, samePhone } from "../domain/webhook.js";
 import { type TemplateVars, WINDOW_24H_MS, type WhatsappDelivery, whatsappDelivery } from "../domain/whatsapp.js";
 import { EmailAdapter, type NotificacionesEnv, type SendResult, WhatsappAdapter } from "../infrastructure/adapters.js";
@@ -68,9 +68,6 @@ export interface RmContact {
   email?: string | undefined;
 }
 
-/** settings key of the monitoreo replay cutover (N2). */
-export const MONITOREO_EVENTS_SINCE = "monitoreo_events_since";
-
 const MAX_ATTEMPTS = 5;
 
 export function contactsOf(value: unknown): RmContact[] {
@@ -98,7 +95,6 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleInit() {
     await this.ensureTemplates();
-    await this.ensureCutover(MONITOREO_EVENTS_SINCE, new Date());
     await this.warnInternalNumberCollision();
     if (this.env.ENV_NAME === "test") return;
     this.timer = setInterval(() => void this.tick(), 1000);
@@ -116,7 +112,8 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Seeds the templates of the brief (idempotent). A stored row is upgraded only to a newer version of the text and only
-   * when nobody edited it (`updated_by = 'system'`, D34); a row edited in the ERP always wins.
+   * when nobody edited it (`updated_by = 'system'`, D34); a row edited in the ERP always wins. Then retires the Phase-8
+   * codes (`retireTemplates`).
    */
   async ensureTemplates(): Promise<void> {
     await this.db
@@ -139,6 +136,27 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
         // only rows that a person never edited, and only to a newer version
         setWhere: sql`${schema.templates.version} < excluded.version and ${schema.templates.updatedBy} = 'system'`,
       });
+    await this.retireTemplates();
+  }
+
+  /**
+   * Phase 8 (CONTRACT §8): each `RETIRED_TEMPLATES` row still below its retirement version becomes `active = false` at that
+   * version, whoever edited it (an edited link notice must stop too). Only `active`, `version`, `updated_at` and
+   * `updated_by` change: subject, body, `wa_template_name` and the sent `messages` stay. Idempotent; a missing row
+   * (fresh database) is not created.
+   */
+  async retireTemplates(): Promise<number> {
+    let retired = 0;
+    for (const r of RETIRED_TEMPLATES) {
+      const rows = await this.db
+        .update(schema.templates)
+        .set({ active: false, version: r.version, updatedAt: new Date(), updatedBy: "system" })
+        .where(and(eq(schema.templates.code, r.code), eq(schema.templates.channel, r.channel), lt(schema.templates.version, r.version)))
+        .returning({ id: schema.templates.id });
+      retired += rows.length;
+    }
+    if (retired > 0) this.log.info({ retired }, "Phase-8 templates retired (link notices and carrier claims are Vijor NetOps's)");
+    return retired;
   }
 
   /** Replay cutover (N2): written once, at the first boot; later boots keep the first instant. */

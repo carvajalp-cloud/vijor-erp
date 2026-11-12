@@ -101,7 +101,10 @@ export const accountRm = pgTable("account_rm", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** Service settings written once (e.g. the replay cutover `monitoreo_events_since`, N2). */
+/**
+ * Service settings written once (the replay cutovers of each consumed stream, N2). The Phase-3 row
+ * `monitoreo_events_since` stays in existing databases, unused since Phase 8 (the monitoreo consumer was retired).
+ */
 export const settings = pgTable("settings", {
   key: text("key").primaryKey(),
   value: jsonb("value").notNull(),

@@ -4,14 +4,11 @@ import { createHmac } from "node:crypto";
 import { ForbiddenException, type INestApplication } from "@nestjs/common";
 import {
   CuentaActualizada,
-  EnlaceCaido,
-  EnlaceRecuperado,
   IncidenteSeguridadAviso,
   MensajeEnviado,
   SECURITY_CONTACT_ROLE,
   SlaEscalado,
   SlaIncumplido,
-  SondeoEstado,
   TicketActualizado,
   TicketCerrado,
   TicketCreado,
@@ -29,7 +26,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { EventMeta } from "../src/application/event-meta.js";
 import { HelpdeskNotifier } from "../src/application/helpdesk.notifier.js";
 import { type NotifTx, NotifyService } from "../src/application/notify.service.js";
-import { waId } from "../src/domain/templates.js";
+import { RETIRED_TEMPLATES, waId } from "../src/domain/templates.js";
 import { WebhooksController } from "../src/http/webhooks.controller.js";
 import { EmailAdapter, type NotificacionesEnv, WhatsappAdapter } from "../src/infrastructure/adapters.js";
 import * as schema from "../src/infrastructure/db/index.js";
@@ -75,9 +72,7 @@ const EXPECTED_SUBJECTS = [
   "mesa.sla.incumplido.v1",
   "mesa.visita.sin_checkin.v1",
   "clientes.cuenta.actualizada.v1",
-  "monitoreo.enlace.caido.v1",
-  "monitoreo.enlace.recuperado.v1",
-  "monitoreo.sondeo.estado.v1",
+  // (the three Phase-3 monitoreo subjects were retired in Phase 8, ADR-0016)
   // A1 (CONTRACT A1 §5.6)
   "ventas.contrato.firmado.v1",
   "clientes.contrato.por_vencer.v1",
@@ -212,7 +207,7 @@ afterAll(async () => {
   if (db) {
     const mine = ours();
     if (mine) await db.delete(schema.messages).where(mine);
-    // the carrier-claim fallback linked the internal mailbox thread to a TEST account: unlink it
+    // an internal message correlated with a TEST account may have linked a staff thread to it: unlink it
     if (accounts.length > 0) await db.update(schema.conversations).set({ accountId: null }).where(inArray(schema.conversations.accountId, accounts));
     const addrs = [...phones, ...emails];
     if (addrs.length > 0) await db.delete(schema.conversations).where(inArray(schema.conversations.waId, addrs));
@@ -467,105 +462,30 @@ describe("helpdesk notifications (CONTRACT §8, §12.3)", () => {
     expect(await db.select().from(schema.messages).where(byVisit(ghostVisit))).toHaveLength(0);
   });
 
-  it("H6 onLinkDown → enlace_caido + reclamo_operador (carrier e-mail, else the internal mailbox with the prefix); reopened or pre-cutover → nothing; onLinkRecovered → enlace_recuperado; probe control → internal", async () => {
-    const carrierEmail = `noc+${RUN}@operador.test`;
-    emails.push(carrierEmail);
-    const linkTicket = uuidv7();
-    const incidentId = uuidv7();
-    const monitorId = uuidv7();
-    const siteId = uuidv7();
-    tickets.push(linkTicket);
-    const downAt = "2026-11-12T15:30:00.000Z";
-    const down = (over: Record<string, unknown>) =>
-      EnlaceCaido.payload.parse({
-        ticketId: linkTicket,
-        incidentId,
-        monitorId,
-        accountId: h.accountId,
-        siteId,
-        siteName: "Sede principal",
-        siteAddress: "Calle 50, San Francisco",
-        target: "http://127.0.0.1:9/",
-        method: "http",
-        downAt,
-        detectedAt: "2026-11-12T15:32:00.000Z",
-        consecutiveFailures: 3,
-        reopened: false,
-        carrier: { name: "Operador Demo", email: carrierEmail, circuitId: "CIR-1" },
-        ...over,
-      });
-
-    await inTx((t) => helpdesk.onLinkDown(t, down({}), meta()));
-    const notice = await rowsFor(linkTicket, "enlace_caido");
-    expect(notice).toHaveLength(1);
-    expect(notice[0]).toMatchObject({ toAddr: h.wa, dedupeKey: `enlace_caido:${incidentId}`, correlation: { ticketId: linkTicket, accountId: h.accountId } });
-    expect(notice[0]?.body).toBe(
-      "Hola, Ana Prueba: detectamos que el internet de Sede principal está caído desde el jueves, 12 de noviembre a las 10:30 a. m. Ya estamos trabajando en eso y reportamos la falla al operador. Te avisamos por aquí apenas vuelva.",
-    );
-    const [claim] = await rowsFor(linkTicket, "reclamo_operador");
-    expect(claim).toMatchObject({
-      channel: "email",
-      toAddr: carrierEmail,
-      dedupeKey: `reclamo_operador:${incidentId}`,
-      subject: `Reclamo por caída del servicio · circuito CIR-1 · ${h.company}`,
-      correlation: { ticketId: linkTicket, accountId: h.accountId },
-    });
-    expect(claim?.body).toContain("Buen día, equipo de soporte de Operador Demo:");
-    // the company ends with "S.A.": one period, never "S.A.."
-    expect(claim?.body).toContain(`Reportamos la caída del servicio de internet de nuestro cliente ${h.company}\n\n- Circuito: CIR-1\n`);
-    expect(claim?.body).toContain("- Sede: Sede principal, Calle 50, San Francisco\n- Sin servicio desde el jueves, 12 de noviembre a las 10:30 a. m. (hora de Panamá)");
-    expect(claim?.body).toContain("- Detectado por el monitoreo de Vijor Networks hacia http://127.0.0.1:9/");
-
-    // a redelivery and a flap (reopened incident) write nothing new
-    await inTx((t) => helpdesk.onLinkDown(t, down({}), meta()));
-    await inTx((t) => helpdesk.onLinkDown(t, down({ reopened: true, detectedAt: new Date().toISOString() }), meta()));
-    expect(await rowsFor(linkTicket)).toHaveLength(2);
-
-    // no carrier e-mail → the internal mailbox with the prefix (N22)
-    const fallbackTicket = uuidv7();
-    tickets.push(fallbackTicket);
-    await inTx((t) => helpdesk.onLinkDown(t, down({ ticketId: fallbackTicket, incidentId: uuidv7(), carrier: { name: "Operador Demo" }, siteAddress: undefined }), meta()));
-    const [fallback] = await rowsFor(fallbackTicket, "reclamo_operador");
-    expect(fallback).toMatchObject({ toAddr: INTERNAL_EMAIL, subject: `[Sin correo del operador] Reclamo por caída del servicio · circuito sin dato · ${h.company}` });
-    expect(fallback?.body).toContain("- Sede: Sede principal, sin dato");
-
-    // an event older than the cutover (N2) → nothing
-    const oldTicket = uuidv7();
-    tickets.push(oldTicket);
-    await inTx((t) => helpdesk.onLinkDown(t, down({ ticketId: oldTicket, incidentId: uuidv7() }), meta("2020-01-01T00:00:00.000Z")));
-    expect(await rowsFor(oldTicket)).toHaveLength(0);
-
-    const up = EnlaceRecuperado.payload.parse({ ticketId: linkTicket, incidentId, monitorId, accountId: h.accountId, siteId, siteName: "Sede principal", target: "http://127.0.0.1:9/", downAt, upAt: "2026-11-12T16:35:00.000Z", downtimeMin: 65 });
-    await inTx((t) => helpdesk.onLinkRecovered(t, up, meta()));
-    // the second recovery after a flap deduplicates on the incident
-    await inTx((t) => helpdesk.onLinkRecovered(t, { ...up, upAt: "2026-11-12T17:10:00.000Z", downtimeMin: 100 }, meta()));
-    const back = await rowsFor(linkTicket, "enlace_recuperado");
-    expect(back).toHaveLength(1);
-    expect(back[0]).toMatchObject({ toAddr: h.wa, dedupeKey: `enlace_recuperado:${incidentId}`, correlation: { ticketId: linkTicket, accountId: h.accountId } });
-    expect(back[0]?.body).toBe(
-      "Buenas noticias, Ana Prueba: el internet de Sede principal volvió a funcionar el jueves, 12 de noviembre a las 11:35 a. m. Estuvo caído 1 h 5 min. Si notas algo raro, escríbenos por aquí.",
-    );
-
-    // probe control target blind (N20): internal WhatsApp + email, correlation {}
-    const since = new Date(Date.now() - 12 * 60_000).toISOString();
-    for (const c of ["whatsapp", "email"]) dedupeKeys.push(`monitoreo_sin_control:${since}:${c}`, `monitoreo_control_restablecido:${since}:${c}`);
-    await inTx((t) => helpdesk.onControlState(t, SondeoEstado.payload.parse({ ok: false, since, controlTarget: "https://dns.google", failedRuns: 5 }), meta()));
-    await inTx((t) => helpdesk.onControlState(t, SondeoEstado.payload.parse({ ok: true, since, controlTarget: "https://dns.google", failedRuns: 0, blindMinutes: 12 }), meta()));
-    const control = await db.select().from(schema.messages).where(inArray(schema.messages.dedupeKey, dedupeKeys));
-    expect(control).toHaveLength(4);
-    for (const r of control) {
-      expect(r.correlation).toEqual({});
-      expect([INTERNAL_WA, INTERNAL_EMAIL]).toContain(r.toAddr);
+  it("H6 Phase 8 (CONTRACT §8): no link-monitor handler or subject is left; the retired rows are inactive at their bumped version and a retired code cannot be queued", async () => {
+    expect([...app.get(EventBus).subjects].filter((subject) => subject.startsWith("monitoreo"))).toEqual([]);
+    for (const name of ["onLinkDown", "onLinkRecovered", "onControlState"]) expect(name in helpdesk, name).toBe(false);
+    const codes = [...new Set(RETIRED_TEMPLATES.map((r) => r.code))];
+    const rows = await db.select().from(schema.templates).where(inArray(schema.templates.code, codes));
+    for (const r of RETIRED_TEMPLATES) {
+      const row = rows.find((x) => x.code === r.code && x.channel === r.channel);
+      // a database created after Phase 8 never had the row: nothing to retire, nothing seeded
+      if (row) expect(row, `${r.code}/${r.channel}`).toMatchObject({ active: false, version: r.version });
     }
-    expect(control.find((r) => r.templateCode === "monitoreo_sin_control" && r.channel === "whatsapp")?.body).toContain("no logra verificar su destino de control (https://dns.google) desde el");
-    expect(control.find((r) => r.templateCode === "monitoreo_control_restablecido" && r.channel === "whatsapp")?.body).toMatch(/\(estuvo sin control 12 min\)\.$/);
+    const ticketId = uuidv7();
+    tickets.push(ticketId);
+    await expect(
+      inTx((t) => notify.queue(t, { channel: "whatsapp", to: h.wa, templateCode: "enlace_caido", variables: { name: "Ana", site: "Sede", since: "hoy" }, correlation: { ticketId } })),
+    ).rejects.toThrow("template enlace_caido/whatsapp not found");
+    expect(await rowsFor(ticketId)).toHaveLength(0);
   });
 
   it("H7 tick() sends them through the simulated adapters and every mensaje.enviado row validates; a non-UUID correlation throws at queue()", async () => {
     const mine = ours();
     expect(mine).toBeDefined();
     const outbound = await db.select().from(schema.messages).where(and(eq(schema.messages.direction, "out"), mine));
-    expect(outbound.length).toBeGreaterThanOrEqual(23);
+    // 23 until Phase 7; the 8 link-monitor messages of the old H6 left with the monitoreo consumer (Phase 8)
+    expect(outbound.length).toBeGreaterThanOrEqual(12);
     const ids = outbound.map((m) => m.id);
     for (let pass = 0; pass < 10; pass++) {
       await notify.tick();
@@ -580,7 +500,7 @@ describe("helpdesk notifications (CONTRACT §8, §12.3)", () => {
       expect(m.providerId ?? "").toMatch(m.channel === "whatsapp" ? /^sim-wa-/ : /^sim-mail-/);
       const parsed = MensajeEnviado.safeParse(byMessage.get(m.id));
       expect(parsed.success, m.dedupeKey ?? m.id).toBe(true);
-      if (parsed.success && m.templateCode && !m.templateCode.startsWith("monitoreo_")) expect(parsed.data.payload.correlation.ticketId ?? "").toMatch(UUID_RE);
+      if (parsed.success && m.templateCode) expect(parsed.data.payload.correlation.ticketId ?? "").toMatch(UUID_RE);
     }
 
     await expect(
@@ -596,7 +516,8 @@ describe("helpdesk notifications (CONTRACT §8, §12.3)", () => {
     expect(res.body.map((m: { dedupeKey: string | null }) => m.dedupeKey)).toContain(`ticket_abierto:${h.ticketId}`);
     expect((await http.get(`/api/v1/messages?ticketId=${h.ticketId}&templateCode=ticket_resuelto&direction=out`).expect(200)).body).toHaveLength(1);
     expect((await http.get(`/api/v1/messages?ticketId=${h.ticketId}&direction=in`).expect(200)).body).toHaveLength(0);
-    expect((await http.get(`/api/v1/messages?accountId=${h.accountId}&limit=500`).expect(200)).body.length).toBeGreaterThanOrEqual(8);
+    // H1–H5 write 7 customer messages for the account (the 4 link notices of the old H6 left in Phase 8)
+    expect((await http.get(`/api/v1/messages?accountId=${h.accountId}&limit=500`).expect(200)).body.length).toBeGreaterThanOrEqual(7);
     expect((await http.get("/api/v1/messages?limit=8").expect(200)).body.length).toBeLessThanOrEqual(8);
     await http.get("/api/v1/messages?ticketId=TK-2026-9001").expect(400);
     await http.get("/api/v1/messages?foo=1").expect(400);
@@ -851,76 +772,6 @@ describe("A1 helpdesk notifications (CONTRACT A1 §5.6)", () => {
     const followUp = await rowsFor(printer, "incidente_seguridad_posible");
     expect(followUp).toHaveLength(2);
     expect(followUp.find((r) => r.channel === "whatsapp")?.body).toContain("Posible incidente de seguridad en el ticket TK-2026-9104 de cliente sin cuenta: el mensaje menciona «me robaron la contraseña».");
-  });
-
-  it("A1-H11 onLinkDown → reclamo_operador v2 with the account bullet; onLinkRecovered with creditClaim → reclamo_operador_credito (carrier, else internal with the prefix) citing art. 244 with the claim and account lines + enlace_recuperado_credito; without → enlace_recuperado", async () => {
-    const local = testPhone();
-    const wa = waId(local);
-    const accountId = await seedAccount(`TEST Enlace Credito ${RUN}, S.A.`, local, [{ name: "Rosa Prueba", phone: local }]);
-    const carrierEmail = `noc-credito+${RUN}@operador.test`;
-    emails.push(carrierEmail);
-    const base = {
-      monitorId: uuidv7(),
-      accountId,
-      siteId: uuidv7(),
-      siteName: "Sede principal",
-      siteAddress: "Calle 50, San Francisco",
-      company: `TEST Enlace Credito ${RUN}, S.A.`,
-      target: "http://127.0.0.1:9/",
-    };
-    const carrier = { name: "Operador Demo", email: carrierEmail, circuitId: "CIR-9", accountRef: "CTA-TEST-1" };
-    const downAt = "2026-11-12T15:30:00.000Z";
-    const ticketId = uuidv7();
-    const incidentId = uuidv7();
-    tickets.push(ticketId);
-    await inTx((t) =>
-      helpdesk.onLinkDown(
-        t,
-        EnlaceCaido.payload.parse({ ...base, ticketId, incidentId, method: "http", downAt, detectedAt: "2026-11-12T15:32:00.000Z", consecutiveFailures: 3, reopened: false, carrier }),
-        meta(),
-      ),
-    );
-    const [claim] = await rowsFor(ticketId, "reclamo_operador");
-    expect(claim?.body).toContain("- Sede: Sede principal, Calle 50, San Francisco\n- Cuenta del cliente con el operador: CTA-TEST-1\n- Sin servicio desde el jueves, 12 de noviembre a las 10:30 a. m. (hora de Panamá)");
-
-    const up = (over: Record<string, unknown>) =>
-      EnlaceRecuperado.payload.parse({ ...base, ticketId, incidentId, downAt, upAt: "2026-11-12T22:30:00.000Z", downtimeMin: 420, carrier, carrierClaimNumber: "R-TEST-1", creditClaim: { thresholdMin: 360 }, ...over });
-    await inTx((t) => helpdesk.onLinkRecovered(t, up({}), meta()));
-    await inTx((t) => helpdesk.onLinkRecovered(t, up({}), meta()));
-    const credit = await rowsFor(ticketId, "reclamo_operador_credito");
-    expect(credit).toHaveLength(1);
-    expect(credit[0]).toMatchObject({ channel: "email", toAddr: carrierEmail, dedupeKey: `reclamo_operador_credito:${incidentId}`, correlation: { ticketId, accountId } });
-    expect(credit[0]?.subject).toBe(`Solicitud de crédito por interrupción de 7 h · circuito CIR-9 · TEST Enlace Credito ${RUN}, S.A.`);
-    const body = credit[0]?.body ?? "";
-    expect(body).toContain("artículo 244");
-    expect(body).not.toContain("10130");
-    expect(body).toContain("Número de reclamo: R-TEST-1.");
-    expect(body).toContain("; cuenta del cliente: CTA-TEST-1)");
-    expect(body).toContain("La interrupción superó las 6 horas.");
-    const customer = await rowsFor(ticketId, "enlace_recuperado_credito");
-    expect(customer).toHaveLength(1);
-    expect(customer[0]).toMatchObject({ toAddr: wa, dedupeKey: `enlace_recuperado:${incidentId}` });
-    expect(customer[0]?.body).toContain("Estuvo caído 7 h. Como el corte superó las 6 horas, pedimos a tu proveedor de internet, en tu nombre, el crédito proporcional");
-    expect(await rowsFor(ticketId, "enlace_recuperado")).toHaveLength(0);
-
-    // no carrier e-mail → the internal mailbox with the prefix
-    const noMail = uuidv7();
-    tickets.push(noMail);
-    await inTx((t) => helpdesk.onLinkRecovered(t, up({ ticketId: noMail, incidentId: uuidv7(), carrier: { name: "Operador Demo" }, carrierClaimNumber: undefined }), meta()));
-    const [fallback] = await rowsFor(noMail, "reclamo_operador_credito");
-    expect(fallback).toMatchObject({ toAddr: INTERNAL_EMAIL });
-    expect(fallback?.subject).toBe(`[Sin correo del operador] Solicitud de crédito por interrupción de 7 h · circuito sin dato · TEST Enlace Credito ${RUN}, S.A.`);
-    expect(fallback?.body).not.toContain("Número de reclamo");
-    expect(fallback?.body).toContain("Calle 50, San Francisco) estuvo interrumpido");
-
-    // without creditClaim → enlace_recuperado exactly as in Phase 3
-    const short = uuidv7();
-    tickets.push(short);
-    await inTx((t) => helpdesk.onLinkRecovered(t, up({ ticketId: short, incidentId: uuidv7(), downtimeMin: 30, creditClaim: undefined }), meta()));
-    expect(await rowsFor(short, "reclamo_operador_credito")).toHaveLength(0);
-    const plainBack = await rowsFor(short, "enlace_recuperado");
-    expect(plainBack).toHaveLength(1);
-    expect(plainBack[0]?.body).toBe("Buenas noticias, Rosa Prueba: el internet de Sede principal volvió a funcionar el jueves, 12 de noviembre a las 5:30 p. m. Estuvo caído 30 min. Si notas algo raro, escríbenos por aquí.");
   });
 
   it("A1-H12 a queued incidente_seguridad_aviso that fails MAX_ATTEMPTS times → one incidente_seguridad_aviso_fallido per internal channel, {ticketId} only", async () => {

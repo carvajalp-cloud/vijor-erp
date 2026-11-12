@@ -8,7 +8,7 @@ import { v7 as uuidv7 } from "uuid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { NotifyService } from "../src/application/notify.service.js";
-import { TEMPLATES } from "../src/domain/templates.js";
+import { RETIRED_TEMPLATES, TEMPLATES } from "../src/domain/templates.js";
 import { Consumers } from "../src/events/consumers.js";
 import * as schema from "../src/infrastructure/db/index.js";
 
@@ -233,7 +233,7 @@ describe("A1 consumers (CONTRACT A1 §5.6)", () => {
     expect(await byKey([`contrato_por_vencer:${other}:${endAt}:whatsapp`, `contrato_por_vencer:${other}:${endAt}:email`])).toHaveLength(0);
   });
 
-  it("N-A1-4 seed upgrade: a v1 row nobody edited gets the v2 body; a row edited by a person stays untouched; contrato_para_firma and reclamo_operador reach v2", async () => {
+  it("N-A1-4 seed upgrade: a v1 row nobody edited gets the v2 body; a row edited by a person stays untouched; contrato_para_firma reaches v2", async () => {
     const tpl = (code: string, channel: "whatsapp" | "email") => db.query.templates.findFirst({ where: and(eq(schema.templates.code, code), eq(schema.templates.channel, channel)) });
     const def = (code: string, channel: "whatsapp" | "email") => TEMPLATES.find((t) => t.code === code && t.channel === channel)!;
     const setRow = (code: string, channel: "whatsapp" | "email", values: Partial<typeof schema.templates.$inferInsert>) =>
@@ -243,24 +243,99 @@ describe("A1 consumers (CONTRACT A1 §5.6)", () => {
       await setRow("bienvenida_cliente", "email", { version: 1, updatedBy: "ana", body: "TEST editado por Ana" });
       await setRow("contrato_para_firma", "whatsapp", { version: 1, updatedBy: "system", body: "TEST v1" });
       await setRow("contrato_para_firma", "email", { version: 1, updatedBy: "system", body: "TEST v1" });
-      await setRow("reclamo_operador", "email", { version: 1, updatedBy: "system", body: "TEST v1" });
       await notify.ensureTemplates();
       // 2026-11-10: the WhatsApp rows are at version 3 (Meta template name seeded on an unedited row); the e-mail rows stay at 2
       expect(await tpl("bienvenida_cliente", "whatsapp")).toMatchObject({ version: 3, body: def("bienvenida_cliente", "whatsapp").body, waTemplateName: "vijor_bienvenida_cliente" });
       expect(await tpl("bienvenida_cliente", "email")).toMatchObject({ version: 1, updatedBy: "ana", body: "TEST editado por Ana" });
       expect(await tpl("contrato_para_firma", "whatsapp")).toMatchObject({ version: 3, body: def("contrato_para_firma", "whatsapp").body, waTemplateName: "vijor_contrato_para_firma" });
       expect(await tpl("contrato_para_firma", "email")).toMatchObject({ version: 2, body: def("contrato_para_firma", "email").body, waTemplateName: null });
-      expect(await tpl("reclamo_operador", "email")).toMatchObject({ version: 2, body: def("reclamo_operador", "email").body });
       expect(await tpl("firma_otp", "whatsapp")).toMatchObject({ version: 2, waTemplateName: "vijor_firma_otp" });
       // a second boot changes nothing
       await notify.ensureTemplates();
       expect(await tpl("bienvenida_cliente", "email")).toMatchObject({ version: 1, body: "TEST editado por Ana" });
-      // the A1 codes are seeded
+      // the A1 codes are seeded (the carrier credit request and its customer notice were retired in Phase 8)
       const codes = (await db.select({ code: schema.templates.code }).from(schema.templates)).map((r) => r.code);
-      expect(codes).toEqual(expect.arrayContaining(["cotizacion_visita_extra", "contrato_firmado", "contrato_por_vencer", "incidente_seguridad_aviso", "reclamo_operador_credito", "enlace_recuperado_credito"]));
+      expect(codes).toEqual(expect.arrayContaining(["cotizacion_visita_extra", "contrato_firmado", "contrato_por_vencer", "incidente_seguridad_aviso"]));
     } finally {
       const w = def("bienvenida_cliente", "email");
       await setRow("bienvenida_cliente", "email", { version: w.version ?? 1, updatedBy: "system", body: w.body, subject: w.subject ?? null });
+    }
+  });
+
+  it("N-P8-1 seed retirement (CONTRACT §8): the 9 link-monitor rows become inactive at the bumped version, an edited row too; body, subject, wa_template_name and sent messages stay; a second boot changes nothing; the reporte_mensual e-mail reaches v2 and the WhatsApp row stays v1", async () => {
+    const tpl = (code: string, channel: "whatsapp" | "email") => db.query.templates.findFirst({ where: and(eq(schema.templates.code, code), eq(schema.templates.channel, channel)) });
+    const def = (code: string, channel: "whatsapp" | "email") => TEMPLATES.find((t) => t.code === code && t.channel === channel)!;
+    const codes = [...new Set([...RETIRED_TEMPLATES.map((r) => r.code), "reporte_mensual"])];
+    const snapshot = await db.select().from(schema.templates).where(inArray(schema.templates.code, codes));
+    const sentId = uuidv7();
+    try {
+      // the pre-Phase-8 state: every retired row active at its last shipped version, Meta name on the WhatsApp ones
+      for (const r of RETIRED_TEMPLATES) {
+        const values = {
+          active: true,
+          version: r.version - 1,
+          subject: r.channel === "email" ? `TEST asunto ${r.code}` : null,
+          body: `TEST ${r.code} v${r.version - 1}`,
+          waTemplateName: r.channel === "whatsapp" && r.code.startsWith("enlace_") ? `vijor_${r.code}` : null,
+          updatedBy: "system",
+        };
+        await db
+          .insert(schema.templates)
+          .values({ code: r.code, channel: r.channel, createdBy: "system", ...values })
+          .onConflictDoUpdate({ target: [schema.templates.tenantId, schema.templates.code, schema.templates.channel], set: values });
+      }
+      // a person edited one of them in the ERP: it is retired anyway (a link notice must stop)
+      await db.update(schema.templates).set({ body: "TEST editado por Ana", updatedBy: "ana" }).where(and(eq(schema.templates.code, "enlace_caido"), eq(schema.templates.channel, "whatsapp")));
+      const old = def("reporte_mensual", "email");
+      await db
+        .update(schema.templates)
+        .set({ version: 1, updatedBy: "system", body: "TEST reporte v1 con respaldos {{backupText}}" })
+        .where(and(eq(schema.templates.code, "reporte_mensual"), eq(schema.templates.channel, "email")));
+      // a message sent with a retired code before Phase 8
+      await db.insert(schema.messages).values({ id: sentId, direction: "out", channel: "whatsapp", toAddr: PHONE, templateCode: "enlace_caido", body: "TEST enlace caído enviado", status: "sent", dedupeKey: `TEST-p8-sent:${sentId}` });
+
+      await notify.ensureTemplates();
+      for (const r of RETIRED_TEMPLATES) {
+        const row = await tpl(r.code, r.channel);
+        expect(row, `${r.code}/${r.channel}`).toMatchObject({
+          active: false,
+          version: r.version,
+          updatedBy: "system",
+          subject: r.channel === "email" ? `TEST asunto ${r.code}` : null,
+          waTemplateName: r.channel === "whatsapp" && r.code.startsWith("enlace_") ? `vijor_${r.code}` : null,
+        });
+        if (!(r.code === "enlace_caido" && r.channel === "whatsapp")) expect(row?.body, `${r.code}/${r.channel}`).toBe(`TEST ${r.code} v${r.version - 1}`);
+      }
+      expect(await tpl("enlace_caido", "whatsapp")).toMatchObject({ active: false, version: 2, body: "TEST editado por Ana", waTemplateName: "vijor_enlace_caido" });
+      const [sent] = await db.select().from(schema.messages).where(eq(schema.messages.id, sentId));
+      expect(sent).toMatchObject({ status: "sent", templateCode: "enlace_caido", body: "TEST enlace caído enviado", toAddr: PHONE });
+      // the commercial report: e-mail v2, WhatsApp untouched at v1 with its Meta-approved name
+      expect(await tpl("reporte_mensual", "email")).toMatchObject({ version: 2, active: true, body: old.body, subject: old.subject });
+      const wa = def("reporte_mensual", "whatsapp");
+      expect(await tpl("reporte_mensual", "whatsapp")).toMatchObject({ version: 1, waTemplateName: "vijor_reporte_mensual", body: wa.body });
+
+      // a second boot changes nothing
+      const before = await tpl("monitoreo_sin_control", "email");
+      expect(await notify.retireTemplates()).toBe(0);
+      await notify.ensureTemplates();
+      expect(await tpl("monitoreo_sin_control", "email")).toMatchObject({ active: false, version: 2, updatedAt: before?.updatedAt });
+      // a retired code can no longer be queued (inactive row, no code fallback)
+      await expect(
+        notify.inTransaction((tx) => notify.queue(tx, { channel: "email", to: "noc@test.local", templateCode: "reclamo_operador", variables: {}, correlation: {} })),
+      ).rejects.toThrow("template reclamo_operador/email not found");
+    } finally {
+      await db.delete(schema.messages).where(eq(schema.messages.id, sentId));
+      // back to the rows as the boot left them (or none, on a database that never had them)
+      const kept = new Set(snapshot.map((r) => `${r.code}/${r.channel}`));
+      for (const r of RETIRED_TEMPLATES) {
+        if (!kept.has(`${r.code}/${r.channel}`)) await db.delete(schema.templates).where(and(eq(schema.templates.code, r.code), eq(schema.templates.channel, r.channel)));
+      }
+      for (const r of snapshot) {
+        await db
+          .update(schema.templates)
+          .set({ active: r.active, version: r.version, subject: r.subject, body: r.body, waTemplateName: r.waTemplateName, updatedBy: r.updatedBy, updatedAt: r.updatedAt })
+          .where(eq(schema.templates.id, r.id));
+      }
     }
   });
 

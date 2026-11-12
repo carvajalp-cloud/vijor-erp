@@ -1,13 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
-  type EnlaceCaido,
-  type EnlaceRecuperado,
   type IncidenteSeguridadAviso,
   type PayloadOf,
   SECURITY_CONTACT_ROLE,
   type SlaEscalado,
   type SlaIncumplido,
-  type SondeoEstado,
   type TicketActualizado,
   type TicketCerrado,
   type TicketCreado,
@@ -19,25 +16,19 @@ import { ENV, LOGGER, type Logger } from "@vijor/service-kit";
 
 import {
   MEASURES_FALLBACK,
-  NO_CARRIER_EMAIL_PREFIX,
   PERSONAL_DATA_LABEL,
   PRIORITY_LABEL,
   SECURITY_INTERNAL_STAGE_LABEL,
   SLA_KIND_LABEL,
   SUMMARY_FALLBACK,
-  accountItem,
-  accountLine,
   ackHoursNote,
-  claimLine,
   firstText,
   fmtDay,
-  fmtDuration,
   fmtRange,
   fmtWhen,
   openedHoursNote,
   securityPlazo,
   summaryLine,
-  thresholdText,
   ticketLink,
   waId,
 } from "../domain/templates.js";
@@ -45,7 +36,7 @@ import { replyExcerpt } from "../domain/whatsapp.js";
 import type { NotificacionesEnv } from "../infrastructure/adapters.js";
 
 import type { EventMeta } from "./event-meta.js";
-import { type AccountRmRow, type Correlation, MONITOREO_EVENTS_SINCE, type NotifTx, NotifyService, contactsOf } from "./notify.service.js";
+import { type AccountRmRow, type Correlation, type NotifTx, NotifyService, contactsOf } from "./notify.service.js";
 
 type Channel = "whatsapp" | "email";
 type Vars = Record<string, string | number>;
@@ -58,8 +49,9 @@ function customerCorrelation(ticketId: string, accountId: string | undefined): C
 }
 
 /**
- * Every Phase-3 message (CONTRACT §8): help-desk notices to the customer, link-monitor notices and the carrier claim,
- * and the internal alerts. Each message has a business dedupe key, so a redelivered or replayed event writes nothing new.
+ * Every Phase-3 message (CONTRACT §8): help-desk notices to the customer and the internal alerts. Each message has a
+ * business dedupe key, so a redelivered or replayed event writes nothing new. Phase 8 (ADR-0016): link notices, carrier
+ * claims and probe-control alerts left with the monitoreo service; Vijor NetOps sends them from its own WhatsApp.
  * A missing account_rm row or recipient → `warn` and return, never throw (the event would loop to the DLQ).
  * Internal messages never carry an accountId, so the staff number is never linked to a customer conversation.
  */
@@ -234,110 +226,6 @@ export class HelpdeskNotifier {
     });
   }
 
-  // ── link monitor ────────────────────────────────────────────────────────────
-
-  /** F11.5: customer notice + carrier claim for a new incident; a reopened incident (flap) sends nothing (N19). */
-  async onLinkDown(tx: NotifTx, p: PayloadOf<typeof EnlaceCaido>, meta: EventMeta): Promise<void> {
-    if (await this.beforeCutover(tx, meta, p.incidentId)) return;
-    if (p.reopened) return;
-    const correlation = customerCorrelation(p.ticketId, p.accountId);
-    const since = fmtWhen(p.downAt);
-    const account = await this.notify.account(tx, p.accountId);
-    if (!account?.whatsapp) {
-      this.log.warn({ incidentId: p.incidentId, accountId: p.accountId, template: "enlace_caido" }, "no account_rm row or WhatsApp for the account; customer notice skipped");
-    } else {
-      await this.notify.queue(tx, {
-        channel: "whatsapp",
-        to: account.whatsapp,
-        templateCode: "enlace_caido",
-        variables: { name: this.customerName(undefined, account, p.company), site: p.siteName, since },
-        correlation,
-        dedupeKey: `enlace_caido:${p.incidentId}`,
-      });
-    }
-    const carrierEmail = firstText(p.carrier?.email);
-    const to = carrierEmail ?? this.env.NOTIF_INTERNAL_EMAIL;
-    if (!to) {
-      this.log.warn({ template: "reclamo_operador", incidentId: p.incidentId }, "internal recipient not configured");
-      return;
-    }
-    await this.notify.queue(tx, {
-      channel: "email",
-      to,
-      templateCode: "reclamo_operador",
-      variables: {
-        prefix: carrierEmail ? "" : NO_CARRIER_EMAIL_PREFIX,
-        carrier: firstText(p.carrier?.name) ?? "el operador",
-        company: firstText(p.company, account?.company) ?? "nuestro cliente",
-        circuit: firstText(p.carrier?.circuitId) ?? "sin dato",
-        site: p.siteName,
-        address: firstText(p.siteAddress) ?? "sin dato",
-        accountItem: accountItem(p.carrier?.accountRef),
-        since,
-        target: p.target,
-      },
-      correlation,
-      dedupeKey: `reclamo_operador:${p.incidentId}`,
-    });
-  }
-
-  /**
-   * F11.8: after a flap the second recovery deduplicates on the same incident. A1 (D30): with `creditClaim` the carrier
-   * gets the prorated-credit request on the customer's behalf (internal mailbox with the prefix when it has no e-mail)
-   * and the customer gets `enlace_recuperado_credito` instead of `enlace_recuperado` (same dedupe key).
-   */
-  async onLinkRecovered(tx: NotifTx, p: PayloadOf<typeof EnlaceRecuperado>, meta: EventMeta): Promise<void> {
-    if (await this.beforeCutover(tx, meta, p.incidentId)) return;
-    const correlation = customerCorrelation(p.ticketId, p.accountId);
-    const account = await this.notify.account(tx, p.accountId);
-    const credit = p.creditClaim;
-    if (credit) await this.creditRequest(tx, p, account, credit.thresholdMin, correlation);
-    if (!account?.whatsapp) {
-      this.log.warn({ incidentId: p.incidentId, accountId: p.accountId, template: "enlace_recuperado" }, "no account_rm row or WhatsApp for the account; nothing sent");
-      return;
-    }
-    const vars: Vars = { name: this.customerName(undefined, account, undefined), site: p.siteName, at: fmtWhen(p.upAt), downtime: fmtDuration(p.downtimeMin) };
-    await this.notify.queue(tx, {
-      channel: "whatsapp",
-      to: account.whatsapp,
-      templateCode: credit ? "enlace_recuperado_credito" : "enlace_recuperado",
-      variables: credit ? { ...vars, threshold: thresholdText(credit.thresholdMin) } : vars,
-      correlation,
-      dedupeKey: `enlace_recuperado:${p.incidentId}`,
-    });
-  }
-
-  /** D30: `reclamo_operador_credito`, once per incident, citing DE 73 art. 244. */
-  private async creditRequest(tx: NotifTx, p: PayloadOf<typeof EnlaceRecuperado>, account: AccountRmRow | undefined, thresholdMin: number, correlation: Correlation): Promise<void> {
-    const carrierEmail = firstText(p.carrier?.email);
-    const to = carrierEmail ?? this.env.NOTIF_INTERNAL_EMAIL;
-    if (!to) {
-      this.log.warn({ template: "reclamo_operador_credito", incidentId: p.incidentId }, "internal recipient not configured");
-      return;
-    }
-    await this.notify.queue(tx, {
-      channel: "email",
-      to,
-      templateCode: "reclamo_operador_credito",
-      variables: {
-        prefix: carrierEmail ? "" : NO_CARRIER_EMAIL_PREFIX,
-        carrier: firstText(p.carrier?.name) ?? "el operador",
-        company: firstText(p.company, account?.company) ?? "nuestro cliente",
-        circuit: firstText(p.carrier?.circuitId) ?? "sin dato",
-        site: p.siteName,
-        address: firstText(p.siteAddress) ?? "sin dato",
-        accountLine: accountLine(p.carrier?.accountRef),
-        since: fmtWhen(p.downAt),
-        until: fmtWhen(p.upAt),
-        duration: fmtDuration(p.downtimeMin),
-        claimLine: claimLine(p.carrierClaimNumber),
-        threshold: thresholdText(thresholdMin),
-      },
-      correlation,
-      dedupeKey: `reclamo_operador_credito:${p.incidentId}`,
-    });
-  }
-
   // ── security incidents (A1, D27–D29) ───────────────────────────────────────
 
   /**
@@ -409,20 +297,6 @@ export class HelpdeskNotifier {
     );
   }
 
-  /** F11.9 (N20): the probe control target is blind (ok=false) or answers again (ok=true); internal only. */
-  async onControlState(tx: NotifTx, p: PayloadOf<typeof SondeoEstado>, meta: EventMeta): Promise<void> {
-    if (await this.beforeCutover(tx, meta, undefined)) return;
-    if (!p.ok) {
-      await this.internal(tx, "monitoreo_sin_control", ["whatsapp", "email"], `monitoreo_sin_control:${p.since}`, {}, { target: p.controlTarget, since: fmtWhen(p.since) });
-      return;
-    }
-    const blindMinutes = p.blindMinutes ?? Math.max(0, Math.round((Date.parse(meta.occurredAt) - Date.parse(p.since)) / 60_000));
-    await this.internal(tx, "monitoreo_control_restablecido", ["whatsapp", "email"], `monitoreo_control_restablecido:${p.since}`, {}, {
-      at: fmtWhen(meta.occurredAt),
-      downtime: fmtDuration(blindMinutes),
-    });
-  }
-
   // ── helpers ─────────────────────────────────────────────────────────────────
 
   /** Internal recipients (decision 10): an unset one skips that channel with a warn and writes no row. */
@@ -435,14 +309,6 @@ export class HelpdeskNotifier {
       }
       await this.notify.queue(tx, { channel, to, templateCode, variables, correlation, dedupeKey: `${dedupeBase}:${channel}` });
     }
-  }
-
-  /** N2: monitoreo events older than this service's cutover are skipped (the new durable replays the stream once). */
-  private async beforeCutover(tx: NotifTx, meta: EventMeta, incidentId: string | undefined): Promise<boolean> {
-    const since = await this.notify.cutover(tx, MONITOREO_EVENTS_SINCE);
-    if (!since || Date.parse(meta.occurredAt) >= since.getTime()) return false;
-    this.log.info({ occurredAt: meta.occurredAt, incidentId }, "pre-cutover monitoreo event skipped");
-    return true;
   }
 
   private async companyOf(tx: NotifTx, company: string | undefined, accountId: string | undefined, fallback: string): Promise<string> {

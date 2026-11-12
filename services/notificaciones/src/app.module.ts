@@ -14,7 +14,6 @@ import { Consumers } from "./events/consumers.js";
 import { ContabilidadConsumer } from "./events/contabilidad.consumer.js";
 import { FacturacionConsumer } from "./events/facturacion.consumer.js";
 import { MercadeoConsumer } from "./events/mercadeo.consumer.js";
-import { MonitoreoConsumer } from "./events/monitoreo.consumer.js";
 import { ReportesConsumer } from "./events/reportes.consumer.js";
 import { MessagesController } from "./http/messages.controller.js";
 import { OpsAlertsController } from "./http/ops-alerts.controller.js";
@@ -41,7 +40,6 @@ if ((env.WHATSAPP_MODE === "simulated" || env.EMAIL_MODE === "simulated") && env
     MarketingNotifier,
     AccountingNotifier,
     Consumers,
-    MonitoreoConsumer,
     FacturacionConsumer,
     ReportesConsumer,
     MercadeoConsumer,
