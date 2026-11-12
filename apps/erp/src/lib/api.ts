@@ -1,14 +1,15 @@
 import { auth } from "@/auth";
 
 /** Server-side calls to the modules with the user's Keycloak token (ADR-0006). Never used from the browser. */
-export type Service = "catalogo" | "ventas" | "clientes" | "mesa" | "monitoreo" | "notificaciones" | "facturacion" | "reportes" | "contabilidad" | "mercadeo";
+export type Service = "catalogo" | "ventas" | "clientes" | "mesa" | "integraciones" | "notificaciones" | "facturacion" | "reportes" | "contabilidad" | "mercadeo";
 
 const urls: Record<Service, string> = {
   catalogo: process.env["CATALOGO_URL"] ?? "http://localhost:3010",
   ventas: process.env["VENTAS_URL"] ?? "http://localhost:3011",
   clientes: process.env["CLIENTES_URL"] ?? "http://localhost:3012",
   mesa: process.env["MESA_URL"] ?? "http://localhost:3013",
-  monitoreo: process.env["MONITOREO_URL"] ?? "http://localhost:3014",
+  // Phase 8 (ADR-0016): the integration with Vijor NetOps (controls of the promises, technical notices, monthly usage)
+  integraciones: process.env["INTEGRACIONES_URL"] ?? "http://localhost:3014",
   notificaciones: process.env["NOTIFICACIONES_URL"] ?? "http://localhost:3015",
   facturacion: process.env["FACTURACION_URL"] ?? "http://localhost:3016",
   // Phase 5 (§12.2): monthly reports and the access log
@@ -73,7 +74,7 @@ export function isNextControlFlow(err: unknown): boolean {
 
 /**
  * Never throws for a service failure, but keeps it visible: for panels where an empty fallback would mislead
- * (help desk, SLA, monitoring — trap #54). `status` is null when the service could not be reached.
+ * (help desk, SLA, integrations — trap #54). `status` is null when the service could not be reached.
  */
 export async function apiResult<T>(service: Service, path: string): Promise<ApiResult<T>> {
   try {

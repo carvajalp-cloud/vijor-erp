@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import { BILLING_UNAVAILABLE, LOCK_COBRO, LOCK_GARANTIA, LOCK_PAC, NO_CONTROL_FLAGS, RMM_DEPENDENT_FLAGS, type BillingLockStatus, billingLock } from "../src/lib/flags";
+import { BILLING_UNAVAILABLE, LOCK_COBRO, LOCK_GARANTIA, LOCK_PAC, NETOPS_FLAG_CONTROLS, NO_CONTROL_FLAGS, type BillingLockStatus, billingLock } from "../src/lib/flags";
 
 /**
  * Phase 4 (CONTRACT §14.3, §10.1, §17 B5, M13): an admin logs in, finds the dev billing fixture's invoice with the
  * "Prueba" pill, records a manual payment until it is "Pagada", sees the frozen prices on the account's "Facturación"
- * tab and gets a termination preview from the cancellation form. The billingLock table is asserted here too (the ERP
- * has no unit-test runner). The fixture account is held (§17 H1b), so the real sweep never touches it.
+ * tab and gets a termination preview from the cancellation form. The billingLock table is asserted here too (Phase 8
+ * also runs the locks as vitest unit tests, `src/lib/flags.test.ts`). The fixture account is held (§17 H1b), so the real sweep never touches it.
  */
 const USER = process.env["E2E_ADMIN_USER"] ?? "admin@vijor.test";
 const PASS = process.env["E2E_PASSWORD"] ?? "vijor-dev-2026";
@@ -61,9 +61,9 @@ test.describe("billingLock (§10.1 table)", () => {
     }
   });
 
-  test("lock lists: mfa_cuentas has no control; the A1 billing flags are unlocked; the RMM flag stays RMM-dependent", () => {
+  test("lock lists: mfa_cuentas has no control; usuario_adicional_automatico waits for the NetOps monthly count (Phase 8)", () => {
     expect(NO_CONTROL_FLAGS).toEqual(["mfa_cuentas"]);
-    expect(RMM_DEPENDENT_FLAGS).toContain("usuario_adicional_automatico");
+    expect(NETOPS_FLAG_CONTROLS["usuario_adicional_automatico"]).toEqual(["usage.monthly_count"]);
   });
 });
 

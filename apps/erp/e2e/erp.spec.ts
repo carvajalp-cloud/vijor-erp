@@ -20,7 +20,8 @@ test("login → new lead → quote sent", async ({ page }) => {
   await page.getByLabel("Nombre").fill(name);
   await page.getByLabel("Empresa").fill("E2E Empresa, S.A.");
   await page.getByLabel("WhatsApp / teléfono").fill("6112-4242");
-  await page.getByLabel("Correo").fill("e2e@empresa.test");
+  // "Correo" is also one of the lead-source buttons (radios): the e-mail field is the textbox
+  await page.getByRole("textbox", { name: "Correo", exact: true }).fill("e2e@empresa.test");
   await page.getByLabel("Usuarios (aprox.)").fill("12");
   await page.getByRole("button", { name: "Crear lead" }).click();
   await page.waitForURL(/\/leads\/[0-9a-f-]{36}$/);

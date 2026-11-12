@@ -3,38 +3,17 @@ import { Field, Input, Select } from "@vijor/ui";
 import { ActionForm } from "@/components/action-form";
 import { Pill } from "@/components/ui";
 import { createEquipmentAction, updateEquipmentAction } from "@/lib/actions";
-import type { ApiResult } from "@/lib/api";
-import { EQUIPMENT_SOURCE, EQUIPMENT_STATUS, EQUIPMENT_TYPE, dateTime, shortTime } from "@/lib/format";
-import type { AgentView, EquipmentView } from "@/lib/types";
+import { EQUIPMENT_SOURCE, EQUIPMENT_STATUS, EQUIPMENT_TYPE, dateTime } from "@/lib/format";
+import type { EquipmentView } from "@/lib/types";
 
+/**
+ * Phase 8 (D13): mesa's equipment register is the commercial asset record (comodato and customer devices registered by
+ * staff or the technicians' app). The live technical inventory (agents, check-ins) lives in Vijor NetOps.
+ */
 export interface AccountSite {
   id: string;
   name: string;
   address: string;
-}
-
-/** monitoreo's last RMM check-in per agent (`AgentView.rmmAgentId` → `lastSeenAt`); null when monitoreo could not answer. */
-export type Checkins = ReadonlyMap<string, string | null> | null;
-
-export function checkinsOf(agents: ApiResult<AgentView[]>): Checkins {
-  return agents.ok ? new Map(agents.data.map((a) => [a.rmmAgentId, a.lastSeenAt])) : null;
-}
-
-/**
- * "Última conexión": for an RMM row, the agent's current check-in as monitoreo sees it (the same value as /monitoreo).
- * mesa's own `lastSeenAt` only moves when monitoreo sends a new inventory, and monitoreo sends one only when the
- * agents' identity changes (hostname, OS, serial, type, retired), never for a check-in: on its own it would show the
- * time of the last inventory change. It is the fallback, labelled as such, when monitoreo does not know the agent.
- */
-export function LastSeen({ e, checkins }: { e: EquipmentView; checkins: Checkins }) {
-  if (e.source !== "rmm" || e.assetId === null) return <>{shortTime(e.lastSeenAt)}</>;
-  if (checkins?.has(e.assetId)) return <>{shortTime(checkins.get(e.assetId) ?? null)}</>;
-  return (
-    <>
-      {shortTime(e.lastSeenAt)}
-      {e.lastSeenAt ? <span className="block text-xs text-muted">según el último inventario</span> : null}
-    </>
-  );
 }
 
 function TypeSelect({ id, defaultValue }: { id: string; defaultValue: string }) {
@@ -128,26 +107,14 @@ function EditEquipment({ e, accountId, sites }: { e: EquipmentView; accountId: s
   );
 }
 
-/** The account's equipment as mesa keeps it (non-retired first, hostname asc), manual and RMM rows alike. */
-export function EquipmentTable({
-  accountId,
-  items,
-  sites,
-  canEdit,
-  checkins,
-}: {
-  accountId: string;
-  items: EquipmentView[];
-  sites: AccountSite[];
-  canEdit: boolean;
-  checkins: Checkins;
-}) {
+/** The account's equipment as mesa keeps it (non-retired first, hostname asc); old RMM rows are history (retired). */
+export function EquipmentTable({ accountId, items, sites, canEdit }: { accountId: string; items: EquipmentView[]; sites: AccountSite[]; canEdit: boolean }) {
   const siteName = new Map(sites.map((s) => [s.id, s.name]));
   return (
     <div className="mt-3 overflow-x-auto">
       <table className="data" data-testid="account-equipment">
         <thead>
-          <tr><th>Equipo</th><th>Tipo</th><th>Sede</th><th>Sistema</th><th>Estado</th><th>Origen</th><th>Última conexión</th></tr>
+          <tr><th>Equipo</th><th>Tipo</th><th>Sede</th><th>Sistema</th><th>Estado</th><th>Origen</th><th>Actualizado</th></tr>
         </thead>
         <tbody>
           {items.map((e) => (
@@ -163,10 +130,7 @@ export function EquipmentTable({
               <td>{e.os ?? "—"}</td>
               <td><Pill value={e.status} label={EQUIPMENT_STATUS[e.status] ?? e.status} /></td>
               <td>{EQUIPMENT_SOURCE[e.source] ?? e.source}</td>
-              <td>
-                <LastSeen e={e} checkins={checkins} />
-                <span className="block text-xs text-muted">actualizado {dateTime(e.updatedAt)}</span>
-              </td>
+              <td>{dateTime(e.updatedAt)}</td>
             </tr>
           ))}
         </tbody>

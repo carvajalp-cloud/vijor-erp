@@ -14,7 +14,7 @@ export interface NewTicketAccount {
   sites: { id: string; name: string; address: string; onsiteCoverage: boolean }[];
 }
 
-/** Kinds a person may open by hand (alerts and link outages come from monitoreo). */
+/** Kinds a person may open by hand (technical alerts and link outages come from Vijor NetOps, Phase 8). */
 const MANUAL_KINDS = ["incidente", "solicitud", "mantenimiento"] as const;
 
 /**

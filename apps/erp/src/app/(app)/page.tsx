@@ -6,7 +6,7 @@ import { Pill, ServiceProblem } from "@/components/ui";
 import { type ApiResult, apiResult, tryApi } from "@/lib/api";
 import { MSG_STATUS, STAGES, dateTime, money } from "@/lib/format";
 import { type ModuleDef, visibleModules } from "@/lib/modules";
-import type { ContabilidadStatus, FacturacionStatus, HelpdeskStats, MercadeoStatus, MonitoreoStatus } from "@/lib/types";
+import type { ContabilidadStatus, FacturacionStatus, HelpdeskStats, IntegracionesStatus, MercadeoStatus } from "@/lib/types";
 
 interface Lead { id: string; stage: string; contactName: string; company: string | null; createdAt: string }
 interface Contract { id: string; number: string; status: string; monthlyTotal: string; account: { company: string } }
@@ -26,14 +26,14 @@ export default async function Dashboard() {
   const modules = visibleModules(session?.roles ?? []);
   const can = (key: string): boolean => modules.some((m) => m.key === key);
 
-  const [leads, quotes, contracts, accounts, messages, helpdesk, monitoreo, facturacion, overdue, contabilidad, mercadeo, flags, plans] = await Promise.all([
+  const [leads, quotes, contracts, accounts, messages, helpdesk, integraciones, facturacion, overdue, contabilidad, mercadeo, flags, plans] = await Promise.all([
     tryApi<Lead[]>("ventas", "/leads?limit=200", []),
     tryApi<{ id: string; status: string }[]>("ventas", "/quotes", []),
     tryApi<Contract[]>("clientes", "/contracts", []),
     tryApi<{ id: string }[]>("clientes", "/accounts?status=activo", []),
     tryApi<Message[]>("notificaciones", "/messages?limit=8", []),
     apiResult<HelpdeskStats>("mesa", "/stats/helpdesk"),
-    apiResult<MonitoreoStatus>("monitoreo", "/status"),
+    can("integraciones") ? apiResult<IntegracionesStatus>("integraciones", "/status") : Promise.resolve(NOT_ASKED),
     can("facturacion") ? apiResult<FacturacionStatus>("facturacion", "/status") : Promise.resolve(NOT_ASKED),
     can("facturacion") ? tryApi<{ id: string }[] | null>("facturacion", `/invoices?overdue=true&limit=${OVERDUE_LIMIT}`, null) : Promise.resolve(null),
     can("contabilidad") ? apiResult<ContabilidadStatus>("contabilidad", "/status") : Promise.resolve(NOT_ASKED),
@@ -104,16 +104,16 @@ export default async function Dashboard() {
           </ModuleCard>
         ) : null}
 
-        {byKey.has("monitoreo") ? (
-          <ModuleCard m={byKey.get("monitoreo")!}>
-            {monitoreo.ok ? (
+        {byKey.has("integraciones") ? (
+          <ModuleCard m={byKey.get("integraciones")!}>
+            {integraciones.ok ? (
               <Figures>
-                <Figure label="Modo" value={monitoreo.data.mode === "real" ? "Real" : "Simulado"} hint={monitoreo.data.mode === "real" ? "Tactical RMM conectado" : "sin Tactical RMM real"} />
-                <Figure label="Enlaces vigilados" value={monitoreo.data.activeMonitors} />
-                <Figure label="Sedes sin monitoreo" value={monitoreo.data.unmonitoredInternetSites.length} />
+                <Figure label="Modo" value={integraciones.data.mode === "real" ? "Real" : "Simulado"} hint={integraciones.data.mode === "real" ? "Vijor NetOps conectado" : "sin Vijor NetOps real"} />
+                <Figure label="Clientes sin sincronizar" value={integraciones.data.customers.pendiente + integraciones.data.customers.error} />
+                <Figure label="Entregas pendientes" value={integraciones.data.deliveries.pendiente} />
               </Figures>
             ) : (
-              <ServiceProblem what="Monitoreo" status={monitoreo.status} />
+              <ServiceProblem what="Integraciones" status={integraciones.status} />
             )}
           </ModuleCard>
         ) : null}

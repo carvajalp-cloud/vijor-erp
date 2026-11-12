@@ -30,7 +30,9 @@ const RESOURCE: Record<string, string> = {
   factura: "la factura {{label}}",
   nota_credito: "la nota de crédito {{label}}",
   medio_pago: "tu medio de pago",
+  // `monitoreo` stays: Phase ≤ 7 rows, and integraciones' staff reads of the NetOps data (@CustomerData("monitoreo"))
   monitoreo: "el monitoreo de tus equipos",
+  integraciones: "tus datos en Vijor NetOps",
   respaldos: "el estado de tus respaldos",
   microsoft_365: "tus usuarios de Microsoft 365",
   reportes: "tus reportes mensuales",

@@ -3,7 +3,7 @@
  * The sidebar (`components/module-nav.tsx`) and the home page (`app/(app)/page.tsx`) are both built from this list,
  * so a module is added or hidden in exactly one place. `roles`: shown only to those realm roles (undefined = everyone);
  * the same gates as before this file existed (Phase 4 §10.1: Facturación for admin, contador and coordinador; Phase 6
- * §13.3: Contabilidad, Mercadeo).
+ * §13.3: Contabilidad, Mercadeo; Phase 8 §9.1: Integraciones for admin and coordinador).
  */
 export interface ModulePage {
   href: string;
@@ -46,10 +46,12 @@ export const MODULES: readonly ModuleDef[] = [
     ],
   },
   {
-    key: "monitoreo",
-    label: "Monitoreo",
-    description: "Equipos, alertas, respaldos y enlaces de internet de cada cliente.",
-    pages: [{ href: "/monitoreo", label: "Monitoreo" }],
+    // Phase 8 (ADR-0016): technical monitoring lives in Vijor NetOps; the ERP keeps only the integration with it
+    key: "integraciones",
+    label: "Integraciones",
+    description: "Conexión con Vijor NetOps: avisos técnicos, uso mensual y controles de las promesas.",
+    pages: [{ href: "/integraciones", label: "Integraciones" }],
+    roles: ["admin", "coordinador"],
   },
   {
     key: "facturacion",

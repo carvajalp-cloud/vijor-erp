@@ -1,10 +1,13 @@
 import { Field, Input, Select, buttonClasses } from "@vijor/ui";
 import Link from "next/link";
 
+import { auth } from "@/auth";
+import { MesaJobsPanel } from "@/components/mesa-jobs";
 import { SlaCell } from "@/components/sla";
 import { Empty, PageHeader, Pill, ServiceProblem } from "@/components/ui";
 import { apiResult, tryApi } from "@/lib/api";
 import { PRIORITY, TICKET_CHANNEL, TICKET_KIND, TICKET_STATUS, dateTime } from "@/lib/format";
+import { ADMIN, hasRole } from "@/lib/roles";
 import type { TechnicianView, TicketListItem } from "@/lib/types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -47,7 +50,8 @@ function mesaQuery(f: ReturnType<typeof readFilters>): string {
 
 export default async function TicketsPage({ searchParams }: { searchParams: Promise<Params> }) {
   const f = readFilters(await searchParams);
-  const [result, technicians] = await Promise.all([
+  const [session, result, technicians] = await Promise.all([
+    auth(),
     apiResult<TicketListItem[]>("mesa", `/tickets?${mesaQuery(f)}`),
     tryApi<TechnicianView[]>("mesa", "/technicians", []),
   ]);
@@ -57,9 +61,10 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
     <div>
       <PageHeader
         title="Mesa de ayuda"
-        subtitle="Una sola cola para WhatsApp, monitoreo, enlaces y solicitudes manuales"
+        subtitle="Una sola cola para WhatsApp, avisos de Vijor NetOps y solicitudes manuales"
         actions={<Link href="/tickets/new" className={buttonClasses("primary", "sm")}>Nuevo ticket</Link>}
       />
+      {hasRole(session?.roles, ADMIN) ? <MesaJobsPanel /> : null}
       <form method="get" action="/tickets" className="mb-4 grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-3 lg:grid-cols-7" data-testid="tickets-filters">
         <Field label="Estado" htmlFor="f-status">
           <Select id="f-status" name="status" defaultValue={f.status}>

@@ -1,34 +1,53 @@
 import { type Page, expect, test } from "@playwright/test";
 
 import {
+  type ControlsView,
   LOCK_GRAPH,
   LOCK_GRAPH_MFA,
   LOCK_REPORTE,
   LOCK_REPORTE_OFF,
   MFA_FLAGS,
+  NETOPS_CONTROL_LABEL,
+  NETOPS_FLAG_CONTROLS,
+  NETOPS_UNAVAILABLE,
   NO_CONTROL,
   NO_CONTROL_FLAGS,
   REPORTES_UNAVAILABLE,
-  RMM_DEPENDENT_FLAGS,
-  RMM_REQUIRED,
   type GraphLockStatus,
   type ReportLockStatuses,
   graphLock,
   mfaLock,
+  netopsLock,
   reportLock,
 } from "../src/lib/flags";
 
 /**
  * Phase 5 (CONTRACT §12.2, §0.4, §19 M2, M7): the graphLock (4 rows) and reportLock (5 rows) tables as pure assertions
- * (the ERP has no unit-test runner), then the account tabs "Microsoft 365", "Reportes" and "Bitácora" on the clientes
- * portal fixture account and the catalogue locks. The fixture company starts with the held prefix "TEST E2E" in
- * reportes and facturacion (§19 M2), so no real-time sweep touches it; it is idempotent by company.
+ * (Phase 8: reportLock reads Vijor NetOps's technical report through integraciones `/controls`; the same tables also
+ * run as vitest unit tests in `src/lib/flags.test.ts`), then the account tabs "Microsoft 365", "Reportes" and "Bitácora"
+ * on the clientes portal fixture account and the catalogue locks. The fixture company starts with the held prefix
+ * "TEST E2E" in reportes and facturacion (§19 M2), so no real-time sweep touches it; it is idempotent by company.
  */
 const USER = process.env["E2E_ADMIN_USER"] ?? "admin@vijor.test";
 const PASS = process.env["E2E_PASSWORD"] ?? "vijor-dev-2026";
 const CLIENTES = process.env["CLIENTES_URL"] ?? "http://localhost:3012";
 const FACT = process.env["FACTURACION_URL"] ?? "http://localhost:3016";
 const REPORTES = process.env["REPORTES_URL"] ?? "http://localhost:3019";
+const INTEGRACIONES = process.env["INTEGRACIONES_URL"] ?? "http://localhost:3014";
+
+/** A NetOps controls report: real, fresh, every control of §3.5 active (override per row). */
+function netops(x: Partial<ControlsView> = {}, real = true): ControlsView {
+  return {
+    mode: "real",
+    envName: "prod",
+    source: "webhook",
+    reportedAt: new Date().toISOString(),
+    stale: false,
+    controls: Object.entries(NETOPS_CONTROL_LABEL).map(([key, label]) => ({ key, label, active: true, real })),
+    unmonitoredInternetSites: 0,
+    ...x,
+  };
+}
 
 test.describe("graphLock (§12.2 table, 4 rows)", () => {
   const st = (x: Partial<GraphLockStatus> = {}): GraphLockStatus => ({ envName: "prod", graphMode: "real", portalMfa: true, ...x });
@@ -70,20 +89,20 @@ test.describe("graphLock (§12.2 table, 4 rows)", () => {
   });
 });
 
-test.describe("reportLock (§12.2 table, 5 rows)", () => {
+test.describe("reportLock (§12.2 table, 5 rows; Phase 8: technical report from Vijor NetOps)", () => {
   const all = (x: Partial<{ envName: string; reportsEnabled: boolean; storageOk: boolean; gotenbergOk: boolean; whatsappMode: string; emailMode: string; mode: string }> = {}): ReportLockStatuses => ({
     reportes: { envName: x.envName ?? "prod", reportsEnabled: x.reportsEnabled ?? true, storageOk: x.storageOk ?? true, gotenbergOk: x.gotenbergOk ?? true },
     notificaciones: { whatsappMode: x.whatsappMode ?? "real", emailMode: x.emailMode ?? "real" },
-    monitoreo: { mode: x.mode ?? "real" },
+    netops: netops({ mode: x.mode ?? "real" }),
   });
 
   test("1 · any status failing → Reportes no disponible", () => {
     expect(reportLock("reporte_mensual", { ...all(), reportes: null })).toBe(REPORTES_UNAVAILABLE);
     expect(reportLock("reporte_mensual", { ...all(), notificaciones: null })).toBe(REPORTES_UNAVAILABLE);
-    expect(reportLock("reporte_mensual", { ...all(), monitoreo: null })).toBe(REPORTES_UNAVAILABLE);
+    expect(reportLock("reporte_mensual", { ...all(), netops: null })).toBe(REPORTES_UNAVAILABLE);
   });
 
-  test("2 · dev/test (reportes envName) unlocks even with simulated channels and RMM", () => {
+  test("2 · dev/test (reportes envName) unlocks even with simulated channels and a simulated NetOps", () => {
     for (const envName of ["dev", "test"]) {
       expect(reportLock("reporte_mensual", all({ envName, whatsappMode: "simulated", emailMode: "simulated", mode: "simulated", reportsEnabled: false }))).toBeNull();
     }
@@ -95,18 +114,20 @@ test.describe("reportLock (§12.2 table, 5 rows)", () => {
     expect(reportLock("reporte_mensual", all({ gotenbergOk: false }))).toBe(LOCK_REPORTE_OFF);
   });
 
-  test("4 · WhatsApp, e-mail and RMM must all be real → LOCK_REPORTE", () => {
+  test("4 · WhatsApp, e-mail and Vijor NetOps's technical report must all be real → LOCK_REPORTE", () => {
     expect(reportLock("reporte_mensual", all({ whatsappMode: "simulated" }))).toBe(LOCK_REPORTE);
     expect(reportLock("reporte_mensual", all({ emailMode: "simulated" }))).toBe(LOCK_REPORTE);
     expect(reportLock("reporte_mensual", all({ mode: "simulated" }))).toBe(LOCK_REPORTE);
+    expect(reportLock("reporte_mensual", { ...all(), netops: netops({}, false) })).toBe(LOCK_REPORTE);
+    expect(reportLock("reporte_mensual", { ...all(), netops: netops({ stale: true }) })).toBe(LOCK_REPORTE);
   });
 
   test("5 · everything real and on → unlocked; other flags are never locked by reports", () => {
     expect(reportLock("reporte_mensual", all())).toBeNull();
-    expect(reportLock("m365_administrado", { reportes: null, notificaciones: null, monitoreo: null })).toBeNull();
-    // §0.4: mfa_cuentas still has no control; confidencialidad_bitacora stays RMM-dependent
+    expect(reportLock("m365_administrado", { reportes: null, notificaciones: null, netops: null })).toBeNull();
+    // §0.4: mfa_cuentas still has no control; Phase 8: confidencialidad_bitacora waits for NetOps's remote-access audit
     expect(NO_CONTROL_FLAGS).toEqual(["mfa_cuentas"]);
-    expect(RMM_DEPENDENT_FLAGS).toContain("confidencialidad_bitacora");
+    expect(NETOPS_FLAG_CONTROLS["confidencialidad_bitacora"]).toEqual(["audit.remote_access"]);
   });
 });
 
@@ -220,7 +241,18 @@ test.describe("pestañas Microsoft 365, Reportes y Bitácora", () => {
     await expect(m365).toContainText(LOCK_GRAPH);
     await expect(m365.getByRole("button", { name: "Encender" })).toBeDisabled();
     await expect(page.getByTestId("flag-mfa_cuentas")).toContainText(NO_CONTROL);
-    await expect(page.getByTestId("flag-confidencialidad_bitacora")).toContainText(RMM_REQUIRED);
+    // Phase 8: the bitácora promise follows netopsLock against integraciones /controls (dev: AUTH_DISABLED). Without a
+    // fresh simulator report it is locked; after demo:phase8 step 10 (all controls active) dev unlocks it (T-NL row 8)
+    const res = await fetch(`${INTEGRACIONES}/api/v1/controls`, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+    const view = res?.ok ? ((await res.json()) as ControlsView) : null;
+    const expected = netopsLock("confidencialidad_bitacora", view, null);
+    const bitacora = page.getByTestId("flag-confidencialidad_bitacora");
+    if (expected) {
+      await expect(bitacora).toContainText(expected);
+    } else {
+      await expect(bitacora).not.toContainText(NETOPS_UNAVAILABLE);
+      await expect(bitacora.getByRole("button", { name: /Encender|Apagar/ })).toBeEnabled();
+    }
     // reporte_mensual is unlocked in dev (demo:phase5 proves the day-1 send): its button is enabled either way
     const report = page.getByTestId("flag-reporte_mensual");
     await expect(report).not.toContainText("Requiere");

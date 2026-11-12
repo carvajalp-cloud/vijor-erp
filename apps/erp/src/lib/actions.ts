@@ -4,34 +4,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { ApiError, api, apiResult } from "@/lib/api";
-import {
-  BILLING_UNAVAILABLE,
-  NO_CONTROL,
-  REPORTES_UNAVAILABLE,
-  RMM_REQUIRED,
-  billingLock,
-  graphLock,
-  isBillingFlag,
-  isGraphDependentFlag,
-  isMfaFlag,
-  isNoControlFlag,
-  isReportFlag,
-  isRmmDependentFlag,
-  mfaLock,
-  reportLock,
-} from "@/lib/flags";
-import { CONTRACT_EXIT, LINK_STATE, dateTime, dayLabel, dueDateOf, extraQuoteLabel, periodLabel } from "@/lib/format";
+import { type ControlsView, NETOPS_CONTROL_LABEL, flagOnRefusal, lockSources } from "@/lib/flags";
+import { CONTRACT_EXIT, DELIVERY_STATUS, dateTime, dayLabel, dueDateOf, extraQuoteLabel, periodLabel } from "@/lib/format";
 import { isUuid, qs } from "@/lib/params";
 import type {
-  AgentView,
-  BackupCheckResult,
   ClientesStatus,
-  DevAlertResult,
-  DeviceCountRunResult,
   EquipmentView,
-  MonitoreoStatus,
+  NetopsDevResult,
   PreventiveRunResult,
-  ProbeRunResult,
   ScheduleVisitResult,
   SweepResult,
   FacturacionStatus,
@@ -49,7 +29,7 @@ export type ActionResult = { ok: true; message?: string } | { ok: false; message
 const DOMAIN_CODES: ReadonlySet<string> = new Set([
   "already_done", "checkin_required", "dependency_pending", "visit_closed", "ticket_closed", "invalid_transition", "idempotency_key_reused",
   "no_customer_channel", "sin_cupo", "slot_not_free", "fuera_de_cobertura", "sin_contrato_activo", "sin_cuenta", "account_not_synced",
-  "duplicate_serial", "monitor_exists", "rmm_client_taken", "email_taken", "holiday_exists", "site_not_in_account", "invalid_target",
+  "duplicate_serial", "email_taken", "holiday_exists", "site_not_in_account",
   "technician_unknown", "account_unknown", "not_your_visit", "not_technician", "forbidden_field", "dev_only", "payload_too_large",
   "unsupported_media_type", "storage_unavailable", "session_expired",
   // A1 (§5.9)
@@ -427,7 +407,7 @@ export async function reactivateAccountAction(_prev: ActionResult | null, fd: Fo
     await api("facturacion", `/accounts/${accountId}/reactivate`, { method: "POST", body: { reason } });
     revalidatePath(`/clientes/${accountId}`);
     revalidatePath("/facturacion");
-    return { ok: true, message: "Cuenta reactivada: la mesa de ayuda y el monitoreo vuelven a atenderla." };
+    return { ok: true, message: "Cuenta reactivada: la mesa de ayuda vuelve a atenderla y se avisa a Vijor NetOps." };
   } catch (err) {
     return fail(err);
   }
@@ -570,48 +550,28 @@ export async function blockAgendaAction(_prev: ActionResult | null, fd: FormData
 export async function setFlagAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
   const key = str(fd, "key");
   const implemented = str(fd, "implemented") === "true";
-  // A1 §0.4: a promise without its control is never published (switching it OFF always works)
-  if (implemented && isNoControlFlag(key)) return { ok: false, message: `${NO_CONTROL}.` };
   try {
-    // Phase 7 (§0.4, §13.4): mfa_cuentas also needs its prerequisites (portal MFA + real Graph), after the no-control check
-    if (implemented && isMfaFlag(key)) {
-      const status = await apiResult<ClientesStatus>("clientes", "/status");
-      const locked = mfaLock(key, status.ok ? status.data : null);
-      if (locked) return { ok: false, message: `${locked}.` };
-    }
-    // N35: an RMM-dependent promise is never switched ON while monitoreo is not connected to a real Tactical RMM
-    if (implemented && isRmmDependentFlag(key)) {
-      const status = await apiResult<MonitoreoStatus>("monitoreo", "/status");
-      if (!status.ok) return { ok: false, message: `${RMM_REQUIRED}: no pudimos confirmar el modo del monitoreo.` };
-      if (status.data.mode !== "real") return { ok: false, message: `${RMM_REQUIRED}: el monitoreo sigue en modo simulado.` };
-    }
-    // Phase 4 (§10.1, §17 B5): a billing promise is switched ON outside dev/test only with the real modes behind it
-    if (implemented && isBillingFlag(key)) {
-      const status = await apiResult<FacturacionStatus>("facturacion", "/status");
-      const locked = billingLock(key, status.ok ? status.data : null);
-      if (locked) return { ok: false, message: locked === BILLING_UNAVAILABLE ? `${BILLING_UNAVAILABLE}: no pudimos confirmar el modo de la facturación.` : `${locked}.` };
-    }
-    // Phase 5 (§0.4, §12.2): Microsoft 365 administrado needs the real Graph (and, outside dev/test, portal MFA)
-    if (implemented && isGraphDependentFlag(key)) {
-      const status = await apiResult<ClientesStatus>("clientes", "/status");
-      const locked = graphLock(key, status.ok ? status.data : null);
-      if (locked) return { ok: false, message: `${locked}.` };
-    }
-    // Phase 5 (§0.4, §19 M2): the monthly report needs reportes on with storage, and real WhatsApp, e-mail and RMM
-    if (implemented && isReportFlag(key)) {
-      const [reportes, notificaciones, monitoreo] = await Promise.all([
-        apiResult<ReportesStatus>("reportes", "/status"),
-        apiResult<NotificacionesStatus>("notificaciones", "/status"),
-        apiResult<MonitoreoStatus>("monitoreo", "/status"),
+    // A1 §0.4 + Phase 4/5/7/8 (§6.12): before a switch to ON the action re-reads the statuses the flag's locks need and
+    // refuses with the same text the catalogue shows (no-control → mfa → NetOps → billing → graph → report). Switching
+    // OFF always works.
+    if (implemented) {
+      const src = lockSources(key);
+      const none = Promise.resolve(null);
+      const [clientes, facturacion, controls, reportes, notificaciones] = await Promise.all([
+        src.clientes ? apiResult<ClientesStatus>("clientes", "/status") : none,
+        src.facturacion ? apiResult<FacturacionStatus>("facturacion", "/status") : none,
+        src.controls ? apiResult<ControlsView>("integraciones", "/controls") : none,
+        src.reports ? apiResult<ReportesStatus>("reportes", "/status") : none,
+        src.reports ? apiResult<NotificacionesStatus>("notificaciones", "/status") : none,
       ]);
-      const locked = reportLock(key, {
-        reportes: reportes.ok ? reportes.data : null,
-        notificaciones: notificaciones.ok ? notificaciones.data : null,
-        monitoreo: monitoreo.ok ? monitoreo.data : null,
+      const refusal = flagOnRefusal(key, {
+        clientes: clientes?.ok ? clientes.data : null,
+        facturacion: facturacion?.ok ? facturacion.data : null,
+        controls: controls?.ok ? controls.data : null,
+        reportes: reportes?.ok ? reportes.data : null,
+        notificaciones: notificaciones?.ok ? notificaciones.data : null,
       });
-      if (locked) {
-        return { ok: false, message: locked === REPORTES_UNAVAILABLE ? `${REPORTES_UNAVAILABLE}: no pudimos confirmar el estado de los reportes.` : `${locked}.` };
-      }
+      if (refusal) return { ok: false, message: refusal };
     }
     await api("catalogo", `/flags/${encodeURIComponent(key)}`, { method: "PUT", body: { implemented } });
     revalidatePath("/catalogo");
@@ -947,241 +907,14 @@ export async function updateEquipmentAction(_prev: ActionResult | null, fd: Form
   }
 }
 
-// ── monitoreo (CONTRACT §9.3 /monitoreo, F8–F12) ────────────────────────────
-function revalidateMonitoreo(): void {
-  revalidatePath("/monitoreo");
-}
-
-export async function createLinkMonitorAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const accountId = str(fd, "accountId");
-  const siteId = str(fd, "siteId");
-  if (!isUuid(accountId)) return BAD_ID;
-  if (!isUuid(siteId)) return { ok: false, message: "Elige la sede del enlace." };
-  try {
-    await api("monitoreo", "/link-monitors", {
-      method: "POST",
-      body: {
-        accountId,
-        siteId,
-        target: str(fd, "target"),
-        method: str(fd, "method") === "tcp" ? "tcp" : "http",
-        carrierName: opt(str(fd, "carrierName")),
-        carrierEmail: opt(str(fd, "carrierEmail")),
-        carrierPhone: opt(str(fd, "carrierPhone")),
-        circuitId: opt(str(fd, "circuitId")),
-        carrierAccountRef: opt(str(fd, "carrierAccountRef")),
-      },
-    });
-    revalidateMonitoreo();
-    return { ok: true, message: "Monitor guardado" };
-  } catch (err) {
-    return fail(err);
-  }
-}
-
-/** Per-row edit of a link monitor: target and active (a target change keeps the counters and the open incident). */
-export async function updateLinkMonitorAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const id = str(fd, "id");
-  if (!isUuid(id)) return BAD_ID;
-  try {
-    const target = str(fd, "target");
-    // the account reference is in the edit form only: clearing it sends null (A1, linkMonitorPatch)
-    const accountRef = fd.has("carrierAccountRef") ? { carrierAccountRef: str(fd, "carrierAccountRef") || null } : {};
-    await api("monitoreo", `/link-monitors/${id}`, { method: "PATCH", body: { ...(target ? { target } : {}), ...accountRef, active: checked(fd, "active") } });
-    revalidateMonitoreo();
-    return { ok: true, message: "Monitor guardado" };
-  } catch (err) {
-    return fail(err);
-  }
-}
-
-/** A1 (D30): the carrier's claim number on a link incident ("Reclamo del operador"); empty clears it. */
-export async function saveCarrierClaimAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const id = str(fd, "id");
-  if (!isUuid(id)) return BAD_ID;
-  const n = str(fd, "carrierClaimNumber");
-  if (n.length > 80) return { ok: false, message: "El número de reclamo admite hasta 80 caracteres." };
-  try {
-    await api("monitoreo", `/link-incidents/${id}`, { method: "PATCH", body: { carrierClaimNumber: n || null } });
-    revalidateMonitoreo();
-    const ticketId = str(fd, "ticketId");
-    if (isUuid(ticketId)) revalidatePath(`/tickets/${ticketId}`);
-    return { ok: true, message: "Número de reclamo guardado" };
-  } catch (err) {
-    return fail(err);
-  }
-}
-
-export async function deactivateLinkMonitorAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const id = str(fd, "id");
-  if (!isUuid(id)) return BAD_ID;
-  try {
-    await api("monitoreo", `/link-monitors/${id}`, { method: "DELETE" });
-    revalidateMonitoreo();
-    return { ok: true, message: "Monitor desactivado" };
-  } catch (err) {
-    return fail(err);
-  }
-}
-
-/** The "Se factura" toggle of an agent (N15: workstations count by default, servers only when switched on here). */
-export async function setAgentBillingAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const id = str(fd, "id");
-  if (!isUuid(id)) return BAD_ID;
-  try {
-    await api("monitoreo", `/agents/${id}`, { method: "PATCH", body: { countedForBilling: str(fd, "countedForBilling") === "true" } });
-    revalidateMonitoreo();
-    return { ok: true, message: "Equipo guardado" };
-  } catch (err) {
-    return fail(err);
-  }
-}
-
-const DAY_MS = 86_400_000;
 const pick = <T extends string>(v: string, allowed: readonly T[], fallback: T): T => allowed.find((a) => a === v) ?? fallback;
 
-/** Dev panel of /monitoreo (only shown when monitoreo `/status.devTools`; the endpoints refuse outside dev/test, C8). */
-export async function simulateAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const kind = str(fd, "kind");
-  try {
-    let message = "Simulación enviada";
-    switch (kind) {
-      case "agents": {
-        const accountId = str(fd, "accountId");
-        if (!isUuid(accountId)) return { ok: false, message: "Elige un cliente arriba." };
-        const hostnames = [...new Set(str(fd, "hostnames").split(/[\n,;]+/).map((h) => h.trim()).filter(Boolean))];
-        if (hostnames.length === 0) return { ok: false, message: "Escribe al menos un nombre de equipo." };
-        if (hostnames.length > 100) return { ok: false, message: "Máximo 100 equipos por simulación." };
-        const monitoringType = pick(str(fd, "monitoringType"), ["workstation", "server"], "workstation");
-        const agents = await api<AgentView[]>("monitoreo", "/dev/rmm/agents", {
-          method: "POST",
-          body: { accountId, agents: hostnames.map((hostname) => ({ hostname, monitoringType })) },
-        });
-        message = `Simulación enviada: ${agents.length} equipo(s)`;
-        break;
-      }
-      case "alert": {
-        const agentId = str(fd, "agentId");
-        if (!isUuid(agentId)) return { ok: false, message: "Elige un equipo." };
-        const r = await api<DevAlertResult>("monitoreo", "/dev/rmm/alerts", {
-          method: "POST",
-          body: {
-            agentId,
-            severity: pick(str(fd, "severity"), ["critical", "warning", "info"], "critical"),
-            kind: pick(str(fd, "alertKind"), ["availability", "check", "task", "custom"], "check"),
-            message: str(fd, "message"),
-          },
-        });
-        message = r.ticketId ? "Simulación enviada: la alerta abrió un ticket" : "Simulación enviada";
-        break;
-      }
-      case "resolve": {
-        const alertId = str(fd, "alertId");
-        if (!alertId) return { ok: false, message: "Elige una alerta abierta." };
-        const r = await api<DevAlertResult>("monitoreo", `/dev/rmm/alerts/${encodeURIComponent(alertId)}/resolve`, { method: "POST" });
-        message = r.duplicate ? "Simulación enviada: la alerta ya estaba resuelta" : "Simulación enviada: alerta resuelta";
-        break;
-      }
-      case "backup": {
-        const agentId = str(fd, "agentId");
-        if (!isUuid(agentId)) return { ok: false, message: "Elige un equipo." };
-        const ok = str(fd, "ok") === "true";
-        await api("monitoreo", "/dev/rmm/backups", {
-          method: "POST",
-          body: {
-            agentId,
-            ok,
-            // a failure pretends the last good backup is 3 days old (older than RMM_BACKUP_MAX_AGE_HOURS)
-            lastOkAt: new Date(ok ? Date.now() : Date.now() - 3 * DAY_MS).toISOString(),
-            detail: opt(str(fd, "detail")),
-          },
-        });
-        message = ok ? "Simulación enviada: respaldo correcto" : "Simulación enviada: respaldo fallido (corre «Revisar respaldos» para abrir el ticket)";
-        break;
-      }
-      case "link": {
-        const id = str(fd, "monitorId");
-        if (!isUuid(id)) return { ok: false, message: "Elige un monitor de enlace." };
-        const status = pick(str(fd, "status"), ["down", "up"], "down");
-        const r = await api<ProbeRunResult>("monitoreo", `/dev/links/${id}/force`, { method: "POST", body: { status } });
-        // one result per synthetic probe (as many as the thresholds need, none when the link already holds that
-        // state): only the step that crosses the threshold carries the transition, normally the last one
-        const steps = r.results.filter((x) => x.monitorId === id);
-        const transition = steps.filter((x) => x.transition !== null).at(-1)?.transition ?? null;
-        const final = steps.at(-1)?.status;
-        message =
-          transition === "down"
-            ? "Simulación enviada: enlace caído"
-            : transition === "up"
-              ? "Simulación enviada: enlace arriba"
-              : final === undefined
-                ? "Simulación enviada: el enlace ya estaba así"
-                : `Simulación enviada: el enlace quedó «${LINK_STATE[final] ?? final}»`;
-        break;
-      }
-      default:
-        return { ok: false, message: "Simulación desconocida" };
-    }
-    revalidateMonitoreo();
-    revalidatePath("/tickets");
-    return { ok: true, message };
-  } catch (err) {
-    return fail(err);
-  }
-}
-
-/**
- * monitoreo answers `skipped` instead of results when another run holds the job's lock (a manual backup check first
- * waits up to 5 s for it): nothing ran this time, so the result must not read as "0 revisados".
- */
-const BACKUPS_BUSY: ActionResult = { ok: false, message: "Ya había una revisión de respaldos en curso; inténtalo de nuevo en unos segundos." };
-const PROBE_BUSY: ActionResult = { ok: false, message: "Ya había un sondeo de enlaces en curso; inténtalo de nuevo en unos segundos." };
-
-/**
- * "Sondear enlaces" (F11.2): without a monitor monitoreo probes only the active monitors whose interval elapsed (the
- * automatic pass already keeps them current, so 0 is the usual answer); with `monitorId` that one is always probed.
- */
-function probeDetail(r: ProbeRunResult, monitorId: string): string {
-  if (monitorId) {
-    const one = r.results.find((x) => x.monitorId === monitorId);
-    if (!one) return "ese monitor no se sondeó: está inactivo o su cliente ya no está activo";
-    if (one.outcome === "skipped") {
-      return r.controlOk ? `el resultado del sondeo no se registró${one.error ? ` (${one.error})` : ""}` : "el destino de control no respondió: el enlace no se sondeó";
-    }
-    const change = one.transition === "down" ? " · se marcó caído" : one.transition === "up" ? " · se marcó recuperado" : "";
-    return `enlace sondeado: ${LINK_STATE[one.status] ?? one.status}${change}${one.error ? ` · ${one.error}` : ""}`;
-  }
-  if (r.probed === 0) return "ningún monitor pendiente: cada uno se sondea solo según su intervalo (elige uno para sondearlo ahora)";
-  return `${r.probed} enlace(s) sondeado(s)${r.controlOk ? "" : " · el destino de control no respondió: no se marcó ningún enlace"}`;
-}
-
-/** Admin buttons: monitoreo jobs (device count, backup check, link probe) and mesa jobs (preventive visits, SLA sweep). */
+/** Admin buttons of /tickets ("Procesos"): mesa's scheduled jobs run now (preventive visits, SLA sweep). */
 export async function runJobAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
   const job = str(fd, "job");
   try {
     let detail: string;
     switch (job) {
-      case "device-count": {
-        const r = await api<DeviceCountRunResult>("monitoreo", "/jobs/device-count", { method: "POST", body: { period: opt(str(fd, "period")) } });
-        detail = `${periodLabel(r.period)}: ${r.accounts.length} cuenta(s) contada(s), ${r.accounts.filter((a) => a.emitted).length} con cambios`;
-        break;
-      }
-      case "backup-check": {
-        const r = await api<BackupCheckResult>("monitoreo", "/jobs/backup-check", { method: "POST" });
-        if (r.skipped === "busy") return BACKUPS_BUSY;
-        // `already_done` belongs to the daily run only (a manual check never claims the day): never a false zero either
-        if (r.skipped) return { ok: false, message: "La revisión de respaldos de hoy ya corrió; esta vez no se revisó nada." };
-        detail = `${r.checked} respaldo(s) revisado(s), ${r.failing} con falla`;
-        break;
-      }
-      case "link-probe": {
-        const monitorId = str(fd, "monitorId");
-        if (monitorId && !isUuid(monitorId)) return { ok: false, message: "Referencia inválida: recarga la página e intenta de nuevo." };
-        const r = await api<ProbeRunResult>("monitoreo", "/jobs/link-probe", { method: "POST", body: monitorId ? { monitorId } : {} });
-        if (r.skipped) return PROBE_BUSY;
-        detail = probeDetail(r, monitorId);
-        break;
-      }
       case "preventive-visits": {
         const r = await api<PreventiveRunResult>("mesa", "/jobs/preventive-visits", { method: "POST", body: {} });
         detail = `${periodLabel(r.period)}: ${r.booked} preventiva(s) agendada(s), ${r.remoteOnly} solo remota(s)`;
@@ -1195,10 +928,155 @@ export async function runJobAction(_prev: ActionResult | null, fd: FormData): Pr
       default:
         return { ok: false, message: "Proceso desconocido" };
     }
-    revalidateMonitoreo();
     revalidatePath("/tickets");
     revalidatePath("/");
     return { ok: true, message: `Proceso ejecutado · ${detail}` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+// ── Phase 8: integraciones — Vijor NetOps (CONTRACT §4.1, §4.2, §9.1) ────────
+function revalidateIntegraciones(): void {
+  revalidatePath("/integraciones");
+  revalidatePath("/");
+}
+
+/** "Reintentar" (admin): integraciones re-runs a pending, discarded or rejected delivery now. */
+export async function retryDeliveryAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_ID;
+  try {
+    const r = await api<{ status: string }>("integraciones", `/deliveries/${id}/retry`, { method: "POST" });
+    revalidateIntegraciones();
+    revalidatePath("/tickets");
+    return { ok: true, message: `Entrega reintentada: ${DELIVERY_STATUS[r.status] ?? r.status}` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** "Reenviar" (admin): marks the customer's snapshot due now; the push loop sends it to NetOps (nothing leaves while simulated). */
+export async function pushCustomerAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const accountId = str(fd, "accountId");
+  if (!isUuid(accountId)) return BAD_ID;
+  try {
+    await api<{ status: string }>("integraciones", `/customers/${accountId}/push`, { method: "POST" });
+    revalidateIntegraciones();
+    return { ok: true, message: "Cliente marcado para reenviar a Vijor NetOps." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+const NETOPS_KINDS = ["link_down", "device_alert", "backup_failed", "config_backup_failed", "security_alert", "other"] as const;
+const NETOPS_SEVERITIES = ["critical", "high", "warning", "info"] as const;
+const ACCESS_ACTIONS = ["remote_session", "command", "script"] as const;
+const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const COUNT_RE = /^\d{1,6}$/;
+
+/** The ingest answer of a dev delivery as one line: "Procesado · referencia sim-…". */
+function devOutcome(prefix: string, r: NetopsDevResult): string {
+  const status = typeof r.status === "string" ? (DELIVERY_STATUS[r.status] ?? r.status) : "enviado";
+  const ref = typeof r.externalId === "string" ? ` · referencia ${r.externalId}` : "";
+  // integraciones answers `outcome` for procesado/pendiente and `reason` for descartado (webhook.service answerFor)
+  const why = typeof r.outcome === "string" ? r.outcome : typeof r.reason === "string" ? r.reason : null;
+  const reason = why ? ` (${why})` : "";
+  return `${prefix}: ${status}${reason}${ref}`;
+}
+
+/**
+ * Dev panel of /integraciones (only when integraciones `/status.devTools`; `/dev/netops/*` refuses outside dev/test or
+ * with NETOPS_MODE=real): builds a NetOps delivery, signed by integraciones with its webhook secret, through the same
+ * ingest path as the real webhook.
+ */
+export async function netopsSimAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const kind = str(fd, "kind");
+  const accountId = str(fd, "accountId");
+  try {
+    let message: string;
+    switch (kind) {
+      case "ticket": {
+        if (!isUuid(accountId)) return { ok: false, message: "Elige un cliente." };
+        const title = str(fd, "title");
+        if (title.length < 1 || title.length > 200) return { ok: false, message: "Escribe el título del aviso (hasta 200 caracteres)." };
+        const r = await api<NetopsDevResult>("integraciones", "/dev/netops/tickets", {
+          method: "POST",
+          body: {
+            accountId,
+            kind: pick(str(fd, "ticketKind"), NETOPS_KINDS, "device_alert"),
+            severity: pick(str(fd, "severity"), NETOPS_SEVERITIES, "critical"),
+            title,
+            detail: opt(str(fd, "detail")),
+          },
+        });
+        message = devOutcome("Aviso técnico enviado", r);
+        break;
+      }
+      case "resolve": {
+        const externalId = str(fd, "externalId");
+        if (!externalId || externalId.length > 120) return { ok: false, message: "Elige un aviso abierto." };
+        const minutes = str(fd, "durationMin");
+        if (minutes && !COUNT_RE.test(minutes)) return { ok: false, message: "«Minutos sin servicio» debe ser un número entero." };
+        const r = await api<NetopsDevResult>("integraciones", `/dev/netops/tickets/${encodeURIComponent(externalId)}/resolve`, {
+          method: "POST",
+          body: { ...(minutes ? { durationMin: Number(minutes) } : {}), cause: opt(str(fd, "cause")) },
+        });
+        message = devOutcome("Resolución enviada", r);
+        break;
+      }
+      case "usage": {
+        if (!isUuid(accountId)) return { ok: false, message: "Elige un cliente." };
+        const period = str(fd, "period");
+        if (!PERIOD_RE.test(period)) return { ok: false, message: "Elige el mes del conteo." };
+        const devices = str(fd, "devicesCounted");
+        const users = str(fd, "usersCounted");
+        const servers = str(fd, "servers");
+        if (!COUNT_RE.test(devices) || (users && !COUNT_RE.test(users)) || (servers && !COUNT_RE.test(servers))) {
+          return { ok: false, message: "Los conteos deben ser números enteros." };
+        }
+        const r = await api<NetopsDevResult>("integraciones", "/dev/netops/usage", {
+          method: "POST",
+          body: { accountId, period, devicesCounted: Number(devices), ...(users ? { usersCounted: Number(users) } : {}), ...(servers ? { servers: Number(servers) } : {}) },
+        });
+        message = devOutcome("Uso mensual enviado", r);
+        break;
+      }
+      case "access": {
+        if (!isUuid(accountId)) return { ok: false, message: "Elige un cliente." };
+        const technician = str(fd, "technician");
+        const device = str(fd, "device");
+        if (!technician || technician.length > 120 || !device || device.length > 120) return { ok: false, message: "Escribe el técnico y el equipo (hasta 120 caracteres)." };
+        const r = await api<NetopsDevResult>("integraciones", "/dev/netops/access", {
+          method: "POST",
+          body: { accountId, technician, technicianName: opt(str(fd, "technicianName")), device, action: pick(str(fd, "action"), ACCESS_ACTIONS, "remote_session") },
+        });
+        message = devOutcome("Acceso remoto registrado", r);
+        break;
+      }
+      case "controls": {
+        const controls = Object.keys(NETOPS_CONTROL_LABEL).map((key) => ({ key, active: fd.get(`control:${key}`) === "on" }));
+        const r = await api<NetopsDevResult>("integraciones", "/dev/netops/controls", { method: "POST", body: { controls } });
+        message = devOutcome(`Controles reportados (${controls.filter((c) => c.active).length} activos)`, r);
+        break;
+      }
+      case "report": {
+        if (!isUuid(accountId)) return { ok: false, message: "Elige un cliente." };
+        const period = str(fd, "period");
+        if (!PERIOD_RE.test(period)) return { ok: false, message: "Elige el mes del informe." };
+        const url = str(fd, "url");
+        if (url && !/^https?:\/\/\S{3,1990}$/.test(url)) return { ok: false, message: "El enlace del informe debe empezar con http:// o https://." };
+        const r = await api<NetopsDevResult>("integraciones", "/dev/netops/reports", { method: "POST", body: { accountId, period, url: opt(url) } });
+        message = devOutcome("Informe técnico publicado", r);
+        break;
+      }
+      default:
+        return { ok: false, message: "Simulación desconocida" };
+    }
+    revalidateIntegraciones();
+    revalidatePath("/tickets");
+    revalidatePath("/catalogo");
+    return { ok: true, message };
   } catch (err) {
     return fail(err);
   }

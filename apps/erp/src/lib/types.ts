@@ -1,6 +1,6 @@
 /**
- * Response shapes of mesa (CONTRACT §4.1) and monitoreo (CONTRACT §4.4), copied — never imported from a service.
- * Keep them in sync with `services/mesa/src/http/views.ts` and `services/monitoreo/src/http/views.ts`.
+ * Response shapes of the services (mesa CONTRACT §4.1, integraciones Phase 8 §4.1, …), copied — never imported from a
+ * service. Keep them in sync with `services/mesa/src/http/views.ts` and `services/integraciones/src/http/*`.
  */
 type Iso = string;
 
@@ -158,15 +158,6 @@ export interface TicketDetail extends Omit<TicketListItem, "security"> {
   resolutionNote: string | null;
   customerSummary: string | null;
   closedAt: Iso | null;
-  link: {
-    monitorId: string;
-    incidentId: string;
-    target: string;
-    siteName?: string | undefined;
-    downAt: Iso;
-    upAt?: Iso | undefined;
-    downtimeMin?: number | undefined;
-  } | null;
   account: { company: string; whatsapp: string | null; sites: { siteId: string; name: string; address: string; onsiteCoverage: boolean }[] } | null;
   /** at asc */
   events: TicketEventView[];
@@ -188,15 +179,14 @@ export interface EquipmentView {
   id: string;
   accountId: string;
   siteId: string | null;
-  assetId: string | null;
   type: EquipmentType;
   hostname: string;
   serial: string | null;
   os: string | null;
   status: "activo" | "retirado" | "desconocido";
+  /** Phase 8: new rows are always `manual`; `rmm` rows are history (retired by the mesa migration). */
   source: "manual" | "rmm";
   note: string | null;
-  lastSeenAt: Iso | null;
   updatedAt: Iso;
 }
 export interface ScheduleVisitResult {
@@ -275,162 +265,76 @@ export interface UserCountView {
   period: string;
   counted: number;
   billed: number;
-  source: "rmm" | "manual";
+  /** Phase 8: `netops` = Vijor NetOps's monthly device count; `rmm` rows are history. */
+  source: "rmm" | "manual" | "netops";
   approved: boolean;
   createdAt: Iso;
 }
 
-// ── monitoreo (§4.4) ────────────────────────────────────────────────────────
-export interface AgentView {
-  id: string;
-  rmmAgentId: string;
-  accountId: string | null;
-  company: string | null;
-  hostname: string;
-  os: string | null;
-  monitoringType: "server" | "workstation" | null;
-  serial: string | null;
-  siteName: string | null;
-  lastSeenAt: Iso | null;
-  countedForBilling: boolean;
-  simulated: boolean;
-  retiredAt: Iso | null;
-}
-export interface AlertView {
-  id: string;
-  rmmAlertId: string;
-  agentId: string | null;
-  accountId: string | null;
-  hostname: string | null;
-  severity: "critical" | "warning" | "info";
-  kind: string;
-  message: string;
-  at: Iso;
-  resolvedAt: Iso | null;
-  ticketRef: string | null;
-  simulated: boolean;
-}
-export interface BackupView {
-  agentId: string;
-  hostname: string;
-  accountId: string | null;
-  ok: boolean;
-  lastOkAt: Iso | null;
-  lastCheckAt: Iso;
-  detail: string | null;
-  consecutiveFailures: number;
-  failing: boolean;
-  failureTicketRef: string | null;
-}
-export interface DeviceCountView {
-  accountId: string;
-  period: string;
-  count: number;
-  windowEnd: Iso;
-  computedAt: Iso;
-  agents: { agentId: string; hostname: string; lastSeenAt: Iso | null; countedForBilling: boolean }[];
-}
-export interface LinkMonitorView {
-  id: string;
-  accountId: string;
-  siteId: string;
-  siteName: string;
-  target: string;
-  method: "http" | "tcp";
-  intervalSec: number;
-  failureThreshold: number;
-  recoveryThreshold: number;
-  status: "up" | "down" | "unknown";
-  consecutiveFailures: number;
-  lastProbeAt: Iso | null;
-  lastChangeAt: Iso | null;
-  lastError: string | null;
-  lastLatencyMs: number | null;
-  carrier: { name: string | null; email: string | null; phone: string | null; circuitId: string | null };
-  /** A1 (G13): the customer's account or service number with the carrier. */
-  carrierAccountRef?: string | null | undefined;
-  active: boolean;
-  openIncident: { id: string; downAt: Iso; ticketRef: string } | null;
-}
-export interface LinkIncidentView {
-  id: string;
-  monitorId: string;
-  accountId: string;
-  siteId: string;
-  downAt: Iso;
-  detectedAt: Iso;
-  upAt: Iso | null;
-  downtimeMin: number | null;
-  ticketRef: string;
-  reopenedCount: number;
-  /** A1 (D30): the carrier's claim number typed by staff, and when. */
-  carrierClaimNumber?: string | null | undefined;
-  carrierClaimNumberAt?: Iso | null | undefined;
-  /** A1 (D30): set at the recovery whose downtime exceeded the threshold (one request per incident). */
-  creditClaimRequestedAt?: Iso | null | undefined;
-}
-export interface ProbeRunResult {
-  at: Iso;
-  skipped?: "busy" | undefined;
-  controlOk: boolean;
-  probed: number;
-  results: {
-    monitorId: string;
-    outcome: "ok" | "fail" | "skipped";
-    status: "up" | "down" | "unknown";
-    transition: "down" | "up" | null;
-    incidentId: string | null;
-    ticketRef: string | null;
-    error: string | null;
-  }[];
-}
-export interface MonitoreoStatus {
-  mode: "real" | "simulated";
+// ── Phase 8: integraciones — Vijor NetOps (CONTRACT §4.1, port 3014) ─────────
+/** `ControlsView` (GET /controls) lives in `lib/flags.ts` next to the locks that read it. */
+export type { ControlsView, NetopsControl } from "@/lib/flags";
+
+/** GET /status (staff): never a secret or a URL with credentials. */
+export interface IntegracionesStatus {
   envName: string;
+  mode: "simulated" | "real";
+  apiConfigured: boolean;
+  webhookSecretStrong: boolean;
+  lastWebhookAt: Iso | null;
+  deliveries: { pendiente: number; rechazado24h: number; procesado24h: number };
+  customers: { total: number; pendiente: number; error: number };
+  controls: { reportedAt: Iso | null; stale: boolean };
   devTools: boolean;
-  jobsEnabled: boolean;
-  controlTarget: string;
-  lastProbeRunAt: Iso | null;
-  lastProbeControlOk: boolean | null;
-  controlBlindSince: Iso | null;
-  activeMonitors: number;
-  /** A1 (D30): LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN, minutes. */
-  creditClaimThresholdMin?: number | undefined;
-  unmonitoredInternetSites: { accountId: string; company: string; site: string }[];
-  rmmSyncError: string | null;
 }
-export interface MonitoreoAccountView {
+export type DeliveryStatus = "pendiente" | "procesado" | "ignorado" | "rechazado" | "descartado";
+/** GET /deliveries (newest first, no payload). */
+export interface DeliveryView {
+  id: string;
+  deliveryId: string;
+  event: string;
+  /** A `DeliveryStatus` (kept as string: a newer service may add one). */
+  status: string;
+  outcome: string | null;
+  receivedAt: Iso;
+  attempts: number;
+  nextAttemptAt: Iso | null;
+  lastError: string | null;
+}
+/** GET /customers: the snapshot sync of each account towards NetOps. */
+export interface CustomerSyncView {
   accountId: string;
   company: string;
+  /** "activo" | "suspendido" | "cancelado" */
+  netopsStatus: string;
+  /** "pendiente" | "enviado" | "error" */
   status: string;
-  rmmClientId: string | null;
-  sites: { siteId: string; name: string; address: string }[];
-  internetSites: string[];
-  unmonitoredInternetSites: string[];
-  agents: number;
-  openAlerts: number;
-  linkMonitors: number;
+  pushedAt: Iso | null;
+  attempts: number;
+  nextAttemptAt: Iso | null;
+  lastError: string | null;
 }
-/** POST /jobs/device-count */
-export interface DeviceCountRunResult {
-  period: string;
-  accounts: { accountId: string; count: number; emitted: boolean }[];
+/** GET /accounts/:accountId/netops (staff; read is recorded in the access log). */
+export interface AccountNetopsView {
+  sync: { status: string; pushedAt: Iso | null; lastError: string | null } | null;
+  lastUsage: { period: string; usersCounted: number; devicesCounted: number; servers: number; detailUrl: string | null } | null;
+  technicalReports: { period: string; url: string }[];
+  openTickets: { externalId: string; ticketId: string; kind: string; severity: string; title: string; startedAt: Iso }[];
 }
-/** POST /jobs/backup-check */
-export interface BackupCheckResult {
-  checkId: string;
-  checked: number;
-  failing: number;
-  unmapped: number;
-  events: { agentId: string; ticketId: string }[];
-  /** Additive (monitoreo): `busy` while another check holds its lock; `already_done` only for the daily run, never a manual one. */
-  skipped?: "busy" | "already_done" | undefined;
-}
-/** POST /dev/rmm/alerts and /dev/rmm/alerts/:alertId/resolve */
-export interface DevAlertResult {
-  alertId: string;
-  duplicate: boolean;
+/** What the dev simulator `/dev/netops/*` answers: the ingest result of the signed delivery (CONTRACT §4.2). */
+export interface NetopsDevResult {
+  status?: string | undefined;
+  deliveryId?: string | undefined;
+  externalId?: string | undefined;
+  /** The mesa ticket the request created (POST /dev/netops/tickets). */
   ticketId?: string | undefined;
+  /** procesado / pendiente: what was done ("ticket_creado", "cliente_desconocido", …). */
+  outcome?: string | undefined;
+  /** descartado: why ("cuenta_no_activa", "sede_ajena", …). */
+  reason?: string | undefined;
+  error?: string | undefined;
+  duplicado?: boolean | undefined;
+  [key: string]: unknown;
 }
 
 // ── Phase 4: facturacion (CONTRACT §7.1) ────────────────────────────────────

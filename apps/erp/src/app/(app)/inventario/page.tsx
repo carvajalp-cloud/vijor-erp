@@ -1,17 +1,19 @@
 import { Field, Input, Select, buttonClasses } from "@vijor/ui";
 import Link from "next/link";
 
-import { LastSeen, checkinsOf } from "@/components/account-equipment";
 import { Empty, PageHeader, Pill, ServiceProblem } from "@/components/ui";
 import { apiResult } from "@/lib/api";
 import { EQUIPMENT_SOURCE, EQUIPMENT_STATUS, EQUIPMENT_TYPE, dateTime } from "@/lib/format";
 import { type SearchParams, one, qs } from "@/lib/params";
-import type { AgentView, EquipmentListItem } from "@/lib/types";
+import type { EquipmentListItem } from "@/lib/types";
 
 const LIMIT = 500;
 const known = (map: Record<string, string>, key: string): boolean => key !== "" && Object.hasOwn(map, key);
 
-/** /inventario (stretch S3): every customer's equipment from mesa, with links to the account's equipment tab. */
+/**
+ * /inventario (stretch S3): every customer's equipment from mesa's register, with links to the account's equipment
+ * tab. Phase 8 (D13): the register is the commercial asset record; the live technical inventory is in Vijor NetOps.
+ */
 export default async function InventoryPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const sp = await searchParams;
   const f = {
@@ -19,16 +21,11 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     source: known(EQUIPMENT_SOURCE, one(sp["source"])) ? one(sp["source"]) : "",
     status: known(EQUIPMENT_STATUS, one(sp["status"])) ? one(sp["status"]) : "",
   };
-  // monitoreo's agents give the RMM rows their current check-in ("Última conexión"); without them mesa's value stays, labelled
-  const [result, agents] = await Promise.all([
-    apiResult<EquipmentListItem[]>("mesa", `/equipment${qs({ ...f, limit: LIMIT })}`),
-    f.source === "manual" ? Promise.resolve(null) : apiResult<AgentView[]>("monitoreo", `/agents${qs({ limit: LIMIT })}`),
-  ]);
-  const checkins = agents ? checkinsOf(agents) : null;
+  const result = await apiResult<EquipmentListItem[]>("mesa", `/equipment${qs({ ...f, limit: LIMIT })}`);
   const filtered = f.q !== "" || f.source !== "" || f.status !== "";
   return (
     <div>
-      <PageHeader title="Inventario" subtitle="Los equipos de todos los clientes: registrados a mano o sincronizados desde el monitoreo" />
+      <PageHeader title="Inventario" subtitle="Los equipos registrados de todos los clientes, incluidos los que prestamos en comodato" />
       <form method="get" action="/inventario" className="mb-4 grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-4" data-testid="inventory-filters">
         <Field label="Texto" htmlFor="i-q">
           <Input id="i-q" name="q" defaultValue={f.q} maxLength={80} placeholder="Equipo, serie o cliente" />
@@ -66,7 +63,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
           <div className="overflow-x-auto">
             <table className="data" data-testid="inventory-table">
               <thead>
-                <tr><th>Equipo</th><th>Cliente</th><th>Tipo</th><th>Sistema</th><th>Estado</th><th>Origen</th><th>Última conexión</th></tr>
+                <tr><th>Equipo</th><th>Cliente</th><th>Tipo</th><th>Sistema</th><th>Estado</th><th>Origen</th><th>Actualizado</th></tr>
               </thead>
               <tbody>
                 {result.data.map((e) => (
@@ -82,10 +79,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                     <td>{e.os ?? "—"}</td>
                     <td><Pill value={e.status} label={EQUIPMENT_STATUS[e.status] ?? e.status} /></td>
                     <td>{EQUIPMENT_SOURCE[e.source] ?? e.source}</td>
-                    <td>
-                      <LastSeen e={e} checkins={checkins} />
-                      <span className="block text-xs text-muted">actualizado {dateTime(e.updatedAt)}</span>
-                    </td>
+                    <td>{dateTime(e.updatedAt)}</td>
                   </tr>
                 ))}
               </tbody>

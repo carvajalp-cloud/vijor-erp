@@ -33,7 +33,7 @@ export const MSG_STATUS: Record<string, string> = { queued: "En cola", sent: "En
 
 // ── Phase 3: help desk and monitoring (CONTRACT §9.2) ───────────────────────
 export const TICKET_STATUS: Record<string, string> = { nuevo: "Nuevo", asignado: "Asignado", en_proceso: "En proceso", esperando_cliente: "Esperando al cliente", en_sitio: "En sitio", resuelto: "Resuelto", cerrado: "Cerrado" };
-export const TICKET_KIND: Record<string, string> = { incidente: "Incidente", solicitud: "Solicitud", mantenimiento: "Mantenimiento", alerta_rmm: "Alerta de monitoreo", enlace: "Internet caído", incidente_seguridad: "Incidente de seguridad" };
+export const TICKET_KIND: Record<string, string> = { incidente: "Incidente", solicitud: "Solicitud", mantenimiento: "Mantenimiento", alerta_rmm: "Alerta técnica", enlace: "Internet caído", incidente_seguridad: "Incidente de seguridad" };
 /** The kinds staff may pick in "Corregir clasificación": a security incident is only set by "Confirmar incidente de seguridad" (A1). */
 export const MANUAL_TICKET_KINDS: readonly string[] = Object.keys(TICKET_KIND).filter((k) => k !== "incidente_seguridad");
 
@@ -50,7 +50,7 @@ export function extraQuoteLabel(q: { status: string; number: string | null } | n
   const label = EXTRA_QUOTE_STATUS[q?.status ?? "pendiente"] ?? EXTRA_QUOTE_STATUS["pendiente"] ?? "";
   return q?.number ? `${label} · ${q.number}` : label;
 }
-export const DETECTED_BY: Record<string, string> = { cliente: "El cliente", personal: "Nuestro personal", pista: "Mensaje del cliente (pista automática)", monitoreo: "Monitoreo" };
+export const DETECTED_BY: Record<string, string> = { cliente: "El cliente", personal: "Nuestro personal", pista: "Mensaje del cliente (pista automática)", monitoreo: "Monitoreo (Vijor NetOps)" };
 export const PERSONAL_DATA: Record<string, string> = { por_determinar: "Aún no se sabe", si: "Sí", no: "No" };
 export const SECURITY_STAGE: Record<string, string> = {
   confirmado: "Aviso inmediato al cliente",
@@ -96,13 +96,12 @@ export function panamaInputValue(iso: string | Date | null | undefined): string 
   if (Number.isNaN(at.getTime())) return "";
   return new Date(at.getTime() - 5 * 3_600_000).toISOString().slice(0, 16);
 }
-export const TICKET_CHANNEL: Record<string, string> = { whatsapp: "WhatsApp", email: "Correo", portal: "Portal", rmm: "Monitoreo de equipos", manual: "Manual", monitor: "Monitoreo de enlace" };
+/** Phase 8: `monitor` = the tickets Vijor NetOps asks for; `rmm` = the retired Phase-3 monitoring (history). */
+export const TICKET_CHANNEL: Record<string, string> = { whatsapp: "WhatsApp", email: "Correo", portal: "Portal", rmm: "Monitoreo de equipos (anterior)", manual: "Manual", monitor: "Vijor NetOps" };
 export const PRIORITY: Record<string, string> = { baja: "Baja", media: "Media", alta: "Alta", critica: "Crítica" };
 export const SLA_STATE: Record<string, string> = { exento: "Sin SLA", en_curso: "En plazo", en_riesgo: "En riesgo", pausado: "Pausado", cumplido: "Cumplido", incumplido: "Incumplido" };
 export const VISIT_STATUS: Record<string, string> = { confirmada: "Confirmada", en_camino: "En camino", en_sitio: "En sitio", hecha: "Hecha", no_show: "Cliente ausente", cancelada: "Cancelada" };
 export const VISIT_KIND: Record<string, string> = { preventa: "Visita sin costo", soporte: "Soporte en sitio", preventiva: "Preventiva" };
-export const ALERT_SEVERITY: Record<string, string> = { critical: "Crítica", warning: "Advertencia", info: "Informativa" };
-export const LINK_STATE: Record<string, string> = { up: "En línea", down: "Caído", unknown: "Sin datos" };
 export const EQUIPMENT_TYPE: Record<string, string> = { computadora: "Computadora", laptop: "Laptop", servidor: "Servidor", router: "Router", switch: "Switch", ap: "Punto de acceso", impresora: "Impresora", ups: "UPS", camara: "Cámara", otro: "Otro" };
 export const EQUIPMENT_STATUS: Record<string, string> = { activo: "Activo", retirado: "Retirado", desconocido: "Desconocido" };
 export const RESOLUTION: Record<string, string> = { resuelto_remoto: "Resuelto de forma remota", resuelto_en_sitio: "Resuelto en sitio", sin_respuesta_cliente: "Sin respuesta del cliente", duplicado: "Duplicado", no_procede: "No procede", alerta_resuelta: "Alerta resuelta", recuperado: "Enlace recuperado", mantenimiento_realizado: "Mantenimiento realizado" };
@@ -167,9 +166,39 @@ export function panamaDayStart(at: Date = new Date()): Date {
   return new Date(`${dayKey.format(at)}T00:00:00-05:00`);
 }
 
-export const ALERT_KIND: Record<string, string> = { availability: "Sin conexión", check: "Chequeo fallido", task: "Tarea fallida", custom: "Otra" };
-export const EQUIPMENT_SOURCE: Record<string, string> = { manual: "Registro manual", rmm: "Monitoreo (RMM)" };
-export const MONITORING_TYPE: Record<string, string> = { server: "Servidor", workstation: "Estación de trabajo" };
+export const EQUIPMENT_SOURCE: Record<string, string> = { manual: "Registro manual", rmm: "Monitoreo (anterior)" };
+
+// ── Phase 8: Vijor NetOps through integraciones (CONTRACT §3.2, §4.1, §9.1) ──
+/** NetOps ticket kinds as integraciones normalizes them (`normalizeKind`). */
+export const NETOPS_KIND: Record<string, string> = {
+  link_down: "Internet caído",
+  device_alert: "Alerta de equipo",
+  backup_failed: "Respaldo fallido",
+  config_backup_failed: "Respaldo de configuración fallido",
+  security_alert: "Alerta de seguridad",
+  other: "Otro aviso técnico",
+};
+export const NETOPS_SEVERITY: Record<string, string> = { critical: "Crítica", high: "Alta", warning: "Advertencia", info: "Informativa" };
+/** Pill tone of a NetOps severity (`Pill` tones). */
+export const NETOPS_SEVERITY_TONE: Record<string, string> = { critical: "critica", high: "alta", warning: "warning", info: "info" };
+export const NETOPS_MODE: Record<string, string> = { real: "Real", simulated: "Simulado" };
+export const NETOPS_SOURCE: Record<string, string> = { webhook: "aviso de NetOps", poll: "consulta a NetOps", simulador: "simulador" };
+export const DELIVERY_STATUS: Record<string, string> = { pendiente: "Pendiente", procesado: "Procesado", ignorado: "Ignorado", rechazado: "Rechazado", descartado: "Descartado", duplicado: "Duplicado" };
+/** Pill tone of a delivery or sync status. */
+export const DELIVERY_TONE: Record<string, string> = { pendiente: "pendiente", procesado: "resuelto", ignorado: "info", rechazado: "rechazada", descartado: "cerrado", duplicado: "info", enviado: "resuelto", error: "rechazada" };
+export const SYNC_STATUS: Record<string, string> = { pendiente: "Pendiente", enviado: "Enviado", error: "Con error" };
+export const NETOPS_CUSTOMER_STATUS: Record<string, string> = { activo: "Activo", suspendido: "Suspendido", cancelado: "Cancelado" };
+/** The webhook events of NetOps (CONTRACT §3.2) as the deliveries table names them. */
+export const NETOPS_EVENT: Record<string, string> = {
+  "ticket.requested": "Aviso técnico",
+  "ticket.updated": "Nota de un aviso",
+  "incident.resolved": "Aviso resuelto",
+  "usage.monthly": "Uso mensual",
+  "access.recorded": "Acceso remoto",
+  "carrier.claim.updated": "Reclamo al operador",
+  "monitoring.status": "Controles",
+  "report.published": "Informe técnico",
+};
 
 // ── Phase 4: billing (CONTRACT §10.1) ───────────────────────────────────────
 /** §17 H8: the due date a person reads = Panamá date of (dueAt − 1 ms); `dueAt` is 00:00 Panamá of the day after. */

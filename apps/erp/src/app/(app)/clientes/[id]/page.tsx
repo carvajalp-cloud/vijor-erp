@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 
 import { auth } from "@/auth";
 import { AccountAccessLogTab } from "@/components/account-access-log";
-import { EquipmentTable, NewEquipmentForm, checkinsOf } from "@/components/account-equipment";
+import { EquipmentTable, NewEquipmentForm } from "@/components/account-equipment";
 import { AccountM365Tab } from "@/components/account-m365";
 import { AccountReportsTab } from "@/components/account-reports";
 import { type AccountTab, AccountTabs, AccountTicketsTable, AccountVisitsTable, QuotaSummary, accountTab } from "@/components/account-tabs";
@@ -15,7 +15,7 @@ import { ApiError, type ApiResult, api, apiResult, isNextControlFlow } from "@/l
 import { BREACH_KIND, CONTRACT_STATUS, dateTime, money, panamaPeriod, panamaPeriodStart, periodLabel } from "@/lib/format";
 import { type SearchParams, isUuid, one, qs } from "@/lib/params";
 import { R1, hasRole } from "@/lib/roles";
-import type { AgentView, EquipmentView, QuotaView, SlaBreachView, TicketListItem, UserCountView, VisitView } from "@/lib/types";
+import type { EquipmentView, QuotaView, SlaBreachView, TicketListItem, UserCountView, VisitView } from "@/lib/types";
 
 interface Account {
   id: string; company: string; ruc: string; dv: string; legalRepresentative: string | null; status: string; billingEmail: string; whatsapp: string; keycloakUserIds: string[]; createdAt: string;
@@ -36,13 +36,16 @@ function MesaProblem({ status }: { status: number | null }) {
   );
 }
 
-/** "Usuarios contados (monitoreo): N en <periodo> · se facturan M" for a soporte contract (F12.4). */
+/**
+ * "Usuarios contados (NetOps): N en <periodo> · se facturan M" for a soporte contract (F12.4; Phase 8: the monthly
+ * device count comes from Vijor NetOps through integraciones and clientes).
+ */
 function UserCount({ counts, contractId }: { counts: ApiResult<UserCountView[]> | null; contractId: string }) {
   if (!counts || (!counts.ok && (counts.status === 403 || counts.status === 401))) return null;
   const last = counts.ok ? counts.data.find((r) => r.contractId === contractId) : undefined;
   return (
     <div className="sm:col-span-2" data-testid="user-count">
-      <dt className="text-muted">Usuarios contados (monitoreo)</dt>
+      <dt className="text-muted">Usuarios contados (NetOps)</dt>
       <dd>{!counts.ok ? "no disponible en este momento" : last ? `${last.counted} en ${periodLabel(last.period)} · se facturan ${last.billed}` : "sin conteo todavía"}</dd>
     </div>
   );
@@ -143,11 +146,7 @@ async function TicketsTab({ a }: { a: Account }) {
 }
 
 async function EquipmentTab({ a, canEdit }: { a: Account; canEdit: boolean }) {
-  // monitoreo's agents give the RMM rows their current check-in ("Última conexión"); without them mesa's value stays, labelled
-  const [result, agents] = await Promise.all([
-    apiResult<EquipmentView[]>("mesa", `/accounts/${a.id}/equipment`),
-    apiResult<AgentView[]>("monitoreo", `/agents${qs({ accountId: a.id, limit: 500 })}`),
-  ]);
+  const result = await apiResult<EquipmentView[]>("mesa", `/accounts/${a.id}/equipment`);
   const sites = a.sites.map((s) => ({ id: s.id, name: s.name, address: s.address }));
   return (
     <div className="space-y-6">
@@ -160,9 +159,9 @@ async function EquipmentTab({ a, canEdit }: { a: Account; canEdit: boolean }) {
         {!result.ok ? (
           <MesaProblem status={result.status} />
         ) : result.data.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">Sin equipos registrados. Los equipos con agente llegan solos desde el monitoreo.</p>
+          <p className="mt-2 text-sm text-muted">Sin equipos registrados.</p>
         ) : (
-          <EquipmentTable accountId={a.id} items={result.data} sites={sites} canEdit={canEdit} checkins={checkinsOf(agents)} />
+          <EquipmentTable accountId={a.id} items={result.data} sites={sites} canEdit={canEdit} />
         )}
       </Panel>
     </div>

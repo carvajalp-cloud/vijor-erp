@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { auth } from "@/auth";
 import { ActionForm } from "@/components/action-form";
 import { SlaBox } from "@/components/sla";
-import { type MonitoringData, MonitoringPanel } from "@/components/ticket-monitoring";
+import { NetopsPanel } from "@/components/ticket-netops";
 import { TicketSecurity } from "@/components/ticket-security";
 import { TicketTimeline } from "@/components/ticket-timeline";
 import { TicketVisits } from "@/components/ticket-visits";
@@ -24,7 +24,7 @@ import {
 } from "@/lib/actions";
 import { ApiError, api, apiResult, isNextControlFlow, tryApi } from "@/lib/api";
 import { MANUAL_TICKET_KINDS, OPEN_TICKET_STATUSES, PRIORITY, RESOLUTION, TICKET_CHANNEL, TICKET_KIND, TICKET_STATUS, dateTime } from "@/lib/format";
-import type { AlertView, BackupView, LinkIncidentView, MonitoreoStatus, TechnicianView, TicketDetail } from "@/lib/types";
+import type { TechnicianView, TicketDetail } from "@/lib/types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -33,31 +33,6 @@ const back = (
     ← Volver a la cola
   </Link>
 );
-
-/** Monitoring tickets link back to monitoreo by their external ref (decision 3) or channel. */
-async function loadMonitoring(t: TicketDetail): Promise<MonitoringData | null> {
-  const ref = t.externalRef ?? "";
-  if (ref.startsWith("backup:")) {
-    const agentId = ref.slice("backup:".length);
-    return { kind: "backup", result: UUID.test(agentId) ? await apiResult<BackupView[]>("monitoreo", `/backups?agentId=${agentId}`) : null };
-  }
-  if (ref.startsWith("rmm:") || (t.channel === "rmm" && !ref.startsWith("link:"))) {
-    return { kind: "alert", result: await apiResult<AlertView[]>("monitoreo", `/alerts?ticketId=${t.id}`) };
-  }
-  if (ref.startsWith("link:") || Boolean(t.link) || t.channel === "monitor" || t.kind === "enlace") {
-    // by incident id: a flap after staff closed the incident's first ticket opens a new ticket (fresh id, same
-    // `link:<incidentId>` ref), while monitoreo's link_incidents.ticket_ref keeps the first ticket's id
-    const incidentId = ref.startsWith("link:") ? ref.slice("link:".length) : (t.link?.incidentId ?? "");
-    const query = UUID.test(incidentId) ? `id=${incidentId}` : `ticketId=${t.id}`;
-    // the credit threshold labels "No aplica (menos de 6 horas)" (A1 D30); without it the column says "—"
-    const [result, status] = await Promise.all([
-      apiResult<LinkIncidentView[]>("monitoreo", `/link-incidents?${query}`),
-      tryApi<MonitoreoStatus | null>("monitoreo", "/status", null),
-    ]);
-    return { kind: "link", result, thresholdMin: status?.creditClaimThresholdMin ?? null };
-  }
-  return null;
-}
 
 interface AccountOption {
   id: string;
@@ -142,7 +117,7 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
   }
   // a ticket without activity may come without the collections: never blank the page for that
   const t: TicketDetail = { ...raw, events: raw.events ?? [], visits: raw.visits ?? [], security: raw.security ?? null };
-  const [session, technicians, monitoring] = await Promise.all([auth(), tryApi<TechnicianView[]>("mesa", "/technicians", []), loadMonitoring(t)]);
+  const [session, technicians] = await Promise.all([auth(), tryApi<TechnicianView[]>("mesa", "/technicians", [])]);
 
   const roles = session?.roles ?? [];
   const canEdit = roles.some((r) => r === "admin" || r === "coordinador" || r === "tecnico");
@@ -211,7 +186,8 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
 
           <TicketSecurity t={t} canEdit={canCoordinate} open={open} />
 
-          {monitoring ? <MonitoringPanel data={monitoring} link={t.link} ticketId={t.id} canEdit={canCoordinate} /> : null}
+          {/* Phase 8: technical tickets come from Vijor NetOps; the panel reads the ticket only (no integraciones call) */}
+          <NetopsPanel t={t} />
 
           <Panel title="Visitas en sitio">
             <TicketVisits visits={t.visits} ticketId={t.id} canCancel={canCoordinate} canQuote={isAdmin} />
