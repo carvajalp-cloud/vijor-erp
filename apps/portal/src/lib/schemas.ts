@@ -125,27 +125,10 @@ export const equipmentItemSchema = z.object({
   siteName: z.string().nullable(),
   source: z.string(),
   status: z.string(),
-  lastSeenAt: isoOrNull,
-  assetId: z.string().nullable(),
 });
+/** mesa `GET /portal/equipment` (Phase 8: the register only, no `assetId`/`lastSeenAt`; unknown keys are stripped). */
 export type EquipmentItem = z.infer<typeof equipmentItemSchema>;
 export const equipmentListSchema = z.array(equipmentItemSchema);
-
-// ── monitoreo ────────────────────────────────────────────────────────────────
-export const monitoringSchema = z.object({
-  simulated: z.boolean(),
-  agents: z.array(
-    z.object({
-      rmmAgentId: z.string(),
-      hostname: z.string(),
-      online: z.boolean(),
-      lastSeenAt: isoOrNull,
-      backup: z.object({ ok: z.boolean(), lastOkAt: isoOrNull }).nullable(),
-    }),
-  ),
-  links: z.array(z.object({ siteName: z.string(), state: z.enum(["arriba", "caido", "sin_datos"]), since: isoOrNull })),
-});
-export type Monitoring = z.infer<typeof monitoringSchema>;
 
 // ── facturacion ──────────────────────────────────────────────────────────────
 export const invoicesSchema = z.object({

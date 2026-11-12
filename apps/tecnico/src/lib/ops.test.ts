@@ -105,12 +105,9 @@ describe("copy (CONTRACT §10.6, §4.0)", () => {
     "sin_cuenta",
     "account_not_synced",
     "duplicate_serial",
-    "monitor_exists",
-    "rmm_client_taken",
     "email_taken",
     "holiday_exists",
     "site_not_in_account",
-    "invalid_target",
     "technician_unknown",
     "account_unknown",
     "not_your_visit",
@@ -125,7 +122,7 @@ describe("copy (CONTRACT §10.6, §4.0)", () => {
 
   it("has one Spanish line per §4.0 error code", () => {
     const lines: Record<string, string> = t.errors;
-    expect(CODES).toHaveLength(31);
+    expect(CODES).toHaveLength(28); // Phase 8: rmm_client_taken, monitor_exists, invalid_target removed with monitoreo
     for (const code of CODES) expect(lines[code], code).toMatch(/\S/);
     expect(errorText("checkin_required")).toBe("Primero marca la llegada a la visita.");
     expect(errorText("nope", "detalle del servidor")).toBe("detalle del servidor");

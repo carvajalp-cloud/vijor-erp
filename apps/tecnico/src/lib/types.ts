@@ -21,7 +21,7 @@ export const PHOTO_TYPES: readonly string[] = ["image/jpeg", "image/png", "image
 /** mesa `RESOLUTION_CODES` (§6.4). */
 export const RESOLUTION_CODES = ["resuelto_remoto", "resuelto_en_sitio", "sin_respuesta_cliente", "duplicado", "no_procede", "alerta_resuelta", "recuperado", "mantenimiento_realizado"] as const;
 export type ResolutionCode = (typeof RESOLUTION_CODES)[number];
-/** What a technician picks in "Resolver": `alerta_resuelta` and `recuperado` are set by the monitoring flows. */
+/** What a technician picks in "Resolver": `alerta_resuelta` and `recuperado` are set by the Vijor NetOps flows (integraciones, Phase 8). */
 export const TECHNICIAN_RESOLUTION_CODES: readonly ResolutionCode[] = ["resuelto_en_sitio", "resuelto_remoto", "mantenimiento_realizado", "sin_respuesta_cliente", "duplicado", "no_procede"];
 
 export interface SlaSummary {
@@ -119,15 +119,14 @@ export interface EquipmentView {
   id: string;
   accountId: string;
   siteId: string | null;
-  assetId: string | null;
   type: EquipmentType;
   hostname: string;
   serial: string | null;
   os: string | null;
   status: EquipmentStatus;
+  /** `rmm` = history of the Phase-3 RMM sync (Phase 8: always retired); new rows are `manual`. */
   source: "manual" | "rmm";
   note: string | null;
-  lastSeenAt: Iso | null;
   updatedAt: Iso;
 }
 

@@ -12,7 +12,6 @@ import {
   m365ViewSchema,
   meSchema,
   messageBody,
-  monitoringSchema,
   paymentSetupSchema,
   reportListSchema,
   ticketBody,
@@ -69,8 +68,7 @@ describe("answers of the services (CONTRACT §5)", () => {
     expect(() => ticketDetailSchema.parse({ ...d, events: [{ ...d.events[0], kind: "nota" }] })).toThrow();
   });
 
-  it("monitoreo, facturacion and reportes", () => {
-    expect(monitoringSchema.parse({ simulated: true, agents: [{ rmmAgentId: "a", hostname: "PC", online: true, lastSeenAt: null, backup: null }], links: [{ siteName: "S", state: "arriba", since: null }] }).simulated).toBe(true);
+  it("facturacion and reportes", () => {
     const inv = invoicesSchema.parse({
       invoices: [{ id: ID, number: "FAC-2026-000001", fiscalNumber: null, cufe: "FE-SIM-1", kind: "mensual", period: "2026-11", issuedAt: "2026-11-01T12:00:00Z", dueDate: "2026-11-15", total: money, balance: money, status: "pendiente", testDocument: true, payUrl: "http://localhost:3100/factura/x?token=y" }],
       creditNotes: [],
@@ -91,11 +89,10 @@ describe("as-built answers (fix round 1)", () => {
         { id: ID, number: "TK-2026-0001", subject: "S", status: "nuevo", statusLabel: "Nuevo", channel: "portal", openedAt: "2026-11-07T10:00:00Z", resolvedAt: null, lastActivityAt: "2026-11-07T10:00:00Z" },
       ]),
     ).toHaveLength(1);
-    expect(
-      equipmentListSchema.parse([
-        { id: ID, type: "pc", typeLabel: "Computadora", hostname: "PC-01", os: null, serial: null, siteName: null, source: "manual", status: "activo", lastSeenAt: null, assetId: null },
-      ])[0]?.assetId,
-    ).toBeNull();
+    const eq = { id: ID, type: "computadora", typeLabel: "Computadora", hostname: "PC-01", os: null, serial: null, siteName: null, source: "manual", status: "activo" };
+    expect(equipmentListSchema.parse([eq])[0]?.status).toBe("activo");
+    // Phase 8: an older mesa that still sends the RMM fields is accepted, and they are dropped
+    expect(equipmentListSchema.parse([{ ...eq, lastSeenAt: null, assetId: "agent-1" }])[0]).not.toHaveProperty("assetId");
   });
 
   it("facturacion: period and cufe may be null, credit notes, payment setup", () => {
@@ -108,16 +105,24 @@ describe("as-built answers (fix round 1)", () => {
     expect(billingSchema.parse({ method: { gateway: "paguelofacil", label: "Visa ···· 4242" }, autopay: true, balanceDue: money, overdue: true, suspended: false, pendingSetup: { url: "http://localhost:3100/medio-de-pago/x?token=y", expiresAt: "2026-11-08T10:00:00Z" } }).overdue).toBe(true);
   });
 
-  it("reportes access-log items: null actor name, remote-session and m365 details", () => {
+  it("reportes access-log items: null actor name, remote-session (old rmm and Phase-8 netops ids) and m365 details", () => {
     const log = accessLogSchema.parse({
       items: [
+        { id: "netops:acc-1", at: "2026-11-10T10:00:00Z", source: "sesion_remota", actor: { kind: "staff", name: "Técnico Demo", app: "api" }, resource: "equipos", resourceLabel: "PC-01", action: "cambio", detail: { hostname: "PC-01", action: "sesion_remota" } },
         { id: "rmm:s1", at: "2026-11-07T10:00:00Z", source: "sesion_remota", actor: { kind: "staff", name: "tecnico1", app: "api" }, resource: "equipos", resourceLabel: "PC-01", action: "cambio", detail: { hostname: "PC-01", action: "script" } },
         { id: "m365:c1", at: "2026-11-07T10:00:00Z", source: "m365", actor: { kind: "cliente", name: null, app: "portal" }, resource: "microsoft_365", resourceLabel: "ana@x.com", action: "cambio", detail: { action: "alta", status: "fallido", upn: "ana@x.com", errorCode: "m365_error" } },
       ],
       nextCursor: "abc",
     });
-    expect(log.items[1]?.actor.name).toBeNull();
-    expect(log.items[1]?.detail["errorCode"]).toBe("m365_error");
+    expect(log.items[0]?.id).toBe("netops:acc-1");
+    const otro = accessLogSchema.parse({
+      items: [{ id: "netops:acc-2", at: "2026-11-10T11:00:00Z", source: "sesion_remota", actor: { kind: "staff", name: "Técnico Demo", app: "api" }, resource: "equipos", resourceId: null, resourceLabel: null, action: "cambio", detail: { hostname: "SRV-NETOPS-01", action: "otro" } }],
+      nextCursor: null,
+    });
+    expect(otro.items[0]?.detail["action"]).toBe("otro");
+    expect(otro.items[0]?.detail["hostname"]).toBe("SRV-NETOPS-01");
+    expect(log.items[2]?.actor.name).toBeNull();
+    expect(log.items[2]?.detail["errorCode"]).toBe("m365_error");
   });
 });
 

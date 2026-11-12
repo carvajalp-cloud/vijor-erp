@@ -49,7 +49,9 @@ test("payment-method link: card or ACH only, consent, simulated card → registe
   await page.locator("#consent").check();
   await page.getByTestId("setup-continue").click();
   await expect(page.getByTestId("simulated-banner")).toHaveText("Pasarela de prueba: no se cobra dinero real.");
-  await page.locator("#behaviour").selectOption("aprobar");
+  // since 164d73f a short Select renders as a radiogroup (no <select>): check the radio by value (pattern of 3b06508)
+  await page.locator('#behaviour input[type="radio"][value="aprobar"]').check({ force: true });
+  await expect(page.locator('#behaviour input[type="radio"][value="aprobar"]')).toBeChecked();
   await page.getByTestId("sim-register").click();
   await expect(page.getByTestId("setup-done")).toContainText("Listo");
 });

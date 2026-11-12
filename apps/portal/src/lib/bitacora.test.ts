@@ -86,6 +86,7 @@ describe("bitácora sentences (CONTRACT §12.1)", () => {
     ["sesion_remota", "Técnico Demo (Vijor Networks) abrió una sesión remota en PC-01."],
     ["comando", "Técnico Demo (Vijor Networks) ejecutó un comando en PC-01."],
     ["script", "Técnico Demo (Vijor Networks) ejecutó un script en PC-01."],
+    ["otro", "Técnico Demo (Vijor Networks) hizo una acción remota en PC-01."],
   ])("remote session %s", (action, expected) => {
     expect(sentence(row({ source: "sesion_remota", actor: { kind: "staff", name: "Técnico Demo", app: "api" }, resource: "equipos", resourceLabel: "PC-01", detail: { hostname: "PC-01", action } }))).toBe(expected);
   });
@@ -93,6 +94,16 @@ describe("bitácora sentences (CONTRACT §12.1)", () => {
   it("remote session without a hostname names the label or 'uno de tus equipos'", () => {
     const r = row({ source: "sesion_remota", actor: { kind: "staff", name: "T", app: "api" }, resource: "equipos", resourceLabel: null, detail: {} });
     expect(sentence(r)).toBe("T (Vijor Networks) abrió una sesión remota en uno de tus equipos.");
+  });
+
+  it("a NetOps remote action ('otro') names the NetOps device from detail.hostname even with no resource id or label", () => {
+    const r = row({ source: "sesion_remota", actor: { kind: "staff", name: "Técnico Demo", app: "api" }, resource: "equipos", resourceLabel: null, action: "cambio", detail: { hostname: "SRV-NETOPS-01", action: "otro" } });
+    expect(sentence(r)).toBe("Técnico Demo (Vijor Networks) hizo una acción remota en SRV-NETOPS-01.");
+  });
+
+  it("an unknown remote action falls back to the remote-session sentence", () => {
+    const r = row({ source: "sesion_remota", actor: { kind: "staff", name: "T", app: "api" }, resource: "equipos", resourceLabel: "PC-01", detail: { hostname: "PC-01", action: "desconocida" } });
+    expect(sentence(r)).toBe("T (Vijor Networks) abrió una sesión remota en PC-01.");
   });
 
   it("remote session without a technician name uses the username reportes sends as actor.name", () => {

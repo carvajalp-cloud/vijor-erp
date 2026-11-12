@@ -106,20 +106,10 @@
   },
   "equipment": {
     "title": "Tus equipos",
-    "simulated": "Monitoreo en modo de prueba",
-    "col": { "name": "Equipo", "type": "Tipo", "os": "Sistema", "site": "Sede", "status": "Estado", "backup": "Último respaldo" },
-    "state": { "online": "En línea", "offline": "Desconectado", "none": "Sin monitoreo" },
-    "backupOk": "Correcto, {{date}}",
-    "backupFailed": "Falló (último correcto: {{date}})",
-    "backupNever": "Falló (sin respaldos correctos)",
-    "noBackup": "Sin datos",
-    "monitored": "Equipo monitoreado",
-    "empty": "Todavía no tenemos equipos registrados de tu empresa.",
-    "internet": "Internet",
-    "link": { "arriba": "Funcionando", "caido": "Caído", "sin_datos": "Sin datos" },
-    "since": "desde {{date}}",
-    "noLinks": "No monitoreamos enlaces de internet de tu empresa.",
-    "monitoringDown": "No pudimos leer el estado del monitoreo en este momento."
+    "intro": "Aquí ves los equipos registrados en tu cuenta, incluidos los que te prestamos en comodato.",
+    "col": { "name": "Equipo", "type": "Tipo", "os": "Sistema", "site": "Sede", "status": "Estado" },
+    "status": { "activo": "Activo", "desconocido": "Por confirmar" },
+    "empty": "Todavía no tenemos equipos registrados de tu empresa."
   },
   "m365": {
     "title": "Usuarios de Microsoft 365",
@@ -211,7 +201,7 @@
       "other": "tu información"
     },
     "link": "Se descargó el reporte de {{label}} con el enlace enviado por WhatsApp o correo.",
-    "remote": { "sesion_remota": "abrió una sesión remota en", "comando": "ejecutó un comando en", "script": "ejecutó un script en" },
+    "remote": { "sesion_remota": "abrió una sesión remota en", "comando": "ejecutó un comando en", "script": "ejecutó un script en", "otro": "hizo una acción remota en" },
     "unknownDevice": "uno de tus equipos",
     "m365": { "alta": "{{actor}} dio de alta a {{upn}} en Microsoft 365", "baja": "{{actor}} dio de baja a {{upn}} en Microsoft 365", "failed": " (no se completó)" },
     "login": "{{actor}} entró al portal"

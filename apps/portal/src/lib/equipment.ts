@@ -1,45 +1,27 @@
-import type { EquipmentItem, Monitoring } from "./schemas";
+import type { EquipmentItem } from "./schemas";
 
 /**
- * Portal "Equipos" (CONTRACT D8): mesa's inventory merged with monitoreo's live state by `assetId` = `rmmAgentId`,
- * falling back to the hostname (case-insensitive). Agents monitoreo knows that are not in the inventory yet (mesa's
- * sync lags) are appended so no monitored device is hidden. Pure.
+ * Portal "Equipos" (Phase 8, CONTRACT §9.2): mesa's equipment register only — the commercial asset record (comodato
+ * devices and customer devices registered by staff). Live state, backups and links left the ERP for Vijor NetOps
+ * (ADR-0016), so there is nothing to merge. Pure.
  */
-export type LiveState = "online" | "offline" | "none";
-
 export interface EquipmentRow {
   key: string;
   hostname: string;
-  typeLabel: string | null;
+  typeLabel: string;
   os: string | null;
   siteName: string | null;
-  state: LiveState;
-  backup: { ok: boolean; lastOkAt: string | null } | null;
+  /** mesa's portal status: `activo` or `desconocido` (retired items never reach the portal). */
+  status: string;
 }
 
-type Agent = Monitoring["agents"][number];
-
-export function mergeEquipment(items: readonly EquipmentItem[], monitoring: Monitoring | null): EquipmentRow[] {
-  const agents = monitoring?.agents ?? [];
-  const byId = new Map(agents.map((a) => [a.rmmAgentId, a]));
-  const byHost = new Map(agents.map((a) => [a.hostname.trim().toLowerCase(), a]));
-  const used = new Set<string>();
-  const rows: EquipmentRow[] = items.map((item) => {
-    const agent: Agent | undefined = (item.assetId ? byId.get(item.assetId) : undefined) ?? byHost.get(item.hostname.trim().toLowerCase());
-    if (agent) used.add(agent.rmmAgentId);
-    return {
-      key: item.id,
-      hostname: item.hostname,
-      typeLabel: item.typeLabel,
-      os: item.os,
-      siteName: item.siteName,
-      state: agent ? (agent.online ? "online" : "offline") : "none",
-      backup: agent?.backup ?? null,
-    };
-  });
-  for (const agent of agents) {
-    if (used.has(agent.rmmAgentId)) continue;
-    rows.push({ key: `rmm:${agent.rmmAgentId}`, hostname: agent.hostname, typeLabel: null, os: null, siteName: null, state: agent.online ? "online" : "offline", backup: agent.backup });
-  }
-  return rows;
+export function equipmentRows(items: readonly EquipmentItem[]): EquipmentRow[] {
+  return items.map((item) => ({
+    key: item.id,
+    hostname: item.hostname.trim() || "—",
+    typeLabel: item.typeLabel,
+    os: item.os,
+    siteName: item.siteName,
+    status: item.status,
+  }));
 }

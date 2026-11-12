@@ -120,7 +120,10 @@ test("login → visita → llegada sin señal → sincroniza → equipo → inst
   // 7. equipment registered on the visit (REQ-12): source manual in mesa, event in the outbox
   const hostname = `TEST E2E router ${Date.now().toString(36)}`;
   const form = page.getByTestId("equipment-form");
-  await form.getByLabel("Tipo").selectOption({ label: "Router" });
+  // the @vijor/ui Select renders up to 12 options as a radiogroup of buttons (sr-only radios), not a <select>
+  const routerRadio = form.getByLabel("Tipo").locator('input[type="radio"][value="router"]');
+  await routerRadio.check({ force: true });
+  await expect(routerRadio).toBeChecked();
   await form.getByLabel("Nombre").fill(hostname);
   await form.getByRole("button", { name: "Agregar equipo" }).click();
   await expect

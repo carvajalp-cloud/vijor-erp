@@ -46,7 +46,7 @@ same image serves both values.
 | `/` Inicio | clientes `/portal/me`, mesa `/portal/tickets?estado=abiertos`, facturacion `/portal/billing` + `/portal/invoices`, mesa `/portal/equipment`, reportes `/portal/reports` |
 | `/tickets`, `/tickets/nuevo`, `/tickets/[id]` | mesa `/portal/tickets*` (timeline = messages and status changes only) |
 | `/facturas` | facturacion `/portal/invoices`, `/portal/billing` ("Ver y pagar" opens the web's tokenized page) |
-| `/equipos` | mesa `/portal/equipment` merged with monitoreo `/portal/monitoring` by `assetId` = `rmmAgentId`, then hostname |
+| `/equipos` | mesa `/portal/equipment` only (Phase 8: the register — Equipo, Tipo, Sistema, Sede, Estado; live state, backups and links are Vijor NetOps's, ADR-0016) |
 | `/microsoft-365` (menu only when linked) | clientes `/portal/m365` |
 | `/bitacora` | reportes `/portal/access-log` (filters Quién/Desde/Hasta, cursor "Cargar más"; sentences in `src/lib/bitacora.ts`) |
 | `/reportes` | reportes `/portal/reports` |
@@ -88,7 +88,7 @@ limiter per process (restarts reset it). mercadeo itself has no IP limit (every 
 
 ## Environment (`.env.example`)
 `AUTH_SECRET`, `AUTH_URL=http://localhost:3102`, `AUTH_TRUST_HOST=true`, `AUTH_KEYCLOAK_ISSUER`, `AUTH_KEYCLOAK_ID=portal`,
-`CLIENTES_URL`, `MESA_URL`, `MONITOREO_URL`, `FACTURACION_URL`, `REPORTES_URL`, `MERCADEO_URL` (Phase 6, default
+`CLIENTES_URL`, `MESA_URL`, `FACTURACION_URL`, `REPORTES_URL`, `MERCADEO_URL` (Phase 6, default
 `http://localhost:3018`), `PORTAL_DEV_IDENTITY`, `PORTAL_MFA_ENFORCED` (Phase 7, default `false`, read at run time). `ENV_NAME` (optional, read at run time): any value other than `prod`
 shows the internal "Texto pendiente de revisión de abogado." marker on `/preferencias/<token>`.
 
@@ -115,7 +115,7 @@ cd apps/portal && corepack pnpm exec next start -p 3102            # never `next
 - Unit (`corepack pnpm --filter @vijor/portal test`): `auth-guards` (safe callback, session without tokens or `acr`,
   middleware `routeDecision`, dev identity header with `acr`, `requireMfa`), `route-decision` (Phase 7 T-RD-M1…8,
   `mfaEnforced`), `bitacora` (every resource, source and app), `format` (Panamá dates, money in
-  cents, alias rule, messages, equipment merge), `schemas` (service answers and browser bodies), `failed-lookups`
+  cents, alias rule, messages), `equipment` (Phase 8 plain mapper of mesa's register), `schemas` (service answers and browser bodies), `failed-lookups`
   (throttle window, per-IP, memory bound, client IP, mercadeo client mapping); `auth-guards` also proves the matcher
   leaves `/preferencias/*` and `/api/preferencias/*` public.
 - e2e (`bash tools/e2e/run-e2e.sh portal`, Playwright container, base `http://localhost:3102`; needs notificaciones and

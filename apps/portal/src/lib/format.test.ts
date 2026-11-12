@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { mergeEquipment } from "./equipment";
 import { aliasValid, formatDate, formatDateTime, formatMoney, isPositive, panamaDay, sumMoney, upnPreview } from "./format";
-import type { EquipmentItem } from "./schemas";
 import { fill, m365ErrorText, t, tOr } from "./t";
 
 describe("Panamá days and dates (UTC-5 all year)", () => {
@@ -72,47 +70,5 @@ describe("messages", () => {
     expect(m365ErrorText("m365_usuario_protegido")).toBe("Ese usuario lo administra nuestro equipo. Escríbenos por WhatsApp.");
     expect(m365ErrorText("otra_cosa")).toBe("Microsoft no aceptó el cambio. Abrimos un ticket para revisarlo.");
     expect(m365ErrorText(null)).toBe("Microsoft no aceptó el cambio. Abrimos un ticket para revisarlo.");
-  });
-});
-
-describe("equipment merge (D8)", () => {
-  const item = (over: Partial<EquipmentItem>): EquipmentItem => ({
-    id: "e1",
-    type: "laptop",
-    typeLabel: "Laptop",
-    hostname: "PC-01",
-    os: null,
-    serial: null,
-    siteName: null,
-    source: "manual",
-    status: "activo",
-    lastSeenAt: null,
-    assetId: null,
-    ...over,
-  });
-
-  it("joins by assetId, then by hostname (case-insensitive), appends unknown agents", () => {
-    const rows = mergeEquipment(
-      [item({ id: "a", assetId: "agent-1", hostname: "X" }), item({ id: "b", hostname: "pc-02" }), item({ id: "c", hostname: "LAP" })],
-      {
-        simulated: true,
-        agents: [
-          { rmmAgentId: "agent-1", hostname: "SRV", online: true, lastSeenAt: null, backup: { ok: true, lastOkAt: "2026-11-01T00:00:00Z" } },
-          { rmmAgentId: "agent-2", hostname: "PC-02", online: false, lastSeenAt: null, backup: null },
-          { rmmAgentId: "agent-3", hostname: "NEW", online: true, lastSeenAt: null, backup: { ok: false, lastOkAt: null } },
-        ],
-        links: [],
-      },
-    );
-    expect(rows.map((r) => [r.key, r.state, r.backup?.ok ?? null])).toEqual([
-      ["a", "online", true],
-      ["b", "offline", null],
-      ["c", "none", null],
-      ["rmm:agent-3", "online", false],
-    ]);
-  });
-
-  it("without monitoring every item is 'none'", () => {
-    expect(mergeEquipment([item({})], null)[0]?.state).toBe("none");
   });
 });

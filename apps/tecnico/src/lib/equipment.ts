@@ -17,7 +17,7 @@ export function equipmentForm(item: EquipmentView): EquipmentForm {
 
 /**
  * Only the fields the technician changed since the form opened on `base`. An untouched field is never sent: it would
- * revert what mesa learned meanwhile (an ERP edit, an RMM sync of the OS or the serial) and an untouched serial must
+ * revert what mesa learned meanwhile (an ERP edit or another technician's edit of the OS or the serial) and an untouched serial must
  * never trip mesa's duplicate check. A blank name is never sent; a cleared serial, OS or note is (null in mesa).
  */
 export function equipmentChanges(base: EquipmentView, form: EquipmentForm): EquipmentPatch {

@@ -1,59 +1,43 @@
 import { describe, expect, it } from "vitest";
 
-import { mergeEquipment } from "./equipment";
-import type { EquipmentItem, Monitoring } from "./schemas";
+import { equipmentRows } from "./equipment";
+import type { EquipmentItem } from "./schemas";
+import { tOr } from "./t";
 
 const item = (over: Partial<EquipmentItem> = {}): EquipmentItem => ({
   id: "eq-1",
-  type: "pc",
+  type: "computadora",
   typeLabel: "Computadora",
   hostname: "PC-01",
   os: "Windows 11",
   serial: null,
   siteName: "Principal",
-  source: "rmm",
+  source: "manual",
   status: "activo",
-  lastSeenAt: null,
-  assetId: "agent-1",
   ...over,
 });
 
-const agent = (over: Partial<Monitoring["agents"][number]> = {}): Monitoring["agents"][number] => ({
-  rmmAgentId: "agent-1",
-  hostname: "pc-01",
-  online: true,
-  lastSeenAt: "2026-11-07T10:00:00Z",
-  backup: { ok: true, lastOkAt: "2026-11-07T02:00:00Z" },
-  ...over,
-});
-
-const mon = (agents: Monitoring["agents"]): Monitoring => ({ simulated: true, agents, links: [] });
-
-describe("mergeEquipment (D8: mesa inventory + monitoreo live state)", () => {
-  it("merges by assetId = rmmAgentId", () => {
-    const rows = mergeEquipment([item({ hostname: "OTRO-NOMBRE" })], mon([agent()]));
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ key: "eq-1", hostname: "OTRO-NOMBRE", state: "online", backup: { ok: true } });
+describe("equipmentRows (Phase 8: mesa's register only)", () => {
+  it("maps every item once, in mesa's order, with no live state", () => {
+    const rows = equipmentRows([item(), item({ id: "eq-2", hostname: "Router comodato", typeLabel: "Router", os: null, siteName: null, status: "desconocido" })]);
+    expect(rows).toEqual([
+      { key: "eq-1", hostname: "PC-01", typeLabel: "Computadora", os: "Windows 11", siteName: "Principal", status: "activo" },
+      { key: "eq-2", hostname: "Router comodato", typeLabel: "Router", os: null, siteName: null, status: "desconocido" },
+    ]);
+    expect(rows[0]).not.toHaveProperty("state");
+    expect(rows[0]).not.toHaveProperty("backup");
   });
 
-  it("falls back to a case-insensitive hostname match when assetId is null or unknown", () => {
-    expect(mergeEquipment([item({ assetId: null, hostname: " PC-01 " })], mon([agent({ online: false })]))[0]?.state).toBe("offline");
-    expect(mergeEquipment([item({ assetId: "otro" })], mon([agent()]))).toHaveLength(1);
+  it("an empty register gives no rows (no appended monitored agents any more)", () => {
+    expect(equipmentRows([])).toEqual([]);
   });
 
-  it("a failed or too-old backup (ok=false) is kept as monitoreo states it", () => {
-    const rows = mergeEquipment([item()], mon([agent({ backup: { ok: false, lastOkAt: null } })]));
-    expect(rows[0]?.backup).toEqual({ ok: false, lastOkAt: null });
+  it("a blank hostname shows a dash; old rmm-sourced rows look like any other", () => {
+    expect(equipmentRows([item({ hostname: "  ", source: "rmm" })])[0]).toMatchObject({ hostname: "—", status: "activo" });
   });
 
-  it("without monitoring the inventory shows 'none'", () => {
-    const rows = mergeEquipment([item()], null);
-    expect(rows[0]).toMatchObject({ state: "none", backup: null });
-  });
-
-  it("appends monitored agents not yet in the inventory, once", () => {
-    const rows = mergeEquipment([item()], mon([agent(), agent({ rmmAgentId: "agent-2", hostname: "SRV-01", backup: null })]));
-    expect(rows.map((r) => r.key)).toEqual(["eq-1", "rmm:agent-2"]);
-    expect(rows[1]).toMatchObject({ hostname: "SRV-01", typeLabel: null, state: "online", backup: null });
+  it("every portal status has a Spanish label", () => {
+    expect(tOr("equipment.status.activo", "")).toBe("Activo");
+    expect(tOr("equipment.status.desconocido", "")).toBe("Por confirmar");
   });
 });

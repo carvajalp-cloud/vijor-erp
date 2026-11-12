@@ -13,12 +13,11 @@ import { t } from "@/lib/t";
  * (+ the dev identity header when `PORTAL_DEV_IDENTITY=true`), a 12-s timeout (35/45 s for the M365 handlers), answers
  * validated with Zod. Never imported by client components: the browser never holds a token or a service URL.
  */
-export type Service = "clientes" | "mesa" | "monitoreo" | "facturacion" | "reportes";
+export type Service = "clientes" | "mesa" | "facturacion" | "reportes";
 
 const urls: Record<Service, string> = {
   clientes: process.env["CLIENTES_URL"] ?? "http://localhost:3012",
   mesa: process.env["MESA_URL"] ?? "http://localhost:3013",
-  monitoreo: process.env["MONITOREO_URL"] ?? "http://localhost:3014",
   facturacion: process.env["FACTURACION_URL"] ?? "http://localhost:3016",
   reportes: process.env["REPORTES_URL"] ?? "http://localhost:3019",
 };

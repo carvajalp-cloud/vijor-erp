@@ -80,12 +80,16 @@ test("invoices: list, PDF, 'Ver y pagar' and the payment method page", async ({ 
   await page.waitForURL(/\/cobro-automatico\/[0-9a-f-]{36}\?token=/, { timeout: 30_000 });
 });
 
-test("equipment page with the monitoring state", async ({ page }) => {
+test("equipment page: mesa's register only, no live monitoring (Phase 8)", async ({ page }) => {
   await login(page, fx.a.email);
   await page.goto("/equipos");
   await expect(page.getByRole("heading", { name: "Tus equipos" })).toBeVisible();
-  await expect(page.getByTestId("links")).toContainText("Internet");
+  await expect(page.getByTestId("equipment-intro")).toHaveText("Aquí ves los equipos registrados en tu cuenta, incluidos los que te prestamos en comodato.");
   await expect(page.getByTestId("unavailable")).toHaveCount(0);
+  // live state, backups and links left for Vijor NetOps
+  await expect(page.getByTestId("links")).toHaveCount(0);
+  await expect(page.getByTestId("monitoring-simulated")).toHaveCount(0);
+  await expect(page.getByText("Último respaldo")).toHaveCount(0);
 });
 
 test("Microsoft 365: alta shows the password once, baja blocks the user; the bitácora shows the change", async ({ page }) => {

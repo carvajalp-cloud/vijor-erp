@@ -50,7 +50,9 @@ test("quote acceptance → contract → OTP → signature with the A1 evidence",
   expect(code).toBeDefined();
   await page.getByLabel("Código de 6 dígitos").fill(code!);
   await page.getByLabel("Tu nombre completo").fill("Ana Pérez");
-  await page.getByLabel("Documento de identidad").selectOption({ label: "Cédula" });
+  // since 164d73f a short Select renders as a radiogroup (no <select>): check the radio by value (pattern of 3b06508)
+  await page.locator('#signerIdType input[type="radio"][value="cedula"]').check({ force: true });
+  await expect(page.locator('#signerIdType input[type="radio"][value="cedula"]')).toBeChecked();
   await page.getByLabel("Número de documento").fill("8-123-4567");
   await page.getByLabel("Tu cargo en la empresa").fill("Gerente general");
   await page.getByLabel(/He leído el contrato/).check();
