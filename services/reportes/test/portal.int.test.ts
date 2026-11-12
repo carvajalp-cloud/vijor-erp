@@ -71,7 +71,7 @@ beforeAll(async () => {
   otroReport = await generatedReport(A, "2030-10", "otro");
   await b.db.insert(schema.accessLog).values([
     access(A, { at: new Date(Date.now() - 3000) }),
-    access(A, { at: new Date(Date.now() - 2000), source: "sesion_remota", producer: "monitoreo", actorName: null, actorSub: "tecnico1", app: "api", resource: "equipos" }),
+    access(A, { at: new Date(Date.now() - 2000), source: "sesion_remota", producer: "integraciones", actorName: null, actorSub: "tecnico1", app: "api", resource: "equipos" }),
     access(A, { at: new Date(Date.now() - 1000), actorKind: "cliente", app: "portal", actorName: "TEST Cliente" }),
     access(A, { at: new Date(Date.now() - 500), actorKind: "sistema", actorSub: "enlace", actorName: "Enlace de descarga", app: "api", resource: "reporte", action: "descarga" }),
     access(A, { id: `otro-${uuidv7()}`, tenantId: "otro" }),

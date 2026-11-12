@@ -79,7 +79,7 @@ describe("reportes metrics (§10.1)", () => {
   });
 
   it("MET-R3 sumLag adds the readable durables and refuses when none is readable", () => {
-    expect(sumLag({ clientes: 2, mesa: null, monitoreo: 0, facturacion: 3 })).toBe(5);
+    expect(sumLag({ clientes: 2, mesa: null, integraciones: 0, facturacion: 3 })).toBe(5);
     expect(() => sumLag({ clientes: null, mesa: null })).toThrow();
   });
 });

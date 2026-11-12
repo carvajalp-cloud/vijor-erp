@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { accessMetrics, alertMetrics, backupMetrics, deviceMetrics, invoiceMetrics, m365Metrics, ticketMetrics, visitMetrics } from "./metrics.js";
+import { accessMetrics, deviceMetrics, devicesManaged, invoiceMetrics, m365Metrics, technicalMetrics, ticketMetrics, visitMetrics } from "./metrics.js";
 import { periodBounds } from "./time.js";
-import type { AccessRow, AlertRow, BackupDayRow, ContractRow, EquipmentRow, InvoiceRow, LinkIncidentRow, M365ChangeRow, TicketRow, VisitRow } from "./types.js";
+import type { AccessRow, ContractRow, EquipmentRow, InvoiceRow, M365ChangeRow, TicketRow, VisitRow } from "./types.js";
 
 const at = (s: string) => new Date(s);
 const NOV = periodBounds("2026-11");
@@ -132,83 +132,43 @@ describe("visitMetrics", () => {
   });
 });
 
-describe("alertMetrics", () => {
-  const alert = (over: Partial<AlertRow> = {}): AlertRow => ({ alertId: "a", hostname: "PC-01", kind: "cpu", at: at("2026-11-04T15:00:00Z"), resolvedAt: null, resolvedBy: null, simulated: true, ...over });
-  it("counts critical alerts of the period (simulated included) and the auto-resolved ones", () => {
-    const m = alertMetrics([alert({ resolvedBy: "rmm" }), alert({ resolvedBy: "tecnico" }), alert({ at: at("2026-10-31T15:00:00Z") })], [], NOV);
-    expect(m).toEqual({ critical: 2, autoResolved: 1, linkOutages: 0, downtimeMin: 0 });
-  });
-  it("T-M10 incident down Nov 30 23:00 PA, still open → 60 min", () => {
-    const m = alertMetrics([], [{ incidentId: "l1", siteName: "Sede", downAt: at("2026-12-01T04:00:00Z"), upAt: null }], NOV);
-    expect(m.linkOutages).toBe(1);
-    expect(m.downtimeMin).toBe(60);
-  });
-  it("T-M16 reopened incident (up_at cleared) counts once and runs until the end", () => {
-    const reopened: LinkIncidentRow = { incidentId: "l2", siteName: "Sede", downAt: at("2026-11-30T05:00:00Z"), upAt: null };
-    const m = alertMetrics([], [reopened], NOV);
-    expect(m.linkOutages).toBe(1);
-    expect(m.downtimeMin).toBe(24 * 60);
-  });
-  it("clips incidents to the period and ignores ones outside", () => {
-    const m = alertMetrics(
-      [],
-      [
-        { incidentId: "x1", siteName: "A", downAt: at("2026-11-01T04:00:00Z"), upAt: at("2026-11-01T05:30:00Z") },
-        { incidentId: "x2", siteName: "B", downAt: at("2026-11-10T15:00:00Z"), upAt: at("2026-11-10T15:45:00Z") },
-        { incidentId: "x3", siteName: "C", downAt: at("2026-10-10T15:00:00Z"), upAt: at("2026-10-10T16:00:00Z") },
-        { incidentId: "x4", siteName: "D", downAt: at("2026-12-01T05:00:00Z"), upAt: null },
-      ],
-      NOV,
-    );
-    expect(m.linkOutages).toBe(2);
-    expect(m.downtimeMin).toBe(30 + 45);
-  });
-});
-
-describe("backupMetrics", () => {
-  const day = (d: string, agentId: string, ok: boolean, lastOkAt: string | null = null, hostname = agentId.toUpperCase()): BackupDayRow => ({
-    day: d,
-    agentId,
-    hostname,
-    ok,
-    lastOkAt: lastOkAt ? at(lastOkAt) : null,
-  });
-  it("T-M8 three days, one agent fails on day 2 → 3, 2, 66.7, 1", () => {
+describe("technicalMetrics (Phase 8, §6.10)", () => {
+  it("T-TM1 counts NetOps tickets (alerta_rmm) and link tickets (enlace) opened in the period, any channel", () => {
     const rows = [
-      day("2026-11-01", "a", true, "2026-11-01T08:00:00Z"),
-      day("2026-11-01", "b", true, "2026-11-01T08:00:00Z"),
-      day("2026-11-02", "a", true, "2026-11-02T08:00:00Z"),
-      day("2026-11-02", "b", false, "2026-11-01T08:00:00Z"),
-      day("2026-11-03", "a", true, "2026-11-03T08:00:00Z", "SRV-A"),
-      day("2026-11-03", "b", true, "2026-11-03T09:00:00Z"),
-      day("2026-10-31", "b", false),
+      ticket({ kind: "alerta_rmm" }),
+      ticket({ kind: "alerta_rmm", status: "nuevo", resolvedAt: null }),
+      ticket({ kind: "enlace" }),
+      ticket({ kind: "soporte" }),
+      ticket({ kind: "alerta_rmm", openedAt: at("2026-10-31T15:00:00Z") }), // October
+      ticket({ kind: "enlace", openedAt: at("2026-12-01T05:00:00Z") }), // December (00:00 PA)
     ];
-    const m = backupMetrics(rows, NOV);
-    expect(m).toMatchObject({ devices: 2, daysWithData: 3, okDays: 2, okPercent: 66.7, failures: 1 });
-    expect(m.perDevice).toEqual([
-      { hostname: "B", lastOkAt: "2026-11-03T09:00:00.000Z", failures: 1 },
-      { hostname: "SRV-A", lastOkAt: "2026-11-03T08:00:00.000Z", failures: 0 },
-    ]);
+    expect(technicalMetrics(rows, NOV, null)).toEqual({ netopsTickets: 2, linkTickets: 1, report: null });
   });
-  it("no data → percent null; a device never OK keeps lastOkAt null", () => {
-    expect(backupMetrics([], NOV)).toEqual({ devices: 0, daysWithData: 0, okDays: 0, okPercent: null, failures: 0, perDevice: [] });
-    const m = backupMetrics([day("2026-11-05", "c", false), day("2026-11-04", "c", false, null, "OLD")], NOV);
-    expect(m.perDevice).toEqual([{ hostname: "C", lastOkAt: null, failures: 2 }]);
+  it("T-TM2 the NetOps report link passes through (only the url); no tickets → zeros", () => {
+    expect(technicalMetrics([], NOV, { url: "https://netops.example.test/r/a/2026-11" })).toEqual({ netopsTickets: 0, linkTickets: 0, report: { url: "https://netops.example.test/r/a/2026-11" } });
+  });
+  it("T-TM3 a ticket opened Oct 31 23:59 PA does not count in November", () => {
+    expect(technicalMetrics([ticket({ kind: "enlace", openedAt: at("2026-11-01T04:59:00Z") })], NOV, null).linkTickets).toBe(0);
+    expect(technicalMetrics([ticket({ kind: "enlace", openedAt: at("2026-11-01T05:00:00Z") })], NOV, null).linkTickets).toBe(1);
   });
 });
 
-describe("deviceMetrics", () => {
-  const eq = (type: string, source: "manual" | "rmm" = "rmm", status: EquipmentRow["status"] = "activo"): EquipmentRow => ({ equipmentId: type, type, hostname: type, status, source });
-  it("uses monitoreo's count when present, else active RMM equipment", () => {
-    const rows = [eq("laptop"), eq("laptop", "manual"), eq("servidor"), eq("computadora", "rmm", "retirado"), eq("nevera")];
-    expect(deviceMetrics(7, rows).managed).toBe(7);
-    const m = deviceMetrics(null, rows);
-    expect(m.managed).toBe(3);
+describe("deviceMetrics (manual register only since Phase 8)", () => {
+  const eq = (type: string, source: "manual" | "rmm" = "manual", status: EquipmentRow["status"] = "activo"): EquipmentRow => ({ equipmentId: type, type, hostname: type, status, source });
+  it("T-DM1 managed = active manual rows; RMM rows (history) and retired/unknown rows never count", () => {
+    const rows = [eq("laptop"), eq("laptop"), eq("laptop", "rmm"), eq("servidor"), eq("computadora", "manual", "retirado"), eq("impresora", "manual", "desconocido"), eq("nevera"), eq("servidor", "rmm")];
+    const m = deviceMetrics(rows);
+    expect(m.managed).toBe(4);
     expect(m.byType).toEqual([
       { type: "laptop", label: "Laptops", count: 2 },
       { type: "servidor", label: "Servidores", count: 1 },
       { type: "otro", label: "Otros", count: 1 },
     ]);
+    expect(devicesManaged(rows).map((e) => e.source)).toEqual(["manual", "manual", "manual", "manual"]);
+  });
+  it("T-DM2 only RMM rows → 0 and no types", () => {
+    expect(deviceMetrics([eq("laptop", "rmm"), eq("servidor", "rmm")])).toEqual({ managed: 0, byType: [] });
+    expect(deviceMetrics([])).toEqual({ managed: 0, byType: [] });
   });
 });
 

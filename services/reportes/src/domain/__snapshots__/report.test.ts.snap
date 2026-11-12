@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`buildReport > full deterministic model 1`] = `
+exports[`buildReport (model v2, Phase 8) > full deterministic model 1`] = `
 {
   "access": {
     "portalSignIns": 1,
@@ -12,26 +12,6 @@ exports[`buildReport > full deterministic model 1`] = `
     "company": "TEST Ferretería <Uno> & Hijos",
     "dv": "45",
     "ruc": "155700000-1-2020",
-  },
-  "alerts": {
-    "autoResolved": 1,
-    "critical": 1,
-    "downtimeMin": 80,
-    "linkOutages": 1,
-  },
-  "backups": {
-    "daysWithData": 2,
-    "devices": 1,
-    "failures": 0,
-    "okDays": 2,
-    "okPercent": 100,
-    "perDevice": [
-      {
-        "failures": 0,
-        "hostname": "SRV-01",
-        "lastOkAt": "2026-11-30T08:00:00.000Z",
-      },
-    ],
   },
   "devices": {
     "byType": [
@@ -51,7 +31,7 @@ exports[`buildReport > full deterministic model 1`] = `
         "type": "impresora",
       },
     ],
-    "managed": 2,
+    "managed": 3,
   },
   "freshness": "ok",
   "generatedAt": "2026-12-01T13:00:00.000Z",
@@ -87,13 +67,13 @@ exports[`buildReport > full deterministic model 1`] = `
   "period": "2026-11",
   "periodLabel": "noviembre de 2026",
   "summary": {
-    "backupOkPercent": 100,
+    "backupOkPercent": null,
     "balanceDue": {
       "amount": "694.59",
       "currency": "USD",
     },
     "criticalAlerts": 1,
-    "devicesManaged": 2,
+    "devicesManaged": 3,
     "invoicesIssued": 1,
     "linkOutages": 1,
     "m365LicensedUsers": 4,
@@ -104,10 +84,17 @@ exports[`buildReport > full deterministic model 1`] = `
     },
     "slaMetPercent": 50,
     "ticketsOpenAtEnd": 1,
-    "ticketsOpened": 4,
-    "ticketsResolved": 3,
+    "ticketsOpened": 6,
+    "ticketsResolved": 5,
     "vijorAccesses": 2,
     "visitsDone": 2,
+  },
+  "technical": {
+    "linkTickets": 1,
+    "netopsTickets": 1,
+    "report": {
+      "url": "https://netops.example.test/r/00000000-0000-4000-8000-000000000001/2026-11",
+    },
   },
   "testData": true,
   "tickets": {
@@ -127,10 +114,22 @@ exports[`buildReport > full deterministic model 1`] = `
         "subject": "Microsoft 365: alta de ana@empresa.com",
       },
       {
+        "number": "TK-2026-0106",
+        "openedAt": "2026-11-15",
+        "status": "resuelto",
+        "subject": "Internet caído en Sede principal",
+      },
+      {
         "number": "TK-2026-0102",
         "openedAt": "2026-11-10",
         "status": "cerrado",
         "subject": "Correo lento",
+      },
+      {
+        "number": "TK-2026-0105",
+        "openedAt": "2026-11-07",
+        "status": "resuelto",
+        "subject": "Disco casi lleno en SRV-01",
       },
       {
         "number": "TK-2026-0101",
@@ -140,13 +139,13 @@ exports[`buildReport > full deterministic model 1`] = `
       },
     ],
     "openAtEnd": 1,
-    "opened": 4,
-    "resolved": 3,
+    "opened": 6,
+    "resolved": 5,
     "slaEligible": 2,
     "slaMet": 1,
     "slaMetPercent": 50,
   },
-  "version": 1,
+  "version": 2,
   "visits": {
     "done": 2,
     "extra": 0,

@@ -181,6 +181,53 @@ describe("generation", () => {
     expect((row?.data as { freshness: string }).freshness).toBe("con_retraso");
   });
 
+  it("Phase 8: model v2 with the NetOps report link → event technicalReport; without a NetOps report → no field, pending text", async () => {
+    const htmlSpy = vi.spyOn(b.app.get(PdfService), "fromHtml").mockResolvedValue(Buffer.from("%PDF-1.4 TEST reportes"));
+    vi.spyOn(b.app.get(StorageService), "put").mockImplementation((bucket, key) => Promise.resolve({ bucket, key }));
+    const withLink = await account();
+    const without = await account();
+    const url = `https://netops.example.test/r/${withLink.accountId}/2030-11`;
+    await b.db.transaction((t) =>
+      b.rm.onTechnicalReport(t, { accountId: withLink.accountId, period: "2030-11", url, publishedAt: pa(2030, 11, 30, 20).toISOString(), simulated: true }, { correlationId: uuidv7(), causationId: uuidv7(), occurredAt: new Date().toISOString() }),
+    );
+    // a NetOps ticket and a link ticket of the period are counted as "avisos técnicos"
+    for (const [kind, subject] of [["alerta_rmm", "TEST Disco casi lleno"], ["enlace", "TEST Internet caído en Sede"]] as const) {
+      await b.db.insert(schema.ticketRm).values({
+        ticketId: uuidv7(),
+        accountId: withLink.accountId,
+        number: `TK-2030-${stamp()}`,
+        channel: "monitor",
+        kind,
+        priority: "alta",
+        subject,
+        status: "nuevo",
+        openedAt: pa(2030, 11, 20, 10),
+        lastEventAt: new Date(),
+        tenantId: b.env.TENANT_ID,
+      });
+    }
+    expect((await b.sweep.run(DUE_NOV, { accountId: withLink.accountId })).generated).toHaveLength(1);
+    expect((await b.sweep.run(DUE_NOV, { accountId: without.accountId })).generated).toHaveLength(1);
+
+    const [rowWith] = await reportRows(b.db, withLink.accountId);
+    const data = rowWith?.data as { version: number; technical: unknown; alerts?: unknown; backups?: unknown };
+    expect(data.version).toBe(2);
+    expect(data.technical).toEqual({ netopsTickets: 1, linkTickets: 1, report: { url } });
+    expect(data.alerts).toBeUndefined();
+    expect(data.backups).toBeUndefined();
+    expect(rowWith?.summary).toMatchObject({ criticalAlerts: 1, linkOutages: 1, backupOkPercent: null });
+    const [evWith] = await outboxPayloads(b.db, GEN, b.since, forAccount(withLink.accountId));
+    expect(evWith?.["technicalReport"]).toEqual({ url, period: "2030-11" });
+    const [evWithout] = await outboxPayloads(b.db, GEN, b.since, forAccount(without.accountId));
+    expect(evWithout).toBeDefined();
+    expect(evWithout).not.toHaveProperty("technicalReport");
+
+    const htmls = htmlSpy.mock.calls.map((c) => String(c[0]));
+    expect(htmls.find((h) => h.includes(withLink.company.replace(/&/g, "&amp;")))).toContain(`<a href="${url}">`);
+    expect(htmls.find((h) => h.includes(without.company))).toContain("el de este mes todavía no está disponible.");
+    expect(htmls.join("\n")).not.toContain("Respaldos al día");
+  });
+
   it("an account without WhatsApp / billing e-mail still gets its report; the ERP view says sin_destinatario", async () => {
     stubPdfAndStore();
     const a = await account({ whatsapp: null, billingEmail: null });
@@ -268,8 +315,9 @@ describe("retention, status", () => {
     lagSpy.mockRestore();
     const res = await request(b.app.getHttpServer()).get("/api/v1/status").expect(200);
     expect(res.body).toMatchObject({ envName: "test", reportsEnabled: true, sendHour: 8 });
-    expect(Object.keys(res.body.lag).sort()).toEqual(["clientes", "facturacion", "mesa", "monitoreo", "notificaciones"]);
-    expect(Object.keys(res.body.oldestEventAt).sort()).toEqual(["clientes", "facturacion", "mesa", "monitoreo"]);
+    // Phase 8 (CONTRACT §4.3): integraciones replaces the retired monitoreo
+    expect(Object.keys(res.body.lag).sort()).toEqual(["clientes", "facturacion", "integraciones", "mesa", "notificaciones"]);
+    expect(Object.keys(res.body.oldestEventAt).sort()).toEqual(["clientes", "facturacion", "integraciones", "mesa"]);
     expect(typeof res.body.storageOk).toBe("boolean");
     expect(typeof res.body.gotenbergOk).toBe("boolean");
     expect(consumerLag({ num_pending: 3, num_ack_pending: 2 })).toBe(5);

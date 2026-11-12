@@ -177,10 +177,7 @@ export async function cleanup(db: RepTestDb, accountIds: readonly string[], sinc
     await db.delete(s.creditNoteRm).where(inArray(s.creditNoteRm.accountId, ids));
     await db.delete(s.invoiceRm).where(inArray(s.invoiceRm.accountId, ids));
     await db.delete(s.equipmentRm).where(inArray(s.equipmentRm.accountId, ids));
-    await db.delete(s.deviceCountRm).where(inArray(s.deviceCountRm.accountId, ids));
-    await db.delete(s.backupDayRm).where(inArray(s.backupDayRm.accountId, ids));
-    await db.delete(s.linkIncidentRm).where(inArray(s.linkIncidentRm.accountId, ids));
-    await db.delete(s.alertRm).where(inArray(s.alertRm.accountId, ids));
+    await db.delete(s.technicalReportRm).where(inArray(s.technicalReportRm.accountId, ids));
     await db.delete(s.visitRm).where(inArray(s.visitRm.accountId, ids));
     await db.delete(s.ticketRm).where(inArray(s.ticketRm.accountId, ids));
     await db.delete(s.contractRm).where(inArray(s.contractRm.accountId, ids));

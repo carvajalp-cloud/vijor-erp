@@ -1,23 +1,20 @@
 import { contractInForce } from "./eligibility.js";
 import { EQUIPMENT_TYPE_ORDER, equipmentTypeLabel } from "./format.js";
 import { isPositive, meanRounded, minus, percent1, sum } from "./money.js";
-import { MINUTE_MS, type PeriodBounds, dayWithin, panamaDay, within } from "./time.js";
+import { type PeriodBounds, panamaDay, within } from "./time.js";
 import type {
   AccessMetrics,
   AccessRow,
-  AlertMetrics,
-  AlertRow,
-  BackupDayRow,
-  BackupMetrics,
   ContractRow,
   CreditNoteRow,
   DeviceMetrics,
   EquipmentRow,
   InvoiceMetrics,
   InvoiceRow,
-  LinkIncidentRow,
   M365ChangeRow,
   M365Metrics,
+  TechnicalMetrics,
+  TechnicalReportRow,
   TicketMetrics,
   TicketRow,
   VisitMetrics,
@@ -75,61 +72,32 @@ export function visitMetrics(visits: readonly VisitRow[], contracts: readonly Co
   };
 }
 
+/** mesa's ticket kinds of the tickets Vijor NetOps requests (CONTRACT D5): `enlace` (link down), `alerta_rmm` (the rest). */
+export const NETOPS_TICKET_KIND = "alerta_rmm";
+export const LINK_TICKET_KIND = "enlace";
+
 /**
- * Critical alerts raised in the period (simulated alerts count: they are the dev data) and link incidents that
- * overlap it; the downtime of each incident is clipped to the period and an open one runs until `end`.
+ * Phase 8 (CONTRACT §6.10): tickets Vijor NetOps requested and opened in the period (`alerta_rmm` / `enlace`; the
+ * channel is not needed) and the NetOps technical report of the period, when NetOps published one.
  */
-export function alertMetrics(alerts: readonly AlertRow[], incidents: readonly LinkIncidentRow[], b: PeriodBounds): AlertMetrics {
-  const critical = alerts.filter((a) => within(a.at, b));
-  const overlapping = incidents.filter((i) => i.downAt.getTime() < b.end.getTime() && (i.upAt === null || i.upAt.getTime() > b.start.getTime()));
-  const downtimeMs = overlapping.reduce((ms, i) => {
-    const from = Math.max(i.downAt.getTime(), b.start.getTime());
-    const to = Math.min(i.upAt?.getTime() ?? b.end.getTime(), b.end.getTime());
-    return ms + Math.max(0, to - from);
-  }, 0);
+export function technicalMetrics(tickets: readonly TicketRow[], b: PeriodBounds, report: TechnicalReportRow | null): TechnicalMetrics {
+  const opened = tickets.filter((t) => within(t.openedAt, b));
   return {
-    critical: critical.length,
-    autoResolved: critical.filter((a) => a.resolvedBy === "rmm").length,
-    linkOutages: overlapping.length,
-    downtimeMin: Math.round(downtimeMs / MINUTE_MS),
+    netopsTickets: opened.filter((t) => t.kind === NETOPS_TICKET_KIND).length,
+    linkTickets: opened.filter((t) => t.kind === LINK_TICKET_KIND).length,
+    report: report ? { url: report.url } : null,
   };
 }
 
-export function backupMetrics(days: readonly BackupDayRow[], b: PeriodBounds): BackupMetrics {
-  const rows = days.filter((d) => dayWithin(d.day, b));
-  const byDay = new Map<string, boolean>();
-  for (const r of rows) byDay.set(r.day, (byDay.get(r.day) ?? true) && r.ok);
-  const okDays = [...byDay.values()].filter(Boolean).length;
-
-  const byAgent = new Map<string, { hostname: string; lastDay: string; lastOkAt: Date | null; failures: number }>();
-  for (const r of rows) {
-    const cur = byAgent.get(r.agentId) ?? { hostname: r.hostname, lastDay: r.day, lastOkAt: null, failures: 0 };
-    if (r.day >= cur.lastDay) {
-      cur.hostname = r.hostname;
-      cur.lastDay = r.day;
-    }
-    if (r.lastOkAt && (cur.lastOkAt === null || r.lastOkAt.getTime() > cur.lastOkAt.getTime())) cur.lastOkAt = r.lastOkAt;
-    if (!r.ok) cur.failures += 1;
-    byAgent.set(r.agentId, cur);
-  }
-  const perDevice = [...byAgent.values()]
-    .map((a) => ({ hostname: a.hostname, lastOkAt: a.lastOkAt ? a.lastOkAt.toISOString() : null, failures: a.failures }))
-    .sort((x, y) => x.hostname.localeCompare(y.hostname));
-
-  return {
-    devices: byAgent.size,
-    daysWithData: byDay.size,
-    okDays,
-    okPercent: percent1(okDays, byDay.size),
-    failures: rows.filter((r) => !r.ok).length,
-    perDevice,
-  };
+/** Active manual equipment of mesa's register; RMM rows are history since Phase 8 and never count. */
+export function devicesManaged(equipment: readonly EquipmentRow[]): EquipmentRow[] {
+  return equipment.filter((e) => e.status === "activo" && e.source === "manual");
 }
 
-/** managed = monitoreo's count of the period when there is one, else active RMM equipment; byType = active inventory. */
-export function deviceMetrics(count: number | null, equipment: readonly EquipmentRow[]): DeviceMetrics {
-  const active = equipment.filter((e) => e.status === "activo");
-  const managed = count ?? active.filter((e) => e.source === "rmm").length;
+/** managed = active manual equipment; byType = the same rows by type (CONTRACT §6.10). */
+export function deviceMetrics(equipment: readonly EquipmentRow[]): DeviceMetrics {
+  const active = devicesManaged(equipment);
+  const managed = active.length;
   const counts = new Map<string, number>();
   for (const e of active) {
     const type = EQUIPMENT_TYPE_ORDER.includes(e.type) ? e.type : "otro";

@@ -15,15 +15,16 @@ reportes never reads another service's database or API: everything comes from it
   eligibility, metrics, the model (`report.ts`), es-PA formats, money (decimal.js). Coverage gate:
   `pnpm --filter @vijor/reportes exec vitest run src/domain --coverage` (90 % lines / 85 % branches).
 - `src/infrastructure/pdf` (owner rep-domain) — `renderReportHtml(model)`; Gotenberg turns it into the PDF.
-- `src/infrastructure/db` — 15 tables + the kit's 4 = **19** (`drizzle/0000_*`): `settings`, `account_rm`, `contract_rm`,
-  `ticket_rm`, `visit_rm`, `alert_rm`, `link_incident_rm`, `backup_day_rm`, `device_count_rm`, `equipment_rm`,
-  `invoice_rm`, `credit_note_rm`, `m365_change_rm`, `access_log`, `monthly_reports`. Every row has `tenant_id` and every
-  query filters `tenant_id = TENANT_ID`.
+- `src/infrastructure/db` — 12 tables + the kit's 4 = **16** (`drizzle/0000_*`, `drizzle/0001_*` Phase 8): `settings`,
+  `account_rm`, `contract_rm`, `ticket_rm`, `visit_rm`, `technical_report_rm`, `equipment_rm`, `invoice_rm`,
+  `credit_note_rm`, `m365_change_rm`, `access_log`, `monthly_reports`. Every row has `tenant_id` and every query filters
+  `tenant_id = TENANT_ID`. Phase 8 dropped the RMM-era read models `alert_rm`, `link_incident_rm`, `backup_day_rm` and
+  `device_count_rm` (their data lives in Vijor NetOps).
 - `src/application` — `read-models.service.ts` (event → read model, `last_event_at` guards), `access-log.service.ts`
   (rows, listing, portal sign-in, download-link row, daily purge), `direct-access.sink.ts` (reportes' own
   `@CustomerData` accesses go straight to `access_log`), `reports.service.ts` (rows, claims, generation, delivery
   marks, views), `sweep.service.ts` (`ReportsSweep`), `lag.service.ts` (JetStream lag), `settings.service.ts` (holds).
-- `src/events` — one consumer per producer: `reportes-on-clientes`, `-mesa`, `-monitoreo`, `-facturacion`,
+- `src/events` — one consumer per producer: `reportes-on-clientes`, `-mesa`, `-integraciones`, `-facturacion`,
   `-notificaciones`.
 - `src/http` — portal, staff, public (token link), dev and status controllers.
 
@@ -58,9 +59,11 @@ Consumes:
   (`m365_change_rm` + log row `m365:<changeId>`), `consulta.registrada`.
 - mesa: `ticket.creado|actualizado|resuelto|cerrado`, `sla.incumplido` (`simulated false` only), `visita.checkin`
   (on-site fields) and `visita.checkout` on the same `visit_rm` row, `equipo.inventariado`, `consulta.registrada`.
-- monitoreo: `alerta.critica|resuelta`, `respaldo.estado|fallido`, `enlace.caido` (`reopened` clears `up_at`),
-  `enlace.recuperado`, `conteo_equipos.mensual`, `acceso.registrado` (log row `rmm:<rmmSessionId>`),
-  `consulta.registrada`.
+- integraciones (Phase 8, durable `reportes-on-integraciones`): `acceso.registrado` (remote access audited by Vijor
+  NetOps → log row `sesion_remota`, id = `accessId` (`netops:<id>` | `netops-delivery:<id>`), producer
+  `integraciones`, `detail.hostname` = `device`), `informe_tecnico.publicado` (`technical_report_rm`, newest
+  `publishedAt` wins) and `consulta.registrada` (producer `integraciones`). Old `rmm:<sessionId>` / producer
+  `monitoreo` rows of the access log stay.
 - facturacion: `factura.emitida|pagada|vencida`, `pago.registrado` (`balance = balanceAfter`), `nota_credito.emitida`
   (balance only from `invoiceBalanceAfter`), `cuenta.suspendida|reactivada`, `consulta.registrada`.
 - notificaciones: `mensaje.enviado|fallido` with `correlation.reportId` (delivery marks; internal alerts ignored),
@@ -69,6 +72,19 @@ Consumes:
 New durables replay their streams from the start (handlers are idempotent). Streams keep 30 days: in an environment
 where reportes starts later, run clientes `POST /api/v1/admin/republish` (accounts and contracts) and check
 `/status.oldestEventAt`; older invoices and equipment appear when they change again (runbook §5g).
+
+## The report since Phase 8 (ADR-0016, model `version: 2`)
+The monthly report is **commercial**: tickets and SLA de atención, visitas, facturas y saldo, Microsoft 365, accesos
+(bitácora), the active **manual** equipment of mesa's register (`devices`; RMM rows are history and never counted) and
+`technical { netopsTickets, linkTickets, report }`: tickets Vijor NetOps requested in the period (kinds `alerta_rmm` /
+`enlace`, shown as "Avisos técnicos atendidos: N (internet caído: M)") and the link to the NetOps technical report of
+the period. The PDF section "Informe técnico" says, with the link: "El detalle técnico del mes (equipos, respaldos,
+alertas y disponibilidad de tus enlaces) está en el informe técnico de Vijor NetOps: <url>"; without it: "… va en un
+informe técnico aparte; el de este mes todavía no está disponible.". No alert, backup or link-availability section is
+left. `reportes.reporte_mensual.generado` stays **v1** and carries the optional `technicalReport { url, period }` only
+with a link; summary meanings: `criticalAlerts` = NetOps tickets that are not link outages, `linkOutages` = `enlace`
+tickets, `backupOkPercent` = always `null`, `devicesManaged` = active manual equipment. A stored v1 model is never
+re-rendered (every claim rebuilds the model from the read models).
 
 ## Schedule and idempotency
 - `ReportsSweep` runs in-process every `REPORTS_SWEEP_MS` (first run 30 s after boot; no Redis). Due = day 1 at
@@ -99,7 +115,8 @@ recorded on **every** pass, also with `REPORTS_ENABLED=false`, so A9 never fires
 process start until the first pass), `vijor_reports_sweep_interval_seconds` (`REPORTS_SWEEP_MS / 1000`),
 `vijor_reports_enabled` (1/0), `vijor_reports_failed` (status `fallido`; A10) and `vijor_reports_pending` (`pendiente` +
 `reintento`) — both without accounts named `TEST …` — and `vijor_reports_event_lag` (summed lag of the four data
-durables; omitted from a scrape when none is readable). Proven by `test/metrics.int.test.ts` (`REPORTS_ENABLED=false`).
+durables `clientes`, `mesa`, `integraciones`, `facturacion` — `integraciones` replaces `monitoreo` since Phase 8;
+omitted from a scrape when none is readable). Proven by `test/metrics.int.test.ts` (`REPORTS_ENABLED=false`).
 
 ## Regenerate a dev report
 Delete the row by id (`delete from monthly_reports where id = '<id>'` in `vijor_reportes`) and its object

@@ -169,26 +169,29 @@ describe("mesa read models", () => {
   });
 });
 
-describe("monitoreo read models", () => {
-  it("a reopened link incident clears up_at and keeps the first down_at; backups keep a failed day failed", async () => {
+describe("integraciones read models (Phase 8)", () => {
+  it("informe_tecnico.publicado: one row per account and period, the newest publishedAt wins, replays change nothing", async () => {
     const a = await account();
-    const incidentId = uuidv7();
-    const link = { ticketId: uuidv7(), incidentId, monitorId: uuidv7(), accountId: a.accountId, siteId: uuidv7(), siteName: "TEST Sede", target: "1.1.1.1", method: "tcp" as const, detectedAt: T(0).toISOString(), consecutiveFailures: 3 };
-    await tx((t) => b.rm.onLinkDown(t, { ...link, downAt: T(0).toISOString(), reopened: false }));
-    await tx((t) => b.rm.onLinkUp(t, { ...link, downAt: T(0).toISOString(), upAt: T(600_000).toISOString(), downtimeMin: 10 }));
-    await tx((t) => b.rm.onLinkDown(t, { ...link, downAt: T(900_000).toISOString(), reopened: true }));
-    const [inc] = await b.db.select().from(schema.linkIncidentRm).where(eq(schema.linkIncidentRm.incidentId, incidentId));
-    expect(inc?.upAt).toBeNull();
-    expect(inc?.downtimeMin).toBeNull();
-    expect(inc?.downAt.toISOString()).toBe(T(0).toISOString());
+    const ev = (url: string, publishedAt: Date) => ({ accountId: a.accountId, period: "2030-11", url, publishedAt: publishedAt.toISOString(), simulated: true });
+    await tx((t) => b.rm.onTechnicalReport(t, ev("https://netops.example.test/r/v1", T(0)), meta(T(0))));
+    await tx((t) => b.rm.onTechnicalReport(t, ev("https://netops.example.test/r/v2", T(60_000)), meta(T(60_000))));
+    await tx((t) => b.rm.onTechnicalReport(t, ev("https://netops.example.test/r/v1", T(0)), meta(T(0)))); // older replay
+    await tx((t) => b.rm.onTechnicalReport(t, { ...ev("https://netops.example.test/r/dic", T(0)), period: "2030-12" }, meta(T(0))));
+    const rows = await b.db.select().from(schema.technicalReportRm).where(eq(schema.technicalReportRm.accountId, a.accountId));
+    expect(rows).toHaveLength(2);
+    const nov = rows.find((r) => r.period === "2030-11");
+    expect(nov).toMatchObject({ url: "https://netops.example.test/r/v2", tenantId: b.env.TENANT_ID });
+    expect(nov?.publishedAt.toISOString()).toBe(T(60_000).toISOString());
+    // the monthly report model of the period carries the link; a period without report has none
+    expect((await reports.preview(a.accountId, "2030-11")).technical.report).toEqual({ url: "https://netops.example.test/r/v2" });
+    expect((await reports.preview(a.accountId, "2031-01")).technical.report).toBeNull();
+  });
 
-    const agentId = uuidv7();
-    await tx((t) => b.rm.onBackupFailed(t, { ticketId: uuidv7(), checkId: uuidv7(), accountId: a.accountId, agentId, rmmAgentId: "r1", hostname: "TEST-PC", lastOkAt: null, lastCheckAt: T(0).toISOString(), consecutiveFailures: 1, maxAgeHours: 26 }));
-    await tx((t) => b.rm.onBackupStatus(t, { accountId: a.accountId, period: "2030-11", generatedAt: T(1000).toISOString(), devices: [{ agentId, hostname: "TEST-PC", ok: true, lastOkAt: T(500).toISOString() }] }));
-    const days = await b.db.select().from(schema.backupDayRm).where(eq(schema.backupDayRm.accountId, a.accountId));
-    expect(days).toHaveLength(1);
-    expect(days[0]).toMatchObject({ day: "2030-11-15", ok: false });
-    expect(days[0]?.lastOkAt?.toISOString()).toBe(T(500).toISOString());
+  it("the RMM-era read models are gone (Phase 8 migration)", async () => {
+    const res = await b.db.execute(
+      sql`select table_name from information_schema.tables where table_schema = 'public' and table_name in ('alert_rm', 'link_incident_rm', 'backup_day_rm', 'device_count_rm', 'technical_report_rm')`,
+    );
+    expect((res as unknown as { rows: { table_name: string }[] }).rows.map((r) => r.table_name)).toEqual(["technical_report_rm"]);
   });
 });
 
@@ -291,15 +294,26 @@ describe("access log sources", () => {
     at: new Date().toISOString(),
   });
 
-  it("stores the five consulta.registrada producers, remote sessions and M365 changes once (replays add nothing)", async () => {
+  it("stores the five consulta.registrada producers, NetOps remote sessions and M365 changes once (replays add nothing)", async () => {
     const a = await account();
-    const producers = ["clientes", "mesa", "facturacion", "monitoreo", "notificaciones"] as const;
+    const producers = ["clientes", "mesa", "facturacion", "integraciones", "notificaciones"] as const;
     const samples = producers.map((p) => [p, consulta(a.accountId)] as const);
     for (const [p, s] of samples) {
       await tx((t) => access.onConsulta(t, s, p));
       await tx((t) => access.onConsulta(t, s, p)); // replay
     }
-    const session = { accountId: a.accountId, agentId: uuidv7(), hostname: "TEST-SRV", technicianId: "tecnico1", technicianName: "TEST Técnico", action: "sesion_remota", at: new Date().toISOString(), rmmSessionId: `s-${stamp()}` };
+    // integraciones.acceso.registrado (Phase 8): id = accessId, device → details.hostname
+    const session = {
+      accessId: `netops:acc-${stamp()}`,
+      accountId: a.accountId,
+      at: new Date().toISOString(),
+      technicianId: "tecnico1",
+      technicianName: "TEST Técnico",
+      device: "TEST-SRV",
+      action: "sesion_remota" as const,
+      actionRaw: "remote_session",
+      simulated: true,
+    };
     await tx((t) => access.onRemoteSession(t, session));
     await tx((t) => access.onRemoteSession(t, session));
     const change = {
@@ -327,8 +341,25 @@ describe("access log sources", () => {
     const rows = await b.db.select().from(schema.accessLog).where(eq(schema.accessLog.accountId, a.accountId));
     expect(rows).toHaveLength(7);
     expect(rows.filter((r) => r.source === "consulta").map((r) => r.producer).sort()).toEqual([...producers].sort());
-    const rmm = rows.find((r) => r.source === "sesion_remota");
-    expect(rmm).toMatchObject({ id: `rmm:${session.rmmSessionId}`, actorName: "TEST Técnico", resourceLabel: "TEST-SRV", detail: { hostname: "TEST-SRV", action: "sesion_remota" } });
+    const remote = rows.find((r) => r.source === "sesion_remota");
+    expect(remote).toMatchObject({
+      id: session.accessId,
+      producer: "integraciones",
+      actorKind: "staff",
+      actorSub: "tecnico1",
+      actorName: "TEST Técnico",
+      action: "consulta",
+      resourceLabel: "TEST-SRV",
+      detail: { hostname: "TEST-SRV", action: "sesion_remota" },
+    });
+    // a command without a NetOps id (netops-delivery:<id>) is a change; the portal view shows the device as hostname
+    const { technicianName: _name, ...anonymous } = session;
+    const cmd = { ...anonymous, accessId: `netops-delivery:${uuidv7()}`, action: "comando" as const, actionRaw: "run_command" };
+    await tx((t) => access.onRemoteSession(t, cmd));
+    const listed = await access.list(a.accountId, { quien: "vijor", limit: 100 });
+    const item = listed.items.find((i) => i.id === cmd.accessId);
+    expect(item).toMatchObject({ source: "sesion_remota", action: "cambio", actor: { kind: "staff", name: "tecnico1", app: "api" }, detail: { hostname: "TEST-SRV", action: "comando" } });
+    await b.db.delete(schema.accessLog).where(eq(schema.accessLog.id, cmd.accessId));
     expect(rows.find((r) => r.source === "m365")).toMatchObject({ id: `m365:${change.changeId}`, actorKind: "cliente", app: "portal", detail: { action: "alta", status: "aplicado" } });
     const m365 = await b.db.select().from(schema.m365ChangeRm).where(eq(schema.m365ChangeRm.accountId, a.accountId));
     expect(m365).toHaveLength(1);

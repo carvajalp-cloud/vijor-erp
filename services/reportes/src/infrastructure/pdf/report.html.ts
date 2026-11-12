@@ -16,13 +16,17 @@ export const NOT_FISCAL = "Este reporte no es un documento fiscal.";
 
 const pct = (v: number | null, empty: string): string => (v === null ? empty : fmtPercent(v));
 
+/** Phase 8 (CONTRACT §6.10): the "Informe técnico" texts, verbatim. */
+export const TECHNICAL_REPORT_INTRO = "El detalle técnico del mes (equipos, respaldos, alertas y disponibilidad de tus enlaces) está en el informe técnico de Vijor NetOps:";
+export const TECHNICAL_REPORT_PENDING =
+  "El detalle técnico del mes (equipos, respaldos, alertas y disponibilidad de tus enlaces) va en un informe técnico aparte; el de este mes todavía no está disponible.";
+
 function summarySection(m: ReportModel): string {
   const tiles = [
     tile("Tickets atendidos", String(m.summary.ticketsResolved)),
     tile("Respuesta a tiempo", pct(m.summary.slaMetPercent, "Sin tickets con tiempo de respuesta")),
     tile("Visitas en sitio", String(m.summary.visitsDone)),
-    tile("Alertas críticas", String(m.summary.criticalAlerts)),
-    tile("Respaldos al día", pct(m.summary.backupOkPercent, "Sin respaldos monitoreados")),
+    tile("Avisos técnicos", String(m.technical.netopsTickets + m.technical.linkTickets)),
     tile("Equipos administrados", String(m.summary.devicesManaged)),
     tile("Saldo vencido", fmtMoney(m.summary.overdueBalance.amount)),
   ];
@@ -40,6 +44,8 @@ function ticketsSection(m: ReportModel): string {
   if (t.slaMetPercent !== null) lines.push(p(`Respondidos a tiempo: ${t.slaMet} de ${t.slaEligible} (${fmtPercent(t.slaMetPercent)})`));
   if (t.avgFirstResponseMin !== null) lines.push(p(`Tiempo promedio de primera respuesta: ${fmtMinutes(t.avgFirstResponseMin)} hábiles`));
   lines.push(p(`Respuestas fuera de tiempo: ${t.breaches}`));
+  const x = m.technical;
+  lines.push(p(`Avisos técnicos atendidos: ${x.netopsTickets + x.linkTickets} (internet caído: ${x.linkTickets})`));
   if (t.list.length > 0) {
     lines.push(`<h3 class="muted">${esc("Últimos tickets del mes")}</h3>`);
     lines.push(table(["Número", "Asunto", "Estado", "Abierto"], t.list.map((r) => [r.number, r.subject, statusLabel("ticket", r.status), fmtShortDate(r.openedAt)])));
@@ -58,34 +64,13 @@ function visitsSection(m: ReportModel): string {
   return section("Visitas", lines.join("\n"));
 }
 
-function alertsSection(m: ReportModel): string {
-  const a = m.alerts;
-  if (a.critical === 0 && a.linkOutages === 0) return section("Alertas e internet", p("No hubo alertas críticas ni caídas de internet este mes."));
-  return section(
-    "Alertas e internet",
-    [
-      p(`Alertas críticas de tus equipos: ${a.critical} (${a.autoResolved} se resolvieron solas)`),
-      p(`Caídas de internet: ${a.linkOutages} (tiempo total sin servicio: ${fmtMinutes(a.downtimeMin)})`),
-    ].join("\n"),
-  );
-}
-
-function backupsSection(m: ReportModel): string {
-  const k = m.backups;
-  if (k.devices === 0) return section("Respaldos", p("No hay respaldos monitoreados para tu cuenta en este mes."));
-  return section(
-    "Respaldos",
-    [
-      p(`Equipos con respaldo monitoreado: ${k.devices}`),
-      p(`Días con todos los respaldos al día: ${k.okDays} de ${k.daysWithData}`),
-      p(`Respaldos fallidos: ${k.failures}`),
-      table(
-        ["Equipo", "Último respaldo correcto", "Fallas"],
-        k.perDevice.map((d) => [d.hostname, d.lastOkAt ? fmtShortDate(d.lastOkAt) : "—", String(d.failures)]),
-        [2],
-      ),
-    ].join("\n"),
-  );
+/** Phase 8: the technical detail lives in the Vijor NetOps report; the PDF links it (escaped) or says it is pending. */
+function technicalSection(m: ReportModel): string {
+  const r = m.technical.report;
+  if (!r) return section("Informe técnico", p(TECHNICAL_REPORT_PENDING));
+  // a clickable link only for http(s); anything else stays plain (escaped) text
+  const url = /^https?:\/\//i.test(r.url) ? `<a href="${esc(r.url)}">${esc(r.url)}</a>` : esc(r.url);
+  return section("Informe técnico", `<p>${esc(TECHNICAL_REPORT_INTRO)} ${url}</p>`);
 }
 
 function devicesSection(m: ReportModel): string {
@@ -153,8 +138,7 @@ export function renderReportHtml(model: ReportModel): string {
     summarySection(model),
     ticketsSection(model),
     visitsSection(model),
-    alertsSection(model),
-    backupsSection(model),
+    technicalSection(model),
     devicesSection(model),
     invoicesSection(model),
     m365Section(model),

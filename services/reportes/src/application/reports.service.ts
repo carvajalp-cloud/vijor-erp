@@ -8,9 +8,9 @@ import type { PgColumn } from "drizzle-orm/pg-core";
 import { v7 as uuidv7 } from "uuid";
 
 import { eligibleForPeriod } from "../domain/eligibility.js";
-import { buildReport } from "../domain/report.js";
+import { buildReport, technicalReportOf } from "../domain/report.js";
 import { type ReportDue, backoffMinutes } from "../domain/schedule.js";
-import { panamaDay, periodBounds } from "../domain/time.js";
+import { periodBounds } from "../domain/time.js";
 import type { Freshness, ReportInput, ReportModel } from "../domain/types.js";
 import * as schema from "../infrastructure/db/index.js";
 import { renderReportHtml } from "../infrastructure/pdf/report.html.js";
@@ -159,20 +159,17 @@ export class ReportsService {
     const T = this.tenant;
     const s = schema;
     const inPeriod = (col: PgColumn) => and(gte(col, b.start), lt(col, b.end));
-    const [contracts, tickets, visits, alerts, linkIncidents, backupDays, deviceRows, equipment, invoices, creditNotes, m365Changes, accessEntries] = await Promise.all([
+    const [contracts, tickets, visits, technicalRows, equipment, invoices, creditNotes, m365Changes, accessEntries] = await Promise.all([
       this.db.select().from(s.contractRm).where(and(eq(s.contractRm.tenantId, T), eq(s.contractRm.accountId, accountId))),
       this.db.select().from(s.ticketRm).where(and(eq(s.ticketRm.tenantId, T), eq(s.ticketRm.accountId, accountId), lt(s.ticketRm.openedAt, b.end))),
       this.db
         .select()
         .from(s.visitRm)
         .where(and(eq(s.visitRm.tenantId, T), eq(s.visitRm.accountId, accountId), or(and(gte(s.visitRm.checkoutAt, b.start), lt(s.visitRm.checkoutAt, b.end)), and(gte(s.visitRm.checkinAt, b.start), lt(s.visitRm.checkinAt, b.end))))),
-      this.db.select().from(s.alertRm).where(and(eq(s.alertRm.tenantId, T), eq(s.alertRm.accountId, accountId), inPeriod(s.alertRm.at))),
-      this.db.select().from(s.linkIncidentRm).where(and(eq(s.linkIncidentRm.tenantId, T), eq(s.linkIncidentRm.accountId, accountId), lt(s.linkIncidentRm.downAt, b.end))),
       this.db
-        .select()
-        .from(s.backupDayRm)
-        .where(and(eq(s.backupDayRm.tenantId, T), eq(s.backupDayRm.accountId, accountId), gte(s.backupDayRm.day, panamaDay(b.start)), lte(s.backupDayRm.day, panamaDay(new Date(b.end.getTime() - 1))))),
-      this.db.select().from(s.deviceCountRm).where(and(eq(s.deviceCountRm.tenantId, T), eq(s.deviceCountRm.accountId, accountId), eq(s.deviceCountRm.period, period))),
+        .select({ url: s.technicalReportRm.url })
+        .from(s.technicalReportRm)
+        .where(and(eq(s.technicalReportRm.tenantId, T), eq(s.technicalReportRm.accountId, accountId), eq(s.technicalReportRm.period, period))),
       this.db.select().from(s.equipmentRm).where(and(eq(s.equipmentRm.tenantId, T), eq(s.equipmentRm.accountId, accountId))),
       this.db.select().from(s.invoiceRm).where(and(eq(s.invoiceRm.tenantId, T), eq(s.invoiceRm.accountId, accountId))),
       this.db.select().from(s.creditNoteRm).where(and(eq(s.creditNoteRm.tenantId, T), eq(s.creditNoteRm.accountId, accountId), inPeriod(s.creditNoteRm.issuedAt))),
@@ -193,15 +190,12 @@ export class ReportsService {
       contracts,
       tickets,
       visits,
-      alerts,
-      linkIncidents,
-      backupDays,
-      deviceCount: deviceRows[0]?.count ?? null,
       equipment,
       invoices,
       creditNotes,
       m365Changes,
       accessEntries,
+      technicalReport: technicalRows[0] ?? null,
     };
   }
 
@@ -224,6 +218,7 @@ export class ReportsService {
       const input = await this.loadInput(row.accountId, row.period, { generatedAt: now, late: row.late, freshness });
       if (!input) throw new Error("account_rm missing");
       const model = buildReport(input);
+      const technical = technicalReportOf(model);
       const html = renderReportHtml(model);
       if (opts.simulateFailure) throw new Error("Falla simulada al generar el PDF (desarrollo)");
       const pdf = await this.pdf.fromHtml(html);
@@ -267,6 +262,8 @@ export class ReportsService {
             portalUrl: `${this.env.PORTAL_URL}/reportes`,
             summary: model.summary,
             testData: model.testData,
+            // Phase 8 (events §2.4, optional, v1 kept): only when NetOps published the technical report of the period
+            ...(technical ? { technicalReport: technical } : {}),
           },
           { correlationId: done.correlationId, actor: { kind: "system" } },
         );

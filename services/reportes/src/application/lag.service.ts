@@ -1,9 +1,12 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { LOGGER, type Logger, NATS } from "@vijor/service-kit";
 
-/** The producers whose streams reportes reads (§3.7); the first four feed the report (D21). */
-export const LAG_PRODUCERS = ["clientes", "mesa", "monitoreo", "facturacion", "notificaciones"] as const;
-export const DATA_PRODUCERS = ["clientes", "mesa", "monitoreo", "facturacion"] as const;
+/**
+ * The producers whose streams reportes reads (§3.7); the first four feed the report (D21). Phase 8 (CONTRACT §4.3):
+ * `integraciones` (NetOps report link, remote accesses) replaces the retired `monitoreo`.
+ */
+export const LAG_PRODUCERS = ["clientes", "mesa", "integraciones", "facturacion", "notificaciones"] as const;
+export const DATA_PRODUCERS = ["clientes", "mesa", "integraciones", "facturacion"] as const;
 export type LagProducer = (typeof LAG_PRODUCERS)[number];
 export type DataProducer = (typeof DATA_PRODUCERS)[number];
 

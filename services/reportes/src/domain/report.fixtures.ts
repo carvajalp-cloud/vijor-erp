@@ -4,7 +4,10 @@ import type { ReportInput } from "./types.js";
 
 const at = (s: string) => new Date(s);
 
-export const ISSUER = { whatsappDisplay: "TEST 0000-0000", name: "TEST EMISOR, S.A.", ruc: "TEST-RUC-1", dv: "99" };
+/** The simulator's default report URL base (CONTRACT §4.2 `/dev/netops/reports`). */
+export const NETOPS_REPORT_BASE = "https://netops.example.test/r";
+
+export const ISSUER ={ whatsappDisplay: "TEST 0000-0000", name: "TEST EMISOR, S.A.", ruc: "TEST-RUC-1", dv: "99" };
 
 /** Deterministic November 2026 of a fictitious account, generated day 1 at 08:00 PA. */
 export function fullInput(over: Partial<ReportInput> = {}): ReportInput {
@@ -77,22 +80,47 @@ export function fullInput(over: Partial<ReportInput> = {}): ReportInput {
         breachedRespuestaAt: null,
         breachedSitioAt: null,
       },
+      // Phase 8: tickets Vijor NetOps requested (channel monitor), without a response time of their own
+      {
+        ticketId: "t5",
+        number: "TK-2026-0105",
+        kind: "alerta_rmm",
+        subject: "Disco casi lleno en SRV-01",
+        status: "resuelto",
+        openedAt: at("2026-11-07T15:00:00Z"),
+        resolvedAt: at("2026-11-07T15:20:00Z"),
+        closedAt: null,
+        slaExempt: false,
+        responseBusinessMin: null,
+        breachedRespuestaAt: null,
+        breachedSitioAt: null,
+      },
+      {
+        ticketId: "t6",
+        number: "TK-2026-0106",
+        kind: "enlace",
+        subject: "Internet caído en Sede principal",
+        status: "resuelto",
+        openedAt: at("2026-11-15T15:00:00Z"),
+        resolvedAt: at("2026-11-15T16:20:00Z"),
+        closedAt: null,
+        slaExempt: false,
+        responseBusinessMin: null,
+        breachedRespuestaAt: null,
+        breachedSitioAt: null,
+      },
     ],
     visits: [
       { visitId: "v1", kind: "soporte", checkinAt: at("2026-11-04T14:00:00Z"), checkoutAt: at("2026-11-04T16:00:00Z"), onsiteDueAt: at("2026-11-04T15:00:00Z"), onsiteOk: true, billableExtra: false },
       { visitId: "v2", kind: "preventiva", checkinAt: at("2026-11-18T14:00:00Z"), checkoutAt: at("2026-11-18T15:00:00Z"), onsiteDueAt: null, onsiteOk: null, billableExtra: false },
     ],
-    alerts: [{ alertId: "a1", hostname: "SRV-01", kind: "disco", at: at("2026-11-07T15:00:00Z"), resolvedAt: at("2026-11-07T15:20:00Z"), resolvedBy: "rmm", simulated: true }],
-    linkIncidents: [{ incidentId: "l1", siteName: "Sede principal", downAt: at("2026-11-15T15:00:00Z"), upAt: at("2026-11-15T16:20:00Z") }],
-    backupDays: [
-      { day: "2026-11-29", agentId: "g1", hostname: "SRV-01", ok: true, lastOkAt: at("2026-11-29T08:00:00Z") },
-      { day: "2026-11-30", agentId: "g1", hostname: "SRV-01", ok: true, lastOkAt: at("2026-11-30T08:00:00Z") },
-    ],
-    deviceCount: null,
     equipment: [
-      { equipmentId: "e1", type: "servidor", hostname: "SRV-01", status: "activo", source: "rmm" },
-      { equipmentId: "e2", type: "laptop", hostname: "LAP-01", status: "activo", source: "rmm" },
+      { equipmentId: "e1", type: "servidor", hostname: "SRV-01", status: "activo", source: "manual" },
+      { equipmentId: "e2", type: "laptop", hostname: "LAP-01", status: "activo", source: "manual" },
       { equipmentId: "e3", type: "impresora", hostname: "IMP-01", status: "activo", source: "manual" },
+      // RMM rows are history since Phase 8 (mesa retires them): never counted
+      { equipmentId: "e4", type: "laptop", hostname: "LAP-RMM", status: "activo", source: "rmm" },
+      { equipmentId: "e5", type: "computadora", hostname: "PC-OLD", status: "retirado", source: "manual" },
     ],
     invoices: [
       { invoiceId: "i1", number: "FAC-2026-000101", issuedAt: at("2026-11-01T12:00:00Z"), dueDate: "2026-11-15", total: "484.18", balance: "242.09", status: "vencida" },
@@ -105,6 +133,7 @@ export function fullInput(over: Partial<ReportInput> = {}): ReportInput {
       { id: "x2", at: at("2026-11-06T15:00:00Z"), source: "sesion_remota", actorKind: "staff" },
       { id: "x3", at: at("2026-11-07T15:00:00Z"), source: "portal_login", actorKind: "cliente" },
     ],
+    technicalReport: { url: `${NETOPS_REPORT_BASE}/00000000-0000-4000-8000-000000000001/2026-11` },
     ...over,
   };
 }
@@ -113,14 +142,12 @@ export function emptyInput(over: Partial<ReportInput> = {}): ReportInput {
   return fullInput({
     tickets: [],
     visits: [],
-    alerts: [],
-    linkIncidents: [],
-    backupDays: [],
     equipment: [],
     invoices: [],
     creditNotes: [],
     m365Changes: [],
     accessEntries: [],
+    technicalReport: null,
     ...over,
   });
 }

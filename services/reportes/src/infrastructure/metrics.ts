@@ -77,7 +77,7 @@ export class ReportsMetrics implements OnModuleInit {
     });
     this.registry.register({
       name: "vijor_reports_event_lag",
-      help: "Events not yet processed by reportes' data durables (clientes, mesa, monitoreo, facturacion).",
+      help: "Events not yet processed by reportes' data durables (clientes, mesa, integraciones, facturacion).",
       type: "gauge",
       collect: async () => sumLag(await this.lag.lag(DATA_PRODUCERS)),
     });

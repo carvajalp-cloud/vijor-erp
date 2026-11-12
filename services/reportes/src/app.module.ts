@@ -12,8 +12,8 @@ import { SettingsService } from "./application/settings.service.js";
 import { SweepService } from "./application/sweep.service.js";
 import { ClientesConsumer } from "./events/clientes.consumer.js";
 import { FacturacionConsumer } from "./events/facturacion.consumer.js";
+import { IntegracionesConsumer } from "./events/integraciones.consumer.js";
 import { MesaConsumer } from "./events/mesa.consumer.js";
-import { MonitoreoConsumer } from "./events/monitoreo.consumer.js";
 import { NotificacionesConsumer } from "./events/notificaciones.consumer.js";
 import { DevController } from "./http/dev.controller.js";
 import { PingController } from "./http/ping.controller.js";
@@ -45,7 +45,7 @@ export const env: ReportesEnv = loadEnv({ ...reportesEnvShape });
     ReportsMetrics,
     ClientesConsumer,
     MesaConsumer,
-    MonitoreoConsumer,
+    IntegracionesConsumer,
     FacturacionConsumer,
     NotificacionesConsumer,
   ],

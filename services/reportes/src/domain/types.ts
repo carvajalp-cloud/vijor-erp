@@ -61,33 +61,12 @@ export interface VisitRow {
   billableExtra: boolean;
 }
 
-export interface AlertRow {
-  alertId: string;
-  hostname: string;
-  kind: string;
-  at: Date;
-  resolvedAt: Date | null;
-  resolvedBy: "rmm" | "tecnico" | null;
-  simulated: boolean;
+/** The Vijor NetOps technical report of the account and period (`technical_report_rm`, last one wins). */
+export interface TechnicalReportRow {
+  url: string;
 }
 
-export interface LinkIncidentRow {
-  incidentId: string;
-  siteName: string;
-  downAt: Date;
-  /** Null while open (also after `enlace.caido {reopened:true}` cleared it). */
-  upAt: Date | null;
-}
-
-export interface BackupDayRow {
-  /** Panamá date "YYYY-MM-DD". */
-  day: string;
-  agentId: string;
-  hostname: string;
-  ok: boolean;
-  lastOkAt: Date | null;
-}
-
+/** mesa's equipment register; since Phase 8 only `manual` rows are managed (RMM rows are history). */
 export interface EquipmentRow {
   equipmentId: string;
   type: string;
@@ -136,10 +115,10 @@ export type Freshness = "ok" | "con_retraso";
 
 /**
  * Everything `buildReport` needs. Row scopes the application loads (all of the account, `tenant_id = env`):
- * contracts all; tickets opened before `end`; visits, alerts, backup days, credit notes and access entries of the
- * period (extra rows are filtered again); link incidents with `downAt < end`; equipment current; invoices every
- * invoice of the account (balances are account-wide); M365 changes with `at < end` (the last one gives the count at
- * the end of the month; none = tenant not linked).
+ * contracts all; tickets opened before `end`; visits, credit notes and access entries of the period (extra rows are
+ * filtered again); equipment current; invoices every invoice of the account (balances are account-wide); M365 changes
+ * with `at < end` (the last one gives the count at the end of the month; none = tenant not linked); the NetOps
+ * technical report of the period, or null when NetOps published none (Phase 8, CONTRACT §6.10).
  */
 export interface ReportInput {
   account: AccountRow;
@@ -152,16 +131,12 @@ export interface ReportInput {
   contracts: ContractRow[];
   tickets: TicketRow[];
   visits: VisitRow[];
-  alerts: AlertRow[];
-  linkIncidents: LinkIncidentRow[];
-  backupDays: BackupDayRow[];
-  /** `device_count_rm.count` of the period, or null when monitoreo computed none. */
-  deviceCount: number | null;
   equipment: EquipmentRow[];
   invoices: InvoiceRow[];
   creditNotes: CreditNoteRow[];
   m365Changes: M365ChangeRow[];
   accessEntries: AccessRow[];
+  technicalReport: TechnicalReportRow | null;
 }
 
 export interface TicketListItem {
@@ -195,29 +170,19 @@ export interface VisitMetrics {
   onsiteOnTimePercent: number | null;
 }
 
-export interface AlertMetrics {
-  critical: number;
-  autoResolved: number;
-  linkOutages: number;
-  downtimeMin: number;
+/**
+ * Phase 8: the technical part of the month as the ERP sees it — tickets Vijor NetOps requested (opened in the period)
+ * and the link to NetOps' own technical report (equipment, backups, alerts, link availability live there).
+ */
+export interface TechnicalMetrics {
+  /** Tickets of kind `alerta_rmm` (label "alerta técnica") opened in the period. */
+  netopsTickets: number;
+  /** Tickets of kind `enlace` (internet caído) opened in the period. */
+  linkTickets: number;
+  report: { url: string } | null;
 }
 
-export interface BackupDevice {
-  hostname: string;
-  /** ISO instant or null. */
-  lastOkAt: string | null;
-  failures: number;
-}
-
-export interface BackupMetrics {
-  devices: number;
-  daysWithData: number;
-  okDays: number;
-  okPercent: number | null;
-  failures: number;
-  perDevice: BackupDevice[];
-}
-
+/** Active manual equipment of mesa's register (the commercial asset record). */
 export interface DeviceMetrics {
   managed: number;
   byType: { type: string; label: string; count: number }[];
@@ -260,8 +225,12 @@ export interface AccessMetrics {
   portalSignIns: number;
 }
 
+/**
+ * Version 2 since Phase 8 (commercial report + NetOps link). Stored v1 models are never re-rendered: every claim
+ * rebuilds the model from the read models.
+ */
 export interface ReportModel {
-  version: 1;
+  version: 2;
   period: string;
   /** "noviembre de 2026" */
   periodLabel: string;
@@ -277,8 +246,7 @@ export interface ReportModel {
   issuer: ReportIssuer;
   tickets: TicketMetrics;
   visits: VisitMetrics;
-  alerts: AlertMetrics;
-  backups: BackupMetrics;
+  technical: TechnicalMetrics;
   devices: DeviceMetrics;
   invoices: InvoiceMetrics;
   /** null when the account has no Microsoft 365 tenant linked (section omitted). */

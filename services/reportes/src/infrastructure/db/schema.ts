@@ -4,7 +4,8 @@ import { boolean, date, index, integer, jsonb, numeric, pgTable, primaryKey, tex
 export * from "@vijor/service-kit/schema";
 
 /**
- * reportes (CONTRACT §7.1): 15 tables of this module + the 4 kit tables = 19.
+ * reportes (CONTRACT §7.1; Phase 8 §5.3: 4 RMM read models dropped, `technical_report_rm` added): 12 tables of this
+ * module + the 4 kit tables = 16.
  * Read models are fed only by events (never by another service's database); every row carries `tenant_id` and every
  * query filters `tenant_id = env.TENANT_ID`. Money numeric(12,2) + currency; balances are stored as delivered by
  * facturacion's events, never derived. Panamá time is computed in the domain (`src/domain/time.ts`).
@@ -103,63 +104,27 @@ export const visitRm = pgTable(
   (t) => [index("visit_rm_account_idx").on(t.accountId, t.checkoutAt), index("visit_rm_account_checkin_idx").on(t.accountId, t.checkinAt)],
 );
 
-export const alertRm = pgTable(
-  "alert_rm",
-  {
-    alertId: text("alert_id").primaryKey(),
-    accountId: uuid("account_id").notNull(),
-    hostname: text("hostname").notNull(),
-    kind: text("kind").notNull(),
-    at: ts("at").notNull(),
-    resolvedAt: ts("resolved_at"),
-    resolvedBy: text("resolved_by", { enum: ["rmm", "tecnico"] }),
-    simulated: boolean("simulated").notNull(),
-    ...stamps,
-  },
-  (t) => [index("alert_rm_account_idx").on(t.accountId, t.at)],
-);
-
-export const linkIncidentRm = pgTable(
-  "link_incident_rm",
-  {
-    incidentId: uuid("incident_id").primaryKey(),
-    accountId: uuid("account_id").notNull(),
-    siteName: text("site_name").notNull(),
-    downAt: ts("down_at").notNull(),
-    upAt: ts("up_at"),
-    downtimeMin: integer("downtime_min"),
-    ...stamps,
-  },
-  (t) => [index("link_incident_rm_account_idx").on(t.accountId, t.downAt)],
-);
-
-/** One row per account, Panamá day and agent (respaldo.estado daily; respaldo.fallido sets ok=false for that day). */
-export const backupDayRm = pgTable(
-  "backup_day_rm",
-  {
-    accountId: uuid("account_id").notNull(),
-    day: date("day", { mode: "string" }).notNull(),
-    agentId: uuid("agent_id").notNull(),
-    hostname: text("hostname").notNull(),
-    ok: boolean("ok").notNull(),
-    lastOkAt: ts("last_ok_at"),
-    ...stamps,
-  },
-  (t) => [primaryKey({ columns: [t.accountId, t.day, t.agentId] })],
-);
-
-export const deviceCountRm = pgTable(
-  "device_count_rm",
+/**
+ * Phase 8 (CONTRACT §5.3): the Vijor NetOps technical report of an account and period
+ * (`integraciones.informe_tecnico.publicado`; the newest `publishedAt` wins). Replaces the RMM-era read models
+ * `alert_rm`, `link_incident_rm`, `backup_day_rm` and `device_count_rm` (dropped).
+ */
+export const technicalReportRm = pgTable(
+  "technical_report_rm",
   {
     accountId: uuid("account_id").notNull(),
     period: text("period").notNull(),
-    count: integer("count").notNull(),
-    computedAt: ts("computed_at").notNull(),
-    ...stamps,
+    url: text("url").notNull(),
+    publishedAt: ts("published_at").notNull(),
+    lastEventAt: ts("last_event_at").notNull(),
+    tenantId: text("tenant_id").notNull().default("vijor"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.accountId, t.period] })],
 );
 
+/** mesa's equipment register (`mesa.equipo.inventariado`); `rmm` rows are history since Phase 8 and never counted. */
 export const equipmentRm = pgTable(
   "equipment_rm",
   {
@@ -232,13 +197,16 @@ export type AccessSource = (typeof ACCESS_SOURCES)[number];
 export const accessLog = pgTable(
   "access_log",
   {
-    /** accessId of consulta.registrada | rmm:<rmmSessionId> | m365:<changeId> | uuidv7 (portal_login, direct). */
+    /**
+     * accessId of consulta.registrada | netops:<id> or netops-delivery:<id> (integraciones.acceso.registrado, Phase 8) |
+     * m365:<changeId> | uuidv7 (portal_login, direct). Old `rmm:<rmmSessionId>` rows (Phase ≤ 7) stay.
+     */
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull().default("vijor"),
     accountId: uuid("account_id").notNull(),
     at: ts("at").notNull(),
     source: text("source", { enum: ACCESS_SOURCES }).notNull(),
-    /** clientes|mesa|facturacion|monitoreo|notificaciones|reportes */
+    /** clientes|mesa|facturacion|integraciones|notificaciones|reportes (old `monitoreo` rows stay). */
     producer: text("producer").notNull(),
     actorKind: text("actor_kind", { enum: ["staff", "cliente", "sistema"] }).notNull(),
     actorSub: text("actor_sub").notNull(),

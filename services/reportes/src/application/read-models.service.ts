@@ -1,8 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type {
-  AlertaCritica,
-  AlertaResuelta,
-  ConteoEquiposMensual,
   ContratoActivado,
   ContratoCancelado,
   ContratoRenovado,
@@ -10,18 +7,15 @@ import type {
   CuentaCreada,
   CuentaReactivada,
   CuentaSuspendida,
-  EnlaceCaido,
-  EnlaceRecuperado,
   EquipoInventariado,
   FacturaEmitida,
   FacturaPagada,
   FacturaVencida,
+  IntegracionInformeTecnicoPublicado,
   MicrosoftUsuarioCambiado,
   NotaCreditoEmitida,
   PagoRegistrado,
   PayloadOf,
-  RespaldoEstado,
-  RespaldoFallido,
   SlaIncumplido,
   TicketActualizado,
   TicketCerrado,
@@ -33,7 +27,6 @@ import type {
 import { ENV } from "@vijor/service-kit";
 import { and, eq, isNull, sql } from "drizzle-orm";
 
-import { panamaDay } from "../domain/time.js";
 import * as schema from "../infrastructure/db/index.js";
 
 import { type EventMeta, type RepEnv, type RepTx, isZeroAmount } from "./support.js";
@@ -279,75 +272,21 @@ export class ReadModelsService {
     }
   }
 
-  // ── monitoreo ──────────────────────────────────────────────────────────────
-  async onAlert(tx: RepTx, p: PayloadOf<typeof AlertaCritica>): Promise<void> {
+  // ── integraciones (Phase 8) ────────────────────────────────────────────────
+  /**
+   * `integraciones.informe_tecnico.publicado`: one row per (account, period); the newest `publishedAt` wins (a
+   * re-publication with a new URL replaces the link; an older or replayed event changes nothing).
+   */
+  async onTechnicalReport(tx: RepTx, p: PayloadOf<typeof IntegracionInformeTecnicoPublicado>, meta: EventMeta): Promise<void> {
+    const publishedAt = new Date(p.publishedAt);
+    const at = new Date(meta.occurredAt);
     await tx
-      .insert(schema.alertRm)
-      .values({ alertId: p.alertId, accountId: p.accountId, hostname: p.hostname, kind: p.kind, at: new Date(p.at), simulated: p.simulated, tenantId: this.tenant })
-      .onConflictDoNothing();
-  }
-
-  async onAlertResolved(tx: RepTx, p: PayloadOf<typeof AlertaResuelta>): Promise<void> {
-    await tx
-      .update(schema.alertRm)
-      .set({ resolvedAt: new Date(p.resolvedAt), resolvedBy: p.resolvedBy, updatedAt: new Date() })
-      .where(and(eq(schema.alertRm.alertId, p.alertId), eq(schema.alertRm.tenantId, this.tenant)));
-  }
-
-  /** Daily status: one row per (account, Panamá day, agent); a day with any failure stays failed. */
-  async onBackupStatus(tx: RepTx, p: PayloadOf<typeof RespaldoEstado>): Promise<void> {
-    const day = panamaDay(new Date(p.generatedAt));
-    for (const d of p.devices) {
-      const lastOkAt = d.lastOkAt ? new Date(d.lastOkAt) : null;
-      await tx
-        .insert(schema.backupDayRm)
-        .values({ accountId: p.accountId, day, agentId: d.agentId, hostname: d.hostname, ok: d.ok, lastOkAt, tenantId: this.tenant })
-        .onConflictDoUpdate({
-          target: [schema.backupDayRm.accountId, schema.backupDayRm.day, schema.backupDayRm.agentId],
-          set: { hostname: d.hostname, ok: sql`${schema.backupDayRm.ok} and ${d.ok}`, lastOkAt: sql`coalesce(${lastOkAt}, ${schema.backupDayRm.lastOkAt})`, updatedAt: new Date() },
-        });
-    }
-  }
-
-  async onBackupFailed(tx: RepTx, p: PayloadOf<typeof RespaldoFallido>): Promise<void> {
-    const day = panamaDay(new Date(p.lastCheckAt));
-    const lastOkAt = p.lastOkAt ? new Date(p.lastOkAt) : null;
-    await tx
-      .insert(schema.backupDayRm)
-      .values({ accountId: p.accountId, day, agentId: p.agentId, hostname: p.hostname, ok: false, lastOkAt, tenantId: this.tenant })
+      .insert(schema.technicalReportRm)
+      .values({ accountId: p.accountId, period: p.period, url: p.url, publishedAt, lastEventAt: at, tenantId: this.tenant })
       .onConflictDoUpdate({
-        target: [schema.backupDayRm.accountId, schema.backupDayRm.day, schema.backupDayRm.agentId],
-        set: { ok: false, updatedAt: new Date() },
-      });
-  }
-
-  /** `reopened: true` clears `up_at` / `downtime_min` of the same incident and keeps the first `down_at` (§19 minor 5). */
-  async onLinkDown(tx: RepTx, p: PayloadOf<typeof EnlaceCaido>): Promise<void> {
-    const base = tx.insert(schema.linkIncidentRm).values({ incidentId: p.incidentId, accountId: p.accountId, siteName: p.siteName, downAt: new Date(p.downAt), tenantId: this.tenant });
-    if (p.reopened) {
-      await base.onConflictDoUpdate({ target: schema.linkIncidentRm.incidentId, set: { upAt: null, downtimeMin: null, updatedAt: new Date() } });
-    } else {
-      await base.onConflictDoNothing();
-    }
-  }
-
-  async onLinkUp(tx: RepTx, p: PayloadOf<typeof EnlaceRecuperado>): Promise<void> {
-    const upAt = new Date(p.upAt);
-    await tx
-      .insert(schema.linkIncidentRm)
-      .values({ incidentId: p.incidentId, accountId: p.accountId, siteName: p.siteName, downAt: new Date(p.downAt), upAt, downtimeMin: p.downtimeMin, tenantId: this.tenant })
-      .onConflictDoUpdate({ target: schema.linkIncidentRm.incidentId, set: { upAt, downtimeMin: p.downtimeMin, updatedAt: new Date() } });
-  }
-
-  async onDeviceCount(tx: RepTx, p: PayloadOf<typeof ConteoEquiposMensual>): Promise<void> {
-    const computedAt = new Date(p.computedAt);
-    await tx
-      .insert(schema.deviceCountRm)
-      .values({ accountId: p.accountId, period: p.period, count: p.count, computedAt, tenantId: this.tenant })
-      .onConflictDoUpdate({
-        target: [schema.deviceCountRm.accountId, schema.deviceCountRm.period],
-        set: { count: p.count, computedAt, updatedAt: new Date() },
-        setWhere: sql`${schema.deviceCountRm.computedAt} <= ${computedAt}`,
+        target: [schema.technicalReportRm.accountId, schema.technicalReportRm.period],
+        set: { url: p.url, publishedAt, lastEventAt: at, updatedAt: new Date() },
+        setWhere: sql`${schema.technicalReportRm.tenantId} = ${this.tenant} and ${schema.technicalReportRm.publishedAt} <= ${publishedAt}`,
       });
   }
 

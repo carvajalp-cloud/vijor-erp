@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { AccesoRegistrado, CustomerDataAccess, MicrosoftUsuarioCambiado, PayloadOf } from "@vijor/events";
+import type { CustomerDataAccess, IntegracionAccesoRegistrado, MicrosoftUsuarioCambiado, PayloadOf } from "@vijor/events";
 import { type AuthUser, DB, ENV, accessActorOf } from "@vijor/service-kit";
 import { type SQL, and, desc, eq, gte, lt, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
@@ -11,7 +11,8 @@ import { SETTING_LAST_PURGE_DAY, SettingsService } from "./settings.service.js";
 import { DAY, type RepDb, type RepEnv, type RepTx, panamaMidnight } from "./support.js";
 
 export type AccessRow = typeof schema.accessLog.$inferInsert;
-export type AccessProducer = "clientes" | "mesa" | "facturacion" | "monitoreo" | "notificaciones" | "reportes";
+/** Producers of new rows (Phase 8: `integraciones` replaces `monitoreo`; old `monitoreo` rows stay in the table). */
+export type AccessProducer = "clientes" | "mesa" | "facturacion" | "integraciones" | "notificaciones" | "reportes";
 
 /** Who the download link acts as (§5.5, §19 M5): the customer's own link, recorded as `sistema`. */
 export const LINK_ACTOR = { kind: "sistema", sub: "enlace", name: "Enlace de descarga", app: "api" } as const;
@@ -41,26 +42,30 @@ export function accessRowOf(access: CustomerDataAccess, producer: AccessProducer
   };
 }
 
-/** Remote session (monitoreo.acceso.registrado): `rmm:<rmmSessionId>`, actor = the technician. */
-export function remoteSessionRow(p: PayloadOf<typeof AccesoRegistrado>, tenantId: string): AccessRow {
-  const action = p.action; // sesion_remota | comando | script (monitoreo §5.4)
+/**
+ * Remote access audited by Vijor NetOps (`integraciones.acceso.registrado`, Phase 8 D10): id = `accessId`
+ * (`netops:<id>` | `netops-delivery:<id>`), actor = the technician, producer `integraciones`. `details.hostname` =
+ * `device` — the key the portal sentence reads (same shape as the Phase-3 rows).
+ */
+export function remoteSessionRow(p: PayloadOf<typeof IntegracionAccesoRegistrado>, tenantId: string): AccessRow {
+  const action = p.action; // sesion_remota | comando | script | otro
   return {
-    id: `rmm:${p.rmmSessionId}`,
+    id: p.accessId,
     tenantId,
     accountId: p.accountId,
     at: new Date(p.at),
     source: "sesion_remota",
-    producer: "monitoreo",
+    producer: "integraciones",
     actorKind: "staff",
     actorSub: p.technicianId,
     actorName: p.technicianName ?? null,
     actorEmail: null,
     app: "api",
     resource: "equipos",
-    resourceId: p.agentId,
-    resourceLabel: p.hostname,
+    resourceId: null,
+    resourceLabel: p.device,
     action: action === "sesion_remota" ? "consulta" : "cambio",
-    detail: { hostname: p.hostname, action },
+    detail: { hostname: p.device, action },
   };
 }
 
@@ -137,7 +142,8 @@ export function accessItemOf(r: typeof schema.accessLog.$inferSelect): AccessIte
 }
 
 /**
- * The access log (D14–D17, F5): rows from the five `consulta.registrada` producers, remote sessions, M365 changes,
+ * The access log (D14–D17, F5): rows from the five `consulta.registrada` producers, remote sessions (NetOps through
+ * integraciones since Phase 8), M365 changes,
  * portal sign-ins and reportes' own accesses; idempotent by id (`onConflictDoNothing`), always `tenant_id`-scoped.
  */
 @Injectable()
@@ -160,7 +166,7 @@ export class AccessLogService {
     await this.insert(tx, accessRowOf(access, producer, this.env.TENANT_ID));
   }
 
-  async onRemoteSession(tx: RepTx, p: PayloadOf<typeof AccesoRegistrado>): Promise<void> {
+  async onRemoteSession(tx: RepTx, p: PayloadOf<typeof IntegracionAccesoRegistrado>): Promise<void> {
     await this.insert(tx, remoteSessionRow(p, this.env.TENANT_ID));
   }
 

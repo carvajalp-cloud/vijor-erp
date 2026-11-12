@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { emptyInput, fullInput } from "../../domain/report.fixtures.js";
+import { NETOPS_REPORT_BASE, emptyInput, fullInput } from "../../domain/report.fixtures.js";
 import { buildReport } from "../../domain/report.js";
 import type { ReportInput } from "../../domain/types.js";
 
 import { esc, table } from "./layout.js";
-import { FRESHNESS_NOTE, LATE_NOTE, NOT_FISCAL, TEST_BANNER, renderReportHtml } from "./report.html.js";
+import { FRESHNESS_NOTE, LATE_NOTE, NOT_FISCAL, TECHNICAL_REPORT_INTRO, TECHNICAL_REPORT_PENDING, TEST_BANNER, renderReportHtml } from "./report.html.js";
 
+const LINK = `${NETOPS_REPORT_BASE}/00000000-0000-4000-8000-000000000001/2026-11`;
 const html = (over: Partial<ReportInput> = {}) => renderReportHtml(buildReport(fullInput(over)));
 const bodyOf = (h: string) => h.replace(/<style>[\s\S]*?<\/style>/, "");
 const amountsIn = (h: string) => [...bodyOf(h).matchAll(/-?\$[\d,]+\.\d{2}/g)].map((m) => m[0]);
@@ -35,16 +36,16 @@ describe("renderReportHtml (§9)", () => {
       "Respuesta a tiempo",
       "50 %",
       "Visitas en sitio",
-      "Alertas críticas",
-      "Respaldos al día",
+      "Avisos técnicos",
       "Equipos administrados",
       "Tickets y tiempos de respuesta",
-      "Abiertos en el mes: 4",
-      "Resueltos en el mes: 3",
+      "Abiertos en el mes: 6",
+      "Resueltos en el mes: 5",
       "Abiertos al cierre del mes: 1",
       "Respondidos a tiempo: 1 de 2 (50 %)",
       "Tiempo promedio de primera respuesta: 1 h hábiles",
       "Respuestas fuera de tiempo: 1",
+      "Avisos técnicos atendidos: 2 (internet caído: 1)",
       "Últimos tickets del mes",
       "Esperando tu respuesta",
       "28/11/2026",
@@ -52,13 +53,9 @@ describe("renderReportHtml (§9)", () => {
       "Visitas en sitio a tiempo: 1 de 1",
       "Visitas incluidas en tu plan: 2 al mes",
       "Visitas adicionales: 0",
-      "Alertas críticas de tus equipos: 1 (1 se resolvieron solas)",
-      "Caídas de internet: 1 (tiempo total sin servicio: 1 h 20 min)",
-      "Equipos con respaldo monitoreado: 1",
-      "Días con todos los respaldos al día: 2 de 2",
-      "Respaldos fallidos: 0",
-      "Último respaldo correcto",
-      "Equipos administrados: 2",
+      "Informe técnico",
+      `${TECHNICAL_REPORT_INTRO} <a href="${LINK}">${LINK}</a>`,
+      "Equipos administrados: 3",
       "Servidores",
       "Laptops",
       "Impresoras",
@@ -81,6 +78,22 @@ describe("renderReportHtml (§9)", () => {
     }
     expect(h).not.toContain("Cambios que no se completaron");
     expect(h).not.toContain("Notas de crédito:");
+    // Phase 8: no RMM-era technical section is left (alerts, backups, link downtime live in the NetOps report)
+    for (const s of ["Alertas críticas", "Alertas e internet", "Respaldos al día", "Respaldos fallidos", "respaldo monitoreado", "tiempo total sin servicio", "se resolvieron solas", TECHNICAL_REPORT_PENDING]) {
+      expect(h, s).not.toContain(s);
+    }
+  });
+
+  it("Informe técnico: with the NetOps URL (escaped, linked only when http/https) and without it", () => {
+    const without = html({ technicalReport: null });
+    expect(without).toContain(TECHNICAL_REPORT_PENDING);
+    expect(without).not.toContain(TECHNICAL_REPORT_INTRO);
+    const odd = html({ technicalReport: { url: `https://netops.example.test/r?a=1&b="<x>"` } });
+    expect(odd).toContain(`<a href="https://netops.example.test/r?a=1&amp;b=&quot;&lt;x&gt;&quot;">`);
+    expect(odd).not.toContain(`"<x>"`);
+    const notHttp = html({ technicalReport: { url: "javascript:alert(1)" } });
+    expect(notHttp).not.toContain("<a href");
+    expect(notHttp).toContain(`${TECHNICAL_REPORT_INTRO} javascript:alert(1)`);
   });
 
   it("escapes <script> in company and ticket subject", () => {
@@ -151,15 +164,13 @@ describe("renderReportHtml (§9)", () => {
       "No hubo tickets este mes.",
       "No hubo visitas en sitio este mes.",
       "Visitas incluidas en tu plan: 2 al mes",
-      "No hubo alertas críticas ni caídas de internet este mes.",
-      "No hay respaldos monitoreados para tu cuenta en este mes.",
+      TECHNICAL_REPORT_PENDING,
       "Equipos administrados: 0",
       "No se emitieron facturas este mes.",
       "Saldo vencido: $0.00",
       "Por vencer: $0.00",
       NOT_FISCAL,
       "Sin tickets con tiempo de respuesta",
-      "Sin respaldos monitoreados",
     ]) {
       expect(h, s).toContain(s);
     }
@@ -174,13 +185,12 @@ describe("renderReportHtml (§9)", () => {
         emptyInput({
           contracts: fullInput().contracts.filter((c) => c.kind === "internet"),
           tickets: [{ ...fullInput().tickets[3]!, openedAt: new Date("2026-10-28T14:00:00Z") }],
-          backupDays: [{ day: "2026-11-02", agentId: "g", hostname: "PC-9", ok: false, lastOkAt: null }],
         }),
       ),
     );
     expect(h).not.toContain("Visitas incluidas en tu plan");
     expect(h).toContain("Abiertos al cierre del mes: 1");
+    expect(h).toContain("Avisos técnicos atendidos: 0 (internet caído: 0)");
     expect(h).not.toContain("Últimos tickets del mes");
-    expect(h).toContain("<td>—</td>");
   });
 });
