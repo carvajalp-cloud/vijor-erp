@@ -1,5 +1,0 @@
-{
-  "extends": "@vijor/config/tsconfig.node.json",
-  "compilerOptions": { "noEmit": true },
-  "include": ["src/**/*.ts", "test/**/*.ts", "drizzle.config.ts"]
-}
