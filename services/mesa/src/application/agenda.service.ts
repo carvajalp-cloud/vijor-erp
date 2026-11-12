@@ -26,9 +26,11 @@ type Db = Database<typeof schema>;
 export type MesaTx = Tx<typeof schema>;
 export type VisitRow = typeof schema.visits.$inferSelect;
 
-/** `mesa_settings` keys written once at the first Phase-3 boot (replay cutovers, N2). */
+/**
+ * `mesa_settings` key written once at the first Phase-3 boot (replay cutover, N2). Phase 8: the monitoreo cutover is
+ * no longer created; an existing `monitoreo_events_since` row is left in place, unused.
+ */
 export const SETTING_WHATSAPP_TICKETS_SINCE = "whatsapp_tickets_since";
-export const SETTING_MONITOREO_EVENTS_SINCE = "monitoreo_events_since";
 
 export interface ListFreeOpts {
   /** preventa (or omitted) keeps the calendar notice; soporte and preventiva use `earliest` instead. */
@@ -136,7 +138,7 @@ export class AgendaService implements OnModuleInit, OnModuleDestroy {
       .onConflictDoNothing({ target: [schema.slaPolicies.tenantId, schema.slaPolicies.code] });
     await tx
       .insert(schema.mesaSettings)
-      .values([SETTING_WHATSAPP_TICKETS_SINCE, SETTING_MONITOREO_EVENTS_SINCE].map((key) => ({ key, value: now.toISOString() })))
+      .values({ key: SETTING_WHATSAPP_TICKETS_SINCE, value: now.toISOString() })
       .onConflictDoNothing();
     await this.ensureDefaultTechnicianEmail(tx, now);
     await tx.execute(

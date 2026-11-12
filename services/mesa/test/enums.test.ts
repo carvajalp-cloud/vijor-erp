@@ -5,6 +5,8 @@ import {
   equipmentItemSchema,
   equipmentStatusSchema,
   equipmentTypeSchema,
+  netopsSeveritySchema,
+  netopsTicketKindSchema,
   personalDataSchema,
   ticketChannelSchema,
   ticketKindSchema,
@@ -17,6 +19,7 @@ import { describe, expect, it } from "vitest";
 import { SLOT_KINDS, SLOT_STATUSES } from "../src/domain/agenda.js";
 import { ACCOUNT_STATUSES, CONTRACT_KINDS, CONTRACT_STATUSES } from "../src/domain/contract.js";
 import { EQUIPMENT_SOURCES, EQUIPMENT_STATUSES, EQUIPMENT_TYPES } from "../src/domain/equipment.js";
+import { NETOPS_SEVERITIES, NETOPS_TICKET_KINDS } from "../src/domain/netops.js";
 import { PORTAL_COMMAND_OPS } from "../src/domain/portal.js";
 import { CLOSE_REASONS, DETECTED_BY, PERSONAL_DATA, SECURITY_STATUSES } from "../src/domain/security.js";
 import {
@@ -67,6 +70,17 @@ describe("schema enums = domain constants = event vocabularies (C11)", () => {
   it.each(CASES)("%s", (_name, column, domain, events) => {
     expect([...column]).toEqual([...domain]);
     if (events !== null) expect([...events]).toEqual([...domain]);
+  });
+
+  it("Phase 8: the NetOps vocabularies of domain/netops.ts equal integraciones.ticket.solicitado's", () => {
+    expect([...NETOPS_TICKET_KINDS]).toEqual([...netopsTicketKindSchema.options]);
+    expect([...NETOPS_SEVERITIES]).toEqual([...netopsSeveritySchema.options]);
+  });
+
+  it("Phase 8: the equipment table has no RMM columns (asset id, last seen)", () => {
+    const columns = Object.keys(schema.equipment);
+    expect(columns).not.toContain("assetId");
+    expect(columns).not.toContain("lastSeenAt");
   });
 
   it("tickets.kind has the six kinds of A1 (incidente_seguridad last)", () => {

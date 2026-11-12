@@ -1,9 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { EquipoInventariado, type InventarioActualizado, type PayloadOf } from "@vijor/events";
-import { type AuthUser, LOGGER, type Logger, OutboxWriter } from "@vijor/service-kit";
-import { type SQL, and, asc, eq, ilike, or, sql } from "drizzle-orm";
+import { EquipoInventariado, type PayloadOf } from "@vijor/events";
+import { type AuthUser, OutboxWriter } from "@vijor/service-kit";
+import { type SQL, and, asc, eq, ilike, ne, or, sql } from "drizzle-orm";
 
-import { matchRmmItem, normalizeHostname, normalizeSerial, typeFromMonitoring } from "../domain/equipment.js";
+import { holdsSerial, normalizeHostname, normalizeSerial } from "../domain/equipment.js";
 import type { AccountEquipmentQuery, EquipmentBody, EquipmentPatchBody, EquipmentQuery } from "../http/dto.js";
 import type { EquipmentView } from "../http/views.js";
 import * as schema from "../infrastructure/db/index.js";
@@ -11,8 +11,7 @@ import * as schema from "../infrastructure/db/index.js";
 import type { MesaTx } from "./agenda.service.js";
 import { type CommandOutcome, ClientCommandsService } from "./client-commands.service.js";
 import { ReadModelService } from "./read-model.service.js";
-import { SettingsService } from "./settings.service.js";
-import { type EventMeta, LOCK_EQUIPMENT, actorOf, fail, staffName, xactLock } from "./support.js";
+import { LOCK_EQUIPMENT, actorOf, fail, staffName, xactLock } from "./support.js";
 import { insertTicketEvent } from "./ticket-events.js";
 import { type EquipmentRow, equipmentView } from "./views.js";
 
@@ -20,11 +19,10 @@ type EquipmentItem = PayloadOf<typeof EquipoInventariado>["equipment"][number];
 
 const escapeLike = (s: string): string => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-/** One item of `mesa.equipo.inventariado` (optional fields by spread, C2). */
+/** One item of `mesa.equipo.inventariado` (optional fields by spread, C2; `assetId`/`lastSeenAt` never sent since Phase 8). */
 function itemOf(e: EquipmentRow): EquipmentItem {
   return {
     equipmentId: e.id,
-    ...(e.assetId ? { assetId: e.assetId } : {}),
     type: e.type,
     hostname: e.hostname,
     ...(e.serial ? { serial: e.serial } : {}),
@@ -32,24 +30,21 @@ function itemOf(e: EquipmentRow): EquipmentItem {
     status: e.status,
     source: e.source,
     ...(e.siteId ? { siteId: e.siteId } : {}),
-    ...(e.lastSeenAt ? { lastSeenAt: e.lastSeenAt.toISOString() } : {}),
   };
 }
 
 /**
- * Customer equipment (F8, decision 33): the manual register of the ERP and the PWA (ledger
- * `equipment_create` / `equipment_update`) and the RMM sync from `monitoreo.inventario.actualizado`
- * (asset id → serial → hostname). Per-account work runs under lock 7302 (C13) so the partial
- * unique indexes on asset id and serial never race.
+ * Customer equipment (F8, decision 33): the commercial asset record of the ERP and the PWA (ledger
+ * `equipment_create` / `equipment_update`). Phase 8 (D13): the technical inventory is Vijor NetOps'; the RMM sync is
+ * gone and the old `source rmm` rows were retired by the migration. Per-account work runs under lock 7302 (C13) so
+ * the partial unique index on the serial never races; a retired row never holds its serial (B3).
  */
 @Injectable()
 export class EquipmentService {
   constructor(
     @Inject(ReadModelService) private readonly readModel: ReadModelService,
     @Inject(ClientCommandsService) private readonly commands: ClientCommandsService,
-    @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(OutboxWriter) private readonly outbox: OutboxWriter,
-    @Inject(LOGGER) private readonly log: Logger,
   ) {}
 
   /** F8.1: `POST /accounts/:id/equipment` (replay → the stored 201 body). */
@@ -119,8 +114,8 @@ export class EquipmentService {
       ? { clientEventId: body.clientEventId, op: "equipment_update" as const, targetId: id, actorSub: user?.sub, receivedAt: now }
       : null;
     return this.commands.run(tx, claim, 200, async () => {
-      // Lock 7302 of the account before the row, as syncFromRmm takes them (C13): the opposite order deadlocks a
-      // PATCH with an inventory snapshot of the same account. `account_id` of a row never changes.
+      // Lock 7302 of the account before the row (C13), as every equipment write of the account takes them: the
+      // opposite order could deadlock two writers. `account_id` of a row never changes.
       const [found] = await tx.select({ accountId: schema.equipment.accountId }).from(schema.equipment).where(eq(schema.equipment.id, id));
       if (!found) throw fail.notFound("not_found", "No encontramos ese equipo");
       await xactLock(tx, LOCK_EQUIPMENT, found.accountId);
@@ -131,7 +126,12 @@ export class EquipmentService {
         if (!account?.sites.some((s) => s.siteId === body.siteId)) throw fail.badRequest("site_not_in_account");
       }
       const serialNorm = body.serial !== undefined ? normalizeSerial(body.serial) : current.serialNorm;
-      if (body.serial !== undefined && serialNorm !== null && serialNorm !== current.serialNorm) {
+      const nextStatus = body.status ?? current.status;
+      // A new serial, or a retired row coming back (Phase 8, B3: its serial may now belong to an active row), must
+      // not take a serial another row holds.
+      const serialChanged = body.serial !== undefined && serialNorm !== current.serialNorm;
+      const reactivated = !holdsSerial(current.status) && holdsSerial(nextStatus);
+      if (serialNorm !== null && holdsSerial(nextStatus) && (serialChanged || reactivated)) {
         const holder = await this.bySerial(tx, current.accountId, serialNorm);
         if (holder && holder.id !== id) throw fail.conflict("duplicate_serial");
       }
@@ -191,128 +191,12 @@ export class EquipmentService {
     return rows.map((r) => ({ ...equipmentView(r.e), company: r.company ?? "" }));
   }
 
-  /**
-   * F8.4: `monitoreo.inventario.actualizado` → upsert by asset id, then link a manual row by serial
-   * or hostname (its type is kept), else insert (`source rmm`, the RMM type); rmm rows missing from the snapshot become
-   * `desconocido` (never deleted). Emits `mesa.equipo.inventariado {source "rmm"}` with the changed
-   * items only, and nothing when nothing changed.
-   */
-  async syncFromRmm(
-    tx: MesaTx,
-    p: PayloadOf<typeof InventarioActualizado>,
-    meta: EventMeta,
-    now = new Date(),
-  ): Promise<{ changed: number; skipped?: boolean | undefined }> {
-    if (new Date(meta.occurredAt) < (await this.settings.monitoreoEventsSince(tx))) {
-      this.log.info({ accountId: p.accountId, occurredAt: meta.occurredAt }, "pre-cutover inventory event skipped");
-      return { changed: 0, skipped: true };
-    }
-    await xactLock(tx, LOCK_EQUIPMENT, p.accountId);
-    const existing = await tx.select().from(schema.equipment).where(eq(schema.equipment.accountId, p.accountId));
-    const changed = new Map<string, EquipmentRow>();
-    const seen = new Set<string>();
-    const replace = (row: EquipmentRow) => {
-      const i = existing.findIndex((e) => e.id === row.id);
-      if (i >= 0) existing[i] = row;
-      else existing.push(row);
-    };
-    for (const item of p.equipment) {
-      seen.add(item.rmmAgentId);
-      const status = item.status === "retirado" ? ("retirado" as const) : ("activo" as const);
-      const lastSeenAt = item.lastSeenAt ? new Date(item.lastSeenAt) : null;
-      const serialNorm = normalizeSerial(item.serial);
-      let match = matchRmmItem(existing, item);
-      if (match.by === "serial") {
-        const serialId = match.id;
-        const bySerial = existing.find((e) => e.id === serialId);
-        if (bySerial && bySerial.assetId !== null && bySerial.assetId !== item.rmmAgentId) match = { by: "new" }; // a serial shared by two agents
-      }
-      if (match.by === "new") {
-        const serialFree = serialNorm === null || !existing.some((e) => e.serialNorm === serialNorm);
-        const [row] = await tx
-          .insert(schema.equipment)
-          .values({
-            accountId: p.accountId,
-            assetId: item.rmmAgentId,
-            type: item.type ?? typeFromMonitoring(undefined),
-            hostname: item.hostname,
-            hostnameNorm: normalizeHostname(item.hostname),
-            serial: serialFree ? (item.serial ?? null) : null,
-            serialNorm: serialFree ? serialNorm : null,
-            os: item.os ?? null,
-            status,
-            source: "rmm",
-            lastSeenAt,
-            createdBy: "rmm",
-            updatedBy: "rmm",
-            createdAt: now,
-            updatedAt: now,
-          })
-          .returning();
-        replace(row!);
-        changed.set(row!.id, row!);
-        continue;
-      }
-      const matchedId = match.id;
-      const current = existing.find((e) => e.id === matchedId);
-      if (!current) continue;
-      const serialOk = serialNorm !== null && !existing.some((e) => e.id !== current.id && e.serialNorm === serialNorm);
-      // No `type`: the RMM's coarse type (servidor | computadora) only fills rows the sync inserts (F8.4). A linked or
-      // updated row keeps the type a person registered or corrected (a laptop stays a laptop on every snapshot).
-      const next = {
-        assetId: item.rmmAgentId,
-        source: "rmm" as const,
-        hostname: item.hostname,
-        hostnameNorm: normalizeHostname(item.hostname),
-        os: item.os ?? current.os,
-        serial: serialOk ? (item.serial ?? null) : current.serial,
-        serialNorm: serialOk ? serialNorm : current.serialNorm,
-        status,
-        lastSeenAt: lastSeenAt ?? current.lastSeenAt,
-      };
-      const significant =
-        current.assetId !== next.assetId ||
-        current.source !== next.source ||
-        current.hostname !== next.hostname ||
-        current.os !== next.os ||
-        current.serialNorm !== next.serialNorm ||
-        current.status !== next.status;
-      const seenChanged = (current.lastSeenAt?.getTime() ?? null) !== (next.lastSeenAt?.getTime() ?? null);
-      if (!significant && !seenChanged) continue;
-      const [row] = await tx
-        .update(schema.equipment)
-        .set({ ...next, updatedAt: now, updatedBy: "rmm" })
-        .where(eq(schema.equipment.id, current.id))
-        .returning();
-      replace(row!);
-      if (significant) changed.set(row!.id, row!);
-    }
-    for (const row of [...existing]) {
-      if (row.source !== "rmm" || row.assetId === null || seen.has(row.assetId) || row.status !== "activo") continue;
-      const [u] = await tx
-        .update(schema.equipment)
-        .set({ status: "desconocido", updatedAt: now, updatedBy: "rmm" })
-        .where(eq(schema.equipment.id, row.id))
-        .returning();
-      replace(u!);
-      changed.set(u!.id, u!);
-    }
-    if (changed.size > 0) {
-      await this.outbox.enqueue(
-        tx,
-        EquipoInventariado,
-        { accountId: p.accountId, syncedAt: p.syncedAt, source: "rmm", equipment: [...changed.values()].map(itemOf) },
-        { correlationId: meta.correlationId, causationId: meta.causationId },
-      );
-    }
-    return { changed: changed.size };
-  }
-
+  /** The row of the account that holds this serial: retired rows never do (Phase 8, B3; `equipment_serial_uq` predicate). */
   private async bySerial(tx: MesaTx, accountId: string, serialNorm: string): Promise<EquipmentRow | undefined> {
     const [row] = await tx
       .select()
       .from(schema.equipment)
-      .where(and(eq(schema.equipment.accountId, accountId), eq(schema.equipment.serialNorm, serialNorm)));
+      .where(and(eq(schema.equipment.accountId, accountId), eq(schema.equipment.serialNorm, serialNorm), ne(schema.equipment.status, "retirado")));
     return row;
   }
 }

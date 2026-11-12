@@ -19,7 +19,7 @@ import {
 import { type ReplyHeaders, respond } from "./support.js";
 import type { EquipmentView } from "./views.js";
 
-/** Customer equipment (F8): manual register from the ERP and the PWA; RMM items arrive by event. */
+/** Customer equipment (F8): the manual register from the ERP and the PWA; RMM rows are history (Phase 8, D13). */
 @ApiTags("mesa · inventario")
 @ApiBearerAuth()
 @Controller()

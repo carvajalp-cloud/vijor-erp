@@ -134,10 +134,9 @@ describe("agenda, Phase 3 (§6.2, §5.1)", () => {
     expect(policy).toMatchObject({ responseMinutes: 120, onsiteNextBusinessDay: true, escalateAtMinutes1: 60, escalateAtMinutes2: 90 });
     const settings = await db.select().from(schema.mesaSettings);
     const since = (rows: typeof settings, key: string) => rows.find((s) => s.key === key)?.value;
-    for (const key of ["whatsapp_tickets_since", "monitoreo_events_since"]) {
-      const value = since(settings, key);
-      expect(typeof value === "string" && !Number.isNaN(Date.parse(value)), key).toBe(true);
-    }
+    const value = since(settings, "whatsapp_tickets_since");
+    expect(typeof value === "string" && !Number.isNaN(Date.parse(value))).toBe(true);
+    // Phase 8: the monitoreo cutover is no longer created (an existing row of an older database stays, unused)
     const first = await db.query.technicians.findFirst({ where: eq(schema.technicians.active, true), orderBy: [asc(schema.technicians.createdAt)] });
     expect(first?.email).toBe("tecnico@vijor.test");
     const orphans = await db.execute(sql`select count(*)::int as n from visits v join tech_slots s on s.id = v.slot_id where v.technician_id is null`);

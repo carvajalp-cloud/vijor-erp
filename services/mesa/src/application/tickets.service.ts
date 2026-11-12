@@ -1,12 +1,9 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import {
-  type AlertaCritica,
-  type AlertaResuelta,
-  type EnlaceCaido,
-  type EnlaceRecuperado,
+  type IntegracionTicketActualizado,
+  type IntegracionTicketSolicitado,
   type MicrosoftUsuarioCambiado,
   type PayloadOf,
-  type RespaldoFallido,
   TicketActualizado,
   TicketCerrado,
   TicketCreado,
@@ -14,17 +11,18 @@ import {
   type WhatsappRecibido,
 } from "@vijor/events";
 import { type AuthUser, type EnqueueOptions, LOGGER, type Logger, OutboxWriter } from "@vijor/service-kit";
-import { type SQL, and, asc, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm";
+import { type SQL, and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
 import { classify, securityHint, subjectFrom } from "../domain/classify.js";
 import { SUSPENDED_TICKET_NOTE, SUSPENSION_REASON, serviceSuspended, suspensionKeys } from "../domain/contract.js";
+import { netopsRequestBody, netopsResolutionCode, netopsRule, netopsTicketShape, netopsUpdateDecision } from "../domain/netops.js";
 import { contactByPhone, samePhone } from "../domain/phone.js";
 import { compareQueue } from "../domain/queue.js";
 import { periodEnd, periodStart, quotaPeriod } from "../domain/quota.js";
 import { securityDisplay } from "../domain/security.js";
 import { type SlaState, initialSlaState, isOpenAt, nextOnsiteDay, onsiteDueAt, slaDecision, slaDisplay } from "../domain/sla.js";
-import { clip, fmtDateTime, fmtWhen, whatsappDigits } from "../domain/text.js";
+import { clip, fmtWhen, whatsappDigits } from "../domain/text.js";
 import {
   KIND_LABEL,
   OPEN_STATUSES,
@@ -88,6 +86,8 @@ const STATUS_LABEL: Readonly<Record<TicketStatus, string>> = {
   cerrado: "Cerrado",
 };
 const MEDIA_EVENT_FALLBACK = "(sin texto)";
+/** Author name of the timeline rows written for Vijor NetOps (Phase 8). */
+const NETOPS_AUTHOR = "Vijor NetOps";
 
 /** Phase 5: the portal account a request may touch (tenant + account from the token, D3). */
 export interface PortalScope {
@@ -107,7 +107,7 @@ export function portalTicketNotFound(): NotFoundException {
 
 /** A ticket to insert (every channel goes through `createTicket`: one numbering, one SLA start, one event). */
 export interface NewTicket {
-  /** uuid v7 for mesa's own tickets; the id pre-allocated by monitoreo for monitoring tickets (N1). */
+  /** uuid v7 for mesa's own tickets; the id pre-allocated by integraciones for NetOps tickets (Phase 8) or by clientes (Microsoft 365). */
   id: string;
   channel: TicketChannel;
   kind: TicketKind;
@@ -151,7 +151,7 @@ interface Resolution {
   byName: string;
   note?: string | undefined;
   customerSummary?: string | undefined;
-  /** false: the resolution never reaches the customer (monitoring resolutions). */
+  /** false: the resolution never reaches the customer (NetOps resolutions). */
   notifyCustomer?: boolean | undefined;
   meta?: EventMeta | undefined;
   actor?: Actor | undefined;
@@ -947,54 +947,22 @@ export class TicketsService {
     return row;
   }
 
-  /** System reopening of a resolved ticket (backup failure again, link flap) ⇒ `actualizado {change "reapertura"}`. */
-  private async reopen(tx: MesaTx, t: TicketRow, reason: string, meta: EventMeta | undefined, now: Date, extra: TicketPatch = {}): Promise<TicketRow> {
-    const [u] = await tx
-      .update(schema.tickets)
-      .set({
-        ...extra,
-        status: "en_proceso",
-        resolvedAt: null,
-        resolvedBy: null,
-        resolutionCode: null,
-        resolutionNote: null,
-        customerSummary: null,
-        closedAt: null,
-        updatedAt: now,
-        updatedBy: "sistema",
-      })
-      .where(eq(schema.tickets.id, t.id))
-      .returning();
-    await insertTicketEvent(tx, t.id, { kind: "estado", body: `Reabierto: ${reason}`, data: { from: t.status, to: "en_proceso" } }, now);
-    const ctx = await this.sla.context(tx, u!);
-    const applied = await this.sla.apply(tx, u!, now, { ctx });
-    this.sla.schedule(applied.ticket, ctx);
-    await this.outbox.enqueue(
-      tx,
-      TicketActualizado,
-      this.updatedPayload(applied.ticket, "reapertura", now, { previousStatus: t.status }),
-      this.envelope(applied.ticket, meta),
-    );
-    return applied.ticket;
-  }
+  // ── Vijor NetOps (Phase 8, ADR-0016, CONTRACT D5 / §6.8) ─────────────────
 
-  // ── monitoring (F9–F11, N1, N2) ──────────────────────────────────────────
-
-  private async beforeMonitoreoCutover(tx: MesaTx, meta: EventMeta, info: Record<string, unknown>): Promise<boolean> {
-    if (new Date(meta.occurredAt) >= (await this.settings.monitoreoEventsSince(tx))) return false;
-    this.log.info({ ...info, occurredAt: meta.occurredAt }, "pre-cutover monitoring event skipped");
-    return true;
-  }
-
-  /** F9.5: critical RMM alert → ticket with the pre-allocated id (a redelivery inserts nothing). */
-  async fromAlert(
+  /**
+   * `integraciones.ticket.solicitado` → a ticket in the single queue with the id pre-allocated by integraciones
+   * (channel `monitor`, `external_ref netops:<externalId>`, `notify_customer` false: NetOps sends its own technical
+   * notices). Creation pattern of the Phase-3 monitoring tickets (m3): lock 7301 on the ref, then "the id exists →
+   * no-op", then "an open ticket with the same ref exists → no-op", so a redelivery or a second NetOps id for an
+   * incident still open never throws on `tickets_open_ref_uq`.
+   */
+  async fromNetopsRequest(
     tx: MesaTx,
-    p: PayloadOf<typeof AlertaCritica>,
+    p: PayloadOf<typeof IntegracionTicketSolicitado>,
     meta: EventMeta,
     now = new Date(),
-  ): Promise<{ action: "created" | "exists" | "skipped"; ticketId: string }> {
-    if (await this.beforeMonitoreoCutover(tx, meta, { alertId: p.alertId, ticketId: p.ticketId })) return { action: "skipped", ticketId: p.ticketId };
-    const ref = ticketRefs.rmm(p.alertId);
+  ): Promise<{ action: "created" | "exists"; ticketId: string }> {
+    const ref = ticketRefs.netops(p.externalId);
     await xactLock(tx, LOCK_TICKET_REF, ref);
     const [exists] = await tx.select({ id: schema.tickets.id }).from(schema.tickets).where(eq(schema.tickets.id, p.ticketId));
     if (exists) return { action: "exists", ticketId: p.ticketId };
@@ -1003,32 +971,50 @@ export class TicketsService {
       .from(schema.tickets)
       .where(and(eq(schema.tickets.externalRef, ref), inArray(schema.tickets.status, OPEN)));
     if (openRef) return { action: "exists", ticketId: openRef.id };
+    const account = await this.readModel.account(tx, p.accountId);
+    const siteName = p.siteName ?? (p.siteId ? account?.sites.find((s) => s.siteId === p.siteId)?.name : undefined);
     const contract = await this.readModel.activeContract(tx, p.accountId, now);
+    const shape = netopsTicketShape({ kind: p.kind, severity: p.severity, title: p.title, detail: p.detail, siteName });
     const t = await this.createTicket(
       tx,
       {
         id: p.ticketId,
-        channel: "rmm",
-        kind: "alerta_rmm",
-        priority: "alta",
-        subject: `Alerta en ${p.hostname}: ${clip(p.message, 120)}`,
-        description: p.message,
+        channel: "monitor",
+        kind: shape.kind,
+        priority: shape.priority,
+        subject: shape.subject,
+        description: shape.description,
         accountId: p.accountId,
         contractId: contract?.contractId ?? null,
+        siteId: p.siteId ?? null,
         externalRef: ref,
         notifyCustomer: false,
-        classification: { rule: contract ? "alerta_rmm:critica" : "alerta_rmm:critica+sin_contrato", auto: true },
+        classification: { rule: netopsRule(p.kind, contract !== null), auto: true },
         openedAt: now,
         slaExempt: false,
         correlationId: meta.correlationId,
         simulated: p.simulated,
-        createdBy: "monitoreo",
+        createdBy: "integraciones",
       },
       [
         {
           kind: "sistema",
-          body: `Alerta crítica en ${p.hostname}: ${p.message}`,
-          data: { alertId: p.alertId, kind: p.kind, agentId: p.agentId, rmmAgentId: p.rmmAgentId, at: p.at, simulated: p.simulated },
+          authorName: NETOPS_AUTHOR,
+          body: netopsRequestBody({ severity: p.severity, title: p.title, simulated: p.simulated }),
+          // The ERP's NetOps panel reads these fields from the first `sistema` row (CONTRACT §4.3: no new endpoint).
+          data: {
+            source: "netops",
+            externalId: p.externalId,
+            kind: p.kind,
+            kindRaw: p.kindRaw,
+            severity: p.severity,
+            title: p.title,
+            ...(siteName ? { siteName } : {}),
+            startedAt: p.startedAt,
+            receivedAt: p.receivedAt,
+            links: p.links,
+            simulated: p.simulated,
+          },
         },
       ],
       { meta, actor: { kind: "system" } },
@@ -1037,292 +1023,46 @@ export class TicketsService {
     return { action: t ? "created" : "exists", ticketId: p.ticketId };
   }
 
-  /** F9.7: auto-resolve unless a person is working on it (esperando_cliente, en_sitio → event only). */
-  async fromAlertResolved(
+  /**
+   * `integraciones.ticket.actualizado`: `resuelto` resolves a ticket nobody is working on (`recuperado` for enlace,
+   * `alerta_resuelta` otherwise; never notified to the customer); a person on it (esperando_cliente, en_sitio) or a
+   * ticket already resuelto/cerrado gets the note only (never reopened). `nota` and `reclamo_operador` are notes.
+   * One timeline entry per update (`netops:<externalId>:<action>:<at>`), so a repeated update is a no-op.
+   */
+  async fromNetopsUpdate(
     tx: MesaTx,
-    p: PayloadOf<typeof AlertaResuelta>,
+    p: PayloadOf<typeof IntegracionTicketActualizado>,
     meta: EventMeta,
     now = new Date(),
-  ): Promise<{ action: "resolved" | "noted" | "ignored" | "skipped" }> {
-    if (await this.beforeMonitoreoCutover(tx, meta, { alertId: p.alertId, ticketId: p.ticketId })) return { action: "skipped" };
+  ): Promise<{ action: "resolved" | "noted" | "duplicate" | "ignored" }> {
     const [t] = await tx.select().from(schema.tickets).where(eq(schema.tickets.id, p.ticketId)).for("update");
     if (!t) {
-      this.log.warn({ alertId: p.alertId, ticketId: p.ticketId }, "resolved alert without a mesa ticket");
+      this.log.warn({ externalId: p.externalId, ticketId: p.ticketId, action: p.action }, "NetOps update without a mesa ticket");
       return { action: "ignored" };
     }
-    if (t.status === "nuevo" || t.status === "asignado" || t.status === "en_proceso") {
+    const dedupeKey = dedupeKeys.netops(p.externalId, p.action, p.at);
+    if (await hasTicketEvent(tx, dedupeKey)) return { action: "duplicate" };
+    const data = {
+      source: "netops",
+      externalId: p.externalId,
+      action: p.action,
+      at: p.at,
+      ...(p.resolution ? { resolution: p.resolution } : {}),
+      ...(p.claim ? { claim: p.claim } : {}),
+      simulated: p.simulated,
+    };
+    if (netopsUpdateDecision(t.status, p.action) === "resolver") {
       await this.resolveLocked(
         tx,
         t,
-        { code: "alerta_resuelta", by: "sistema", byName: "Monitoreo", note: "La alerta se resolvió en el monitoreo", notifyCustomer: false, meta, actor: { kind: "system" } },
+        { code: netopsResolutionCode(t.kind), by: "sistema", byName: NETOPS_AUTHOR, note: p.note, notifyCustomer: false, meta, actor: { kind: "system" } },
         now,
       );
+      await insertTicketEvent(tx, t.id, { kind: "sistema", authorName: NETOPS_AUTHOR, body: "Vijor NetOps informó la resolución", data, dedupeKey }, now);
       return { action: "resolved" };
     }
-    if (t.status === "esperando_cliente" || t.status === "en_sitio") {
-      await insertTicketEvent(
-        tx,
-        t.id,
-        {
-          kind: "sistema",
-          body: "La alerta se resolvió en el monitoreo",
-          data: { alertId: p.alertId, resolvedAt: p.resolvedAt, resolvedBy: p.resolvedBy },
-          dedupeKey: `rmm:${p.alertId}:resuelta`,
-        },
-        now,
-      );
-      return { action: "noted" };
-    }
-    return { action: "ignored" };
-  }
-
-  /**
-   * F10.3 / decision 17: never auto-resolved; a repeat appends to the open ticket, reopens the episode's resolved ticket
-   * (the `ticketId` one, or its newest replacement once that one was closed), or opens a new one when that is cerrado.
-   */
-  async fromBackupFailure(
-    tx: MesaTx,
-    p: PayloadOf<typeof RespaldoFallido>,
-    meta: EventMeta,
-    now = new Date(),
-  ): Promise<{ action: "created" | "appended" | "reopened" | "duplicate" | "skipped"; ticketId: string }> {
-    if (await this.beforeMonitoreoCutover(tx, meta, { agentId: p.agentId, ticketId: p.ticketId })) return { action: "skipped", ticketId: p.ticketId };
-    const ref = ticketRefs.backup(p.agentId);
-    await xactLock(tx, LOCK_TICKET_REF, ref);
-    const dedupe = dedupeKeys.backup(p.agentId, p.checkId);
-    if (await hasTicketEvent(tx, dedupe)) return { action: "duplicate", ticketId: p.ticketId };
-    const lastOk = p.lastOkAt ? fmtDateTime(new Date(p.lastOkAt)) : "sin registro";
-    const data = {
-      checkId: p.checkId,
-      agentId: p.agentId,
-      rmmAgentId: p.rmmAgentId,
-      hostname: p.hostname,
-      lastOkAt: p.lastOkAt,
-      lastCheckAt: p.lastCheckAt,
-      consecutiveFailures: p.consecutiveFailures,
-      maxAgeHours: p.maxAgeHours,
-      ...(p.detail ? { detail: p.detail } : {}),
-    };
-    const repeat: NewTicketEvent = { kind: "sistema", body: `El respaldo sigue fallando (último correcto: ${lastOk})`, data, dedupeKey: dedupe };
-    const [open] = await tx
-      .select()
-      .from(schema.tickets)
-      .where(and(eq(schema.tickets.externalRef, ref), inArray(schema.tickets.status, OPEN)))
-      .for("update");
-    if (open) {
-      await insertTicketEvent(tx, open.id, repeat, now);
-      await tx.update(schema.tickets).set({ updatedAt: now, updatedBy: "monitoreo" }).where(eq(schema.tickets.id, open.id));
-      return { action: "appended", ticketId: open.id };
-    }
-    const [previous] = await tx.select().from(schema.tickets).where(eq(schema.tickets.id, p.ticketId)).for("update");
-    // monitoreo keeps the first ticketId for the whole episode: once staff closed that ticket, its newest replacement
-    // (same ref, opened after it) is the ticket a repeat reopens from resuelto (decision 17).
-    const latest = previous?.status === "cerrado" ? ((await this.backupReplacement(tx, ref, previous)) ?? previous) : previous;
-    if (latest?.status === "resuelto") {
-      await this.reopen(tx, latest, "el respaldo volvió a fallar", meta, now);
-      await insertTicketEvent(tx, latest.id, repeat, now);
-      return { action: "reopened", ticketId: latest.id };
-    }
-    const id = previous ? uuidv7() : p.ticketId; // every ticket of the episode cerrado → a new ticket with a fresh uuid
-    const contract = await this.readModel.activeContract(tx, p.accountId, now);
-    const t = await this.createTicket(
-      tx,
-      {
-        id,
-        channel: "rmm",
-        kind: "alerta_rmm",
-        priority: "alta",
-        subject: `Respaldo fallido en ${p.hostname}`,
-        description: p.detail ?? `El respaldo de ${p.hostname} falló o lleva más de ${p.maxAgeHours} horas sin completarse.`,
-        accountId: p.accountId,
-        contractId: contract?.contractId ?? null,
-        externalRef: ref,
-        notifyCustomer: false,
-        classification: { rule: contract ? "alerta_rmm:respaldo" : "alerta_rmm:respaldo+sin_contrato", auto: true },
-        openedAt: now,
-        slaExempt: false,
-        correlationId: meta.correlationId,
-        createdBy: "monitoreo",
-      },
-      [{ kind: "sistema", body: `Respaldo fallido en ${p.hostname} (último correcto: ${lastOk})`, data, dedupeKey: dedupe }],
-      { meta, actor: { kind: "system" } },
-      now,
-    );
-    return { action: t ? "created" : "duplicate", ticketId: id };
-  }
-
-  /**
-   * F10.3: the newest ticket that replaced a closed backup ticket in the same episode (lock 7301 on the ref held by
-   * the caller). The ref is per agent, so only tickets opened after the closed one count: an earlier episode's
-   * resolved ticket is never reopened (a new episode arrives with a new `ticketId`).
-   */
-  private async backupReplacement(tx: MesaTx, ref: string, closed: TicketRow): Promise<TicketRow | undefined> {
-    const [replacement] = await tx
-      .select()
-      .from(schema.tickets)
-      .where(and(eq(schema.tickets.externalRef, ref), ne(schema.tickets.id, closed.id), gt(schema.tickets.openedAt, closed.openedAt)))
-      .orderBy(desc(schema.tickets.openedAt), desc(schema.tickets.createdAt), desc(schema.tickets.id))
-      .limit(1)
-      .for("update");
-    return replacement;
-  }
-
-  /**
-   * The ticket of a link incident (lock 7301 on its ref held by the caller): the open ticket with the
-   * incident's ref, else the newest ticket with that ref, else the id pre-allocated by monitoreo.
-   * The incident keeps its first `ticketId` in every event, while a flap after staff closed that
-   * ticket lives in a newer one (same ref, fresh id).
-   */
-  private async linkIncidentTicket(tx: MesaTx, ref: string, ticketId: string): Promise<TicketRow | undefined> {
-    const [open] = await tx
-      .select()
-      .from(schema.tickets)
-      .where(and(eq(schema.tickets.externalRef, ref), inArray(schema.tickets.status, OPEN)))
-      .for("update");
-    if (open) return open;
-    const [latest] = await tx
-      .select()
-      .from(schema.tickets)
-      .where(eq(schema.tickets.externalRef, ref))
-      .orderBy(desc(schema.tickets.openedAt), desc(schema.tickets.createdAt))
-      .limit(1)
-      .for("update");
-    if (latest) return latest;
-    const [byId] = await tx.select().from(schema.tickets).where(eq(schema.tickets.id, ticketId)).for("update");
-    return byId;
-  }
-
-  /**
-   * F11.4: link down → enlace/critica ticket with the pre-allocated id; a flap reopens the resolved
-   * ticket; open → event only. A flap after staff closed the ticket (cerrado is final) opens a new
-   * ticket with a fresh id and the same ref, as F10.3 does for backups, so an active outage is never
-   * missing from the queue (no new customer notice or carrier claim: notificaciones ignores `reopened`).
-   */
-  async fromLinkDown(
-    tx: MesaTx,
-    p: PayloadOf<typeof EnlaceCaido>,
-    meta: EventMeta,
-    now = new Date(),
-  ): Promise<{ action: "created" | "reopened" | "noted" | "skipped"; ticketId: string }> {
-    if (await this.beforeMonitoreoCutover(tx, meta, { incidentId: p.incidentId, ticketId: p.ticketId })) return { action: "skipped", ticketId: p.ticketId };
-    const ref = ticketRefs.link(p.incidentId);
-    await xactLock(tx, LOCK_TICKET_REF, ref);
-    const t = await this.linkIncidentTicket(tx, ref, p.ticketId);
-    const link: schema.TicketLinkInfo = { monitorId: p.monitorId, incidentId: p.incidentId, target: p.target, siteName: p.siteName, downAt: p.downAt };
-    const data = {
-      incidentId: p.incidentId,
-      monitorId: p.monitorId,
-      target: p.target,
-      downAt: p.downAt,
-      detectedAt: p.detectedAt,
-      consecutiveFailures: p.consecutiveFailures,
-      reopened: p.reopened,
-    };
-    const downKey = `link:${p.incidentId}:down:${p.detectedAt}`;
-    if (!t || t.status === "cerrado") {
-      const id = t ? uuidv7() : p.ticketId; // cerrado → a new ticket with a fresh uuid
-      const contract = await this.readModel.activeContract(tx, p.accountId, now);
-      const created = await this.createTicket(
-        tx,
-        {
-          id,
-          channel: "monitor",
-          kind: "enlace",
-          priority: "critica",
-          subject: `Internet caído en ${p.siteName}`,
-          description: `El monitoreo detectó la caída del enlace hacia ${p.target} desde el ${fmtWhen(new Date(p.downAt))} (${p.consecutiveFailures} sondeos fallidos seguidos).`,
-          accountId: p.accountId,
-          contractId: contract?.contractId ?? null,
-          siteId: p.siteId,
-          externalRef: ref,
-          notifyCustomer: false,
-          link,
-          classification: { rule: contract ? "enlace:caido" : "enlace:caido+sin_contrato", auto: true },
-          openedAt: now,
-          slaExempt: false,
-          correlationId: meta.correlationId,
-          createdBy: "monitoreo",
-        },
-        [
-          {
-            kind: "sistema",
-            body: t ? `El enlace volvió a caer en ${p.siteName} (${p.target}); el ticket ${t.number} ya estaba cerrado` : `Enlace caído en ${p.siteName} (${p.target})`,
-            data: { ...data, ...(t ? { previousTicketId: t.id } : {}) },
-          },
-        ],
-        { meta, actor: { kind: "system" } },
-        now,
-      );
-      if (t) {
-        await insertTicketEvent(
-          tx,
-          t.id,
-          {
-            kind: "sistema",
-            body: `El enlace volvió a caer después del cierre del ticket; se abrió el ticket ${created?.number ?? "nuevo"}`,
-            data: { ...data, nextTicketId: id },
-            dedupeKey: downKey,
-          },
-          now,
-        );
-      }
-      return { action: created ? "created" : "noted", ticketId: id };
-    }
-    if (t.status === "resuelto") {
-      await this.reopen(tx, t, "el enlace volvió a caer", meta, now, { link });
-      return { action: "reopened", ticketId: t.id };
-    }
-    await insertTicketEvent(tx, t.id, { kind: "sistema", body: "El enlace sigue caído", data, dedupeKey: downKey }, now);
-    return { action: "noted", ticketId: t.id };
-  }
-
-  /** F11.7: recovery resolves the incident's open ticket (`recuperado`, found by ref after a flap); resolved/closed → event only. */
-  async fromLinkRecovered(
-    tx: MesaTx,
-    p: PayloadOf<typeof EnlaceRecuperado>,
-    meta: EventMeta,
-    now = new Date(),
-  ): Promise<{ action: "resolved" | "noted" | "ignored" | "skipped" }> {
-    if (await this.beforeMonitoreoCutover(tx, meta, { incidentId: p.incidentId, ticketId: p.ticketId })) return { action: "skipped" };
-    const ref = ticketRefs.link(p.incidentId);
-    await xactLock(tx, LOCK_TICKET_REF, ref);
-    const t = await this.linkIncidentTicket(tx, ref, p.ticketId);
-    if (!t) {
-      this.log.warn({ incidentId: p.incidentId, ticketId: p.ticketId }, "link recovery without a mesa ticket");
-      return { action: "ignored" };
-    }
-    const base: schema.TicketLinkInfo = t.link ?? { monitorId: p.monitorId, incidentId: p.incidentId, target: p.target, downAt: p.downAt };
-    const link: schema.TicketLinkInfo = { ...base, siteName: base.siteName ?? p.siteName, upAt: p.upAt, downtimeMin: p.downtimeMin };
-    if (isOpen(t.status)) {
-      await this.resolveLocked(
-        tx,
-        t,
-        {
-          code: "recuperado",
-          by: "sistema",
-          byName: "Monitoreo",
-          note: `Enlace recuperado tras ${p.downtimeMin} min`,
-          notifyCustomer: false,
-          meta,
-          actor: { kind: "system" },
-          extra: { link },
-        },
-        now,
-      );
-      return { action: "resolved" };
-    }
-    await insertTicketEvent(
-      tx,
-      t.id,
-      {
-        kind: "sistema",
-        body: `El enlace volvió a funcionar (${p.downtimeMin} min caído)`,
-        data: { incidentId: p.incidentId, upAt: p.upAt, downtimeMin: p.downtimeMin },
-        dedupeKey: `link:${p.incidentId}:up:${p.upAt}`,
-      },
-      now,
-    );
-    if (t.status === "resuelto") await tx.update(schema.tickets).set({ link }).where(eq(schema.tickets.id, t.id));
+    await insertTicketEvent(tx, t.id, { kind: "sistema", authorName: NETOPS_AUTHOR, body: p.note, data, dedupeKey }, now);
+    if (isOpen(t.status)) await tx.update(schema.tickets).set({ updatedAt: now, updatedBy: "integraciones" }).where(eq(schema.tickets.id, t.id));
     return { action: "noted" };
   }
 

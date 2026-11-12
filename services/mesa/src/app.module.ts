@@ -21,8 +21,8 @@ import { TechniciansService } from "./application/technicians.service.js";
 import { TicketsService } from "./application/tickets.service.js";
 import { VisitsService } from "./application/visits.service.js";
 import { ClientesConsumer } from "./events/clientes.consumer.js";
+import { IntegracionesConsumer } from "./events/integraciones.consumer.js";
 import { MesaJobs } from "./events/mesa.jobs.js";
-import { MonitoreoConsumer } from "./events/monitoreo.consumer.js";
 import { NotificacionesConsumer } from "./events/notificaciones.consumer.js";
 import { VentasConsumer } from "./events/ventas.consumer.js";
 import { AdminController } from "./http/admin.controller.js";
@@ -79,7 +79,7 @@ export type MesaEnv = StorageEnv & {
     VentasConsumer,
     ClientesConsumer,
     NotificacionesConsumer,
-    MonitoreoConsumer,
+    IntegracionesConsumer,
     MesaJobs,
     MesaMetrics,
   ],

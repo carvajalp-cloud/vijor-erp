@@ -89,7 +89,9 @@ beforeAll(async () => {
   await db
     .insert(schema.equipment)
     .values([
-      { ...eq_(A.accountId, "TEST-PC-A1", "activo"), assetId: "rmm-agent-a1", source: "rmm" as const },
+      eq_(A.accountId, "TEST-PC-A1", "activo"),
+      // Phase 8: an old RMM row is retired history and never reaches the portal
+      { ...eq_(A.accountId, "TEST-PC-A5-RMM", "retirado"), source: "rmm" as const },
       { ...eq_(A.accountId, "TEST-AP-A2", "desconocido"), type: "ap" as const },
       eq_(A.accountId, "TEST-PC-A3-RETIRADA", "retirado"),
       eq_(A.accountId, "TEST-PC-A4-OTRO", "activo", "otro"),
@@ -157,10 +159,14 @@ describe("portal isolation (§16.2 MUST)", () => {
 
   it("P3 equipment: the account's items except retired ones and other tenants, with labels and site", async () => {
     const res = await http().get("/api/v1/portal/equipment").set(DEV_USER_HEADER, asA()).expect(200);
-    const items = res.body as { hostname: string; typeLabel: string; siteName: string | null; assetId: string | null; source: string }[];
+    const items = res.body as { hostname: string; typeLabel: string; siteName: string | null; source: string }[];
     expect(items.map((e) => e.hostname).sort()).toEqual(["TEST-AP-A2", "TEST-PC-A1"]);
     expect(items.find((e) => e.hostname === "TEST-AP-A2")).toMatchObject({ typeLabel: "Punto de acceso", siteName: "TEST Sede principal" });
-    expect(items.find((e) => e.hostname === "TEST-PC-A1")).toMatchObject({ typeLabel: "Computadora", assetId: "rmm-agent-a1", source: "rmm" });
+    const pc = items.find((e) => e.hostname === "TEST-PC-A1");
+    expect(pc).toMatchObject({ typeLabel: "Computadora", source: "manual" });
+    // Phase 8: no live RMM state in the portal (the technical view is NetOps')
+    expect(pc).not.toHaveProperty("assetId");
+    expect(pc).not.toHaveProperty("lastSeenAt");
     const b = await http().get("/api/v1/portal/equipment").set(DEV_USER_HEADER, asB()).expect(200);
     expect((b.body as { hostname: string }[]).map((e) => e.hostname)).toEqual(["TEST-PC-B1"]);
   });

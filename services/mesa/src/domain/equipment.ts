@@ -1,4 +1,8 @@
-/** Customer equipment inventory (decision 33): manual register + RMM sync by asset id → serial → hostname. */
+/**
+ * Customer equipment register (decision 33): the commercial asset record (comodato devices, customer devices registered
+ * by staff or the PWA). Phase 8 (D13): the technical inventory lives in Vijor NetOps; `source = rmm` rows are history
+ * (retired by the Phase-8 migration) and new rows are always `manual`.
+ */
 
 export const EQUIPMENT_TYPES = [
   "computadora",
@@ -15,8 +19,14 @@ export const EQUIPMENT_TYPES = [
 export type EquipmentType = (typeof EQUIPMENT_TYPES)[number];
 export const EQUIPMENT_STATUSES = ["activo", "retirado", "desconocido"] as const;
 export type EquipmentStatus = (typeof EQUIPMENT_STATUSES)[number];
+/** `rmm` = historical rows of the Phase-3 RMM sync (readable, never written since Phase 8). */
 export const EQUIPMENT_SOURCES = ["manual", "rmm"] as const;
 export type EquipmentSource = (typeof EQUIPMENT_SOURCES)[number];
+
+/** A retired row never holds its serial: a device can be registered again (Phase 8, B3; `equipment_serial_uq` predicate). */
+export function holdsSerial(status: EquipmentStatus): boolean {
+  return status !== "retirado";
+}
 
 /** trim, uppercase, strip spaces and dashes; "" → null. */
 export function normalizeSerial(serial: string | null | undefined): string | null {
@@ -28,23 +38,4 @@ export function normalizeSerial(serial: string | null | undefined): string | nul
 /** trim, lowercase. */
 export function normalizeHostname(hostname: string): string {
   return hostname.trim().toLowerCase();
-}
-
-export function typeFromMonitoring(t: "server" | "workstation" | null | undefined): "servidor" | "computadora" {
-  return t === "server" ? "servidor" : "computadora";
-}
-
-/** Which existing row an RMM item is: by asset id, else serial, else hostname (rows without asset id only). */
-export function matchRmmItem(
-  existing: readonly { id: string; assetId: string | null; serialNorm: string | null; hostnameNorm: string }[],
-  item: { rmmAgentId: string; serial?: string | undefined; hostname: string },
-): { by: "asset" | "serial" | "hostname"; id: string } | { by: "new" } {
-  const byAsset = existing.find((e) => e.assetId === item.rmmAgentId);
-  if (byAsset) return { by: "asset", id: byAsset.id };
-  const serial = normalizeSerial(item.serial);
-  const bySerial = serial === null ? undefined : existing.find((e) => e.serialNorm === serial);
-  if (bySerial) return { by: "serial", id: bySerial.id };
-  const host = normalizeHostname(item.hostname);
-  const byHost = existing.find((e) => e.assetId === null && e.hostnameNorm === host);
-  return byHost ? { by: "hostname", id: byHost.id } : { by: "new" };
 }

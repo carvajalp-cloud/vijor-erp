@@ -72,7 +72,7 @@ export class PortalController {
 
   @Get("equipment")
   @CustomerData({ resource: "equipos", account: "portal" })
-  @ApiOperation({ summary: "The account's equipment (manual + RMM-synced, retired excluded)" })
+  @ApiOperation({ summary: "The account's registered equipment (retired excluded)" })
   equipment(@PortalAccount() accountId: string): Promise<PortalEquipmentItem[]> {
     return this.db.transaction((tx) => this.portal.equipment(tx, this.portal.scope(accountId)));
   }

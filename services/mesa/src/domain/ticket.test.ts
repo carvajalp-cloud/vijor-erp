@@ -93,10 +93,11 @@ describe("ticket statuses", () => {
       ...TICKET_KINDS.map((k) => KIND_LABEL[k]),
       ...TICKET_PRIORITIES.map((p) => PRIORITY_LABEL[p]),
     ];
-    for (const label of labels) expect(label).toMatch(/^[a-záéíóúñ ]+$/);
+    // words only (a product name such as "Vijor NetOps" keeps its capitals); never a raw code with "_"
+    for (const label of labels) expect(label).toMatch(/^[a-záéíóúñA-Z ]+$/);
     expect(RESOLUTION_LABEL.resuelto_remoto).toBe("resuelto de forma remota");
-    expect(RESOLUTION_LABEL.alerta_resuelta).toBe("alerta resuelta en el monitoreo");
-    expect(KIND_LABEL.alerta_rmm).toBe("alerta de monitoreo");
+    expect(RESOLUTION_LABEL.alerta_resuelta).toBe("alerta resuelta en Vijor NetOps");
+    expect(KIND_LABEL.alerta_rmm).toBe("alerta técnica");
     expect(PRIORITY_LABEL.critica).toBe("crítica");
   });
 });
@@ -109,15 +110,14 @@ describe("numbers, refs and dedupe keys", () => {
 
   it("external refs and dedupe keys", () => {
     expect(ticketRefs.conversation("c1")).toBe("conversation:c1");
-    expect(ticketRefs.rmm("8812")).toBe("rmm:8812");
-    expect(ticketRefs.backup("a1")).toBe("backup:a1");
-    expect(ticketRefs.link("i1")).toBe("link:i1");
+    expect(ticketRefs.netops("NO-8812")).toBe("netops:NO-8812");
+    expect(Object.keys(ticketRefs).sort()).toEqual(["conversation", "netops", "preventiva"]); // Phase 8: no rmm/backup/link producers
     expect(ticketRefs.preventiva("acc", "2026-11")).toBe("preventiva:acc:2026-11");
     expect(dedupeKeys.whatsapp("wamid.1")).toBe("wa:wamid.1");
     expect(dedupeKeys.pwa("e1")).toBe("pwa:e1");
     expect(dedupeKeys.escalation("t1", 60)).toBe("sla:t1:e60");
     expect(dedupeKeys.breach("t1", "sitio")).toBe("sla:t1:breach:sitio");
-    expect(dedupeKeys.backup("a1", "k1")).toBe("backup:a1:k1");
+    expect(dedupeKeys.netops("NO-1", "nota", "2026-11-10T12:00:00.000Z")).toBe("netops:NO-1:nota:2026-11-10T12:00:00.000Z");
     expect(dedupeKeys.watch("v1")).toBe("watch:v1");
     expect(dedupeKeys.security("t1", "hint")).toBe("sec:t1:hint");
     expect(dedupeKeys.extraQuote("q1", "enviada")).toBe("xq:q1:enviada");

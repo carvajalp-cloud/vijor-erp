@@ -49,7 +49,7 @@ export const RESOLUTION_LABEL: Readonly<Record<ResolutionCode, string>> = {
   sin_respuesta_cliente: "sin respuesta del cliente",
   duplicado: "duplicado",
   no_procede: "no procede",
-  alerta_resuelta: "alerta resuelta en el monitoreo",
+  alerta_resuelta: "alerta resuelta en Vijor NetOps",
   recuperado: "enlace recuperado",
   mantenimiento_realizado: "mantenimiento realizado",
   aplicado_automatico: "aplicado automáticamente",
@@ -58,7 +58,7 @@ export const KIND_LABEL: Readonly<Record<TicketKind, string>> = {
   incidente: "incidente",
   solicitud: "solicitud",
   mantenimiento: "mantenimiento",
-  alerta_rmm: "alerta de monitoreo",
+  alerta_rmm: "alerta técnica",
   enlace: "internet caído",
   incidente_seguridad: "incidente de seguridad",
 };
@@ -80,7 +80,7 @@ const TRANSITIONS: Readonly<Record<TicketStatus, readonly TicketStatus[]>> = {
   en_proceso: ["asignado", "esperando_cliente", "en_sitio", "resuelto"],
   esperando_cliente: ["nuevo", "asignado", "en_proceso", "en_sitio", "resuelto"],
   en_sitio: ["en_proceso", "esperando_cliente", "resuelto"],
-  resuelto: ["en_proceso", "cerrado"], // system reopen (backup, link flap) and close
+  resuelto: ["en_proceso", "cerrado"], // reopen and close
   cerrado: [],
 };
 
@@ -209,12 +209,14 @@ export function shouldAck(i: { now: Date; lastMessageAt: Date | null; lastAckAt:
   return quiet || !isOpenAt(i.now, cal);
 }
 
-/** `tickets.external_ref` values (decision 3); open-ticket uniqueness = lock 7301 + `tickets_open_ref_uq`. */
+/**
+ * `tickets.external_ref` values (decision 3); open-ticket uniqueness = lock 7301 + `tickets_open_ref_uq`.
+ * Phase 8: `netops:<NetOps id>` for tickets requested by Vijor NetOps; the historical `rmm:`, `backup:` and `link:`
+ * refs of Phase-3 monitoring tickets stay in old rows but are no longer produced.
+ */
 export const ticketRefs = {
   conversation: (conversationId: string): string => `conversation:${conversationId}`,
-  rmm: (alertId: string): string => `rmm:${alertId}`,
-  backup: (agentId: string): string => `backup:${agentId}`,
-  link: (incidentId: string): string => `link:${incidentId}`,
+  netops: (externalId: string): string => `netops:${externalId}`,
   preventiva: (accountId: string, period: string): string => `preventiva:${accountId}:${period}`,
 } as const;
 
@@ -224,7 +226,8 @@ export const dedupeKeys = {
   pwa: (clientEventId: string): string => `pwa:${clientEventId}`,
   escalation: (ticketId: string, level: number): string => `sla:${ticketId}:e${level}`,
   breach: (ticketId: string, kind: "respuesta" | "sitio"): string => `sla:${ticketId}:breach:${kind}`,
-  backup: (agentId: string, checkId: string): string => `backup:${agentId}:${checkId}`,
+  /** Phase 8: one timeline entry per NetOps update (`netops:<externalId>:<action>:<at>`). */
+  netops: (externalId: string, action: string, at: string): string => `netops:${externalId}:${action}:${at}`,
   watch: (visitId: string): string => `watch:${visitId}`,
   /** A1: security incident stages, the hint and the closing (`sec:<ticketId>:<stage|hint|cerrado>`). */
   security: (ticketId: string, what: string): string => `sec:${ticketId}:${what}`,

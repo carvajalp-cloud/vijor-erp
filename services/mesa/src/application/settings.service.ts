@@ -3,11 +3,12 @@ import { eq } from "drizzle-orm";
 
 import * as schema from "../infrastructure/db/index.js";
 
-import { type MesaTx, SETTING_MONITOREO_EVENTS_SINCE, SETTING_WHATSAPP_TICKETS_SINCE } from "./agenda.service.js";
+import { type MesaTx, SETTING_WHATSAPP_TICKETS_SINCE } from "./agenda.service.js";
 
 /**
- * `mesa_settings` (N2): the replay cutovers written once at the first Phase-3 boot by
- * `AgendaService.ensureDefaults`. They never change afterwards, so a read is cached.
+ * `mesa_settings` (N2): the replay cutover written once at the first Phase-3 boot by
+ * `AgendaService.ensureDefaults`. It never changes afterwards, so a read is cached. Phase 8: the
+ * `monitoreo_events_since` row stays in old databases, unused (monitoreo retired, ADR-0016).
  */
 @Injectable()
 export class SettingsService {
@@ -27,10 +28,5 @@ export class SettingsService {
   /** `notificaciones.whatsapp.recibido` with `receivedAt` before this instant is skipped. */
   whatsappTicketsSince(tx: MesaTx): Promise<Date> {
     return this.cutover(tx, SETTING_WHATSAPP_TICKETS_SINCE);
-  }
-
-  /** monitoreo events whose envelope `occurredAt` is before this instant are skipped. */
-  monitoreoEventsSince(tx: MesaTx): Promise<Date> {
-    return this.cutover(tx, SETTING_MONITOREO_EVENTS_SINCE);
   }
 }

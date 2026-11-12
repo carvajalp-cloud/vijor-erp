@@ -152,15 +152,14 @@ export interface EquipmentView {
   id: string;
   accountId: string;
   siteId: string | null;
-  assetId: string | null;
   type: EquipmentType;
   hostname: string;
   serial: string | null;
   os: string | null;
   status: "activo" | "retirado" | "desconocido";
+  /** `rmm` = history of the Phase-3 RMM sync (Phase 8: always retired); new rows are `manual`. */
   source: "manual" | "rmm";
   note: string | null;
-  lastSeenAt: Iso | null;
   updatedAt: Iso;
 }
 export interface ScheduleVisitResult {
@@ -366,7 +365,7 @@ export interface PortalMessageView {
   body: string;
   at: Iso;
 }
-/** `GET /portal/equipment` (`status ≠ retirado`); `assetId` = monitoreo `rmmAgentId` for RMM-synced items. */
+/** `GET /portal/equipment` (`status ≠ retirado`): manual register; RMM rows are history (Phase 8). */
 export interface PortalEquipmentItem {
   id: string;
   type: EquipmentType;
@@ -377,8 +376,6 @@ export interface PortalEquipmentItem {
   siteName: string | null;
   source: "manual" | "rmm";
   status: "activo" | "desconocido";
-  lastSeenAt: Iso | null;
-  assetId: string | null;
 }
 
 /** `POST /dev/visits/seed` (N39). */

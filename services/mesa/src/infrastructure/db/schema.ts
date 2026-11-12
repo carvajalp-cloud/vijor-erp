@@ -116,7 +116,7 @@ export const counters = pgTable(
   (t) => [primaryKey({ columns: [t.kind, t.year] })],
 );
 
-/** Key/value settings of mesa: whatsapp_tickets_since, monitoreo_events_since (N2). */
+/** Key/value settings of mesa: whatsapp_tickets_since (N2); `monitoreo_events_since` stays in old databases, unused since Phase 8. */
 export const mesaSettings = pgTable("mesa_settings", { key: text("key").primaryKey(), value: jsonb("value").notNull(), ...stamps });
 
 export const slaPolicies = pgTable(
@@ -174,7 +174,7 @@ export const contractRm = pgTable(
 export const tickets = pgTable(
   "tickets",
   {
-    /** Default random; monitoring tickets are inserted with the id pre-allocated by monitoreo (N1). */
+    /** Default random; NetOps and Microsoft 365 tickets are inserted with the id pre-allocated by integraciones / clientes (N1). */
     id: uuid("id").primaryKey().defaultRandom(),
     number: text("number").notNull(),
     correlationId: uuid("correlation_id").notNull(),
@@ -197,7 +197,7 @@ export const tickets = pgTable(
     /** Digits as received (inbound) or as typed; notificaciones normalizes to E.164. */
     customerWhatsapp: text("customer_whatsapp"),
     conversationId: uuid("conversation_id"),
-    /** conversation:<uuid> | rmm:<alertId> | backup:<agentId> | link:<incidentId> | preventiva:<accountId>:<YYYY-MM> */
+    /** conversation:<uuid> | netops:<NetOps id> | preventiva:<accountId>:<YYYY-MM>; history: rmm:<alertId> | backup:<agentId> | link:<incidentId> */
     externalRef: text("external_ref"),
     assigneeId: uuid("assignee_id").references(() => technicians.id),
     /** Customer-facing ticket messages are sent only when true (N16). */
@@ -250,7 +250,7 @@ export const ticketEvents = pgTable(
     authorKind: text("author_kind", { enum: ["cliente", "staff", "sistema"] }).notNull(),
     authorId: text("author_id"),
     authorName: text("author_name"),
-    /** wa:<messageId> | pwa:<clientEventId> | sla:<ticketId>:e<level> | sla:<ticketId>:breach:<kind> | backup:<agentId>:<checkId> | watch:<visitId> | sec:<ticketId>:<stage|hint|cerrado> | xq:<quoteId|visitId>:<state> */
+    /** wa:<messageId> | pwa:<clientEventId> | sla:<ticketId>:e<level> | sla:<ticketId>:breach:<kind> | netops:<externalId>:<action>:<at> | watch:<visitId> | sec:<ticketId>:<stage|hint|cerrado> | xq:<quoteId|visitId>:<state> */
     dedupeKey: text("dedupe_key"),
     at: tstz("at").notNull().defaultNow(),
     ...stamps,
@@ -349,8 +349,6 @@ export const equipment = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     accountId: uuid("account_id").notNull(),
     siteId: uuid("site_id"),
-    /** RMM agent id once linked. */
-    assetId: text("asset_id"),
     type: text("type", { enum: ["computadora", "laptop", "servidor", "router", "switch", "ap", "impresora", "ups", "camara", "otro"] }).notNull(),
     hostname: text("hostname").notNull(),
     hostnameNorm: text("hostname_norm").notNull(),
@@ -358,14 +356,14 @@ export const equipment = pgTable(
     serialNorm: text("serial_norm"),
     os: text("os"),
     status: text("status", { enum: ["activo", "retirado", "desconocido"] }).notNull().default("activo"),
+    /** `rmm` = history of the Phase-3 RMM sync (retired by the Phase-8 migration); new rows are always `manual` (D13). */
     source: text("source", { enum: ["manual", "rmm"] }).notNull(),
     note: text("note"),
-    lastSeenAt: tstz("last_seen_at"),
     ...common,
   },
   (t) => [
-    uniqueIndex("equipment_asset_uq").on(t.accountId, t.assetId).where(sql`asset_id is not null`),
-    uniqueIndex("equipment_serial_uq").on(t.accountId, t.serialNorm).where(sql`serial_norm is not null`),
+    // Phase 8 (B3): a retired row never holds its serial, so the device can be registered again.
+    uniqueIndex("equipment_serial_uq").on(t.accountId, t.serialNorm).where(sql`serial_norm is not null and status <> 'retirado'`),
     index("equipment_account_idx").on(t.accountId, t.status),
   ],
 );

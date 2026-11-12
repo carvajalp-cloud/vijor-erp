@@ -262,12 +262,9 @@ describe("tickets (§12.3)", () => {
         // Phase 5 (D12)
         "clientes.microsoft.usuario_cambiado.v1",
         "notificaciones.whatsapp.recibido.v1",
-        "monitoreo.alerta.critica.v1",
-        "monitoreo.alerta.resuelta.v1",
-        "monitoreo.respaldo.fallido.v1",
-        "monitoreo.enlace.caido.v1",
-        "monitoreo.enlace.recuperado.v1",
-        "monitoreo.inventario.actualizado.v1",
+        // Phase 8 (ADR-0016): Vijor NetOps through integraciones; no monitoreo subject any more
+        "integraciones.ticket.solicitado.v1",
+        "integraciones.ticket.actualizado.v1",
       ].sort(),
     );
   });

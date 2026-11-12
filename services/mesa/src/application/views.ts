@@ -45,7 +45,6 @@ export function equipmentView(e: EquipmentRow): EquipmentView {
     id: e.id,
     accountId: e.accountId,
     siteId: e.siteId,
-    assetId: e.assetId,
     type: e.type,
     hostname: e.hostname,
     serial: e.serial,
@@ -53,7 +52,6 @@ export function equipmentView(e: EquipmentRow): EquipmentView {
     status: e.status,
     source: e.source,
     note: e.note,
-    lastSeenAt: iso(e.lastSeenAt),
     updatedAt: e.updatedAt.toISOString(),
   };
 }
@@ -216,8 +214,6 @@ export function portalEquipmentItem(e: EquipmentRow, siteName: string | null): P
     siteName,
     source: e.source,
     status: e.status === "retirado" ? "desconocido" : e.status,
-    lastSeenAt: iso(e.lastSeenAt),
-    assetId: e.assetId,
   };
 }
 

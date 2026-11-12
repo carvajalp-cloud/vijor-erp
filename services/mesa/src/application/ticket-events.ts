@@ -15,7 +15,7 @@ export interface NewTicketEvent {
   authorKind?: "cliente" | "staff" | "sistema" | undefined;
   authorId?: string | null | undefined;
   authorName?: string | null | undefined;
-  /** wa:<messageId> | pwa:<clientEventId> | sla:… | backup:… | watch:… (C5). */
+  /** wa:<messageId> | pwa:<clientEventId> | sla:… | netops:… | watch:… (C5). */
   dedupeKey?: string | null | undefined;
   at?: Date | undefined;
 }
