@@ -1,0 +1,40 @@
+{
+  "name": "@vijor/integraciones",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Integraciones (Phase 8, ADR-0016): the ERP side of Vijor NetOps — signed webhook in, customer snapshots out, controls for the content-flag locks.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/swagger": "^11.2.0",
+    "@vijor/events": "workspace:*",
+    "@vijor/service-kit": "workspace:*",
+    "decimal.js": "^10.5.0",
+    "drizzle-orm": "^0.44.2",
+    "reflect-metadata": "^0.2.2",
+    "uuid": "^11.1.0",
+    "zod": "^3.24.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "@types/supertest": "^6.0.3",
+    "@vijor/config": "workspace:*",
+    "@vitest/coverage-v8": "3.2.7",
+    "drizzle-kit": "^0.31.1",
+    "eslint": "^9.26.0",
+    "supertest": "^7.1.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}
