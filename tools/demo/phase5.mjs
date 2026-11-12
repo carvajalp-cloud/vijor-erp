@@ -2,13 +2,14 @@
 // Guided demo of Phase 5 — Portal del cliente + Reportes (CONTRACT §15). Two TEST accounts sign (A Negocio with a
 // portal contact, B Básico) and the demo talks to the services exactly like apps/portal does: every customer call
 // carries the dev identity header `x-vijor-dev-user` (services run with AUTH_DISABLED=true in dev, D5), so the
-// account always comes from the "token", never from the path. It proves account isolation on the five services,
-// portal tickets, invoices (PDF, tokenized pay page, payment-method link, a partial manual payment), equipment,
-// Microsoft 365 altas/bajas through the simulated Graph adapter, the access log (throttled staff reads, a simulated
-// remote session, M365 changes), the monthly report on day 1 at 08:00 Panamá (PDF, WhatsApp + e-mail, tokenized
+// account always comes from the "token", never from the path. It proves account isolation on the four services,
+// portal tickets, invoices (PDF, tokenized pay page, payment-method link, a partial manual payment), equipment (mesa's
+// register; Phase 8: the technical inventory is Vijor NetOps'), Microsoft 365 altas/bajas through the simulated Graph
+// adapter, the access log (throttled staff reads, a remote session audited by Vijor NetOps through integraciones, M365
+// changes), the commercial monthly report with the link to the NetOps technical report on day 1 at 08:00 Panamá (PDF, WhatsApp + e-mail, tokenized
 // link, once per account and month) and the staff alert when a report cannot be generated (account C, a clientes
 // portal fixture). Only `reporte_mensual` may be switched ON (step 12, when steps 9 and 10 passed in this run).
-// Needs: stack up (core + auth + pdf); catalogo 3010, ventas 3011, clientes 3012, mesa 3013, monitoreo 3014,
+// Needs: stack up (core + auth + pdf); catalogo 3010, ventas 3011, clientes 3012, mesa 3013, integraciones 3014,
 // notificaciones 3015, facturacion 3016 and reportes 3019 with AUTH_DISABLED=true (dev), every mode simulated;
 // web 3100 (tokenized pages). apps/portal and apps/tecnico stay stopped (RAM).
 // Exit code: 0 = 14/14 steps verified and no new dead letters; 1 = a check failed or VIJOR_DLQ grew; 2 = a
@@ -21,7 +22,7 @@ const CATALOGO = process.env.CATALOGO_URL ?? "http://localhost:3010";
 const VENTAS = process.env.VENTAS_URL ?? "http://localhost:3011";
 const CLIENTES = process.env.CLIENTES_URL ?? "http://localhost:3012";
 const MESA = process.env.MESA_URL ?? "http://localhost:3013";
-const MONITOREO = process.env.MONITOREO_URL ?? "http://localhost:3014";
+const INTEGRACIONES = process.env.INTEGRACIONES_URL ?? "http://localhost:3014";
 const NOTIF = process.env.NOTIFICACIONES_URL ?? "http://localhost:3015";
 const FACT = process.env.FACTURACION_URL ?? "http://localhost:3016";
 const REPORTES = process.env.REPORTES_URL ?? "http://localhost:3019";
@@ -238,7 +239,9 @@ async function accessLog(X, quien) {
 }
 const ticketsOf = async (accountId) => listOf(await get(`${MESA}/api/v1/tickets?accountId=${accountId}&limit=100`));
 
-const DLQ_SUBJECTS = ["dlq.catalogo", "dlq.ventas", "dlq.clientes", "dlq.mesa", "dlq.monitoreo", "dlq.notificaciones", "dlq.facturacion", "dlq.reportes"];
+const DLQ_SUBJECTS = ["dlq.catalogo", "dlq.ventas", "dlq.clientes", "dlq.mesa", "dlq.integraciones", "dlq.notificaciones", "dlq.facturacion", "dlq.reportes"];
+/** Phase 8: one simulated Vijor NetOps delivery through integraciones (signed by the simulator, same ingest path). */
+const netops = (path, body) => call("POST", `${INTEGRACIONES}/api/v1/dev/netops/${path}`, body);
 async function dlqCounts(jsm) {
   const info = await jsm.streams.info("VIJOR_DLQ", { subjects_filter: "dlq.>" });
   const subjects = info.state.subjects ?? {};
@@ -251,15 +254,17 @@ const fmtCounts = (c) =>
 
 /**
  * §0.4: the only flag this demo may switch, and the three that stay OFF with the ERP's lock reason. The texts are
- * copied verbatim from apps/erp/src/lib/flags.ts (LOCK_GRAPH, RMM_REQUIRED, NO_CONTROL; reportLock outside dev =
- * LOCK_REPORTE) and asserted in apps/erp/e2e/portal-admin.spec.ts: change the three together.
+ * copied verbatim from apps/erp/src/lib/flags.ts (LOCK_GRAPH, NO_CONTROL; Phase 8: LOCK_NETOPS_SIMULATED of
+ * `netopsLock` outside dev; reportLock outside dev = LOCK_REPORTE with the NetOps technical report) and asserted in
+ * apps/erp/e2e/portal-admin.spec.ts and integraciones.spec.ts: change them together (demo:phase8 --self-check-locks
+ * checks the NetOps texts against flags.ts).
  */
 const REPORT_FLAG = "reporte_mensual";
 const REPORT_PROOFS = [9, 10];
-const REPORT_LOCK_OUTSIDE_DEV = "Requiere WhatsApp, correo y Tactical RMM reales";
+const REPORT_LOCK_OUTSIDE_DEV = "Requiere WhatsApp, correo e informe técnico de Vijor NetOps reales";
 const OFF_FLAGS = [
   ["m365_administrado", "Requiere Microsoft Graph conectado"],
-  ["confidencialidad_bitacora", "Requiere Tactical RMM conectado"],
+  ["confidencialidad_bitacora", "Requiere Vijor NetOps conectado: la integración está en modo simulado"],
   ["mfa_cuentas", "Sin control implementado: no se puede publicar todavía"],
 ];
 const PHASE4_FLAGS = ["cobro_automatico", "combo_10", "garantia_primer_mes", "precio_congelado_12m", "salida_por_sla"];
@@ -309,7 +314,7 @@ const SERVICES = [
   ["ventas", VENTAS],
   ["clientes", CLIENTES],
   ["mesa", MESA],
-  ["monitoreo", MONITOREO],
+  ["integraciones", INTEGRACIONES],
   ["notificaciones", NOTIF],
   ["facturacion", FACT],
   ["reportes", REPORTES],
@@ -324,12 +329,12 @@ for (const [name, base] of SERVICES) {
   if (r.status !== 200) notReady.push(`web (${r.status || "sin respuesta"})`);
 }
 if (notReady.length > 0) await abort(`servicios sin respuesta: ${notReady.join(", ")}`);
-let factStatus, notifStatus, monStatus, cliStatus, repStatus;
+let factStatus, notifStatus, intStatus, cliStatus, repStatus;
 try {
-  [factStatus, notifStatus, monStatus, cliStatus, repStatus] = await Promise.all([
+  [factStatus, notifStatus, intStatus, cliStatus, repStatus] = await Promise.all([
     get(`${FACT}/api/v1/status`),
     get(`${NOTIF}/api/v1/status`),
-    get(`${MONITOREO}/api/v1/status`),
+    get(`${INTEGRACIONES}/api/v1/status`),
     get(`${CLIENTES}/api/v1/status`),
     get(`${REPORTES}/api/v1/status`),
   ]);
@@ -344,7 +349,7 @@ if (factStatus.paymentsMode !== "simulated" || factStatus.pacMode !== "simulated
   await abort(`facturacion no está en modo simulado (pagos ${factStatus.paymentsMode}, PAC ${factStatus.pacMode})`);
 }
 if (factStatus.billingEnabled !== true) await abort("facturacion tiene BILLING_ENABLED=false: el paso 4 no puede emitir la factura");
-if ((monStatus.rmmMode ?? monStatus.mode) !== "simulated") await abort("monitoreo en modo real: /dev/rmm/* responde 403 (pasos 5, 7 y 8)");
+if (intStatus.mode !== "simulated" || intStatus.devTools !== true) await abort(`integraciones sin el simulador de Vijor NetOps (mode=${intStatus.mode}): /dev/netops/* responde 403 (pasos 7 y 8)`);
 if (cliStatus.graphMode !== "simulated") await abort(`clientes no tiene Microsoft 365 simulado (graphMode=${cliStatus.graphMode}): la demo nunca toca un Microsoft 365 real`);
 if (repStatus.envName !== "dev") await abort(`reportes no está en dev (envName=${repStatus.envName})`);
 if (repStatus.storageOk !== true || repStatus.gotenbergOk !== true) {
@@ -394,7 +399,7 @@ try {
 } catch (err) {
   await abort(`no se pudo retener "${HOLD_PREFIX}": ${err instanceof Error ? err.message : String(err)}`);
 }
-say(`notificaciones ${notifStatus.whatsappMode}/${notifStatus.emailMode} · facturacion pagos ${factStatus.paymentsMode}, PAC ${factStatus.pacMode} · monitoreo ${monStatus.rmmMode ?? monStatus.mode} · Microsoft 365 ${cliStatus.graphMode} (MFA del portal ${cliStatus.portalMfa ? "sí" : "no"})`);
+say(`notificaciones ${notifStatus.whatsappMode}/${notifStatus.emailMode} · facturacion pagos ${factStatus.paymentsMode}, PAC ${factStatus.pacMode} · integraciones ${intStatus.mode} · Microsoft 365 ${cliStatus.graphMode} (MFA del portal ${cliStatus.portalMfa ? "sí" : "no"})`);
 say(`reportes ${repStatus.envName}: envío a las ${repStatus.sendHour ?? 8}:00 · almacenamiento ${repStatus.storageOk ? "OK" : "—"} · Gotenberg ${repStatus.gotenbergOk ? "OK" : "—"} · pendientes ${repStatus.pending ?? 0} · fallidos ${repStatus.failed ?? 0} · DLQ previa: ${fmtCounts(dlqBefore)}`);
 say(`flags: ${[REPORT_FLAG, ...OFF_FLAGS.map(([k]) => k)].map((k) => `${k}=${S.flagsBefore.get(k)}`).join(" ")}`);
 if (!notifStatus.internalWhatsapp || !notifStatus.internalEmail) say("\x1b[33maviso: NOTIF_INTERNAL_* sin configurar: la alerta interna del paso 11 no se puede verificar\x1b[0m");
@@ -448,8 +453,8 @@ await runStep(1, "Dos clientes firman — cotización → aceptación → firma;
     check(fact, `${X.tag}: facturacion tiene su suscripción`, 1);
     const rep = await waitFor(() => preview(X.accountId, P0), 30);
     check(rep?.account?.accountId === X.accountId, `${X.tag}: reportes ya tiene la cuenta (vista previa de ${P0})`, 1);
-    const mon = await waitFor(async () => listOf(await get(`${MONITOREO}/api/v1/accounts`)).some((a) => (a.accountId ?? a.id) === X.accountId), 30);
-    check(mon, `${X.tag}: monitoreo conoce la cuenta`, 1);
+    const sent = await waitFor(async () => (await get(`${INTEGRACIONES}/api/v1/dev/netops/customers/${X.accountId}`))?.body?.status === "activo", 30);
+    check(sent, `${X.tag}: integraciones envió la cuenta a Vijor NetOps (simulado)`, 1);
   }
 });
 
@@ -474,7 +479,6 @@ await runStep(2, "El portal solo ve su propia cuenta — /portal/* con la identi
     ["clientes", `${CLIENTES}/api/v1/portal/me`],
     ["mesa", `${MESA}/api/v1/portal/tickets`],
     ["facturacion", `${FACT}/api/v1/portal/invoices`],
-    ["monitoreo", `${MONITOREO}/api/v1/portal/monitoring`],
     ["reportes", `${REPORTES}/api/v1/portal/reports`],
   ];
   const seen = [];
@@ -571,28 +575,18 @@ await runStep(4, "Facturas, PDF y pago — factura de A, «Ver y pagar», medio 
   say(`${inv.number}${inv.fiscalNumber ? ` (N.º fiscal ${inv.fiscalNumber})` : ""} · total $${amountOf(inv.total)} · abono $${fromCents(halfC)} → saldo $${fromCents(expectedC)} · ${inv.testDocument ? "documento de prueba" : "documento"}`);
 });
 
-await runStep(5, "Equipos — inventario de mesa (manual + RMM) y estado en vivo de monitoreo", async () => {
+await runStep(5, "Equipos — registro de mesa (equipos del cliente y en comodato); el inventario técnico vive en Vijor NetOps", async () => {
   need(A.accountId, "la cuenta A");
-  await post(`${MESA}/api/v1/accounts/${A.accountId}/equipment`, { clientEventId: randomUUID(), type: "laptop", hostname: "TEST-LAP-01", serial: `LAP-${stamp}`, ...(A.siteId ? { siteId: A.siteId } : {}) });
-  const agents = await post(`${MONITOREO}/api/v1/dev/rmm/agents`, { accountId: A.accountId, agents: [{ hostname: "PC-CAJA" }, { hostname: "SRV-INVENTARIO", monitoringType: "server" }] });
-  A.agents = listOf(agents).filter((a) => ["PC-CAJA", "SRV-INVENTARIO"].includes(a.hostname));
-  check(A.agents.length === 2, `2 equipos simulados en monitoreo (hay ${A.agents.length})`, 5);
-  const synced = await waitFor(async () => (await get(`${MESA}/api/v1/accounts/${A.accountId}/equipment`)).filter((e) => e.source === "rmm").length >= 2);
-  check(synced, "mesa recibió los 2 equipos del RMM (source rmm)", 5);
-  const [ok, bad] = A.agents;
-  if (ok && bad) {
-    await post(`${MONITOREO}/api/v1/dev/rmm/backups`, { agentId: ok.id, ok: true, lastOkAt: new Date().toISOString() });
-    await post(`${MONITOREO}/api/v1/dev/rmm/backups`, { agentId: bad.id, ok: false, lastOkAt: new Date(Date.now() - 3 * DAY).toISOString(), detail: "La tarea de respaldo nocturno falló (demo Fase 5)" });
-  }
+  const site = A.siteId ? { siteId: A.siteId } : {};
+  await post(`${MESA}/api/v1/accounts/${A.accountId}/equipment`, { clientEventId: randomUUID(), type: "laptop", hostname: "TEST-LAP-01", serial: `LAP-${stamp}`, ...site });
+  await post(`${MESA}/api/v1/accounts/${A.accountId}/equipment`, { clientEventId: randomUUID(), type: "router", hostname: "PC-CAJA", serial: `RT-${stamp}`, ...site });
+  A.devices = ["TEST-LAP-01", "PC-CAJA"];
   const eq = await portal(MESA, "/equipment", A);
-  const items = eq.body ?? [];
-  check(eq.status === 200 && items.length === 3, `mesa /portal/equipment → 3 equipos (HTTP ${eq.status}, ${items.length})`, 5);
-  const mon = await portal(MONITOREO, "/monitoring", A);
-  const ag = mon.body?.agents ?? [];
-  check(mon.status === 200 && ag.length === 2, `monitoreo /portal/monitoring → 2 agentes (HTTP ${mon.status}, ${ag.length})`, 5);
-  check(ag.filter((a) => a.backup?.ok === true).length === 1 && ag.filter((a) => a.backup?.ok === false).length === 1, "un respaldo al día y uno fallido", 5);
-  check(mon.body?.simulated === true, "monitoreo dice simulated true (el portal muestra «Monitoreo en modo de prueba»)", 5);
-  say(`${items.map((e) => `${e.hostname} (${e.typeLabel ?? e.type}, ${e.source})`).join(" · ")} · respaldos: ${ag.map((a) => `${a.hostname} ${a.backup?.ok ? "OK" : "falló"}`).join(", ")}`);
+  const items = listOf(eq.body);
+  check(eq.status === 200 && items.length === 2, `mesa /portal/equipment → 2 equipos (HTTP ${eq.status}, ${items.length})`, 5);
+  check(items.every((e) => (e.source ?? "manual") === "manual"), "todos del registro manual (no hay equipos del RMM)", 5);
+  check(items.every((e) => !("assetId" in e) && !("lastSeenAt" in e)), "sin datos técnicos en vivo (assetId, lastSeenAt): son de Vijor NetOps", 5);
+  say(`${items.map((e) => `${e.hostname} (${e.typeLabel ?? e.type}, ${e.source ?? "manual"})`).join(" · ")} · el estado técnico (respaldos, conexión) lo muestra Vijor NetOps`);
 });
 
 await runStep(6, "Microsoft 365: alta, baja y fallas — adaptador de Graph simulado, contraseña una sola vez, ticket en la cola", async () => {
@@ -667,10 +661,13 @@ await runStep(7, "Bitácora de accesos — lecturas del personal (una fila cada 
     await get(`${MESA}/api/v1/tickets/${A.ticket.id}`);
     await get(`${FACT}/api/v1/invoices/${A.invoice.id}`);
   }
-  const agent = need(A.agents?.[0], "un equipo de A (paso 5)");
-  const ses = await post(`${MONITOREO}/api/v1/dev/rmm/sessions`, { rmmAgentId: agent.rmmAgentId, technicianId: "tecnico-demo", technicianName: "Técnico Demo" });
-  check(ses.ingested === true || ses.ingested === 1, `sesión remota simulada registrada en monitoreo (ingested ${ses.ingested})`, 7);
-  check(ses.published === true, `monitoreo.acceso.registrado en el outbox de monitoreo (published ${ses.published})`, 7);
+  // Phase 8: the remote session is audited by Vijor NetOps (access.recorded) and reaches reportes through integraciones
+  const agent = { hostname: need(A.devices?.[1], "un equipo de A (paso 5)") };
+  const accessId = `demo5-${stamp}`;
+  const ses = await netops("access", { accountId: A.accountId, technician: "tecnico-demo", technicianName: "Técnico Demo", device: agent.hostname, action: "remote_session", id: accessId });
+  check(ses.status === 200 && ses.body?.status === "procesado", `sesión remota de NetOps procesada en integraciones (${ses.body?.status ?? detail(ses.body)})`, 7);
+  const pub = await waitFor(async () => listOf(await outbox(INTEGRACIONES, "integraciones.acceso.registrado.v1")).find((r) => r.payload?.accountId === A.accountId && r.payload?.accessId === `netops:${accessId}`));
+  check(pub?.payload?.action === "sesion_remota", `integraciones.acceso.registrado {sesion_remota} en el outbox (${pub?.payload?.action ?? "—"})`, 7);
   const staffKey = (r) => `${r.resource}|${r.resourceLabel ?? "-"}`;
   const vijor = need(
     await waitFor(async () => {
@@ -699,11 +696,20 @@ await runStep(7, "Bitácora de accesos — lecturas del personal (una fila cada 
   say(`Vijor Networks: ${vijor.length} filas (consultas ${vijor.filter((r) => r.source === "consulta").length}, sesiones ${vijor.filter((r) => r.source === "sesion_remota").length}) · tu equipo: ${team.length} · Microsoft 365: ${all.filter((r) => r.source === "m365").length}`);
 });
 
-await runStep(8, "Actividad del mes — alerta crítica, visita con llegada y salida, revisión de respaldos", async () => {
-  need(A.accountId && A.agents?.length === 2, "la cuenta A y sus equipos (paso 5)");
-  const srv = A.agents.find((a) => a.hostname === "SRV-INVENTARIO") ?? A.agents[1];
-  const alert = await post(`${MONITOREO}/api/v1/dev/rmm/alerts`, { rmmAgentId: srv.rmmAgentId, severity: "critical", kind: "availability", message: "SRV-INVENTARIO dejó de reportar (demo Fase 5)" });
-  await post(`${MONITOREO}/api/v1/dev/rmm/alerts/${encodeURIComponent(alert.alertId)}/resolve`);
+await runStep(8, "Actividad del mes — aviso técnico de Vijor NetOps, visita con llegada y salida, informe técnico de NetOps publicado", async () => {
+  need(A.accountId && A.devices?.length === 2, "la cuenta A y sus equipos (paso 5)");
+  // Phase 8: a NetOps notice (ticket.requested → mesa ticket channel monitor) resolved by NetOps, instead of an RMM alert
+  const tk = await netops("tickets", { accountId: A.accountId, kind: "device_alert", severity: "critical", title: "SRV-INVENTARIO dejó de reportar (demo Fase 5)" });
+  check(tk.status === 200 && tk.body?.status === "procesado" && tk.body?.ticketId, `aviso técnico de NetOps → ticket (${tk.body?.status ?? detail(tk.body)})`, 8);
+  if (tk.body?.externalId) {
+    const t = await waitFor(() => get(`${MESA}/api/v1/tickets/${tk.body.ticketId}`));
+    check(t?.channel === "monitor" && t?.kind === "alerta_rmm", `ticket monitor · alerta técnica (es ${t?.channel}/${t?.kind})`, 8);
+    await netops(`tickets/${encodeURIComponent(tk.body.externalId)}/resolve`, { cause: "El servidor volvió a reportar" });
+  }
+  // NetOps publishes its technical report of the month: the commercial report links it (D9)
+  const rep = await netops("reports", { accountId: A.accountId, period: P0 });
+  check(rep.status === 200 && rep.body?.url, `informe técnico de NetOps de ${P0} publicado (${rep.body?.status ?? detail(rep.body)})`, 8);
+  S.technicalUrl = rep.body?.url;
   const seed = await post(`${MESA}/api/v1/dev/visits/seed`, { accountId: A.accountId, address: "Calle 50, San Francisco, Panamá" });
   const at = new Date().toISOString();
   const cin = await call("POST", `${MESA}/api/v1/visits/${seed.visitId}/checkin`, { clientEventId: randomUUID(), at, sentAt: at, geo: { lat: 8.9824, lng: -79.5199, accuracyM: 12 } });
@@ -712,21 +718,27 @@ await runStep(8, "Actividad del mes — alerta crítica, visita con llegada y sa
   const out = await call("POST", `${MESA}/api/v1/visits/${seed.visitId}/checkout`, { clientEventId: randomUUID(), at: outAt, sentAt: outAt, summary: "Se revisó el servidor de inventario." });
   check(out.ok && out.body?.status === "hecha", `salida → visita hecha (HTTP ${out.status} ${out.body?.status ?? detail(out.body)})`, 8);
   S.visitId = seed.visitId;
-  let check1;
-  for (let i = 0; i < 15; i++) {
-    if (i > 0) await sleep(1000);
-    check1 = await post(`${MONITOREO}/api/v1/jobs/backup-check`);
-    if (!check1?.skipped) break;
-  }
-  check(check1 && !check1.skipped, "revisión de respaldos corrida (POST /jobs/backup-check)", 8);
   const model = await waitFor(async () => {
     const m = await preview(A.accountId, P0);
-    return m.tickets?.opened >= 2 && m.visits?.done === 1 && m.alerts?.critical === 1 && m.invoices?.issued?.length === 1 && m.backups?.daysWithData > 0 && m.devices?.managed >= 2 ? m : undefined;
+    return m.version === 2 &&
+      m.tickets?.opened >= 2 &&
+      m.visits?.done === 1 &&
+      m.technical?.netopsTickets === 1 &&
+      m.technical?.report?.url === S.technicalUrl &&
+      m.invoices?.issued?.length === 1 &&
+      m.devices?.managed >= 2
+      ? m
+      : undefined;
   }, 60);
   const last = model ?? (await attempt(8, "vista previa", () => preview(A.accountId, P0)));
-  check(model, `vista previa de ${P0}: tickets ${last?.tickets?.opened} (≥ 2), visitas ${last?.visits?.done} (1), alertas críticas ${last?.alerts?.critical} (1), facturas ${last?.invoices?.issued?.length} (1), días con respaldo ${last?.backups?.daysWithData} (> 0), equipos ${last?.devices?.managed} (≥ 2)`, 8);
+  check(
+    model,
+    `vista previa v2 de ${P0}: tickets ${last?.tickets?.opened} (≥ 2), visitas ${last?.visits?.done} (1), avisos de NetOps ${last?.technical?.netopsTickets} (1), informe técnico ${last?.technical?.report?.url ? "enlazado" : "sin enlace"}, facturas ${last?.invoices?.issued?.length} (1), equipos ${last?.devices?.managed} (≥ 2)`,
+    8,
+  );
+  check(!last?.alerts && !last?.backups, "el modelo comercial ya no tiene secciones de alertas ni respaldos", 8);
   S.preview = model;
-  if (model) say(`vista previa ${model.periodLabel}: ${model.tickets.opened} tickets, ${model.visits.done} visita, ${model.alerts.critical} alerta crítica, respaldos ${model.backups.okPercent ?? "—"} %, ${model.devices.managed} equipos, saldo $${model.invoices.balanceDue}`);
+  if (model) say(`vista previa ${model.periodLabel}: ${model.tickets.opened} tickets, ${model.visits.done} visita, ${model.technical.netopsTickets} aviso técnico de NetOps, ${model.devices.managed} equipos registrados, saldo $${model.invoices.balanceDue} · informe técnico: ${model.technical.report.url}`);
 });
 
 await runStep(9, "Reporte del mes, el día 1 a las 8:00 — PDF, WhatsApp y correo, enlace con token", async () => {
@@ -757,6 +769,17 @@ await runStep(9, "Reporte del mes, el día 1 a las 8:00 — PDF, WhatsApp y corr
     return bothChannels(rows) && rows.every((m) => SENT.has(m.status)) ? rows : undefined;
   }, 45);
   check(sent && sent.length === 2, `reporte_mensual por WhatsApp y correo, enviado (${(sent ?? []).map((m) => `${m.channel} ${m.status}`).join(", ") || "—"})`, 9);
+  // Phase 8: the event links the NetOps technical report; the e-mail (template v2) carries it, the WhatsApp row stays
+  // the Meta-approved v1 until vijor_reporte_mensual_v2 is approved (critique M5)
+  check(p.technicalReport?.url === S.technicalUrl && p.technicalReport?.period === P0, `el evento enlaza el informe técnico de NetOps (${p.technicalReport?.url ?? "—"})`, 9);
+  const mail = (sent ?? []).find((m) => m.channel === "email");
+  const wa = (sent ?? []).find((m) => m.channel === "whatsapp");
+  check(
+    String(mail?.body ?? "").includes(`Informe técnico del mes (equipos, respaldos y enlaces): ${S.technicalUrl}`) && !String(mail?.body ?? "").includes("Respaldos al día"),
+    "el correo (v2) trae el enlace al informe técnico y ya no habla de respaldos al día",
+    9,
+  );
+  check(String(wa?.body ?? "").includes("con tus tickets, visitas, alertas, respaldos, equipos y facturas"), "el WhatsApp sigue con la plantilla v1 aprobada por Meta", 9);
   const marked = await waitFor(async () => {
     const r = (await reportsOf(A.accountId)).find((x) => x.id === reportId);
     return r?.deliveredWhatsappAt && r?.deliveredEmailAt ? r : undefined;
@@ -841,16 +864,16 @@ await runStep(12, "Promesas: solo se publica lo probado — PUT /flags/reporte_m
   } else say(`${REPORT_FLAG}: ${before.get(REPORT_FLAG) ? "sigue ON (la demo nunca apaga un flag)" : "sigue OFF"} — fallaron ${REPORT_PROOFS.filter((p) => !passed(p)).join(", ")}`);
   const state = new Map((await get(`${CATALOGO}/api/v1/flags`)).map((f) => [f.key, f.implemented]));
   check(state.get(REPORT_FLAG) === (ok || before.get(REPORT_FLAG) === true), `${REPORT_FLAG} = ${state.get(REPORT_FLAG)}`, 12);
-  say(`${REPORT_FLAG} fuera de dev: el ERP lo bloquea con "${REPORT_LOCK_OUTSIDE_DEV}" mientras WhatsApp, correo o monitoreo (/status.mode) sigan simulados`);
+  say(`${REPORT_FLAG} fuera de dev: el ERP lo bloquea con "${REPORT_LOCK_OUTSIDE_DEV}" mientras WhatsApp, correo o la integración con Vijor NetOps (informe técnico) sigan simulados`);
   for (const [k, reason] of OFF_FLAGS) {
     check(state.get(k) === false && before.get(k) === state.get(k), `${k} sigue OFF (${state.get(k)})`, 12);
-    say(`${k}: OFF — "${reason}"`);
+    say(`${k}: OFF — fuera de dev: "${reason}"`);
   }
   for (const k of PHASE4_FLAGS) check(state.get(k) === before.get(k), `${k} sin cambios (${state.get(k)})`, 12);
   say(`flags: ${[REPORT_FLAG, ...OFF_FLAGS.map(([k]) => k), ...PHASE4_FLAGS].map((k) => `${k}=${state.get(k)}`).join(" ")}`);
 });
 
-await runStep(13, "Limpieza — contratos cancelados, tickets resueltos, equipos retirados; retenciones quedan; DLQ", async () => {
+await runStep(13, "Limpieza — contratos cancelados, tickets resueltos; retenciones quedan; DLQ", async () => {
   for (const X of [A, B, C].filter((x) => x.accountId)) {
     const open = (await attempt(13, `tickets abiertos de ${X.tag}`, () => get(`${MESA}/api/v1/tickets?accountId=${X.accountId}&open=true&limit=50`))) ?? [];
     for (const t of listOf(open)) {
@@ -859,8 +882,6 @@ await runStep(13, "Limpieza — contratos cancelados, tickets resueltos, equipos
         check(r.ok || r.status === 409, `resolver ${t.number}: HTTP ${r.status} ${detail(r.body)}`, 13);
       });
     }
-    const agents = listOf((await attempt(13, `equipos de ${X.tag}`, () => get(`${MONITOREO}/api/v1/agents?accountId=${X.accountId}&limit=500`))) ?? []);
-    for (const a of agents.filter((x) => x.simulated && !x.retiredAt)) await attempt(13, `retirar ${a.hostname}`, () => patch(`${MONITOREO}/api/v1/agents/${a.id}`, { retired: true }));
     const contracts = (await attempt(13, `contratos de ${X.tag}`, async () => (await get(`${CLIENTES}/api/v1/accounts/${X.accountId}`)).contracts)) ?? [];
     for (const c of contracts.filter((x) => x.status !== "cancelado")) {
       await attempt(13, `cancelar ${c.number ?? c.id}`, async () => {

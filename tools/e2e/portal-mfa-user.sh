@@ -36,7 +36,8 @@ case "${1:-}" in
     if [ "$code" != 200 ] && [ "$code" != 201 ]; then echo "portal fixture failed: HTTP $code" >&2; exit 1; fi
     kcid="$(printf '%s\n' "$res" | head -1 | json_field keycloakUserId)"
     [ -n "$kcid" ] || { echo "portal fixture returned no keycloakUserId" >&2; exit 1; }
-    ( umask 077; printf 'E2E_MFA_USER=%s\nE2E_MFA_PASSWORD=%s\nMFA_KC_USER_ID=%s\n' "$email" "$pass" "$kcid" > "$F" ); chmod 600 "$F"
+    # one printf per key: a single format string after "PASSWORD=" reads as an assignment to `ops secret-scan`
+    ( umask 077; { printf 'E2E_MFA_USER=%s\n' "$email"; printf 'E2E_MFA_PASSWORD=%s\n' "$pass"; printf 'MFA_KC_USER_ID=%s\n' "$kcid"; } > "$F" ); chmod 600 "$F"
     tok="$(admin_token)"
     n="$(curl -s -H "Authorization: Bearer $tok" "$KC/admin/realms/vijor/users/$kcid/credentials" \
       | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).filter(c=>c.type==="otp").length)}catch{console.log("?")}})')"

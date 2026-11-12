@@ -2,12 +2,14 @@
 // Guided demo of Phase 4 — Facturación + cobros (CONTRACT §13, revision 2). Two TEST accounts walk through simulated
 // months: A (Negocio 17 users + Conecta 1 sede) gets its payment method, a prorated first invoice with the combo,
 // a failed first charge and its retry, counted users, an accepted extra visit and SLA credits on month 1, four
-// rejected charges, the 3/7/15-day reminders, the suspension honoured by mesa/monitoreo/notificaciones, a Yappy
+// rejected charges, the 3/7/15-day reminders, the suspension honoured by mesa/integraciones/notificaciones, a Yappy
 // payment that reactivates it, the end of Conecta (combo gone), and an early termination; C (Básico 5 users) cancels
 // inside the first-month guarantee. Every billing action is POST facturacion /dev/billing/run {at, accountId}; money
 // is checked in integer cents (half-up) from the contract's price_terms, never from the catalogue.
-// Needs: stack up (core + auth + pdf); catalogo 3010, ventas 3011, clientes 3012, mesa 3013, monitoreo 3014,
+// Needs: stack up (core + auth + pdf); catalogo 3010, ventas 3011, clientes 3012, mesa 3013, integraciones 3014,
 // notificaciones 3015 and facturacion 3016 with AUTH_DISABLED=true (dev), every mode simulated; web 3100.
+// Phase 8 (ADR-0016): counted users come from Vijor NetOps' monthly usage (integraciones dev simulator, devicesCounted)
+// instead of the retired RMM device count; a NetOps notice for a suspended account is discarded (step 7).
 // Exit code: 0 = 15/15 steps verified and no new dead letters; 1 = a check failed or VIJOR_DLQ grew; 2 = a
 // precondition of step [0] failed (nothing was created).
 import { randomUUID } from "node:crypto";
@@ -18,7 +20,7 @@ const CATALOGO = process.env.CATALOGO_URL ?? "http://localhost:3010";
 const VENTAS = process.env.VENTAS_URL ?? "http://localhost:3011";
 const CLIENTES = process.env.CLIENTES_URL ?? "http://localhost:3012";
 const MESA = process.env.MESA_URL ?? "http://localhost:3013";
-const MONITOREO = process.env.MONITOREO_URL ?? "http://localhost:3014";
+const INTEGRACIONES = process.env.INTEGRACIONES_URL ?? "http://localhost:3014";
 const NOTIF = process.env.NOTIFICACIONES_URL ?? "http://localhost:3015";
 const FACT = process.env.FACTURACION_URL ?? "http://localhost:3016";
 const WEB = process.env.WEB_URL ?? "http://localhost:3100";
@@ -284,7 +286,7 @@ const pdfOk = async (url) => {
   return { ok: res.ok && /application\/pdf/.test(res.headers.get("content-type") ?? "") && bytes.subarray(0, 4).toString() === "%PDF", status: res.status, size: bytes.length };
 };
 
-const DLQ_SUBJECTS = ["dlq.catalogo", "dlq.ventas", "dlq.clientes", "dlq.mesa", "dlq.monitoreo", "dlq.notificaciones", "dlq.facturacion"];
+const DLQ_SUBJECTS = ["dlq.catalogo", "dlq.ventas", "dlq.clientes", "dlq.mesa", "dlq.integraciones", "dlq.notificaciones", "dlq.facturacion"];
 async function dlqCounts(jsm) {
   const info = await jsm.streams.info("VIJOR_DLQ", { subjects_filter: "dlq.>" });
   const subjects = info.state.subjects ?? {};
@@ -340,7 +342,6 @@ const SIGNER = {
   authorityDeclared: true,
   remoteAccessAuthorized: true,
 };
-const BASE_AGENTS = [{ hostname: "PC-RECEPCION" }, { hostname: "PC-CONTABILIDAD" }, { hostname: "PC-GERENCIA" }, { hostname: "SRV-ARCHIVOS", monitoringType: "server" }];
 
 // ── run ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 const T0 = Date.now();
@@ -377,7 +378,7 @@ const SERVICES = [
   ["ventas", VENTAS],
   ["clientes", CLIENTES],
   ["mesa", MESA],
-  ["monitoreo", MONITOREO],
+  ["integraciones", INTEGRACIONES],
   ["notificaciones", NOTIF],
   ["facturacion", FACT],
 ];
@@ -396,9 +397,9 @@ if (isoDatePa(T0) === isoDatePa(periodStart(P1) - 1)) {
 }
 let factStatus;
 let notifStatus;
-let monStatus;
+let intStatus;
 try {
-  [factStatus, notifStatus, monStatus] = await Promise.all([get(`${FACT}/api/v1/status`), get(`${NOTIF}/api/v1/status`), get(`${MONITOREO}/api/v1/status`)]);
+  [factStatus, notifStatus, intStatus] = await Promise.all([get(`${FACT}/api/v1/status`), get(`${NOTIF}/api/v1/status`), get(`${INTEGRACIONES}/api/v1/status`)]);
 } catch (err) {
   await abort(`no se pudo leer /status: ${err instanceof Error ? err.message : String(err)}`);
 }
@@ -410,7 +411,9 @@ if (factStatus.paymentsMode !== "simulated" || factStatus.pacMode !== "simulated
 if (notifStatus.whatsappMode !== "simulated" || notifStatus.emailMode !== "simulated") {
   await abort(`notificaciones no está en modo simulado (whatsapp=${notifStatus.whatsappMode}, email=${notifStatus.emailMode})`);
 }
-if (monStatus.mode !== "simulated") await abort("monitoreo en modo real: /dev/rmm/* responde 403 (pasos 5 y 7)");
+if (intStatus.mode !== "simulated" || intStatus.devTools !== true) {
+  await abort(`integraciones sin el simulador de Vijor NetOps (mode=${intStatus.mode}): /dev/netops/* responde 403 (pasos 5 y 7)`);
+}
 {
   // Protected read without a bearer: 401 means facturacion runs with AUTH_DISABLED=false and no TOKEN was exported.
   const probe = await call("GET", `${FACT}/api/v1/invoices?limit=1`).catch(() => ({ status: 0 }));
@@ -692,18 +695,18 @@ await runStep(4, "reintento: el segundo intento se aprueba — POST /dev/billing
 
 await runStep(5, `uso de ${P0}: 20 equipos, una visita extra aceptada y otra rechazada, un incumplimiento simulado y tres reales; segundo medio de pago`, async () => {
   need(A.accountId && A.siteId, "la cuenta A (paso 1)");
-  // (a) device count 20 → clientes.usuarios.actualizados → facturacion usage
-  // 3 counted base PCs (the server is not counted, as in demo:phase3) + 17 more = 20
-  const more = Array.from({ length: 17 }, (_, i) => ({ hostname: `PC-${String(i + 1).padStart(2, "0")}` }));
-  const agents = await post(`${MONITOREO}/api/v1/dev/rmm/agents`, { accountId: A.accountId, agents: [...BASE_AGENTS, ...more] });
-  A.agent = listOf(agents).find((a) => a.hostname === "SRV-ARCHIVOS");
-  const counted = listOf(agents).filter((a) => a.countedForBilling).length;
-  const c = (await post(`${MONITOREO}/api/v1/jobs/device-count`, { period: P0 })).accounts?.find((a) => a.accountId === A.accountId);
-  check(c?.count === 20, `conteo de equipos 20 (es ${c?.count}; ${counted} se facturan)`, 5);
+  // (a) Phase 8: Vijor NetOps' monthly usage (integraciones /dev/netops/usage) → clientes counts devicesCounted (the
+  // signed contract bills devices, servers excluded) → clientes.usuarios.actualizados {netops_count} → facturacion usage
+  const usage = await call("POST", `${INTEGRACIONES}/api/v1/dev/netops/usage`, { accountId: A.accountId, period: P0, devicesCounted: 20, usersCounted: 22, servers: 1 });
+  check(usage.status === 200 && usage.body?.status === "procesado", `uso mensual de NetOps: 20 equipos (${usage.body?.status ?? detail(usage.body)})`, 5);
   const ev = await waitFor(async () =>
     listOf(await outbox(CLIENTES, "clientes.usuarios.actualizados.v1")).find((r) => r.payload?.accountId === A.accountId && r.payload?.period === P0),
   );
-  check(ev?.payload?.billedUsers === 20 && ev?.payload?.contractedUsers === A.users, `clientes.usuarios.actualizados {facturados 20, contratados ${A.users}} (es ${ev?.payload?.billedUsers}/${ev?.payload?.contractedUsers})`, 5);
+  check(
+    ev?.payload?.billedUsers === 20 && ev?.payload?.contractedUsers === A.users && ev?.payload?.source === "netops_count",
+    `clientes.usuarios.actualizados {facturados 20, contratados ${A.users}, netops_count} (es ${ev?.payload?.billedUsers}/${ev?.payload?.contractedUsers}/${ev?.payload?.source})`,
+    5,
+  );
   // (b) extra visits: one accepted and checked out, one rejected
   const t = await post(`${MESA}/api/v1/tickets`, { accountId: A.accountId, siteId: A.siteId, subject: "TEST DEMO4 visitas", description: "Visitas en sitio de la demo de la Fase 4" });
   S.tickets.push(t.id);
@@ -818,7 +821,7 @@ await runStep(6, `factura de ${P1}: mensualidad congelada + usuarios contados + 
   say(`total $${inv.total} · pagada · los precios unitarios son los de la foto del ${pa(t.pricedAt)}`);
 });
 
-await runStep(7, `cobranza de ${P2}: 4 rechazos, avisos 3/7/15, suspensión el día 18; mesa, monitoreo y notificaciones la respetan`, async () => {
+await runStep(7, `cobranza de ${P2}: 4 rechazos, avisos 3/7/15, suspensión el día 18; mesa, integraciones y notificaciones la respetan`, async () => {
   need(A.inv1, "la factura del paso 6");
   const { method } = await registerMethod(A, "rechazar", 7);
   check(method.isDefault, "medio que siempre rechaza, predeterminado", 7);
@@ -872,7 +875,7 @@ await runStep(7, `cobranza de ${P2}: 4 rechazos, avisos 3/7/15, suspensión el d
   check(st, "clientes: cuenta suspendido", 7);
   check(await waitMsgs(A.accountId, "cuenta_suspendida"), "cuenta_suspendida al cliente (WhatsApp y correo)", 7);
   if (notifStatus.internalWhatsapp) check(await waitFor(async () => ((await internalMsgs("cuenta_suspendida_interna", A.company)).length > 0 ? true : undefined)), "alerta interna cuenta_suspendida_interna", 7);
-  await sleep(4000); // clientes.cuenta.actualizada reaches mesa and monitoreo
+  await sleep(4000); // clientes.cuenta.actualizada reaches mesa and integraciones
   const text = "Hola, no tenemos internet en la oficina";
   await post(`${NOTIF}/api/v1/dev/whatsapp/inbound`, { from: `507${A.phone}`, text, name: "Ana Pérez" });
   const tk = need(await waitFor(async () => listOf(await get(`${MESA}/api/v1/tickets?accountId=${A.accountId}&channel=whatsapp`)).find((x) => !["resuelto", "cerrado"].includes(x.status))), "el ticket de WhatsApp");
@@ -884,12 +887,20 @@ await runStep(7, `cobranza de ${P2}: 4 rechazos, avisos 3/7/15, suspensión el d
   check(await waitFor(async () => (listOf(await msgs(`ticketId=${tk.id}&templateCode=ticket_abierto_suspendida`)).length > 0 ? true : undefined)), "respuesta ticket_abierto_suspendida", 7);
   const v = await call("POST", `${MESA}/api/v1/tickets/${tk.id}/visits`, { siteId: A.siteId });
   check(v.status === 409 && errCode(v.body) === "cuenta_suspendida", `agendar visita → 409 cuenta_suspendida (HTTP ${v.status} ${detail(v.body)})`, 7);
-  const agent = need(A.agent?.rmmAgentId, "el agente SRV-ARCHIVOS (paso 5)");
-  const alert = await post(`${MONITOREO}/api/v1/dev/rmm/alerts`, { rmmAgentId: agent, severity: "critical", kind: "availability", message: "SRV-ARCHIVOS dejó de reportar (demo Fase 4)" });
-  check(!alert.ticketId, `monitoreo: la alerta crítica no abre ticket (ticketId ${alert.ticketId ?? "ninguno"})`, 7);
-  A.alertId = alert.alertId;
+  // Phase 8: a Vijor NetOps notice for the suspended account is discarded by integraciones (cuenta_no_activa)
+  const req = await call("POST", `${INTEGRACIONES}/api/v1/dev/netops/tickets`, { accountId: A.accountId, kind: "device_alert", severity: "critical", title: "SRV-ARCHIVOS dejó de reportar (demo Fase 4)" });
+  check(
+    req.status === 200 && req.body?.status === "descartado" && req.body?.reason === "cuenta_no_activa" && !req.body?.ticketId,
+    `integraciones: el aviso de NetOps no abre ticket (${req.body?.status ?? req.status} ${req.body?.reason ?? ""})`,
+    7,
+  );
+  if (req.body?.externalId) {
+    await sleep(2000);
+    const none = listOf(await get(`${MESA}/api/v1/tickets?accountId=${A.accountId}&externalRef=${encodeURIComponent(`netops:${req.body.externalId}`)}`));
+    check(none.length === 0, `mesa sin ticket para el aviso de NetOps (hay ${none.length})`, 7);
+  }
   say(`${inv.number} $${inv.total}: 4 rechazos · venció el ${dueLabel} · avisos ${pa(dunAt(due, 3))}, ${pa(dunAt(due, 7))}, aviso de suspensión ${pa(dunAt(due, 15))}`);
-  say(`suspendida el ${pa(dunAt(due, 18))} · ticket ${td.number} exento · visita rechazada · alerta RMM sin ticket`);
+  say(`suspendida el ${pa(dunAt(due, 18))} · ticket ${td.number} exento · visita rechazada · aviso de Vijor NetOps descartado (cuenta no activa)`);
 });
 
 await runStep(8, "pago con Yappy y reactivación — /public/invoices/:id/pay {gateway yappy} · /dev/pagos/sessions/:id/complete {at}", async () => {
@@ -1095,7 +1106,9 @@ await runStep(13, "promesas de facturación: solo se encienden las que esta corr
     } else say(`${key}: ${before.get(key) ? "sigue ON (estaba ON antes; la demo nunca apaga un flag)" : "sigue OFF"} — fallaron ${proofs.filter((p) => !passed(p)).join(", ")}`);
   }
   const state = new Map((await get(`${CATALOGO}/api/v1/flags`)).map((f) => [f.key, f.implemented]));
-  check(state.get("usuario_adicional_automatico") !== true, "usuario_adicional_automatico sigue OFF (necesita el RMM real)", 13);
+  check(state.get("usuario_adicional_automatico") !== true, "usuario_adicional_automatico sigue OFF (necesita Vijor NetOps real)", 13);
+  for (const k of ["monitoreo_antivirus", "respaldo_nube", "respaldo_probado_mensual", "internet_lo_resolvemos", "confidencialidad_bitacora"])
+    check(state.get(k) !== true, `${k} sigue OFF (depende de Vijor NetOps)`, 13);
   for (const k of OWNER_FLAGS) {
     check(state.get(k) === before.get(k), `${k} sin cambios (${state.get(k)})`, 13);
     say(`${k}: control disponible; los publica el dueño`);
@@ -1122,7 +1135,7 @@ await runStep(13, "promesas de facturación: solo se encienden las que esta corr
   say(`flags: ${[...PROVEN_FLAGS.map(([k]) => k), "usuario_adicional_automatico", ...OWNER_FLAGS].map((k) => `${k}=${state.get(k)}`).join(" ")}`);
 });
 
-await runStep(14, "limpieza de la demo y dead letters — contratos, tickets, equipos simulados, retención · VIJOR_DLQ", async () => {
+await runStep(14, "limpieza de la demo y dead letters — contratos, tickets, retención · VIJOR_DLQ", async () => {
   for (const v of S.visits) {
     await attempt(14, `cancelar la visita ${v}`, async () => {
       const r = await call("POST", `${MESA}/api/v1/visits/${v}/cancel`, { reason: "fin de la demo" });
@@ -1137,8 +1150,6 @@ await runStep(14, "limpieza de la demo y dead letters — contratos, tickets, eq
         check(r.ok || r.status === 409, `resolver ${t.number}: HTTP ${r.status} ${detail(r.body)}`, 14);
       });
     }
-    const agents = listOf((await attempt(14, `equipos de ${X.tag}`, () => get(`${MONITOREO}/api/v1/agents?accountId=${X.accountId}&limit=500`))) ?? []);
-    for (const a of agents.filter((x) => x.simulated && !x.retiredAt)) await attempt(14, `retirar ${a.hostname}`, () => patch(`${MONITOREO}/api/v1/agents/${a.id}`, { retired: true }));
     const contracts = (await attempt(14, `contratos de ${X.tag}`, async () => (await get(`${CLIENTES}/api/v1/accounts/${X.accountId}`)).contracts)) ?? [];
     for (const c of contracts.filter((x) => x.status !== "cancelado")) {
       await attempt(14, `cancelar ${c.number ?? c.id}`, async () => {

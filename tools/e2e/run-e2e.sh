@@ -6,7 +6,8 @@
 #   tools/e2e/run-e2e.sh tecnico    # apps/tecnico Playwright e2e (PWA: offline check-in, equipment, installability)
 #   tools/e2e/run-e2e.sh portal     # apps/portal Playwright e2e (customer portal: tickets, invoices, M365, bitácora, reports)
 #   tools/e2e/run-e2e.sh lighthouse # Lighthouse mobile on /, /internet, /soporte-ti → docs/reports/
-# With monitoreo stopped, `E2E_MONITOREO_DOWN=1 tools/e2e/run-e2e.sh erp` runs only the @monitoreo-down spec.
+# With integraciones stopped, `E2E_INTEGRACIONES_DOWN=1 tools/e2e/run-e2e.sh erp` runs only the @integraciones-down
+# spec (Phase 8: the monitoring service was retired; Vijor NetOps is reached only through integraciones, 3014).
 # The e2e, erp and tecnico suites run only while notificaciones sends nothing for real (CONTRACT N30): their numbers
 # (6112-4242, 6112-0000, …) are valid Panamá mobiles, so the script stops with exit 2 unless GET /api/v1/status
 # reports whatsappMode and emailMode "simulated".
@@ -20,7 +21,7 @@
 # spec); the portal suite also needs mercadeo ready (GET :3018/health/ready; its /dev/fixtures/contact-point gives the
 # preferences token), exit 2 otherwise. The erp suite (contabilidad.spec.ts, mercadeo.spec.ts) needs contabilidad
 # (GET :3017/health/ready) and mercadeo (GET :3018/health/ready) ready, exit 2 otherwise (not checked for the
-# @monitoreo-down run). E2E_CONTADOR_USER (default contador@vijor.test) is passed through for contabilidad.spec.ts.
+# @integraciones-down run). E2E_CONTADOR_USER (default contador@vijor.test) is passed through for contabilidad.spec.ts.
 # mercadeo never sends anything itself (notificaciones does, simulated).
 # Phase 7:
 #   tools/e2e/run-e2e.sh portal-mfa # apps/portal e2e/mfa.spec.ts only (E2E_PORTAL_MFA=1), against a portal restarted
@@ -32,6 +33,9 @@
 #                                   # host rehearsal.vijor.test mapped by --host-resolver-rules, self-signed internal CA
 #                                   # accepted): zero CSP violations on /, /internet, /soporte-ti. Exit 2 unless the
 #                                   # rehearsal edge answers (infra/compose/rehearsal.sh up first).
+# Phase 8: every suite gets INTEGRACIONES_URL (3014). The erp suite (integraciones.spec.ts uses the dev NetOps
+# simulator) needs integraciones /health/ready and GET /api/v1/status with mode "simulated", exit 2 otherwise; the
+# @integraciones-down run (E2E_INTEGRACIONES_DOWN=1) instead needs integraciones NOT answering.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 IMAGE="mcr.microsoft.com/playwright:v1.52.0-noble"
@@ -98,8 +102,32 @@ require_mercadeo_ready() {
   echo "mercadeo listo: la página de preferencias del portal tiene con quién hablar"
 }
 
+require_integraciones() {
+  local base="${INTEGRACIONES_URL:-http://localhost:3014}" body
+  if [ -n "${E2E_INTEGRACIONES_DOWN:-}" ]; then
+    if curl -fsS --max-time 5 -o /dev/null "$base/health/ready" 2>/dev/null; then
+      echo "e2e detenido: E2E_INTEGRACIONES_DOWN=1 pero integraciones responde en $base; detenlo antes (killport 3014)" >&2
+      exit 2
+    fi
+    echo "integraciones detenido: corren solo las pruebas @integraciones-down"
+    return 0
+  fi
+  if ! curl -fsS --max-time 10 -o /dev/null "$base/health/ready" 2>/dev/null; then
+    echo "e2e detenido: integraciones no responde en $base/health/ready; las páginas de Integraciones y los candados" \
+      "de las promesas lo necesitan" >&2
+    exit 2
+  fi
+  if ! body="$(curl -fsS --max-time 10 "$base/api/v1/status" 2>/dev/null)" \
+      || ! grep -Eq '"mode"[[:space:]]*:[[:space:]]*"simulated"' <<<"$body"; then
+    echo "e2e detenido: integraciones no está en modo simulado (NETOPS_MODE); las pruebas usan el simulador de" \
+      "Vijor NetOps y no deben enviar nada a un NetOps real" >&2
+    exit 2
+  fi
+  echo "integraciones listo y simulado: nada sale hacia Vijor NetOps"
+}
+
 require_conta_merc_ready() {
-  [ -n "${E2E_MONITOREO_DOWN:-}" ] && return 0
+  [ -n "${E2E_INTEGRACIONES_DOWN:-}" ] && return 0
   local url
   for url in "${CONTABILIDAD_URL:-http://localhost:3017}/health/ready" "${MERCADEO_URL:-http://localhost:3018}/health/ready"; do
     if ! curl -fsS --max-time 10 -o /dev/null "$url" 2>/dev/null; then
@@ -110,18 +138,32 @@ require_conta_merc_ready() {
   echo "contabilidad y mercadeo listos: las páginas de Contabilidad y Mercadeo del ERP tienen con quién hablar"
 }
 
+# Docker Desktop (WSL integration): `--network host` is Docker Desktop's VM, not this distro, so the container gets its
+# own network and tools/e2e/loopback-bridge.mjs maps localhost:<port> to host.docker.internal (→ Windows → distro).
+# A native Docker engine inside the distro keeps `--network host` as before.
+E2E_BRIDGE_PORTS="3010 3011 3012 3013 3014 3015 3016 3017 3018 3019 3100 3101 3102 3103 8080 3900 3005"
+pw_net_args() {
+  if docker info -f '{{.OperatingSystem}}' 2>/dev/null | grep -q 'Docker Desktop'; then
+    printf '%s\n' --add-host=host.docker.internal:host-gateway -e "E2E_BRIDGE_PORTS=$E2E_BRIDGE_PORTS"
+  else
+    printf '%s\n' --network host
+  fi
+}
+PW_PRE='if [ -n "${E2E_BRIDGE_PORTS:-}" ]; then node '"$ROOT"'/tools/e2e/loopback-bridge.mjs & sleep 1; fi; '
+
 run_pw() {
-  local app="$1" base="$2"
-  docker run --rm --network host --ipc=host -v "$ROOT:$ROOT" -w "$ROOT/apps/$app" -e E2E_BASE_URL="$base" -e CI=1 \
+  local app="$1" base="$2" net
+  mapfile -t net < <(pw_net_args)
+  docker run --rm "${net[@]}" --ipc=host -v "$ROOT:$ROOT" -w "$ROOT/apps/$app" -e E2E_BASE_URL="$base" -e CI=1 \
     -e VENTAS_URL="${VENTAS_URL:-http://localhost:3011}" -e NOTIFICACIONES_URL="${NOTIFICACIONES_URL:-http://localhost:3015}" \
     -e MESA_URL="${MESA_URL:-http://localhost:3013}" -e CLIENTES_URL="${CLIENTES_URL:-http://localhost:3012}" \
-    -e MONITOREO_URL="${MONITOREO_URL:-http://localhost:3014}" \
-    -e FACTURACION_URL="${FACTURACION_URL:-http://localhost:3016}" -e E2E_MONITOREO_DOWN="${E2E_MONITOREO_DOWN:-}" \
+    -e INTEGRACIONES_URL="${INTEGRACIONES_URL:-http://localhost:3014}" \
+    -e FACTURACION_URL="${FACTURACION_URL:-http://localhost:3016}" -e E2E_INTEGRACIONES_DOWN="${E2E_INTEGRACIONES_DOWN:-}" \
     -e REPORTES_URL="${REPORTES_URL:-http://localhost:3019}" \
     -e CONTABILIDAD_URL="${CONTABILIDAD_URL:-http://localhost:3017}" -e MERCADEO_URL="${MERCADEO_URL:-http://localhost:3018}" \
     -e E2E_USER -e E2E_DESK_USER -e E2E_ADMIN_USER -e E2E_CONTADOR_USER -e E2E_PASSWORD \
     -e E2E_PORTAL_MFA="${E2E_PORTAL_MFA:-}" -e E2E_MFA_USER -e E2E_MFA_PASSWORD -e PW_ARGS="${PW_ARGS:-}" "$IMAGE" \
-    bash -lc 'corepack enable >/dev/null 2>&1; corepack pnpm exec playwright test $PW_ARGS'
+    bash -lc "$PW_PRE"'corepack enable >/dev/null 2>&1; corepack pnpm exec playwright test $PW_ARGS'
 }
 
 require_portal_mfa_on() {
@@ -159,7 +201,7 @@ run_edge_csp() {
 
 case "$MODE" in
   e2e) require_simulated; require_billing_simulated; run_pw web "${E2E_BASE_URL:-http://localhost:3100}" ;;
-  erp) require_simulated; require_billing_simulated; require_conta_merc_ready; run_pw erp "${E2E_BASE_URL:-http://localhost:3101}" ;;
+  erp) require_simulated; require_billing_simulated; require_integraciones; require_conta_merc_ready; run_pw erp "${E2E_BASE_URL:-http://localhost:3101}" ;;
   tecnico) require_simulated; run_pw tecnico "${E2E_BASE_URL:-http://localhost:3103}" ;;
   portal) require_simulated; require_billing_simulated; require_graph_simulated; require_mercadeo_ready; run_pw portal "${E2E_BASE_URL:-http://localhost:3102}" ;;
   portal-mfa)

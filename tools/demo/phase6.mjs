@@ -9,7 +9,7 @@
 // Every marketing run / schedule / preview uses windowAt() (the demo's copy of mercadeo's nextSendAt), so the demo
 // passes at night, on weekends and on holidays. The whole run is wrapped in try … finally: sequences' `active`, role
 // mappings and C (when this run closed it) are restored even when a step fails.
-// Needs: stack up (core + auth + pdf); catalogo 3010, ventas 3011, clientes 3012, mesa 3013, monitoreo 3014,
+// Needs: stack up (core + auth + pdf); catalogo 3010, ventas 3011, clientes 3012, mesa 3013, integraciones 3014,
 // notificaciones 3015, facturacion 3016, contabilidad 3017, mercadeo 3018, reportes 3019 with AUTH_DISABLED=true and
 // ENV_NAME=dev, every mode simulated; web 3100 (/api/leads). apps/portal and apps/tecnico stay stopped (RAM).
 // Exit code: 0 = 14/14 steps verified and no new dead letters; 1 = a check failed or VIJOR_DLQ grew; 2 = a
@@ -22,7 +22,7 @@ const CATALOGO = process.env.CATALOGO_URL ?? "http://localhost:3010";
 const VENTAS = process.env.VENTAS_URL ?? "http://localhost:3011";
 const CLIENTES = process.env.CLIENTES_URL ?? "http://localhost:3012";
 const MESA = process.env.MESA_URL ?? "http://localhost:3013";
-const MONITOREO = process.env.MONITOREO_URL ?? "http://localhost:3014";
+const INTEGRACIONES = process.env.INTEGRACIONES_URL ?? "http://localhost:3014";
 const NOTIF = process.env.NOTIFICACIONES_URL ?? "http://localhost:3015";
 const FACT = process.env.FACTURACION_URL ?? "http://localhost:3016";
 const CONTA = process.env.CONTABILIDAD_URL ?? "http://localhost:3017";
@@ -332,13 +332,13 @@ const ITBMS_NOTE =
   "Resumen informativo de lo facturado. Pendiente revisión del contador. No incluye el ITBMS de compras (crédito fiscal). El ITBMS incluido en las comisiones de cobro no se separa.";
 const headerOf = (csv) => (csv.rows[0] ?? []).join(",");
 
-/** The ten dead-letter subjects (CONTRACT §3.7: dlq.contabilidad and dlq.mercadeo join the check). */
+/** The ten dead-letter subjects (CONTRACT §3.7: dlq.contabilidad and dlq.mercadeo join the check; Phase 8: integraciones replaces monitoreo). */
 const DLQ_SUBJECTS = [
   "dlq.catalogo",
   "dlq.ventas",
   "dlq.clientes",
   "dlq.mesa",
-  "dlq.monitoreo",
+  "dlq.integraciones",
   "dlq.notificaciones",
   "dlq.facturacion",
   "dlq.reportes",
@@ -413,7 +413,7 @@ const SERVICES = [
   ["ventas", VENTAS],
   ["clientes", CLIENTES],
   ["mesa", MESA],
-  ["monitoreo", MONITOREO],
+  ["integraciones", INTEGRACIONES],
   ["notificaciones", NOTIF],
   ["facturacion", FACT],
   ["contabilidad", CONTA],

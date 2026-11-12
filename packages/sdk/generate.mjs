@@ -20,6 +20,9 @@ const services = {
   // attribution) for the ERP Contabilidad and Mercadeo sections (ADR-0014)
   contabilidad: process.env.CONTABILIDAD_URL ?? "http://localhost:3017",
   mercadeo: process.env.MERCADEO_URL ?? "http://localhost:3018",
+  // Phase 8: the Vijor NetOps integration (status, controls, deliveries, customer sync; ADR-0016). The webhook is
+  // public and HMAC-signed; the ERP reads only the staff endpoints.
+  integraciones: process.env.INTEGRACIONES_URL ?? "http://localhost:3014",
 };
 mkdirSync(join(here, "src", "generated"), { recursive: true });
 mkdirSync(join(here, "openapi"), { recursive: true });

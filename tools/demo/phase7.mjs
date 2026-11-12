@@ -27,7 +27,8 @@ const CLIENTES = process.env.CLIENTES_URL ?? "http://localhost:3012";
 const NOTIF = process.env.NOTIFICACIONES_URL ?? "http://localhost:3015";
 const KC = process.env.KEYCLOAK_LOCAL_URL ?? "http://localhost:8080";
 const NATS_URL = process.env.NATS_URL ?? "nats://localhost:4222";
-const BRANCH = "phase/7-produccion";
+/** Phase 7 readiness, kept as the regression of later phases (Phase 8 runs it on its own branch). */
+const BRANCHES = ["phase/7-produccion", "phase/8-erp-puro"];
 const TAG = "p7";
 const DRILL = "/tmp/vijor-p7-drill";
 const OBS_TMP = "/tmp/vijor-p7-obs";
@@ -36,7 +37,7 @@ const OPTIONAL = new Set([6, 9]);
 const stamp = Date.now().toString(36);
 
 const SERVICES = [
-  ["catalogo", 3010], ["ventas", 3011], ["clientes", 3012], ["mesa", 3013], ["monitoreo", 3014],
+  ["catalogo", 3010], ["ventas", 3011], ["clientes", 3012], ["mesa", 3013], ["integraciones", 3014],
   ["notificaciones", 3015], ["facturacion", 3016], ["contabilidad", 3017], ["mercadeo", 3018], ["reportes", 3019],
 ];
 const DLQ_SUBJECTS = SERVICES.map(([s]) => `dlq.${s}`);
@@ -73,6 +74,8 @@ const SERVICE_METRICS = {
   facturacion: ["vijor_billing_last_sweep_timestamp_seconds", "vijor_billing_sweep_interval_seconds", "vijor_billing_enabled", "vijor_billing_invoices_awaiting_pac", "vijor_billing_charges_failed_24h"],
   reportes: ["vijor_reports_last_sweep_timestamp_seconds", "vijor_reports_sweep_interval_seconds", "vijor_reports_enabled", "vijor_reports_failed", "vijor_reports_pending", "vijor_reports_event_lag"],
   notificaciones: ["vijor_messages_failed_24h", "vijor_messages_queued_oldest_age_seconds"],
+  // Phase 8 (CONTRACT §11): the gauges of the integration loops (the counters appear after their first increment)
+  integraciones: ["vijor_integraciones_deliveries_pending", "vijor_integraciones_customers_unsynced"],
 };
 const OPS_METRICS = ["vijor_backup_last_success_timestamp_seconds", "vijor_backup_last_failure_timestamp_seconds",
   "vijor_backup_last_set_bytes", "vijor_backup_last_duration_seconds", "vijor_backup_drill_last_success_timestamp_seconds",
@@ -164,7 +167,19 @@ async function call(method, url, body, headers = {}) {
   return { status: res.status, headers: res.headers, body: data, text };
 }
 const getJson = async (url) => {
-  const r = await call("GET", url);
+  // a GET is safe to repeat: after the long Keycloak/rehearsal steps a pooled keep-alive socket can be gone (round-3
+  // gate: "fetch failed" in step 14 while catalogo answered); retry network errors twice and name the cause
+  let r;
+  for (let i = 1; ; i++) {
+    try {
+      r = await call("GET", url);
+      break;
+    } catch (err) {
+      const cause = err instanceof Error && err.cause ? ` (${err.cause.code ?? err.cause.message ?? err.cause})` : "";
+      if (i >= 3) throw new Error(`GET ${url}: ${err instanceof Error ? err.message : String(err)}${cause}`);
+      await new Promise((ok) => setTimeout(ok, 1000 * i));
+    }
+  }
   if (r.status !== 200) throw new Error(`GET ${url} → ${r.status}`);
   return r.body;
 };
@@ -195,7 +210,7 @@ async function main() {
     say(`MemAvailable ${mem} MB`);
     if (mem < 600) throw new Precondition(`MemAvailable ${mem} MB < 600 MB`);
     const branch = sh("git branch --show-current").out.trim();
-    check(branch === BRANCH, `rama ${branch || "?"} (esperada ${BRANCH})`, 0);
+    check(BRANCHES.includes(branch), `rama ${branch || "?"} (esperada ${BRANCHES.join(" o ")})`, 0);
     const ps = sh(`docker ps --filter label=com.docker.compose.project=vijor --format '{{.Label "com.docker.compose.service"}}|{{.Status}}'`).out;
     const running = new Map(ps.trim().split("\n").filter(Boolean).map((l) => l.split("|")));
     for (const svc of ["postgres", "nats", "redis", "garage", "keycloak", "gotenberg"]) {
@@ -280,8 +295,9 @@ async function main() {
       if (r.code !== 0) say(tail(r.out + r.err));
       check(r.code === 0, `env-check ${e}: 0 errores`, 2);
       if (e === "production") {
-        const w = (r.out + r.err).split("\n").find((l) => l.includes("rmm_absent"));
-        check(Boolean(w), `checkProdBootPolicy: aviso rmm_absent${w ? ` — ${w.trim()}` : " ausente"}`, 2);
+        // Phase 8 (D15): integraciones runs in prod from the first deploy, simulated until Vijor NetOps is real
+        const w = (r.out + r.err).split("\n").find((l) => l.includes("netops_simulated"));
+        check(Boolean(w), `checkProdBootPolicy: aviso netops_simulated${w ? ` — ${w.trim()}` : " ausente"}`, 2);
       }
     }
   });
@@ -339,7 +355,7 @@ async function main() {
     const svcUpstream = new RegExp(`\\b(${SERVICES.map(([s]) => s).join("|")}):3000\\b`);
     for (const [host, app] of [["{$APEX}", "web:3100"], ["erp.{$APEX}", "erp:3101"], ["portal.{$APEX}", "portal:3102"], ["tecnico.{$APEX}", "tecnico:3103"]]) {
       const b = blocks.get(host) ?? "";
-      const ok = b.includes(`reverse_proxy ${app}`) && !svcUpstream.test(b) && !/\/api\/(catalogo|ventas|clientes|mesa|monitoreo|notificaciones|facturacion|contabilidad|mercadeo|reportes)\b/.test(b)
+      const ok = b.includes(`reverse_proxy ${app}`) && !svcUpstream.test(b) && !/\/api\/(catalogo|ventas|clientes|mesa|integraciones|notificaciones|facturacion|contabilidad|mercadeo|reportes)\b/.test(b)
         && b.includes("import no_service_routes") && b.includes("import security_headers") && /import csp_/.test(b);
       check(ok, `host ${host}: solo ${app}, sin rutas de servicios, cabeceras y CSP`, 5);
     }
@@ -504,7 +520,9 @@ async function main() {
       ALERT_EMAIL_TO: "ops@example.com", ALERT_EMAIL_FROM: "alertas@example.com", ALERT_SMTP_SMARTHOST: "smtp.example.com:587",
       ALERT_SMTP_USER: "alertas@example.com", RUNBOOK_BASE_URL: "https://example.com/vijor-erp/blob/main/docs/runbooks",
     };
-    for (const absent of ["", "monitoreo"]) {
+    // Phase 8: no component is absent by default any more (the RMM-absent rule left with monitoreo); the
+    // ABSENT_COMPONENTS mechanism stays generic: rendered empty (the default) and once with an example component
+    for (const absent of ["", "mercadeo"]) {
       const out = join(OBS_TMP, absent || "none");
       const r = ops(`render-obs --out ${out}`, { env: { ...amEnv, ABSENT_COMPONENTS: absent } });
       if (!check(r.code === 0, `ops render-obs (ABSENT_COMPONENTS=${absent || "vacío"})`, 10)) {
@@ -515,7 +533,8 @@ async function main() {
       const rules = readFileSync(join(out, "rules", "vijor.rules.yml"), "utf8");
       const n = (rules.match(/^\s*- alert:/gm) ?? []).length;
       check(n === 25, `${n} reglas de alerta renderizadas`, 10);
-      if (absent) check(/consumer_name!~"\(monitoreo\)-on-\.\+"/.test(rules), "A7 excluye los consumidores de monitoreo ausente", 10);
+      if (absent) check(new RegExp(`consumer_name!~"\\(${absent}\\)-on-\\.\\+"`).test(rules), `A7 excluye los consumidores de ${absent} ausente`, 10);
+      else check(!/monitoreo-on-|monitoreo:3000|consumer_name!~/.test(rules), "sin componentes ausentes: A7 sin exclusiones y ninguna regla del servicio de monitoreo retirado", 10);
       const pr = sh(`docker run --rm --network none --memory 128m --entrypoint promtool -v ${out}:/p:ro ${prom} check rules /p/rules/vijor.rules.yml </dev/null`);
       check(pr.code === 0, `promtool check rules (${prom?.split("@")[0]})`, 10);
       const at = sh(`docker run --rm --network none --memory 64m --entrypoint amtool -v ${out}:/a:ro ${am} check-config /a/alertmanager.yml </dev/null`);

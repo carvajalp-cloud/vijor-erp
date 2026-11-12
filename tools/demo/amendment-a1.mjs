@@ -2,11 +2,12 @@
 // Guided demo of amendment A1 (market-study corrections; AMENDMENT-A1-CONTRACT §6.6): catalogue v2, the site before
 // the flags, a plan quote with its price snapshot, the signature with its full evidence and the signed copy, extra
 // visits accepted / rejected / unanswered / cancelled, a security incident with its 72-hour notices, a 7-hour link
-// outage with claim number, carrier account and credit request, the renewal notice once per contract, the KPIs and
-// the breach list, and the two A1 flags whose control A1 builds switched ON only when proven.
+// outage reported by Vijor NetOps with claim number and credit request (Phase 8: NetOps owns the carrier claim and the
+// customer notices; the ERP keeps the ticket and the note, and bills nothing for it), the renewal notice once per
+// contract, the KPIs and the breach list, and the two A1 flags whose control A1 builds switched ON only when proven.
 // Needs (as demo:phase3): stack up (core + auth + pdf); catalogo 3010, ventas 3011, clientes 3012, mesa 3013,
-// monitoreo 3014 and notificaciones 3015 with AUTH_DISABLED=true (dev), both notification modes simulated (N30) and
-// NOTIF_INTERNAL_*; web 3100; the A1 catalogue seed already run (deploy order D38).
+// integraciones 3014 (NETOPS_MODE=simulated) and notificaciones 3015 with AUTH_DISABLED=true (dev), both notification
+// modes simulated (N30) and NOTIF_INTERNAL_*; web 3100; the A1 catalogue seed already run (deploy order D38).
 // Exit code: 0 = 10/10 steps verified and no new dead letters; 1 = a check failed or VIJOR_DLQ grew; 2 = a
 // precondition of step [0] failed (nothing was created).
 import { createHash } from "node:crypto";
@@ -17,7 +18,7 @@ const CATALOGO = process.env.CATALOGO_URL ?? "http://localhost:3010";
 const VENTAS = process.env.VENTAS_URL ?? "http://localhost:3011";
 const CLIENTES = process.env.CLIENTES_URL ?? "http://localhost:3012";
 const MESA = process.env.MESA_URL ?? "http://localhost:3013";
-const MONITOREO = process.env.MONITOREO_URL ?? "http://localhost:3014";
+const INTEGRACIONES = process.env.INTEGRACIONES_URL ?? "http://localhost:3014";
 const NOTIF = process.env.NOTIFICACIONES_URL ?? "http://localhost:3015";
 const WEB = process.env.WEB_URL ?? "http://localhost:3100";
 const NATS_URL = process.env.NATS_URL ?? "nats://localhost:4222";
@@ -176,9 +177,11 @@ const DLQ_SUBJECTS = [
   "dlq.ventas",
   "dlq.clientes",
   "dlq.mesa",
-  "dlq.monitoreo",
+  "dlq.integraciones",
   "dlq.notificaciones",
 ];
+/** Phase 8: one simulated Vijor NetOps delivery through integraciones (signed by the simulator, same ingest path). */
+const netops = (path, body) => call("POST", `${INTEGRACIONES}/api/v1/dev/netops/${path}`, body);
 async function dlqCounts(jsm) {
   const info = await jsm.streams.info("VIJOR_DLQ", { subjects_filter: "dlq.>" });
   const subjects = info.state.subjects ?? {};
@@ -195,11 +198,13 @@ const A1_PROVEN_FLAGS = [
   ["visita_adicional_cotizada", 5],
   ["aviso_incidentes_seguridad", 6],
 ];
-const RMM_FLAGS = [
+/** Phase 8 (ADR-0016): the other promises whose control is Vijor NetOps' (respaldo_probado_mensual is listed above). */
+const NETOPS_FLAGS = [
   "monitoreo_antivirus",
   "respaldo_nube",
-  "usuario_adicional_automatico",
+  "internet_lo_resolvemos",
   "confidencialidad_bitacora",
+  "usuario_adicional_automatico",
 ];
 const CONECTA_NAME = "Conecta: gestión de enlace por sede";
 const SIGNER = {
@@ -238,7 +243,7 @@ const SERVICES = [
   ["ventas", VENTAS],
   ["clientes", CLIENTES],
   ["mesa", MESA],
-  ["monitoreo", MONITOREO],
+  ["integraciones", INTEGRACIONES],
   ["notificaciones", NOTIF],
 ];
 const notReady = [];
@@ -250,11 +255,11 @@ const web = await call("GET", `${WEB}/`).catch(() => ({ status: 0 }));
 if (web.status !== 200) notReady.push(`web (${web.status || "sin respuesta"})`);
 if (notReady.length > 0) await abort(`servicios sin respuesta: ${notReady.join(", ")}`);
 let notifStatus;
-let monStatus;
+let intStatus;
 try {
-  [notifStatus, monStatus] = await Promise.all([
+  [notifStatus, intStatus] = await Promise.all([
     get(`${NOTIF}/api/v1/status`),
-    get(`${MONITOREO}/api/v1/status`),
+    get(`${INTEGRACIONES}/api/v1/status`),
   ]);
 } catch (err) {
   await abort(`no se pudo leer /status: ${err instanceof Error ? err.message : String(err)}`);
@@ -264,7 +269,8 @@ if (notifStatus.whatsappMode !== "simulated" || notifStatus.emailMode !== "simul
     `notificaciones no está en modo simulado (whatsapp=${notifStatus.whatsappMode}, email=${notifStatus.emailMode}): la demo usa números sintéticos (N30)`,
   );
 }
-if (monStatus.mode !== "simulated") await abort("monitoreo en modo real: /dev/links/* responde 403 (paso 7)");
+if (intStatus.mode !== "simulated" || intStatus.devTools !== true)
+  await abort(`integraciones sin el simulador de Vijor NetOps (mode=${intStatus.mode}): /dev/netops/* responde 403 (paso 7)`);
 let jsm;
 let dlqBefore;
 try {
@@ -913,90 +919,76 @@ await runStep(
 
 await runStep(
   7,
-  "caída de 7 horas: número de reclamo, cuenta con el operador y solicitud de crédito — /link-monitors · /dev/links/:id/force (monitoreo)",
+  "caída de 7 horas reportada por Vijor NetOps: ticket de enlace, número de reclamo y crédito pedido al operador como nota; el ERP no escribe al operador ni factura nada — /dev/netops/tickets · /claims · /resolve (integraciones)",
   async () => {
     const acc = need(S.accountId, "la cuenta (paso 5)");
     const siteId = need(S.siteId, "la sede de la cuenta (paso 5)");
-    const mon = await post(`${MONITOREO}/api/v1/link-monitors`, {
+    const startedAt = new Date(Date.now() - 7 * H).toISOString();
+    const req = await netops("tickets", {
       accountId: acc,
       siteId,
-      target: "http://localhost:3010/health/live",
-      method: "http",
-      // The demo drives the state. A backdated force leaves last_probe_at 7 h ago, so the in-process probe loop sees
-      // the monitor as due on its next pass whatever the interval: a high recoveryThreshold keeps a live probe of the
-      // (up) target from closing the outage before the claim number is on it.
-      intervalSec: 3600,
-      recoveryThreshold: 10,
-      carrierName: "Operador Demo",
-      carrierEmail: "soporte@operador-demo.test",
-      circuitId: `CIR-${stamp}`,
-      carrierAccountRef: `CTA-${stamp}`,
+      kind: "link_down",
+      severity: "critical",
+      title: "Enlace sin respuesta",
+      startedAt,
     });
-    try {
-      await post(`${MONITOREO}/api/v1/dev/links/${mon.id}/force`, {
-        status: "down",
-        at: new Date(Date.now() - 7 * H).toISOString(),
-      });
-      const incident = need(
-        await waitFor(
-          async () => (await get(`${MONITOREO}/api/v1/link-incidents?monitorId=${mon.id}&open=true`))[0],
-        ),
-        "el incidente de enlace caído",
-      );
-      const claim = `R-${stamp}`;
-      const patched = await patch(`${MONITOREO}/api/v1/link-incidents/${incident.id}`, {
-        carrierClaimNumber: claim,
-      });
-      // up right after the claim number, with no wait in between (the probe loop must not recover it first)
-      await post(`${MONITOREO}/api/v1/dev/links/${mon.id}/force`, { status: "up" });
-      check(patched.carrierClaimNumber === claim, "número de reclamo guardado en la caída", 7);
-      const ticketId = incident.ticketRef;
-      S.tickets.push(ticketId);
-      const down = await waitFor(
-        async () => (await msgs(`ticketId=${ticketId}&templateCode=reclamo_operador`))[0],
-      );
-      check(
-        down?.body?.includes(`Cuenta del cliente con el operador: CTA-${stamp}`),
-        "reclamo_operador (v2) con la cuenta del cliente",
-        7,
-      );
-      const up = await waitFor(async () =>
-        (await get(`${MONITOREO}/api/v1/link-incidents?monitorId=${mon.id}`)).find(
-          (x) => x.id === incident.id && x.upAt,
-        ),
-      );
-      check(up && up.downtimeMin >= 420, `caída de ${up?.downtimeMin ?? "?"} min (≥ 420)`, 7);
-      check(up?.creditClaimRequestedAt, "solicitud de crédito registrada", 7);
-      const notes = await waitFor(async () => {
-        const rows = await msgs(`ticketId=${ticketId}`);
-        const credit = rows.find((m) => m.templateCode === "reclamo_operador_credito");
-        const back = rows.find((m) => m.templateCode === "enlace_recuperado_credito");
-        return credit && back ? { credit, back } : undefined;
-      });
-      check(
-        notes?.credit?.body?.includes(`Número de reclamo: ${claim}`),
-        "reclamo_operador_credito con el número de reclamo",
-        7,
-      );
-      check(
-        notes?.credit?.body?.includes("artículo 244"),
-        "reclamo_operador_credito cita el artículo 244",
-        7,
-      );
-      check(notes?.back, "enlace_recuperado_credito al cliente", 7);
-      const solved = await waitFor(async () =>
-        (await get(`${MESA}/api/v1/tickets/${ticketId}`)).status === "resuelto" ? true : undefined,
-      );
-      check(solved, "ticket del enlace resuelto en mesa", 7);
-      say(
-        `caída ${pa(incident.downAt)} → ${pa(up?.upAt)} (${up?.downtimeMin ?? "?"} min) · reclamo ${claim} · cuenta CTA-${stamp} · ` +
-          `crédito solicitado ${pa(up?.creditClaimRequestedAt)} → ${notes?.credit?.toAddr ?? "—"}`,
-      );
-    } finally {
-      await attempt(7, "desactivar el monitor de la demo", () =>
-        json(`${MONITOREO}/api/v1/link-monitors/${mon.id}`, { method: "DELETE" }),
-      );
-    }
+    const ticketId = need(req.body?.ticketId, "el ticket de internet caído (integraciones)");
+    const ext = req.body.externalId;
+    S.tickets.push(ticketId);
+    const t = await waitFor(() => get(`${MESA}/api/v1/tickets/${ticketId}`));
+    check(
+      t?.channel === "monitor" && t?.kind === "enlace" && t?.priority === "critica",
+      `ticket monitor · enlace · crítica (es ${t?.channel} · ${t?.kind} · ${t?.priority})`,
+      7,
+    );
+    const claim = `R-${stamp}`;
+    const cl = await netops("claims", { accountId: acc, siteId, claimNumber: claim, creditRequested: true, ticketExternalId: ext });
+    check(cl.status === 200 && cl.body?.status === "procesado", `reclamo procesado (${cl.body?.status ?? detail(cl.body)})`, 7);
+    const note = await waitFor(async () =>
+      (await get(`${MESA}/api/v1/tickets/${ticketId}`)).events?.find(
+        (e) => e.kind === "sistema" && e.body?.includes(`número ${claim}`),
+      ),
+    );
+    check(note, "nota con el número de reclamo en el ticket", 7);
+    check(
+      note?.body?.includes("Se pidió al operador el crédito por el tiempo sin servicio."),
+      "la nota dice que se pidió el crédito al operador",
+      7,
+    );
+    const res = await netops(`tickets/${encodeURIComponent(ext)}/resolve`, { durationMin: 425, cause: "Corte de fibra del operador" });
+    check(res.status === 200, `resolución aceptada (HTTP ${res.status})`, 7);
+    const solved = await waitFor(async () => {
+      const d = await get(`${MESA}/api/v1/tickets/${ticketId}`);
+      return d.status === "resuelto" ? d : undefined;
+    });
+    check(solved?.resolutionCode === "recuperado", "ticket del enlace resuelto en mesa (recuperado)", 7);
+    await sleep(2000);
+    const sent = (await msgs(`ticketId=${ticketId}`)).filter(
+      (m) => m.templateCode?.startsWith("reclamo_operador") || m.templateCode?.startsWith("enlace_") || m.toAddr?.includes(phone),
+    );
+    check(
+      sent.length === 0,
+      `el ERP no escribió al operador ni al cliente (NetOps lo hace con su propio WhatsApp; hay ${sent.length})`,
+      7,
+    );
+    // m12: a carrier claim produces only integraciones.ticket.actualizado — never a credit note or an invoice line
+    const rows = await get(`${INTEGRACIONES}/api/v1/dev/outbox?limit=200`);
+    const mine = rows.filter((r) => Date.parse(r.occurredAt) >= Date.parse(startedAt) && (r.payload?.ticketId === ticketId || r.payload?.accountId === acc));
+    const subjects = [...new Set(mine.map((r) => r.subject))];
+    check(
+      mine.some((r) => r.subject === "integraciones.ticket.actualizado.v1" && r.payload?.action === "reclamo_operador" && r.payload?.claim?.creditRequested === true),
+      "integraciones.ticket.actualizado {reclamo_operador, crédito pedido}",
+      7,
+    );
+    check(
+      subjects.every((s) => s.startsWith("integraciones.ticket.")),
+      `ningún evento para facturación por el reclamo (eventos: ${subjects.join(", ") || "—"})`,
+      7,
+    );
+    say(
+      `caída desde ${pa(startedAt)} → ${t?.number ?? "TK-?"} enlace · crítica · reclamo ${claim} con crédito pedido (nota) · ` +
+        `resuelto tras 425 min · avisos al cliente y al operador: de Vijor NetOps · nada para facturación (el crédito es del operador al cliente)`,
+    );
   },
 );
 
@@ -1083,7 +1075,7 @@ await runStep(
       } else say(`${key}: se mantiene OFF ([${proof}] falló)`);
     }
     const state = new Map((await get(`${CATALOGO}/api/v1/flags`)).map((f) => [f.key, f.implemented]));
-    for (const k of [...A1_LOCKED_FLAGS, ...RMM_FLAGS]) check(state.get(k) !== true, `${k} sigue OFF`, 10);
+    for (const k of [...A1_LOCKED_FLAGS, ...NETOPS_FLAGS]) check(state.get(k) !== true, `${k} sigue OFF`, 10);
     const expected = [];
     if (state.get("visita_adicional_cotizada") && state.get("precios_planes"))
       expected.push(["/soporte-ti", "Visita adicional en sitio: $40"]);
@@ -1100,7 +1092,7 @@ await runStep(
     for (const [p, text] of missing)
       check(false, `${p} no muestra "${text}" (esperé ${2 * REVALIDATE_SECONDS + 30} s)`, 10);
     say(
-      `siguen apagados: ${[...A1_LOCKED_FLAGS, ...RMM_FLAGS].map((k) => `${k}=${state.get(k)}`).join(" ")}`,
+      `siguen apagados: ${[...A1_LOCKED_FLAGS, ...NETOPS_FLAGS].map((k) => `${k}=${state.get(k)}`).join(" ")}`,
     );
     const shown = expected.filter((e) => !missing.includes(e));
     say(
