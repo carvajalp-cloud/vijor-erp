@@ -30,7 +30,7 @@ Work through the table; record date and evidence for each Owner line in `go-live
 | H4 | Request body limits (apex `/api/*` 64 KB, apps 10 MB, tecnico 12 MB, webhooks 1 MB, PAC 5 MB) | Done (P7) | edge behaviour test |
 | H5 | No service route on any app host; `/metrics`, `/health/*`, `/api/v1/dev/*`, OpenAPI never public | Done (P7) | ADR-0015; rehearsal → 404 |
 | H6 | CORS closed (no service calls `enableCors`) | Done (P7) | demo:phase7 step 13: preflight from `https://evil.example` → no `Access-Control-Allow-Origin` |
-| H7 | Webhooks only on `api.<apex>` by allow-list (WhatsApp, RMM, gateways `tarjeta`/`ach`/`yappy`, PAC); each verified by signature/secret in the service | Done (P7) for the edge; Owner: set the real secrets (S9, S12–S16) | `adapters.md` per provider |
+| H7 | Webhooks only on `api.<apex>` by allow-list (WhatsApp, Vijor NetOps — Phase 8, replaced the RMM route —, gateways `tarjeta`/`ach`/`yappy`, PAC); each verified by signature/secret in the service | Done (P7) for the edge; Owner: set the real secrets (S9, S12–S16) | `adapters.md` per provider |
 | H8 | Keycloak production realm: sanitized export, no users/keys/secrets, placeholders only | Done (P7) | `infra/keycloak/realm-vijor.production.json`; `findSecrets` = 0; throwaway import check (`check-realm.sh`) |
 | H9 | Password policy `length(12) and notUsername and notEmail and passwordHistory(3) and maxLength(128)` | Done (P7) in the realm file | `provision.sh --verify` after import |
 | H10 | Brute-force protection (8 failures, wait 60 s increasing to 15 min, no permanent lockout) | Done (P7) in the realm file | `provision.sh --verify` |

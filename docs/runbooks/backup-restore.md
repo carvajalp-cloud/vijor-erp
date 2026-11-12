@@ -208,7 +208,8 @@ owner; announced (`incident.md` §Communication).
 | mesa | `$OPS admin mesa POST /api/v1/admin/extra-visits/republish`; review tickets opened after the set's time (WhatsApp messages of that window are in notificaciones) |
 | ventas, facturacion | no republish endpoint: records created after the set's time are lost in that module; reconcile by hand from the other modules (leads in notificaciones, payments in the gateway, invoices at the PAC — the CUFE is authoritative) |
 | contabilidad | entries rebuild from facturacion events still in the stream (30 days); older documents: re-post from source documents |
-| reportes, mercadeo, notificaciones, monitoreo | consumers replay from their durable position; check `/api/v1/status` `lag` 0 |
+| reportes, mercadeo, notificaciones | consumers replay from their durable position; check `/api/v1/status` `lag` 0 |
+| integraciones (Phase 8) | its read model replays from `integraciones-on-clientes`; after a restore run clientes `POST /api/v1/admin/republish` and integraciones `POST /api/v1/admin/resync` (every customer re-sent to NetOps; idempotent PUT). Deliveries received after the set's time are re-sent by NetOps only if it retries them; ask NetOps to resend the window if needed |
 
    Shortcut for the catalogo and mesa rows (and clientes with the flag): the standalone republish of `deploy.sh`, which
    deploys nothing and takes no pre-deploy backup:
@@ -249,7 +250,7 @@ Targets: **RPO 24 h** (last nightly set), **RTO 4 h**.
    `$OPS restore --mode replace --set latest --confirm prod --drop-previous` restores the whole newest full set in one
    command (same result; the explicit form below lets you check each group):
    ```bash
-   $OPS restore --mode replace --set <setId> --only pg:keycloak,pg:vijor_catalogo,pg:vijor_ventas,pg:vijor_clientes,pg:vijor_mesa,pg:vijor_monitoreo,pg:vijor_notificaciones,pg:vijor_facturacion,pg:vijor_contabilidad,pg:vijor_mercadeo,pg:vijor_reportes --confirm prod --drop-previous
+   $OPS restore --mode replace --set <setId> --only pg:keycloak,pg:vijor_catalogo,pg:vijor_ventas,pg:vijor_clientes,pg:vijor_mesa,pg:vijor_integraciones,pg:vijor_notificaciones,pg:vijor_facturacion,pg:vijor_contabilidad,pg:vijor_mercadeo,pg:vijor_reportes --confirm prod --drop-previous
    $OPS restore --mode replace --set <setId> --only garage:contratos,garage:facturas,garage:reportes,garage:fotos,garage:firmas,garage:respaldos --confirm prod
    ```
 4. Deploy the rest in order: `bash infra/deploy/deploy.sh prod <tag> --skip infra --republish-clientes --yes`

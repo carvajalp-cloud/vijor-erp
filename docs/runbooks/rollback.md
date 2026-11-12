@@ -50,9 +50,15 @@ The script sets `TAG_<NAME>`, runs `up -d --no-deps`, waits for health and print
 type `prod`.
 
 Order when several components go back: **reverse** of `infra/deploy/order.txt` (apps first, then mercadeo,
-contabilidad, reportes, monitoreo, facturacion, ventas, mesa, notificaciones/clientes, catalogo). A consumer must
+contabilidad, integraciones, reportes, facturacion, ventas, mesa, notificaciones/clientes, catalogo). A consumer must
 never be older than what its producers already emit: if the release added an enum value, roll back the producer
 first, then the consumer.
+
+**Phase 8 release (ADR-0016)**: once `retire-monitoreo.sh --copied` dropped the old database, stream and role, the
+monitoring service **cannot** be rolled back (its images still exist, its data does not; the dump and the hand-over
+CSVs are in the backup tree and OneDrive). Before that step a rollback of the Phase-8 release is the normal one (the
+consumers of `integraciones.*` simply stop receiving; `clientes.usuarios.actualizados {netops_count}` is understood by
+the Phase-7 facturacion too). That is why `deploy.md` runs the destructive half of the retirement last.
 
 ### 3. Roll back everything of the last release
 

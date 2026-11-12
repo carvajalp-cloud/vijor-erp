@@ -2,6 +2,8 @@
 
 The diagrams are the Phase-0 proposal; the "Phase N refinements" paragraphs under a module record what was actually built (the authority is each service's `src/infrastructure/db/schema.ts` and its generated migrations in `services/<svc>/drizzle/`).
 
+Phase 8 (ERP puro, 2026-11-10; ADR-0016): the **monitoring service and its database `vijor_monitoreo` are retired** (dropped by `infra/deploy/retire-monitoreo.sh` after a dump and the carrier/agent hand-over CSVs; its section below is kept as history); **new module `integraciones`** (database `vijor_integraciones`, migration `0000_*`); **mesa** gets one migration (RMM equipment rows → `retirado`, `equipment_serial_uq` ignores `retirado`, `asset_id`/`last_seen_at`/`equipment_asset_uq` dropped); **reportes** gets one migration (the four RMM read models dropped, `technical_report_rm` added); clientes, notificaciones and catalogo change data only (TS enum `netops`, retired template rows, flag `module`), no migration. Migrations were generated offline (`drizzle-kit generate` needs no database).
+
 Phase 7 (production preparation, 2026-11-08; ADR-0015): **no schema change and no migration in any service**; notificaciones' two operation-alert templates are seed rows, and `tools/ops` has no database (backups are `pg_dump -Fc` per database, restored into temporary `drill_*` databases by the drill).
 
 One Postgres 16 instance, **one database and one role per module** (`vijor_catalogo` / role `catalogo`, …); a role can only connect to its own database. No module ever reads another module's tables — what it needs from others arrives as events and is stored locally as a *read model* (marked `RM` below).
@@ -82,7 +84,7 @@ erDiagram
 
 Phase 2 implementation notes: `ACCOUNT` also stores `dv`, `legal_representative`, `lead_id`; `CONTRACT` stores `sales_contract_id` (unique per kind, the onboarding idempotency key), `number`, `plan_name`, `sites` (internet), `monthly_total`, `promo_code`, `term_months`, `notice_sent_at`, `renewed_count`, `cancel_reason`, `pdf_key`; one row per kind (`soporte`, `internet`) per signed contract.
 
-Notes: this is the only module that may say "X is a customer with plan Y". `CONTRACT_USER_COUNT` is fed by `monitoreo.conteo_equipos.mensual`; if `counted > users` of the plan it publishes `clientes.usuarios.actualizados` (billing follows). A 60-day job emits `clientes.contrato.por_vencer`; `auto_renew` emits `clientes.contrato.renovado` at `end_at`.
+Notes: this is the only module that may say "X is a customer with plan Y". `CONTRACT_USER_COUNT` is fed by the monthly device count (Phase 3–7: the RMM count of the retired monitoring service, rows `source rmm`; **Phase 8: `integraciones.uso.mensual.devicesCounted`, rows `source netops`** — the TS enum of the text column adds `netops`, no migration); if `counted > users` of the plan it publishes `clientes.usuarios.actualizados` (billing follows). A 60-day job emits `clientes.contrato.por_vencer`; `auto_renew` emits `clientes.contrato.renovado` at `end_at`.
 
 Phase 3 refinements (no schema change): `CONTRACT_USER_COUNT` (unique `(contract_id, period)`, id generated app-side with uuid v7) is written by `applyDeviceCount` for the newest soporte contract active at the time of the count, with `billed = max(users, counted)` and `source rmm`; `clientes.usuarios.actualizados` is emitted only when `counted > users` and the count changed. `ContratoActivado` now carries `number`, `planName` and `sites`; `clientes.cuenta.actualizada` (a snapshot without credentials) is emitted on `POST /api/v1/admin/republish`, on an account status change (the account becomes `cancelado` only when no contract is in force: outside the 30-day guarantee a cancellation keeps it `activo` until the end of the term, when the daily lifecycle pass closes it) and when a second contract arrives for an existing RUC.
 
@@ -149,7 +151,16 @@ Amendment A1 (migration `0003_*`):
 
 Phase 4 refinements (no migration): while `ACCOUNT_RM.status = 'suspendido'` a new ticket is still numbered but gets `sla_exempt = true` and the internal note "Cuenta suspendida por falta de pago: el ticket no tiene tiempo de atención hasta que se reactive." (the note is the exemption reason; there is no column), a breach is recorded on the ticket and never published, and support/extra visits answer 409 `cuenta_suspendida`; security incidents keep their 72-h notices. On `suspendido → activo` (`read-model.service.ts`) every open ticket with that note gets `sla_exempt = false`, `sla_clock_starts_at` = the reactivation instant, its SLA plan recomputed and the note "Cuenta reactivada: el tiempo de atención corre desde la reactivación.". Ticket views carry `accountStatus`.
 
-## monitoreo
+Phase 8 refinements (ADR-0016, one migration `drizzle/0004_peaceful_young_avengers.sql`, generated offline; the SQL is hand-ordered: data statement first, then the index change, then the generated drops, each separated by `--> statement-breakpoint`):
+- `UPDATE equipment SET status = 'retirado', note = … 'Inventario técnico trasladado a Vijor NetOps (Fase 8).', updated_by = 'fase8' WHERE source = 'rmm' AND status <> 'retirado'` — the technical inventory is Vijor NetOps's; mesa's register stays the commercial asset record (manual rows, comodato).
+- `equipment_serial_uq` recreated as `(account_id, serial_norm) WHERE serial_norm IS NOT NULL AND status <> 'retirado'`; `EquipmentService.bySerial` ignores `retirado` rows, so a retired RMM row never blocks the manual registration of the same device (reactivating a retired row whose serial is in use answers 409 `duplicate_serial`).
+- Dropped: `equipment.asset_id`, `equipment.last_seen_at`, index `equipment_asset_uq`. `source` keeps `manual|rmm` (history); new rows are always `manual`.
+- Tickets requested by Vijor NetOps (`integraciones.ticket.solicitado`) use the existing columns: channel `monitor`, kind `enlace|alerta_rmm`, `external_ref = netops:<NetOps id>`, `notify_customer = false`, id pre-allocated by integraciones; the NetOps data (kind, severity, site, links) lives in the `data` of the first `sistema` row of `ticket_events`. No enum value added. `mesa_settings.monitoreo_events_since` stays in place, unused.
+- Updates from Vijor NetOps (`integraciones.ticket.actualizado`: `nota`, `resuelto`, `reclamo_operador`) are `sistema` rows of `ticket_events` with `dedupe_key = netops:<externalId>:<action>:<at>`, so a redelivered update adds nothing. Both NetOps events reach mesa through the durable `mesa-on-integraciones` (stream `VIJOR_INTEGRACIONES`, subjects `integraciones.ticket.solicitado.v1` and `integraciones.ticket.actualizado.v1`), which replaces `mesa-on-monitoreo`.
+
+## monitoreo — retired in Phase 8 (history)
+
+Phase 8 (ADR-0016) deleted this module; `vijor_monitoreo` is dropped by the retire procedure after a dump (`.p8-retire/` in dev, `/srv/vijor/backups/p8-retire/` on a host) and the hand-over CSVs for Vijor NetOps (`monitoreo-handover-<stamp>.csv` from `link_monitors`: account_id, site_id, site_name, target, method, active, carrier_name, carrier_email, carrier_phone, circuit_id, account_ref; `agents-<stamp>.csv`: account_id, hostname, os, serial, last_seen_at, counted_for_billing). The Phase 3–7 model follows unchanged as history.
 
 ```mermaid
 erDiagram
@@ -187,7 +198,39 @@ Phase 3 refinements (new service, `services/monitoreo/src/infrastructure/db/sche
 - `JOB_RUN { text job PK  text run_key PK  timestamptz started_at  timestamptz finished_at  jsonb result }` — once-per-key markers of the catch-up runs (backup check per Panamá day).
 - `MONITOREO_SETTINGS { text key PK  jsonb value }` — `probe_control`: the control-target state of the probe loop (failed runs, blind since), behind `monitoreo.sondeo.estado`.
 - **Deferred**: the `PATCH_RUN` table (its event is defined, produced only by the real RMM adapter) and the `icmp` probe method (needs `CAP_NET_RAW`; probes are `http|tcp` from the monitoreo host).
-- Phase 5 (migration `0002_panoramic_tiger_shark`, **1 new table**, replaces the deferred `ACCESS_LOG`): `REMOTE_ACCESS_LOG { uuid id PK  text rmm_session_id UK  uuid account_id "null = agent of no active customer"  uuid agent_id  text rmm_agent_id  text hostname  text technician_id  text technician_name  text action "sesion_remota|comando|script"  timestamptz at  text source "rmm|simulado"  bool published }` — remote sessions from the Tactical RMM audit log (real pull inside the hourly `rmm-sync`, cursor `monitoreo_settings.rmm_audit_cursor`; dev `POST /dev/rmm/sessions`), idempotent by `rmm_session_id` and `webhook_inbox (source "rmm_audit")`; a row of a customer's agent publishes `monitoreo.acceso.registrado` once. Index `(account_id, at)`.
+- Phase 5 (migration `0002_panoramic_tiger_shark`, **1 new table**, replaces the deferred `ACCESS_LOG`; retired with the module in Phase 8): `REMOTE_ACCESS_LOG { uuid id PK  text rmm_session_id UK  uuid account_id "null = agent of no active customer"  uuid agent_id  text rmm_agent_id  text hostname  text technician_id  text technician_name  text action "sesion_remota|comando|script"  timestamptz at  text source "rmm|simulado"  bool published }` — remote sessions from the Tactical RMM audit log (real pull inside the hourly `rmm-sync`, cursor `monitoreo_settings.rmm_audit_cursor`; dev `POST /dev/rmm/sessions`), idempotent by `rmm_session_id` and `webhook_inbox (source "rmm_audit")`; a row of a customer's agent publishes `monitoreo.acceso.registrado` once. Index `(account_id, at)`.
+
+## integraciones *(Phase 8, ADR-0016)*
+
+Database `vijor_integraciones`, role `integraciones`, migration `0000_*` (generated offline), port 3014, stream `VIJOR_INTEGRACIONES`. The only module that talks to Vijor NetOps. Every table has the `common` columns; kit tables `outbox`, `inbox` (+ `webhook_inbox`, `audit_log` of the kit) as in the other services. Authority: `services/integraciones/src/infrastructure/db/schema.ts`.
+
+```mermaid
+erDiagram
+  ACCOUNT_RM ||--|| CUSTOMER_SYNC : "snapshot pushed to NetOps"
+  ACCOUNT_RM ||--o{ NETOPS_TICKETS : ""
+  ACCOUNT_RM ||--o{ USAGE_REPORTS : ""
+  ACCOUNT_RM ||--o{ ACCESS_RECORDS : ""
+  ACCOUNT_RM ||--o{ CARRIER_CLAIMS : ""
+  ACCOUNT_RM ||--o{ TECHNICAL_REPORTS : ""
+  ACCOUNT_RM { uuid account_id PK  text company  text ruc  text dv  text status "activo|suspendido|cancelado"  text whatsapp  jsonb contacts "{name, role?, phone?, email?} only"  jsonb sites "{siteId, name, address}"  jsonb contracts "{contractId, kind, status, sites[], startAt, endAt, effectiveEndAt, withinGuarantee}"  timestamptz last_event_at }
+  CUSTOMER_SYNC { uuid account_id PK  jsonb snapshot "NetopsCustomer"  text hash "sha256 without updatedAt"  text pushed_hash  text status "pendiente|enviado|error"  int attempts  timestamptz next_attempt_at  timestamptz pushed_at  text last_error  int last_http_status  timestamptz recompute_at }
+  WEBHOOK_DELIVERIES { uuid id PK  text delivery_id "UK with tenant"  text event  text status "procesado|pendiente|descartado|ignorado|rechazado"  text outcome  jsonb payload  timestamptz received_at  timestamptz signed_at  int attempts  timestamptz next_attempt_at  timestamptz processed_at  text last_error  bool simulated }
+  NETOPS_TICKETS { text external_id PK  uuid ticket_id UK "pre-allocated mesa id"  uuid account_id  uuid site_id  text kind  text severity  text title  timestamptz started_at  text status "abierto|resuelto"  timestamptz resolved_at  timestamptz last_update_at  bool simulated }
+  USAGE_REPORTS { uuid id PK  uuid account_id  text period "UK with account"  int users_counted  int devices_counted  int servers  text detail_url  int revision  text last_delivery_id  timestamptz received_at }
+  ACCESS_RECORDS { text access_id PK "netops:<id> | netops-delivery:<delivery>"  uuid account_id  timestamptz at  text technician_id  text technician_name  text device  text action  text action_raw }
+  CARRIER_CLAIMS { uuid id PK  uuid account_id  uuid site_id  text claim_number  bool credit_requested  text netops_ticket_id  bool noted  timestamptz received_at }
+  TECHNICAL_REPORTS { uuid account_id PK  text period PK  text url  timestamptz published_at }
+  NETOPS_STATUS { text id PK "netops"  text source "webhook|poll|simulador"  jsonb controls "{key, active, real, since}"  jsonb sources  jsonb unmonitored_site_ids  timestamptz reported_at }
+  SIM_NETOPS_CUSTOMERS { uuid account_id PK  jsonb body  text hash  int puts  timestamptz last_put_at }
+```
+
+- Indexes: `customer_sync (status, next_attempt_at)` and `(recompute_at)`; unique `webhook_deliveries (tenant_id, delivery_id)` plus `(status, next_attempt_at)` and `(received_at)`; unique `netops_tickets (ticket_id)`, `(account_id, status)`; unique `usage_reports (account_id, period)`; `access_records (account_id, at)`; unique `carrier_claims (account_id, site_id, claim_number, credit_requested)`.
+- `ACCOUNT_RM` is fed by `integraciones-on-clientes` (`cuenta.creada|actualizada`, `contrato.activado|cancelado|renovado|por_vencer`) with a `last_event_at` guard and a per-contract merge (a cancellation stores `withinGuarantee`/`effectiveEndAt`, a renewal `endAt`); contacts are built field by field, so `temporaryPassword`, `keycloakUserIds` and `portalAccess` are never stored.
+- `CUSTOMER_SYNC` is written inside the consumer transaction (status `pendiente`, due now, only when the hash changed); the HTTP `PUT` happens in the push loop, never inside a transaction. `recompute_at` = the earliest future `effectiveEndAt` of a contract cancelled outside the guarantee: the recompute loop rebuilds the snapshot then (time-driven ends without a clientes event).
+- `WEBHOOK_DELIVERIES` keeps every signed delivery (not the 401s), its outcome for duplicate replays (`rechazado` keeps its issues in `last_error`), and is purged after 90 days (payloads may contain names). `pendiente` rows are retried every minute (10 attempts), then every 10 minutes, and become `descartado` after `NETOPS_DELIVERY_RETRY_HOURS` (24).
+- `NETOPS_STATUS` (one row) backs `GET /api/v1/controls` and the content-flag locks; stale after `NETOPS_CONTROLS_STALE_HOURS` (24); the simulator always stores `real: false`.
+- `SIM_NETOPS_CUSTOMERS` is written only by the simulated client in dev/test (what "NetOps received"); in staging/prod the simulated client only logs `{accountId, hash}`.
+- Not stored: carrier data (NetOps owns it since the hand-over), credentials, money.
 
 ## notificaciones
 
@@ -363,3 +406,5 @@ erDiagram
 - `ACCESS_LOG`: idempotent by `id`; purged once a Panamá day (`at < now − ACCESS_LOG_RETENTION_DAYS`, 730) under `pg_advisory_xact_lock(hashtext('reportes-purge'))` re-checking `settings.last_purge_day`. `detail`: `sesion_remota` `{hostname, action}`, `m365` `{action, status, errorCode?}` — never a secret.
 - `SETTINGS.dev_holds` (`{ accounts: uuid[], prefixes: string[] }`, dev/test only; seeded `["TEST "]` at the first boot): accounts the interval sweep never reports in real time (`/dev/reports/hold|release`).
 - Not stored: contacts (and the Keycloak temporary passwords of `clientes.cuenta.creada`), prices, any money computation beyond sums.
+
+Phase 8 refinements (ADR-0016, one migration generated offline): `ALERT_RM`, `LINK_INCIDENT_RM`, `BACKUP_DAY_RM` and `DEVICE_COUNT_RM` (and their indexes) are **dropped** — alerts, link availability, backups and device counts are in the Vijor NetOps technical report. New `TECHNICAL_REPORT_RM { uuid account_id PK  text period PK  text url  timestamptz published_at  timestamptz last_event_at }` fed by `integraciones.informe_tecnico.publicado` (last one wins). `ACCESS_LOG.producer` adds `integraciones` (old `monitoreo` rows and `rmm:<session>` ids stay); remote sessions from NetOps use `id = netops:<id>` (or `netops-delivery:<id>`) with `detail.hostname` = the device. `EQUIPMENT_RM` keeps `source` but the report counts only active `manual` rows (`devicesManaged`). The report model is version 2 (commercial: tickets with "Avisos técnicos atendidos", SLA, visits, invoices, balance, Microsoft 365, bitácora; a technical section that links the NetOps report or says it is not available yet); a stored v1 model is never re-rendered.

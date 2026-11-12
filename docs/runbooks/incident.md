@@ -204,8 +204,8 @@ If `jq` is not available in the nats-box image, run the extraction on the host w
 ### VijorConsumidorAtrasado
 
 **A7 · warning** — a durable consumer has more than 500 pending messages for 15 minutes. Durables are named
-`<consumer>-on-<producer>`. Absent components (monitoreo in prod while the RMM is simulated) are excluded from this
-alert by `obs-config` (`ABSENT_COMPONENTS`).
+`<consumer>-on-<producer>`. Absent components (none by default since Phase 8; the mechanism stays generic) are
+excluded from this alert by `obs-config` (`ABSENT_COMPONENTS`).
 
 - First checks: `NATS consumer report VIJOR_<PRODUCER>`; the consumer service's `$V ps` and logs; the service's
   `/status` lag where it exists (`STATUS contabilidad`, `STATUS mercadeo`, `STATUS reportes`).
@@ -371,10 +371,12 @@ Accounts named `TEST …` are excluded.
 
 ### VijorWebhooksSinProcesar
 
-**A20 · warning** — rows of `webhook_inbox` (WhatsApp, Tactical RMM, payment gateways, PAC) received more than
-5 minutes ago and less than 7 days ago are still not processed.
+**A20 · warning** — rows of `webhook_inbox` (WhatsApp, payment gateways, PAC) received more than
+5 minutes ago and less than 7 days ago are still not processed. (Phase 8: Vijor NetOps deliveries live in
+integraciones' `webhook_deliveries`, retried by its own sweep for 24 h and then `descartado`; watch
+`vijor_integraciones_deliveries_pending` and ERP → Integraciones → "Entregas recientes", "Reintentar".)
 
-- First checks (notificaciones, monitoreo or facturacion — the `service` label):
+- First checks (notificaciones or facturacion — the `service` label):
   `PSQL <svc> "select source, external_id, received_at from webhook_inbox where processed_at is null order by received_at limit 20"`; the service's logs for that `external_id`.
 - Likely causes: a payload the parser rejects (a new provider format), the processing loop failing on one row.
 - Fix: fix the cause and redeploy; the rows are processed on the next pass. **Dismiss an old row** that must never be
@@ -445,15 +447,17 @@ Accounts named `TEST …` are excluded.
   (`MARKETING_RATE_PER_TICK`).
 - Escalate: invoices (day 1) and the day-15 suspension notice travel this way → owner if > 1 hour.
 
-### Absent components (monitoreo in production until the RMM is real)
+### Absent components (generic; none by default since Phase 8)
 
-While `RMM_MODE` is not `real`, monitoreo refuses to boot in production, so `deploy.sh` leaves it **absent** and writes
-`ABSENT_COMPONENTS=monitoreo` to `infra/compose/state/prod.tags`. Consequences, all intended: it is not scraped (no A1
-for it), Uptime Kuma has no internal monitor for it (`render-kuma --skip monitoreo`), and its durables
-(`monitoreo-on-*`) are excluded from A7. Events for monitoreo wait in their streams (30 days, byte caps below) and are
-consumed when it is deployed; after more than 30 days use the republish endpoints. When the RMM becomes real, deploy
-monitoreo (`deploy.md` §12): `ABSENT_COMPONENTS` is cleared and `obs-config` re-rendered automatically; add its Kuma
-monitor (`infra/uptime-kuma/README.md`).
+Until Phase 7 the monitoring service stayed absent in production while its RMM was simulated. Phase 8 (ADR-0016)
+retired that service; integraciones runs in every environment (simulated until Vijor NetOps is real, with the
+`netops_simulated` boot warning). The mechanism stays generic: a component listed in `ABSENT_COMPONENTS`
+(`infra/compose/state/<env>.tags`) is not scraped, has no internal Kuma monitor (`render-kuma --skip <name>`) and its
+durables (`<name>-on-*`) are excluded from A7; its events wait in their streams (30 days) until it is deployed.
+Integration-specific signals: `vijor_integraciones_signature_failures_total` growing (a wrong secret or an attacker on
+the webhook — see `credential-rotation.md` S12), `vijor_integraciones_customers_unsynced` > 0 for long (NetOps API down
+or a 4xx — ERP → Integraciones "Clientes enviados", last error), `vijor_integraciones_controls_age_seconds` > 24 h (the
+NetOps locks close by themselves; nothing to do in the ERP).
 
 ### NATS byte caps and `--discard old` (B7)
 

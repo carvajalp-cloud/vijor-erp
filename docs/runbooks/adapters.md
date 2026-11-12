@@ -2,7 +2,8 @@
 
 Contract: Phase 7 CONTRACT §18 (`adapters.md`), §0.3, §19 B/G/H; lock tables in `apps/erp/src/lib/flags.ts`. Every
 external integration is behind an interface with a `simulated` adapter by default (dev simulators only with
-`ENV_NAME` dev|test). Nothing here was executed in Phase 7: no real credential exists yet.
+`ENV_NAME` dev|test). Nothing here was executed in Phase 7: no real credential exists yet. Phase 8 (ADR-0016) replaced
+the Tactical RMM adapter (S12) by the Vijor NetOps integration (`services/integraciones`).
 
 Shortcuts (host, checkout `/opt/vijor-erp`): `V="bash infra/compose/vijor.sh staging"` (always **staging first**),
 then `prod`; `STATUS() { $V exec -T "$1" wget -qO- http://127.0.0.1:3000/api/v1/status; echo; }`.
@@ -32,7 +33,7 @@ Services refuse to **start** with these combinations (mirrored by `ops env-check
 | Service | Refused when | Consequence |
 |---|---|---|
 | notificaciones | `WHATSAPP_MODE=simulated` or `EMAIL_MODE=simulated` with `ENV_NAME` other than dev/test/staging | production needs **real WhatsApp and SMTP from the first deploy** (S9, S10) |
-| monitoreo | `RMM_MODE=simulated` with `ENV_NAME=prod`; `RMM_MODE=real` without `RMM_BASE_URL`/`RMM_API_KEY`; a `change-me…` `RMM_WEBHOOK_SECRET` in staging/prod | `deploy.sh` leaves monitoreo **absent** in prod until the RMM is real |
+| integraciones (Phase 8) | `NETOPS_MODE=real` without `NETOPS_API_URL`/`NETOPS_API_TOKEN`; a `NETOPS_WEBHOOK_SECRET` shorter than 32 characters, or the `change-me…` default with `NETOPS_MODE=real` or `ENV_NAME` staging/prod | integraciones runs in **every** environment from its first deploy; `NETOPS_MODE=simulated` in prod boots with a warning (`netops_simulated`): nothing is sent to NetOps and every NetOps lock stays closed |
 | facturacion | `ENV_NAME=prod` + `BILLING_ENABLED=true` + `PAYMENTS_MODE` or `PAC_MODE` simulated; `PAYMENTS_MODE=real` with a gateway half-configured or none; `PAC_MODE=real` without `PAC_PROVIDER`/`PAC_API_URL`/`PAC_API_KEY`/`PAC_WEBHOOK_SECRET` | prod boots with billing off in any mode |
 | ventas | empty `TURNSTILE_SECRET` outside dev/test | S17 needed from the first deploy |
 | clientes | `KEYCLOAK_ADMIN_MODE=simulated` outside dev/test; `GRAPH_MODE=real` without `GRAPH_CLIENT_ID`/`GRAPH_CLIENT_SECRET` | the templates set `KEYCLOAK_ADMIN_MODE=real` in staging and prod; `GRAPH_MODE=simulated` outside dev/test is **not** refused: clientes boots with Microsoft 365 unavailable (`/status.graphMode "no_disponible"`, writes 503) |
@@ -106,22 +107,49 @@ Going back to `simulated` is possible for every adapter **except WhatsApp and e-
   `mfa_cuentas` stays **NO_CONTROL** ("Sin control implementado: no se puede publicar todavía"): it needs the Microsoft
   365 MFA report per customer account, not built; its prerequisites (portal MFA + Graph real, `mfaLock`) are in place.
 
-### Tactical RMM (monitoreo) — S12
+### Vijor NetOps (integraciones) — S12
 
-- Prerequisites: the Tactical RMM server on its **own VM** (2 vCPU / 4 GB; DNS `rmm`, `mesh`, `rmm-api`; go-live A),
-  agents installed at the customers, the remote-access authorization signed (contract clause).
-- Env: `RMM_MODE=real`, `RMM_BASE_URL` (the `api.` host of TRMM), `RMM_API_KEY`, `RMM_WEBHOOK_SECRET`.
-- Verification: the **real-mode checklist of `services/monitoreo/README.md` §"Real mode checklist (Tactical RMM)"**,
-  steps 1–8 (API key role, custom field `CuentaERP`, Global Key Store `MONITOREO_TOKEN`, URL Actions to
-  `https://api.<apex>/monitoreo/v1/webhooks/rmm` over HTTPS, no double quotes in TRMM names, alert templates with
-  dashboard alerts, `STATUS monitoreo` `mode: "real"` and `rmmSyncError: null`, `POST /jobs/rmm-sync`, remote sessions in
-  the audit pull). Plus: a failure alert on a test agent opens a mesa ticket; its resolution closes the alert;
-  `unmonitoredInternetSites` lists only sites without a link monitor.
-- In production monitoreo is absent until this is done; then `deploy.sh prod <tag> --only monitoreo` (clears
-  `ABSENT_COMPONENTS`), add its Kuma monitor.
-- Unlocks: `monitoreo_antivirus`, `respaldo_nube`, `usuario_adicional_automatico`, `confidencialidad_bitacora` (only
-  after the remote-session audit is verified), `respaldo_probado_mensual` (RMM lock); and the RMM part of
-  `internet_lo_resolvemos` and `reporte_mensual`.
+Phase 8 (ADR-0016): Tactical RMM, the link probes, carrier claims and the customer's technical notices live in **Vijor
+NetOps** (its own product, its own WhatsApp number). The ERP talks to it only through `services/integraciones`
+(port 3014). The former Tactical RMM procedure of this section moved to NetOps's own runbooks.
+
+- Prerequisites: Vijor NetOps deployed and reachable from the ERP host over HTTPS; its integration API
+  (`PUT /api/v1/integrations/customers/{accountId}`, `GET /api/v1/integrations/controls`) and its webhook sender built
+  per the ERP addendum (contract §3.5: signed string `"<t>.<raw body>"`, headers `X-NetOps-Event`,
+  `X-NetOps-Delivery`, `X-NetOps-Signature: t=…,v1=…`, the body envelope, the kind vocabulary, the control keys, the
+  device-count billing rule, the carrier hand-over CSV); a NetOps API token for the ERP; a shared webhook secret
+  (≥ 32 characters, generated, never the `change-me…` default). The carrier/agent CSVs of the retirement
+  (`retire-monitoreo.sh`) loaded into NetOps.
+- Env (integraciones): `NETOPS_MODE=real`, `NETOPS_API_URL`, `NETOPS_API_TOKEN` (secret), `NETOPS_WEBHOOK_SECRET`
+  (secret); tuning `NETOPS_WEBHOOK_TOLERANCE_SEC` (300), `NETOPS_PUSH_INTERVAL_SEC` (30), `NETOPS_CONTROLS_POLL_MIN`
+  (15), `NETOPS_CONTROLS_STALE_HOURS` (24), `NETOPS_DELIVERY_RETRY_HOURS` (24), `NETOPS_HTTP_TIMEOUT_MS` (10000),
+  `NETOPS_RECOMPUTE_INTERVAL_MIN` (60).
+- NetOps side: webhook URL `https://api.<apex>/integraciones/v1/webhooks/netops` (POST only; the edge rewrites it to
+  `/api/v1/webhooks/netops`), the same secret.
+- Verification (staging first, one test customer):
+  1. `STATUS integraciones` → `mode: "real"`, `apiConfigured: true`, `webhookSecretStrong: true`, `devTools: false`;
+     `/dev/netops/*` answers 403.
+  2. ERP → Integraciones → "Clientes enviados": the test account `enviado` (NetOps shows the customer, its sites with
+     Conecta and the notice contacts); ERP → account → change the WhatsApp → a new PUT within a minute.
+  3. NetOps sends `monitoring.status` (or the poll runs): ERP → Integraciones → "Controles que reporta NetOps" lists the
+     keys with `real: true`, not stale.
+  4. NetOps opens a test incident (`ticket.requested`) → a mesa ticket channel `monitor` "Origen: Vijor NetOps" appears;
+     a note and the resolution from NetOps land on it; the same delivery re-sent answers `duplicado`.
+  5. A wrongly signed request (e.g. `curl` with a bad `X-NetOps-Signature`) answers 401 and is not stored; the metric
+     `vijor_integraciones_signature_failures_total` grows.
+  6. `usage.monthly` for the test customer → ERP account "Usuarios contados (NetOps)" shows `devicesCounted`;
+     `access.recorded` → the portal's bitácora shows the remote session; `report.published` → the next monthly report
+     links it.
+- Unlocks (each needs its control key reported active **and real**, fresh within 24 h; the ERP shows the missing key):
+  `monitoreo_antivirus` (`endpoint.antivirus`), `respaldo_nube` (`backup.cloud`), `respaldo_probado_mensual`
+  (`backup.cloud` + `backup.restore_test`), `internet_lo_resolvemos` (`link.monitoring` + `link.carrier_claims` +
+  `customer.notices`, and no Conecta site unmonitored), `confidencialidad_bitacora` (`audit.remote_access`),
+  `usuario_adicional_automatico` (`usage.monthly_count` + facturacion `BILLING_COUNTED_USERS=true`), and the technical
+  part of `reporte_mensual` (`report.technical_monthly`).
+- **Conecta clause (ADR-0016)**: until `link.monitoring`, `link.carrier_claims` and `customer.notices` are real, no
+  component delivers the outage notice and carrier claim of the signed Conecta contract; advise against selling new
+  Conecta contracts on that clause before then.
+- Back to simulated: possible in every environment (locks close again; nothing is sent).
 
 ### PAC (facturacion, electronic invoicing) — S13
 
@@ -203,6 +231,6 @@ contract in staging → clientes creates the portal user → the contact receive
 - Staging: set `*_MODE=simulated` again and recreate the service.
 - Production: WhatsApp and e-mail cannot go back to simulated (boot refusal) — rotate or fix the credential instead.
   For the others, switch the dependent **flags OFF first** (always allowed), then the mode back to `simulated`
-  (facturacion: only with `BILLING_ENABLED=false`; monitoreo: becomes absent again).
+  (facturacion: only with `BILLING_ENABLED=false`; integraciones: keeps running simulated, every NetOps lock closes).
 
 Last reviewed: 2026-11-08 (Phase 7, not yet executed)

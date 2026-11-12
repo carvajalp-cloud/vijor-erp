@@ -43,7 +43,8 @@ $V --profile obs ps
 ```
 
 `obs-config` (`ops render-obs`) reads `RUNBOOK_BASE_URL` and `ABSENT_COMPONENTS` (from `state/prod.tags`): absent
-components (monitoreo while the RMM is simulated) are not scraped and their durables are excluded from A7. After a
+components (none by default since Phase 8, when the monitoring service was retired and integraciones started running
+in every environment) are not scraped and their durables are excluded from A7. After a
 change of either, re-run `obs-config` and reload: `docker kill -s HUP $($V ps -q prometheus) $($V ps -q alertmanager)`
 (`deploy.sh` does it automatically when `ABSENT_COMPONENTS` changes).
 
@@ -68,7 +69,7 @@ Dashboards are files: a change made in the UI is lost on restart — edit the JS
 
 ```bash
 # on the build host / any checkout with Node 22 and tools/ops built:
-node tools/ops/dist/cli.js render-kuma --apex vijornetworks.com --skip monitoreo --out /tmp/kuma-import.json
+node tools/ops/dist/cli.js render-kuma --apex vijornetworks.com --out /tmp/kuma-import.json
 scp /tmp/kuma-import.json <your workstation>   # the import is done in the browser
 ```
 
@@ -79,8 +80,12 @@ scp /tmp/kuma-import.json <your workstation>   # the import is done in the brows
 4. Kuma notifies nobody by itself: Prometheus scrapes `monitor_status` and `monitor_cert_days_remaining` → alerts A3,
    A18 go through Alertmanager like the rest.
 
-When monitoreo becomes present, add its internal monitor (`http://monitoreo:3000/health/ready`, 60 s) or re-import with
-"Skip existing" (details: `infra/uptime-kuma/README.md`).
+Phase 8: the internal monitor "Servicio integraciones (interno)" (`http://integraciones:3000/health/ready`, 60 s) is
+in the import; a host imported before Phase 8 adds it by re-importing with "Skip existing" and deletes the retired
+monitoring service's monitor by hand (details: `infra/uptime-kuma/README.md`). Integration signals to watch:
+`vijor_integraciones_deliveries_pending`, `vijor_integraciones_customers_unsynced`,
+`vijor_integraciones_controls_age_seconds`, `vijor_integraciones_signature_failures_total` (no alert rule yet —
+deferred until NetOps is real, ADR-0016).
 
 ### 4. Kuma metrics key
 

@@ -1,6 +1,6 @@
 # Modules, infrastructure and events (Mermaid)
 
-Render in VS Code with a Mermaid preview extension, or on GitHub.
+Render in VS Code with a Mermaid preview extension, or on GitHub. Phase 8 (ADR-0016): the monitoring service was retired; Vijor NetOps (an external product with Tactical RMM, link probes, carrier claims and its own WhatsApp number) reaches the ERP only through `integraciones`.
 
 ## 1. System context — who talks to whom
 
@@ -25,7 +25,7 @@ flowchart LR
     ventas
     clientes
     mesa
-    monitoreo
+    integ["integraciones"]
     notif["notificaciones"]
     fact["facturacion"]
     conta["contabilidad"]
@@ -43,7 +43,7 @@ flowchart LR
   end
 
   subgraph ext["External systems"]
-    rmm["Tactical RMM"]
+    netops["Vijor NetOps (Tactical RMM, link probes, carrier claims, own WhatsApp)"]
     wa["WhatsApp Cloud API (Meta)"]
     pac["PAC (DGI e-invoice) — adapter"]
     gw["Payment gateways (Yappy, ACH, card) — adapters"]
@@ -81,8 +81,8 @@ flowchart LR
   rep --> goten
   clientes -->|create customer user| kc
 
-  rmm -->|webhooks| monitoreo
-  monitoreo -->|API: agents, alerts, patches| rmm
+  netops -->|signed webhooks: tickets, usage, access, controls, reports| integ
+  integ -->|API: customer snapshot PUT, controls poll| netops
   wa -->|webhooks| notif
   notif -->|send| wa
   gw -->|webhooks| fact
@@ -106,7 +106,7 @@ flowchart TB
   ventas:::svc
   clientes:::svc
   mesa:::svc
-  monitoreo:::svc
+  integ["integraciones"]:::svc
   notif["notificaciones"]:::svc
   fact["facturacion"]:::svc
   conta["contabilidad"]:::svc
@@ -131,16 +131,15 @@ flowchart TB
   %% customers = source of truth
   clientes -->|clientes.cuenta.creada / contrato.activado| fact
   clientes -->|clientes.cuenta.creada / contrato.activado| mesa
-  clientes -->|clientes.contrato.activado| monitoreo
+  clientes -->|clientes.cuenta.* / contrato.activado / cancelado / renovado| integ
   clientes -->|clientes.contrato.por_vencer / renovado / cancelado| fact
   clientes -->|clientes.contrato.por_vencer / cancelado| notif
   clientes -->|clientes.usuarios.actualizados| fact
 
-  %% monitoring → helpdesk, customers, reports
-  monitoreo -->|monitoreo.alerta.critica / respaldo.fallido / enlace.caido| mesa
-  monitoreo -->|monitoreo.enlace.caido / recuperado| notif
-  monitoreo -->|monitoreo.conteo_equipos.mensual| clientes
-  monitoreo -->|monitoreo.respaldo.estado / inventario.actualizado / acceso.registrado| rep
+  %% Vijor NetOps (through integraciones, Phase 8) → helpdesk, customers, reports; no technical notice from the ERP
+  integ -->|integraciones.ticket.solicitado / ticket.actualizado| mesa
+  integ -->|integraciones.uso.mensual (devicesCounted)| clientes
+  integ -->|integraciones.acceso.registrado / informe_tecnico.publicado / consulta.registrada| rep
 
   %% helpdesk
   mesa -->|mesa.ticket.creado / actualizado / resuelto / cerrado| notif
@@ -201,7 +200,7 @@ sequenceDiagram
   C->>K: create customer user (role cliente, attribute accountId)
   C-->>F: clientes.contrato.activado { accountId, planCode, users, startAt, endAt }
   C-->>M: clientes.contrato.activado (SLA policy, included visits)
-  C-->>monitoreo: clientes.contrato.activado (expect RMM agents)
+  C-->>integraciones: clientes.contrato.activado (customer snapshot → Vijor NetOps)
   F->>F: subscription + first invoice (guarantee flag, promo, combo rule)
   F-->>N: facturacion.factura.emitida { invoiceId, pdfUrl, dueAt }
   F-->>R: facturacion.factura.emitida

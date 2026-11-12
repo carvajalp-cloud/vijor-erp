@@ -25,7 +25,7 @@ flowchart LR
       portal["portal :3102"]
       tecnico["tecnico :3103"]
       kc["keycloak :8080"]
-      svcs["10 services :3000\ncatalogo ventas clientes mesa monitoreo*\nnotificaciones facturacion contabilidad mercadeo reportes"]
+      svcs["10 services :3000\ncatalogo ventas clientes mesa integraciones\nnotificaciones facturacion contabilidad mercadeo reportes"]
       gotenberg["gotenberg"]
       ops["vijor/ops daemon\nbackup 02:00 · drill day 1 04:00"]
       obs["obs profile: prometheus, alertmanager,\nloki, tempo, grafana, otel, node/nats exporters, uptime-kuma"]
@@ -38,7 +38,7 @@ flowchart LR
     end
   end
   azure[("Azure Blob\n(age-encrypted sets)")]
-  ext["WhatsApp Cloud API · SMTP 587 · Microsoft Graph\nPAC · Yappy/card/ACH · Tactical RMM"]
+  ext["WhatsApp Cloud API · SMTP 587 · Microsoft Graph\nPAC · Yappy/card/ACH · Vijor NetOps (via integraciones)"]
 
   internet -->|"vijornetworks.com, erp., portal., tecnico., id., api., grafana., status."| edge
   internet -.->|"www, lajavrac.com, vilmia.com"| hostcaddy
@@ -54,7 +54,7 @@ flowchart LR
   obs -->|"alerts → POST /api/v1/ops/alerts"| svcs
 ```
 
-`*` monitoreo stays absent in production until the Tactical RMM is real (deploy.sh writes `ABSENT_COMPONENTS`).
+Phase 8 (ADR-0016): the monitoring service was retired; integraciones runs in every environment (simulated until Vijor NetOps is real) and no component is absent by default.
 
 ## 2. T2 — behind today's host Caddy (fallback, after a resize)
 
@@ -71,8 +71,8 @@ flowchart LR
 ```mermaid
 flowchart LR
   infra["infra: postgres nats nats-init redis garage garage-init keycloak gotenberg"] --> c1["catalogo (no seed)"]
-  c1 --> c2["clientes · notificaciones"] --> c3["mesa"] --> c4["ventas"] --> c5["facturacion"] --> c6["monitoreo (skipped in prod until RMM real)"]
-  c6 --> c7["reportes"] --> c8["contabilidad (lag 0)"] --> c9["mercadeo (lag 0)"]
+  c1 --> c2["clientes · notificaciones"] --> c3["mesa"] --> c4["ventas"] --> c5["facturacion"] --> c6["reportes"]
+  c6 --> c7["integraciones (Phase 8)"] --> c8["contabilidad (lag 0)"] --> c9["mercadeo (lag 0)"]
   c9 --> post["post: catalogo republish · mesa extra-visits republish · [clientes republish]"]
   post --> apps["erp · portal · tecnico · web (last)"] --> edge["edge"] --> ops["ops"] --> obs["obs (prod)"]
 ```

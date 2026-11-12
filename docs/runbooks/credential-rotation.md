@@ -67,7 +67,7 @@ way is `ALTER ROLE` (as above). Verify: next nightly backup OK (A16 quiet).
 ### S2 PG_PASS_<MODULE> (10 modules) and PG_PASS_KEYCLOAK
 
 ```bash
-backup_env; NEW=$(gen); M=mesa                       # catalogo ventas clientes mesa monitoreo notificaciones facturacion contabilidad mercadeo reportes
+backup_env; NEW=$(gen); M=mesa                       # catalogo ventas clientes mesa integraciones notificaciones facturacion contabilidad mercadeo reportes
 $V exec -T postgres psql -U vijor_admin -d postgres -c "ALTER ROLE $M PASSWORD '$NEW'"
 setkv PG_PASS_$(echo $M | tr a-z A-Z) "$NEW"; unset NEW
 $V up -d --no-deps $M                                 # recreate the service with the new DATABASE_URL
@@ -80,7 +80,7 @@ A2 quiet. One module at a time.
 
 ```bash
 backup_env; setkv REDIS_PASSWORD "$(gen)"
-$V up -d --no-deps redis && $V up -d --no-deps clientes mesa monitoreo notificaciones facturacion reportes ventas
+$V up -d --no-deps redis && $V up -d --no-deps clientes mesa notificaciones facturacion reportes ventas   # integraciones uses no Redis (Phase 8)
 ```
 
 Verify: `/status.jobsEnabled` true where shown; no Redis errors in logs. Correctness never depends on Redis (jobs only
@@ -169,13 +169,16 @@ reminder 30 days before. Rotation: Entra admin center → App registrations → 
 New client secret → set `GRAPH_CLIENT_SECRET` → `$V up -d --no-deps clientes` → verify (`adapters.md` Graph checklist:
 a directory read for one tenant) → delete the old secret. Customer consent is not affected.
 
-### S12 Tactical RMM: RMM_BASE_URL, RMM_API_KEY, RMM_WEBHOOK_SECRET
+### S12 Vijor NetOps integration: NETOPS_API_TOKEN, NETOPS_WEBHOOK_SECRET (+ NETOPS_API_URL, not secret)
 
-- API key: TRMM → Settings → Global Settings → API Keys → add a new key for the same user → `RMM_API_KEY` →
-  `$V up -d --no-deps monitoreo` → `STATUS`: `rmmSyncError: null` → delete the old key.
-- Webhook secret: set `RMM_WEBHOOK_SECRET` (`gen`, ≥ 24 characters) and, at the same moment, TRMM → Global Key Store
-  `MONITOREO_TOKEN` = same value; recreate monitoreo. Missed webhooks during the gap are ingested by `rmm-sync`
-  (10 min).
+Phase 8 (ADR-0016): Tactical RMM's own keys are rotated in Vijor NetOps (its runbooks); the ERP holds only these two.
+- API token: NetOps issues a new token for the ERP → `setkv NETOPS_API_TOKEN …` → `$V up -d --no-deps integraciones` →
+  `STATUS integraciones`: `apiConfigured: true`; ERP → Integraciones → "Clientes enviados" has no new `error` row
+  (admin `POST /api/v1/admin/resync` re-sends every customer if needed) → NetOps revokes the old token.
+- Webhook secret: `gen` (≥ 32 characters) → set it in NetOps and `setkv NETOPS_WEBHOOK_SECRET` at the same moment;
+  recreate integraciones. Deliveries rejected with 401 during the gap are not stored: NetOps retries them with the same
+  `X-NetOps-Delivery` (idempotent), so nothing is lost; check `vijor_integraciones_signature_failures_total` stops
+  growing.
 
 ### S13 PAC: PAC_API_KEY, PAC_WEBHOOK_SECRET (+ PAC_PROVIDER, PAC_API_URL, PAC_QUERY_URL; issuer data not secret)
 

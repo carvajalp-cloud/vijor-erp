@@ -39,7 +39,7 @@ Go through sections A–J; write the date and the evidence in the status column 
 | A10 | **O12** today's server after the cutover | keeps serving lajavrac/vilmia/www redirects, untouched | owner | C | default in force |
 | A11 | **O15** Docker IPv6 on the new host, or no AAAA for the apex | no AAAA | owner | C | default in force |
 | A12 | VM sizes per §7.3 (production 16 GB incl. obs ≈ 12.5 GB of limits; staging 8 GB without obs) | as listed | owner | S, P | open |
-| A13 | Tactical RMM VM (2 vCPU / 4 GB, DNS `rmm`, `mesh`, `rmm-api`) and its own stack | not built; monitoreo absent in prod until real | owner | L | open |
+| A13 | Vijor NetOps live and reachable from the ERP (it hosts Tactical RMM, link probes, carrier claims and its own WhatsApp number for technical notices — Phase 8, ADR-0016); its integration API and webhook per the ERP addendum (CONTRACT §3.5); the retirement CSVs (`monitoreo-handover-*.csv`, `agents-*.csv`) loaded into it | not built; integraciones runs simulated in every environment (nothing sent) | owner | L | open |
 | A14 | GitHub repository + GHCR (the deploy workflow stays inert until `DEPLOY_ENABLED`) | no GitHub; git bundles to OneDrive | owner | L | open |
 | A15 | `/etc/vijor-host` on each host (`staging` / `prod`) | absent everywhere (nothing can start) | operator | S, P | open |
 | A16 | Firewall: T1 only 80/443 public + SSH from allow-listed IPs; T2 bridge → host 443 | — | operator | S, P | open |
@@ -67,7 +67,7 @@ does not boot without it.** Everything else can follow per adapter (`adapters.md
 | S9 | **WhatsApp Cloud API** + approved templates | staging simulated | owner | **P (hard)** | not provided |
 | S10 | **SMTP relay 587** (+ SPF/DKIM/DMARC) | staging simulated | owner | **P (hard)** | not provided |
 | S11 | Microsoft Graph app + consents | simulated (`no_disponible` outside dev) | owner | L | not provided |
-| S12 | Tactical RMM | simulated; monitoreo absent in prod | owner | L | not provided |
+| S12 | Vijor NetOps integration (`NETOPS_API_TOKEN`, `NETOPS_WEBHOOK_SECRET`; Phase 8, replaced Tactical RMM) | simulated (`NETOPS_MODE=simulated`, `netops_simulated` warning in prod) | owner | L | not provided |
 | S13 | PAC | simulated; billing off | owner + accountant | L | not provided |
 | S14 | Yappy | simulated | owner | L | not provided |
 | S15 | Card processor | simulated | owner | L | not provided |
@@ -124,11 +124,11 @@ does not boot without it.** Everything else can follow per adapter (`adapters.md
 | E6 | Security notices: 24 h / 48 h reminders, internal 66 h / 72 h; optional security contact | as built | owner | P | default in force |
 | E7 | Site: "+ ITBMS" note; the Mastercard figure (check against the report); menu label "Conecta"; old-site guides reviewed for ISP wording | as built | owner | C | open |
 | E8 | 4G failover stays out (equipment item without price; summary text?) | out | owner | L | default in force |
-| E9 | Carrier credit request automatic once per outage > 6 h; no resend or 30-day follow-up | as built | owner | L | default in force |
+| E9 | Carrier credit request automatic once per outage > 6 h; no resend or 30-day follow-up | moved to Vijor NetOps in Phase 8 (the ERP only notes the claim on the ticket and never bills it) | owner | L | default in force (NetOps) |
 | E10 | Price adjustment at renewal: no tool (notice says same conditions and prices) | none | owner | L | default in force |
 | E11 | Public signing links keep serving the signed copy (expire some days after signing?) | keep | owner | L | default in force |
 | E12 | Automatic production guard blocking contract issue until this checklist is complete | not built | owner | P | open |
-| E13 | Encrypted password manager for customer credentials; "remote sessions only through Tactical RMM" rule | — | owner | P | open |
+| E13 | Encrypted password manager for customer credentials; "remote sessions only through Tactical RMM" rule (Phase 8: Tactical RMM is operated in Vijor NetOps, which audits every session and sends it to the ERP access log as `access.recorded`) | — | owner | P | open |
 
 ## F. Earlier owner items (copied with their current defaults)
 
@@ -142,7 +142,7 @@ does not boot without it.** Everything else can follow per adapter (`adapters.md
 | F4-6 | Yappy is not an automatic charge (needs a merchant-initiated service from Banco General) | pay-now only | owner | billing | default in force |
 | F4-7 | Combo only when support and Conecta are signed together | as stated | owner | billing | default in force |
 | F4-8 | A quote with another monthly add-on is billed by hand | as stated | owner | billing | default in force |
-| F4-9 | While suspended, monitoring opens no ticket for any RMM alert (staff still see them) | as stated | owner | billing | default in force |
+| F4-9 | While suspended (or cancelled), a Vijor NetOps notice opens no ticket (integraciones answers `descartado`, `cuenta_no_activa`; NetOps still sees its alerts) — Phase 8 | as stated | owner | billing | default in force |
 | F4-10 | ITBMS withheld by state entities recorded by staff with the certificate | as stated | owner | billing | default in force |
 | F4-11 | Before production: choose PAC and gateways, sandbox credentials, Meta-approved billing templates, lawyer review (C6); production starts with billing off; owner reviews the first catch-up invoices before switching it on | billing off | owner | billing | open |
 | F5-1 | Report on day 1 at 8:00, including weekends and holidays | as stated | owner | reports | default in force |
@@ -163,12 +163,22 @@ does not boot without it.** Everything else can follow per adapter (`adapters.md
 | F6-7 | Follow-ups only for people who contacted Vijor themselves | as stated | owner | marketing | default in force |
 | F6-8 | Accountant e-mail receives month-close/reopen/pending messages; marketing replies to the sales mailbox | as stated | owner | P | default in force |
 | F6-9 | Before production: Meta templates for follow-ups and campaigns; accountant review (D1–D5); lawyer review (C8) | — | owner | marketing | open |
+| F8-1 | **WA `vijor_reporte_mensual_v2` + Meta approval**: register the template, wait for Meta's approval, then bump the WhatsApp `reporte_mensual` row to v2 (the text is `REPORTE_MENSUAL_WA_V2` in `services/notificaciones/src/domain/templates.ts`; to enable it, replace the v1 WhatsApp row of `PHASE5_TEMPLATES` with that definition and deploy notificaciones; the e-mail is v2 since Phase 8) | WhatsApp row stays v1 `vijor_reporte_mensual` (still mentions alerts, backups and devices) | owner | reports | open |
+| F8-2 | Meta templates `vijor_enlace_caido`, `vijor_enlace_recuperado`, `vijor_enlace_recuperado_credito` move to **Vijor NetOps's own WhatsApp account** (the ERP retired those rows); do not register them on the ERP number. The ERP's Meta template inventory in OneDrive goes from 33 to 30 names | retired in the ERP | owner | L | open |
+| F8-3 | **Conecta clause** (ADR-0016): the signed outage notice and carrier claim are delivered by no running component until NetOps reports `link.monitoring`, `link.carrier_claims` and `customer.notices` as real — do not sell new Conecta contracts on that clause before then | advice recorded | owner | P | open |
+| F8-4 | Which customer contacts Vijor NetOps may message (notice contacts = the account WhatsApp + contacts with a role, Ley 81 data minimization) | as built | owner + lawyer | L | open (question) |
+| F8-5 | Billing extra users on NetOps `usersCounted` instead of the device count (needs a new `CONTRACT_TEMPLATE_VERSION` and the lawyer) | device count (`devicesCounted`, the signed contract text) | owner + lawyer | L | open (question) |
+| F8-6 | Production retirement of the monitoring service (`retire-monitoreo.sh --env prod`, `deploy.md` "Phase 8 release note"; prod never ran it, so only the empty database/stream are removed) and the CSV hand-over to NetOps | not run | owner + operator | P | open |
 
 ## G. Content flags per environment (golden rule)
 
 "Dev today" read from `GET /flags` on 2026-11-08 (15 ON, 11 OFF). **Production starts with every flag OFF** (catalogo
 seed) and the owner switches each one only when its prerequisite is true **in production** — the ERP shows the lock
-text while it is not. Staging follows the same rule with its own adapters. Phase 7 added and switched no flag.
+text while it is not. Staging follows the same rule with its own adapters. Phase 7 added and switched no flag. Phase 8
+added none either: the six promises whose control was Tactical RMM now lock on Vijor NetOps's controls (integraciones
+`GET /controls`, ERP `netopsLock`; catalogue module `integraciones`), and demo:phase3 switches `internet_lo_resolvemos`
+OFF in dev (dev today: 14 ON, 12 OFF). The staging/prod Phase-8 release note **checks** with `GET /flags` that these
+seven NetOps-dependent flags (the six + `reporte_mensual`) are OFF.
 
 | Flag | Dev today | Production at first deploy | Control / production prerequisite | Status |
 |---|---|---|---|---|
@@ -180,22 +190,22 @@ text while it is not. Staging follows the same rule with its own adapters. Phase
 | `visitas_incluidas` | ON | OFF | mesa visit quota (built) + real WhatsApp and e-mail | open |
 | `un_solo_responsable` | ON | OFF | mesa assignment (built) + real WhatsApp and e-mail | open |
 | `soporte_whatsapp_ilimitado` | ON | OFF | `WHATSAPP_MODE=real` + `EMAIL_MODE=real` + Meta-approved templates | open |
-| `internet_lo_resolvemos` | ON | OFF | real WhatsApp + e-mail + monitoreo real (RMM) and `/status.unmonitoredInternetSites` empty | open |
+| `internet_lo_resolvemos` | off (Phase 8: demo:phase3 switches it OFF in dev) | OFF | `netopsLock`: Vijor NetOps real reporting `link.monitoring` + `link.carrier_claims` + `customer.notices` active and real, no Conecta site unmonitored (`/controls.unmonitoredInternetSites` 0) — the signed Conecta clause depends on it (ADR-0016) | open |
 | `aviso_incidentes_seguridad` | ON | OFF | real WhatsApp + e-mail (72-hour notices) | open |
 | `visita_adicional_cotizada` | ON | OFF | real WhatsApp + e-mail (extra-visit quote and answer) | open |
 | `cobro_automatico` | ON | OFF | `billingLock`: `BILLING_ENABLED=true`, PAC real, payments real with **card and ACH** | open |
 | `combo_10` | ON | OFF | `billingLock`: PAC real with billing on | open |
 | `garantia_primer_mes` | ON | OFF | `billingLock`: PAC real + payments real (any gateway) | open |
-| `reporte_mensual` | ON | OFF | `reportLock`: `REPORTS_ENABLED=true`, storage + Gotenberg, real WhatsApp, e-mail and RMM | open |
+| `reporte_mensual` | ON | OFF | `reportLock`: `REPORTS_ENABLED=true`, storage + Gotenberg, real WhatsApp, e-mail and Vijor NetOps real reporting `report.technical_monthly` (Phase 8) | open |
 | `precio_congelado_12m` | off | OFF | `billingLock` (PAC real) + lawyer approval of the clause (C12) | open |
 | `salida_por_sla` | off | OFF | `billingLock` (PAC real) + lawyer approval of the clause (C12) | open |
 | `contrato_12_meses` | off | OFF | lawyer approval of the contract text (C1, C12) | open |
 | `confidencialidad_nda` | off | OFF | lawyer approval of the NDA text (C12) | open |
-| `monitoreo_antivirus` | off | OFF | RMM lock: real Tactical RMM verified in staging | open |
-| `respaldo_nube` | off | OFF | RMM lock: real Tactical RMM (backup convention verified) | open |
-| `usuario_adicional_automatico` | off | OFF | RMM lock: real Tactical RMM (device counts) + billing | open |
-| `confidencialidad_bitacora` | off | OFF | RMM lock + remote-session audit verified (monitoreo README step 8) | open |
-| `respaldo_probado_mensual` | off | OFF | RMM lock: real Tactical RMM | open |
+| `monitoreo_antivirus` | off | OFF | `netopsLock`: Vijor NetOps real + control `endpoint.antivirus` active and real (verified in staging) | open |
+| `respaldo_nube` | off | OFF | `netopsLock`: Vijor NetOps real + control `backup.cloud` | open |
+| `usuario_adicional_automatico` | off | OFF | `netopsLock`: Vijor NetOps real + control `usage.monthly_count` (device counts) + facturacion `BILLING_COUNTED_USERS=true` | open |
+| `confidencialidad_bitacora` | off | OFF | `netopsLock`: Vijor NetOps real + control `audit.remote_access` (every remote session audited and sent as `access.recorded`) | open |
+| `respaldo_probado_mensual` | off | OFF | `netopsLock`: Vijor NetOps real + controls `backup.cloud` + `backup.restore_test` | open |
 | `m365_administrado` | off | OFF | `graphLock`: Graph real + `PORTAL_MFA_ENFORCED=true` outside dev | open |
 | `mfa_cuentas` | off | OFF | `NO_CONTROL` ("Sin control implementado: no se puede publicar todavía"): **needs the Microsoft 365 MFA report per customer account (Graph) — not built**; prerequisites already in place: `PORTAL_MFA_ENFORCED=true` + Graph real (`mfaLock`, Phase 7) | not buildable yet |
 
@@ -209,13 +219,13 @@ Values at the first deploy → after the credentials / decisions (`adapters.md`)
 | Id | Variable | Staging | Production at first deploy | Then | Status |
 |---|---|---|---|---|---|
 | H1 | `BILLING_ENABLED` | false | false | true after PAC + gateways real and C6/D1–D6 (owner reviews the first catch-up invoices) | open |
-| H2 | `REPORTS_ENABLED` | false | false | true with storage, Gotenberg, real WhatsApp/e-mail/RMM | open |
+| H2 | `REPORTS_ENABLED` | false | false | true with storage, Gotenberg, real WhatsApp/e-mail (the NetOps technical report link appears when NetOps publishes it) | open |
 | H3 | `MARKETING_ENABLED` | false | false | owner decision after C8 and Meta templates | open |
 | H4 | `MARKETING_WA_TEMPLATES_REQUIRED` | true | true | stays true | default in force |
 | H5 | `PORTAL_MFA_ENFORCED` (**O8**) | false | false | owner's date + customer notice (C10); one line shared by portal and services; MFA smoke after | open |
 | H6 | `WHATSAPP_MODE` / `EMAIL_MODE` | simulated | **real (from the first deploy, B4)** | — | open |
 | H7 | `GRAPH_MODE` | simulated | simulated (`no_disponible`) | real per `adapters.md` | open |
-| H8 | `RMM_MODE` | simulated | simulated (monitoreo absent) | real per `adapters.md` | open |
+| H8 | `NETOPS_MODE` (Phase 8; replaced the RMM mode) | simulated | simulated (integraciones running, `netops_simulated` warning, nothing sent) | real per `adapters.md` S12 when Vijor NetOps is live | open |
 | H9 | `PAC_MODE` / `PAYMENTS_MODE` | simulated | simulated (billing off) | real per `adapters.md` | open |
 | H10 | `KEYCLOAK_ADMIN_MODE` | real | real | — (clientes refuses simulated outside dev/test) | default in force |
 | H11 | `BACKUP_RETENTION_DAILY/WEEKLY/MONTHLY/YEARLY` | 7/4/12/5 | 7/4/12/5 | per O6/D7 | default in force |

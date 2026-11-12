@@ -38,7 +38,7 @@ when a person with access leaves.
 | Id | Credential | Env variable(s) / secret file | Consumer (container) | Env | Who supplies | How to obtain | Rotation | Verify after setting | Runbook |
 |---|---|---|---|---|---|---|---|---|---|
 | S1 | Postgres admin password | `PG_ADMIN_PASSWORD` (user `PG_ADMIN_USER`, `vijor_admin`) | postgres (init), ops (backups, drills, restores) | S, P | generated on the host | `openssl rand -hex 32` (template `CHANGE_ME`) | yearly | `ops backup --only globals` exit 0 | credential-rotation.md S1 |
-| S2 | Postgres role passwords, one per module + Keycloak | `PG_PASS_CATALOGO`, `PG_PASS_VENTAS`, `PG_PASS_CLIENTES`, `PG_PASS_MESA`, `PG_PASS_MONITOREO`, `PG_PASS_NOTIFICACIONES`, `PG_PASS_FACTURACION`, `PG_PASS_CONTABILIDAD`, `PG_PASS_MERCADEO`, `PG_PASS_REPORTES`, `PG_PASS_KEYCLOAK` | postgres (init, empty data dir only), each service, keycloak | S, P | generated on the host | `openssl rand -hex 32` each; never the `<m>_dev_password` fallback (compose rule R16) | yearly | service `healthy`, alert A2 quiet | S2 |
+| S2 | Postgres role passwords, one per module + Keycloak | `PG_PASS_CATALOGO`, `PG_PASS_VENTAS`, `PG_PASS_CLIENTES`, `PG_PASS_MESA`, `PG_PASS_INTEGRACIONES` (Phase 8; replaced the retired monitoring role's variable), `PG_PASS_NOTIFICACIONES`, `PG_PASS_FACTURACION`, `PG_PASS_CONTABILIDAD`, `PG_PASS_MERCADEO`, `PG_PASS_REPORTES`, `PG_PASS_KEYCLOAK` | postgres (init, empty data dir only), each service, keycloak | S, P | generated on the host | `openssl rand -hex 32` each; never the `<m>_dev_password` fallback (compose rule R16) | yearly | service `healthy`, alert A2 quiet | S2 |
 | S3 | Redis password | `REDIS_PASSWORD` | redis, services with jobs | S, P | generated | `openssl rand -hex 32` | yearly | `/status.jobsEnabled` true, no Redis errors | S3 |
 | S4 | NATS user/password (one shared user, D29) | `NATS_USER` (`vijor`), `NATS_PASSWORD` | nats, nats-init, every service, nats-exporter | S, P | generated | `n$(openssl rand -hex 32)` (letter first, alphanumeric: `nats.prod.conf` expands it unquoted and a leading digit parses as a number; `vijor.sh` refuses anything else except for `config`) | yearly | `vijor_nats_up` 1 on every service; A5 quiet | S4 |
 | S5 | Garage secrets and S3 key pair | `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`, `S3_ACCESS_KEY` (`GK` + 24 hex), `S3_SECRET_KEY` (64 hex) | garage, garage-init, ventas, mesa, facturacion, reportes, ops | S, P | generated | `openssl rand -hex 32`; access key `GK$(openssl rand -hex 12)` | yearly (key pair) | reportes `/status.storageOk` true; PDF download in the ERP | S5 |
@@ -48,7 +48,7 @@ when a person with access leaves.
 | S9 | WhatsApp Cloud API (+ Meta-approved templates) | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` (generated), `WHATSAPP_API_VERSION` | notificaciones | P (**first deploy**), S when tested | owner (Meta Business account) | Meta Business Settings → System user token (`whatsapp_business_messaging`, `whatsapp_business_management`); App → Settings → Basic → App secret; WhatsApp → API setup → phone number id; templates in WhatsApp Manager | token yearly; app secret on leak | adapters.md WhatsApp checklist (verify handshake, signed inbound, template to owner's phone, ticket opened) | S9; adapters.md |
 | S10 | SMTP relay on port **587** (Azure blocks 25) | `SMTP_URL`, `EMAIL_FROM`; `KC_SMTP_HOST`, `KC_SMTP_PORT`, `KC_SMTP_FROM`, `KC_SMTP_USER`, `KC_SMTP_PASSWORD`; `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO`, `ALERT_SMTP_SMARTHOST`, `ALERT_SMTP_USER` + secret file `alert_smtp_password` | notificaciones, keycloak, alertmanager | P (**first deploy**), S | owner (Microsoft 365 SMTP AUTH or a transactional provider) | relay account / API key; SPF, DKIM, DMARC on `vijornetworks.com` | yearly | test e-mail not in spam; Keycloak "Test connection"; test alert e-mail | S10; adapters.md |
 | S11 | Microsoft Graph app (+ admin consent per customer tenant) | `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET`, `GRAPH_AUTHORITY`, `GRAPH_API_URL` | clientes | S then P | owner (Entra ID of Vijor) | Entra admin center → App registrations → new multi-tenant app → API permissions (application) → Certificates & secrets | before expiry (≤ 24 months; track the date) | ERP account → Microsoft 365 lists the test tenant's users | S11; adapters.md |
-| S12 | Tactical RMM | `RMM_BASE_URL`, `RMM_API_KEY`, `RMM_WEBHOOK_SECRET` (generated; same value in TRMM Global Key Store `MONITOREO_TOKEN`) | monitoreo | S then P | owner (own TRMM VM) | TRMM → Settings → Global Settings → API Keys | yearly | `/status` `mode: "real"`, `rmmSyncError: null` | S12; services/monitoreo/README.md |
+| S12 | Vijor NetOps integration (Phase 8; replaced Tactical RMM, which now lives in NetOps) | `NETOPS_API_TOKEN` (issued by NetOps for the ERP), `NETOPS_WEBHOOK_SECRET` (generated, ≥ 32 characters; the same value configured as NetOps's webhook signing secret); config `NETOPS_API_URL` | integraciones | S then P | owner (Vijor NetOps) | NetOps → integration settings (API token, webhook secret) | yearly | `/status` `mode: "real"`, `apiConfigured: true`, `webhookSecretStrong: true`; `/controls` fresh | S12 of adapters.md; services/integraciones/README.md |
 | S13 | PAC (electronic invoicing) | `PAC_PROVIDER`, `PAC_API_URL`, `PAC_API_KEY`, `PAC_WEBHOOK_SECRET`, `PAC_QUERY_URL`; issuer data `ISSUER_RUC`, `ISSUER_DV`, `ISSUER_NAME`, `ISSUER_ADDRESS`, `PAC_BRANCH`, `PAC_POINT_OF_SALE` (not secret) | facturacion | S (sandbox) then P | owner + accountant | contract with the chosen PAC; sandbox and production keys from its portal | per provider; yearly | one document authorized, CUFE stored, PDF without "DOCUMENTO DE PRUEBA" | S13; adapters.md |
 | S14 | Yappy (pay-now only, never automatic charge) | `YAPPY_API_URL`, `YAPPY_MERCHANT_ID`, `YAPPY_SECRET_KEY`, `YAPPY_WEBHOOK_SECRET` | facturacion | S then P | owner (Banco General merchant) | Yappy Comercial / Botón de Pago merchant portal | yearly | test payment recorded; `/status.gateways` lists `yappy` | S14; adapters.md |
 | S15 | Card processor | `CARD_PROVIDER`, `CARD_API_URL`, `CARD_API_KEY`, `CARD_WEBHOOK_SECRET` | facturacion | S then P | owner (acquirer contract) | processor's merchant portal (sandbox + production) | yearly | test charge and refund; `/status.gateways` lists `tarjeta` | S15; adapters.md |
@@ -77,7 +77,7 @@ Not secrets but required public values (never empty in the templates): `APEX`, `
 | Secret variables | Row |
 |---|---|
 | `PG_ADMIN_PASSWORD` | S1 |
-| `PG_PASS_CATALOGO`, `PG_PASS_VENTAS`, `PG_PASS_CLIENTES`, `PG_PASS_MESA`, `PG_PASS_MONITOREO`, `PG_PASS_NOTIFICACIONES`, `PG_PASS_FACTURACION`, `PG_PASS_CONTABILIDAD`, `PG_PASS_MERCADEO`, `PG_PASS_REPORTES`, `PG_PASS_KEYCLOAK` (11) | S2 |
+| `PG_PASS_CATALOGO`, `PG_PASS_VENTAS`, `PG_PASS_CLIENTES`, `PG_PASS_MESA`, `PG_PASS_INTEGRACIONES`, `PG_PASS_NOTIFICACIONES`, `PG_PASS_FACTURACION`, `PG_PASS_CONTABILIDAD`, `PG_PASS_MERCADEO`, `PG_PASS_REPORTES`, `PG_PASS_KEYCLOAK` (11) | S2 |
 | `REDIS_PASSWORD` | S3 |
 | `NATS_PASSWORD` | S4 |
 | `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | S5 |
@@ -87,7 +87,7 @@ Not secrets but required public values (never empty in the templates): `APEX`, `
 | `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | S9 |
 | `SMTP_URL` (carries the relay credentials), `KC_SMTP_PASSWORD`, `ALERT_SMTP_PASSWORD` (in practice the secret file `alert_smtp_password`) | S10 |
 | `GRAPH_CLIENT_SECRET` | S11 |
-| `RMM_API_KEY`, `RMM_WEBHOOK_SECRET` | S12 |
+| `NETOPS_API_TOKEN`, `NETOPS_WEBHOOK_SECRET` | S12 |
 | `PAC_API_KEY`, `PAC_WEBHOOK_SECRET` | S13 |
 | `YAPPY_SECRET_KEY`, `YAPPY_WEBHOOK_SECRET`, `CARD_API_KEY`, `CARD_WEBHOOK_SECRET`, `ACH_API_KEY`, `ACH_WEBHOOK_SECRET` | S14–S16 |
 | `TURNSTILE_SECRET` (ships as `CHANGE_ME` but is **not** generated: it comes from Cloudflare) | S17 |
@@ -100,7 +100,7 @@ Not secrets but required public values (never empty in the templates): `APEX`, `
 
 Identifiers that are **not** secret and may be filled in the templates: `NATS_USER`, `KEYCLOAK_ADMIN`,
 `WHATSAPP_PHONE_NUMBER_ID`, `GRAPH_CLIENT_ID`, `GRAPH_AUTHORITY`, provider names and URLs (`PAC_PROVIDER`,
-`PAC_API_URL`, `CARD_PROVIDER`, `RMM_BASE_URL`, …), `YAPPY_MERCHANT_ID`, `EMAIL_FROM`, `ACME_EMAIL`,
+`PAC_API_URL`, `CARD_PROVIDER`, `NETOPS_API_URL`, …), `NETOPS_MODE`, `YAPPY_MERCHANT_ID`, `EMAIL_FROM`, `ACME_EMAIL`,
 `BACKUP_AGE_RECIPIENTS` (age public keys). Check a template with
 `node tools/ops/dist/cli.js env-check infra/compose/stack.yml infra/compose/production.yml --template infra/compose/.env.production.example --env prod`
 (`pnpm compose:check` runs it for the three templates).
