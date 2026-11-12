@@ -72,6 +72,9 @@ importers:
       typescript:
         specifier: ^5.8.3
         version: 5.9.3
+      vitest:
+        specifier: ^3.1.3
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)(yaml@2.9.1)
 
   apps/portal:
     dependencies:
@@ -684,6 +687,70 @@ importers:
         specifier: ^3.1.3
         version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)(yaml@2.9.1)
 
+  services/integraciones:
+    dependencies:
+      '@nestjs/common':
+        specifier: ^11.1.0
+        version: 11.2.8(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/core':
+        specifier: ^11.1.0
+        version: 11.2.8(@nestjs/common@11.2.8(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.8)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/swagger':
+        specifier: ^11.2.0
+        version: 11.4.8(@nestjs/common@11.2.8(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.8)(reflect-metadata@0.2.2)
+      '@vijor/events':
+        specifier: workspace:*
+        version: link:../../packages/events
+      '@vijor/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
+      decimal.js:
+        specifier: ^10.5.0
+        version: 10.6.0
+      drizzle-orm:
+        specifier: ^0.44.2
+        version: 0.44.7(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      reflect-metadata:
+        specifier: ^0.2.2
+        version: 0.2.2
+      uuid:
+        specifier: ^11.1.0
+        version: 11.1.1
+      zod:
+        specifier: ^3.24.4
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.3
+        version: 22.20.5
+      '@types/supertest':
+        specifier: ^6.0.3
+        version: 6.0.3
+      '@vijor/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@vitest/coverage-v8':
+        specifier: 3.2.7
+        version: 3.2.7(vitest@3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)(yaml@2.9.1))
+      drizzle-kit:
+        specifier: ^0.31.1
+        version: 0.31.11
+      eslint:
+        specifier: ^9.26.0
+        version: 9.39.5(jiti@2.7.0)
+      supertest:
+        specifier: ^7.1.0
+        version: 7.3.1
+      tsx:
+        specifier: ^4.19.4
+        version: 4.23.15
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.1.3
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)(yaml@2.9.1)
+
   services/mercadeo:
     dependencies:
       '@nestjs/common':
@@ -765,70 +832,6 @@ importers:
       '@vijor/service-kit':
         specifier: workspace:*
         version: link:../../packages/service-kit
-      drizzle-orm:
-        specifier: ^0.44.2
-        version: 0.44.7(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
-      reflect-metadata:
-        specifier: ^0.2.2
-        version: 0.2.2
-      uuid:
-        specifier: ^11.1.0
-        version: 11.1.1
-      zod:
-        specifier: ^3.24.4
-        version: 3.25.76
-    devDependencies:
-      '@types/node':
-        specifier: ^22.15.3
-        version: 22.20.5
-      '@types/supertest':
-        specifier: ^6.0.3
-        version: 6.0.3
-      '@vijor/config':
-        specifier: workspace:*
-        version: link:../../packages/config
-      '@vitest/coverage-v8':
-        specifier: 3.2.7
-        version: 3.2.7(vitest@3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)(yaml@2.9.1))
-      drizzle-kit:
-        specifier: ^0.31.1
-        version: 0.31.11
-      eslint:
-        specifier: ^9.26.0
-        version: 9.39.5(jiti@2.7.0)
-      supertest:
-        specifier: ^7.1.0
-        version: 7.3.1
-      tsx:
-        specifier: ^4.19.4
-        version: 4.23.15
-      typescript:
-        specifier: ^5.8.3
-        version: 5.9.3
-      vitest:
-        specifier: ^3.1.3
-        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)(yaml@2.9.1)
-
-  services/monitoreo:
-    dependencies:
-      '@nestjs/common':
-        specifier: ^11.1.0
-        version: 11.2.8(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      '@nestjs/core':
-        specifier: ^11.1.0
-        version: 11.2.8(@nestjs/common@11.2.8(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.8)(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      '@nestjs/swagger':
-        specifier: ^11.2.0
-        version: 11.4.8(@nestjs/common@11.2.8(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.8)(reflect-metadata@0.2.2)
-      '@vijor/events':
-        specifier: workspace:*
-        version: link:../../packages/events
-      '@vijor/service-kit':
-        specifier: workspace:*
-        version: link:../../packages/service-kit
-      decimal.js:
-        specifier: ^10.5.0
-        version: 10.6.0
       drizzle-orm:
         specifier: ^0.44.2
         version: 0.44.7(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)

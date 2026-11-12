@@ -12,7 +12,10 @@ export const MODULES = [
   "ventas",
   "clientes",
   "mesa",
+  // historical (Phase ≤ 7): stored dead letters and DLQ replay still parse
   "monitoreo",
+  // Phase 8 (ADR-0016): integration with Vijor NetOps
+  "integraciones",
   "notificaciones",
   "facturacion",
   "contabilidad",

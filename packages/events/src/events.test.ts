@@ -5,8 +5,6 @@ import { describe, expect, it } from "vitest";
 import {
   ALL_EVENTS,
   AddonActualizado,
-  AlertaCritica,
-  ConteoEquiposMensual,
   CobroFallido,
   ContratoActivado,
   ContratoCancelado,
@@ -19,8 +17,6 @@ import {
   CuentaSuspendida,
   DocumentoFiscalRechazado,
   EVENTS_BY_SUBJECT,
-  EnlaceCaido,
-  EnlaceRecuperado,
   FacturaEmitida,
   FacturaPagada,
   FacturaVencida,
@@ -51,13 +47,11 @@ import {
   priceTermsSchema,
   streamNameFor,
   ticketKindSchema,
-  AccesoRegistrado,
   ClientesConsultaRegistrada,
   FacturacionConsultaRegistrada,
   MensajeEnviado,
   MesaConsultaRegistrada,
   MicrosoftUsuarioCambiado,
-  MonitoreoConsultaRegistrada,
   NotificacionesConsultaRegistrada,
   ReporteMensualFallido,
   ReporteMensualGenerado,
@@ -66,7 +60,6 @@ import {
   customerDataAccessSchema,
   customerDataResourceSchema,
   mesaEvents,
-  monitoreoEvents,
   notificacionesEvents,
   reportSummarySchema,
   reportesEvents,
@@ -89,16 +82,38 @@ import {
   mercadeoEvents,
   pendingEntryCodeSchema,
   touchSchema,
+  envelopeBaseSchema,
+  IntegracionAccesoRegistrado,
+  IntegracionInformeTecnicoPublicado,
+  IntegracionTicketActualizado,
+  IntegracionTicketSolicitado,
+  IntegracionUsoMensual,
+  IntegracionesConsultaRegistrada,
+  UsuariosActualizados,
+  integracionesEvents,
+  netopsSeveritySchema,
+  netopsTicketKindSchema,
+  netopsTicketUpdateActionSchema,
+  remoteAccessActionSchema,
+  ventasEvents,
+  catalogoEvents,
 } from "./index.js";
 import type { Attribution, Touch } from "./index.js";
 
-/** The 8 subjects added in Phase 5 (CONTRACT §3): the historic count checks below exclude them. */
+/**
+ * Phase 8 (ADR-0016) retired the 12 events of the monitoreo module (technical monitoring moved to Vijor NetOps). The
+ * historic per-phase counts below therefore count the catalogue *without* monitoreo: Phase 3–4 had 11 monitoreo events,
+ * Phase 5 added its consulta.registrada (12). Totals with monitoreo, for the record: 66 (Phase 4), 74 (Phase 5), 80 (Phase 6–7).
+ */
+const RETIRED_MONITOREO_P4 = 11;
+const RETIRED_MONITOREO_P5 = 12;
+
+/** The 7 surviving subjects added in Phase 5 (CONTRACT §3; the monitoreo consulta event retired in Phase 8). */
 const P5_NEW_SUBJECTS: readonly string[] = [
   "clientes.consulta.registrada.v1",
   "clientes.microsoft.usuario_cambiado.v1",
   "mesa.consulta.registrada.v1",
   "facturacion.consulta.registrada.v1",
-  "monitoreo.consulta.registrada.v1",
   "notificaciones.consulta.registrada.v1",
   "reportes.reporte_mensual.generado.v1",
   "reportes.reporte_mensual.fallido.v1",
@@ -114,8 +129,18 @@ const P6_NEW_SUBJECTS: readonly string[] = [
   "notificaciones.preferencia.cambiada.v1",
 ];
 
+/** The 6 subjects added in Phase 8 (CONTRACT §2.2, ADR-0016). */
+const P8_NEW_SUBJECTS: readonly string[] = [
+  "integraciones.ticket.solicitado.v1",
+  "integraciones.ticket.actualizado.v1",
+  "integraciones.uso.mensual.v1",
+  "integraciones.acceso.registrado.v1",
+  "integraciones.informe_tecnico.publicado.v1",
+  "integraciones.consulta.registrada.v1",
+];
+
 /** Everything added after Phase 4 (the Phase-3 and Phase-4 count checks exclude it). */
-const AFTER_P4_SUBJECTS: readonly string[] = [...P5_NEW_SUBJECTS, ...P6_NEW_SUBJECTS];
+const AFTER_P4_SUBJECTS: readonly string[] = [...P5_NEW_SUBJECTS, ...P6_NEW_SUBJECTS, ...P8_NEW_SUBJECTS];
 
 const base = {
   id: "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b2c",
@@ -208,7 +233,10 @@ const A = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b2f";
 const SLA = { responseMin: 120, onsiteNextBusinessDay: true };
 const ADDRESS = "Calle 50, Edificio Demo, Ciudad de Panamá";
 
-/** The 24 new subjects of Phase 3 and the 2 whose payload grew (additive optional fields). */
+/**
+ * The surviving new subjects of Phase 3 (24 − 11 monitoreo retired in Phase 8 = 13) and the 2 whose payload grew
+ * (additive optional fields).
+ */
 const PHASE3_SUBJECTS = [
   "mesa.visita.confirmada.v1",
   "mesa.ticket.creado.v1",
@@ -222,17 +250,6 @@ const PHASE3_SUBJECTS = [
   "mesa.visita.sin_checkin.v1",
   "mesa.visita_extra.requerida.v1",
   "mesa.equipo.inventariado.v1",
-  "monitoreo.alerta.critica.v1",
-  "monitoreo.alerta.resuelta.v1",
-  "monitoreo.conteo_equipos.mensual.v1",
-  "monitoreo.respaldo.fallido.v1",
-  "monitoreo.respaldo.estado.v1",
-  "monitoreo.enlace.caido.v1",
-  "monitoreo.enlace.recuperado.v1",
-  "monitoreo.parche.aplicado.v1",
-  "monitoreo.inventario.actualizado.v1",
-  "monitoreo.acceso.registrado.v1",
-  "monitoreo.sondeo.estado.v1",
   "clientes.contrato.activado.v1",
   "clientes.cuenta.actualizada.v1",
   "clientes.usuarios.actualizados.v1",
@@ -251,17 +268,6 @@ const SAMPLES: Record<string, unknown> = {
   "mesa.visita.sin_checkin.v1": { visitId: T, ticketId: A, ticketNumber: "TK-2026-0042", accountId: A, company: "Cliente Demo SA", kind: "preventiva", technicianId: T, technicianName: "Técnico Vijor", expectedAt: "2026-11-13T13:00:00.000Z", detectedAt: "2026-11-13T13:15:00.000Z", graceMin: 15, address: ADDRESS, simulated: true },
   "mesa.visita_extra.requerida.v1": { accountId: A, contractId: A, period: "2026-11", visitsUsed: 2, visitsIncluded: 2, ticketId: T, visitId: A, scheduledAt: "2026-11-20T13:00:00.000Z" },
   "mesa.equipo.inventariado.v1": { accountId: A, syncedAt: "2026-11-13T14:40:00.000Z", source: "manual", equipment: [{ equipmentId: T, type: "servidor", hostname: "SRV-FILES01", serial: "SN-12345", os: "Windows Server 2022", status: "activo", source: "manual", siteId: A, lastSeenAt: "2026-11-13T14:40:00.000Z" }, { equipmentId: A, assetId: "IcAhWvOHlADwjuYmndAkjbJuhSdWvWjtvYcYjCZk", type: "laptop", hostname: "PC-RECEPCION", status: "desconocido", source: "rmm" }] },
-  "monitoreo.alerta.critica.v1": { alertId: "8812", ticketId: T, accountId: A, agentId: T, rmmAgentId: "IcAhWvOHlADwjuYmndAkjbJuhSdWvWjtvYcYjCZk", hostname: "SRV-FILES01", kind: "availability", severity: "critical", message: "SRV-FILES01 in Cliente Demo SA, Oficina Central is overdue.", at: "2026-11-06T18:21:07.123Z", simulated: false },
-  "monitoreo.alerta.resuelta.v1": { alertId: "8812", ticketId: T, accountId: A, agentId: T, hostname: "SRV-FILES01", resolvedAt: "2026-11-06T19:02:00.000Z", resolvedBy: "rmm", simulated: false },
-  "monitoreo.conteo_equipos.mensual.v1": { accountId: A, period: "2026-10", count: 1, computedAt: "2026-11-01T11:00:00.000Z", windowEnd: "2026-11-01T05:00:00.000Z", agents: [{ agentId: T, rmmAgentId: "sim-a", hostname: "PC-RECEPCION", lastSeenAt: "2026-10-31T20:00:00.000Z", countedForBilling: true }] },
-  "monitoreo.respaldo.fallido.v1": { ticketId: T, checkId: A, accountId: A, agentId: T, rmmAgentId: "sim-a", hostname: "SRV-FILES01", lastOkAt: null, lastCheckAt: "2026-11-12T11:00:00.000Z", detail: "El último respaldo tiene más de 36 horas.", consecutiveFailures: 1, maxAgeHours: 36 },
-  "monitoreo.respaldo.estado.v1": { accountId: A, period: "2026-11", generatedAt: "2026-11-12T11:00:00.000Z", devices: [{ agentId: T, hostname: "SRV-FILES01", ok: false, lastOkAt: null, detail: "Sin respaldo reciente" }, { agentId: A, hostname: "PC-RECEPCION", ok: true, lastOkAt: "2026-11-12T06:00:00.000Z" }] },
-  "monitoreo.enlace.caido.v1": { ticketId: T, incidentId: A, monitorId: T, accountId: A, siteId: T, siteName: "Sede principal", target: "http://127.0.0.1:9/", method: "http", downAt: "2026-11-12T15:00:00.000Z", detectedAt: "2026-11-12T15:02:00.000Z", consecutiveFailures: 3, reopened: false, carrier: { name: "Operador Demo", email: "noc@operador.test", circuitId: "CIR-1" } },
-  "monitoreo.enlace.recuperado.v1": { ticketId: T, incidentId: A, monitorId: T, accountId: A, siteId: T, siteName: "Sede principal", target: "http://127.0.0.1:9/", downAt: "2026-11-12T15:00:00.000Z", upAt: "2026-11-12T15:42:00.000Z", downtimeMin: 42 },
-  "monitoreo.parche.aplicado.v1": { accountId: A, agentId: T, rmmAgentId: "IcAhWvOHlADwjuYmndAkjbJuhSdWvWjtvYcYjCZk", hostname: "SRV-FILES01", at: "2026-11-10T08:00:00.000Z", status: "ok", patches: [{ name: "2026-11 Cumulative Update for Windows Server 2022", kb: "KB5050000", severity: "Critical" }] },
-  "monitoreo.inventario.actualizado.v1": { accountId: A, syncedAt: "2026-11-12T12:00:00.000Z", source: "simulado", equipment: [{ agentId: T, rmmAgentId: "sim-a", hostname: "PC-RECEPCION", os: "Windows 11 Pro", type: "computadora", serial: "SN-998877", status: "online", lastSeenAt: "2026-11-12T11:59:00.000Z" }] },
-  "monitoreo.acceso.registrado.v1": { accountId: A, agentId: T, hostname: "SRV-FILES01", technicianId: "tecnico@vijor.test", technicianName: "Técnico Vijor", action: "remote_session", at: "2026-11-12T16:00:00.000Z", rmmSessionId: "sess-1" },
-  "monitoreo.sondeo.estado.v1": { ok: false, since: "2026-11-12T15:00:00.000Z", controlTarget: "https://dns.google", failedRuns: 5, blindMinutes: 5 },
   "clientes.contrato.activado.v1": { accountId: A, contractId: T, salesContractId: A, kind: "internet", planCode: "internet_100", users: 0, visitsIncluded: 0, slaPolicy: SLA, startAt: "2026-11-01T05:00:00.000Z", endAt: "2027-11-01T05:00:00.000Z", autoRenew: true, number: "CTR-2026-0007", planName: "Internet 100 Mbps", sites: ["Sede principal"] },
   "clientes.cuenta.actualizada.v1": { accountId: A, company: "Cliente Demo SA", ruc: "155612345-2-2026", dv: "45", leadId: T, billingEmail: "facturas@clientedemo.test", whatsapp: "61234567", status: "activo", contacts: [{ contactId: T, name: "Ana Pérez", role: "Gerente", phone: "61234567", email: "ana@clientedemo.test", portalAccess: true }], sites: [{ siteId: T, name: "Sede principal", address: ADDRESS, onsiteCoverage: true }], contracts: [{ contractId: T, salesContractId: A, number: "CTR-2026-0006", kind: "soporte", planCode: "negocio", planName: "Negocio", users: 10, visitsIncluded: 2, slaPolicy: SLA, sites: [], startAt: "2026-11-01T05:00:00.000Z", endAt: "2027-11-01T05:00:00.000Z", status: "activo" }, { contractId: A, salesContractId: T, number: "CTR-2026-0007", kind: "internet", planCode: "internet_100", planName: "Internet 100 Mbps", users: 0, visitsIncluded: 0, slaPolicy: SLA, sites: ["Sede principal"], startAt: "2026-11-01T05:00:00.000Z", endAt: "2027-11-01T05:00:00.000Z", status: "cancelado", effectiveEndAt: "2026-12-01T05:00:00.000Z" }], reason: "republish" },
   "clientes.usuarios.actualizados.v1": { accountId: A, contractId: T, period: "2026-10", users: 12, contractedUsers: 10, billedUsers: 12, source: "rmm_count" },
@@ -279,18 +285,17 @@ function sample(subject: string): Record<string, unknown> {
 }
 
 describe("Phase 3 catalogue", () => {
-  it("knew 66 events before Phase 5: 28 of Phases 0–2 + 11 mesa + 11 monitoreo + 2 clientes + 3 of A1 (mesa 2, ventas 1) + 11 facturacion (Phase 4)", () => {
+  it("knew 66 events before Phase 5 (28 of Phases 0–2 + 11 mesa + 11 monitoreo + 2 clientes + 3 of A1 + 11 facturacion); 55 survive Phase 8", () => {
     const upToP4 = ALL_EVENTS.filter((e) => !AFTER_P4_SUBJECTS.includes(e.subject));
-    expect(upToP4.length).toBe(66);
+    expect(upToP4.length).toBe(66 - RETIRED_MONITOREO_P4);
     expect(upToP4.filter((e) => e.producer === "mesa")).toHaveLength(16);
     expect(upToP4.filter((e) => e.producer === "ventas")).toHaveLength(11);
-    expect(upToP4.filter((e) => e.producer === "monitoreo")).toHaveLength(11);
+    expect(upToP4.filter((e) => e.producer === "monitoreo")).toHaveLength(0);
     expect(upToP4.filter((e) => e.producer === "clientes")).toHaveLength(7);
-    expect(streamNameFor("monitoreo")).toBe("VIJOR_MONITOREO");
   });
 
-  it("has exactly one sample per new or changed subject (24 + 2)", () => {
-    expect(PHASE3_SUBJECTS).toHaveLength(26);
+  it("has exactly one sample per surviving new or changed subject (13 + 2)", () => {
+    expect(PHASE3_SUBJECTS).toHaveLength(15);
     expect(Object.keys(SAMPLES).sort()).toEqual([...PHASE3_SUBJECTS].sort());
   });
 
@@ -314,19 +319,9 @@ describe("Phase 3 negatives", () => {
     expect(SlaIncumplido.safeParse(envelopeFor(SlaIncumplido.subject, payload)).success).toBe(false);
   });
 
-  it("ConteoEquiposMensual refuses period 2026-13", () => {
-    const payload = { ...sample(ConteoEquiposMensual.subject), period: "2026-13" };
-    expect(ConteoEquiposMensual.safeParse(envelopeFor(ConteoEquiposMensual.subject, payload)).success).toBe(false);
-  });
-
   it("VisitaCheckin refuses a latitude of 91", () => {
     const payload = { ...sample(VisitaCheckin.subject), geo: { lat: 91, lng: -79.5199 } };
     expect(VisitaCheckin.safeParse(envelopeFor(VisitaCheckin.subject, payload)).success).toBe(false);
-  });
-
-  it("AlertaCritica refuses severity warning", () => {
-    const payload = { ...sample(AlertaCritica.subject), severity: "warning" };
-    expect(AlertaCritica.safeParse(envelopeFor(AlertaCritica.subject, payload)).success).toBe(false);
   });
 
   it("CuentaActualizada never carries credentials: temporaryPassword is stripped from contacts", () => {
@@ -407,8 +402,6 @@ const PRE_A1: Record<string, unknown> = {
   "mesa.ticket.creado.v1": SAMPLES["mesa.ticket.creado.v1"],
   "mesa.ticket.actualizado.v1": SAMPLES["mesa.ticket.actualizado.v1"],
   "mesa.visita_extra.requerida.v1": SAMPLES["mesa.visita_extra.requerida.v1"],
-  "monitoreo.enlace.caido.v1": SAMPLES["monitoreo.enlace.caido.v1"],
-  "monitoreo.enlace.recuperado.v1": SAMPLES["monitoreo.enlace.recuperado.v1"],
 };
 
 const A1_SUBJECTS = [
@@ -423,8 +416,6 @@ const A1_SUBJECTS = [
   "mesa.visita_extra.requerida.v1",
   "mesa.visita_extra.anulada.v1",
   "mesa.incidente_seguridad.aviso.v1",
-  "monitoreo.enlace.caido.v1",
-  "monitoreo.enlace.recuperado.v1",
 ] as const;
 
 const pre = (subject: string) => PRE_A1[subject] as Record<string, unknown>;
@@ -458,17 +449,6 @@ const A1_SAMPLES: Record<string, unknown> = {
   "mesa.visita_extra.requerida.v1": { ...pre("mesa.visita_extra.requerida.v1"), ticketNumber: "TK-2026-0042" },
   "mesa.visita_extra.anulada.v1": { visitId: V, ticketId: T, ticketNumber: "TK-2026-0042", accountId: A, quoteId: Q, scheduledAt: "2026-11-20T13:00:00.000Z", reason: "sin_aceptar", at: "2026-11-20T11:00:00.000Z" },
   "mesa.incidente_seguridad.aviso.v1": { ticketId: T, number: "TK-2026-0042", accountId: A, company: "Cliente Demo SA", stage: "confirmado", knownAt: "2026-11-12T15:00:00.000Z", deadlineAt: "2026-11-15T15:00:00.000Z", hoursLeft: 72, personalData: "por_determinar", summary: "Acceso no autorizado a una cuenta de correo.", measures: "Cambiamos la contraseña y cerramos las sesiones abiertas.", contactName: "Luis Gómez", customerWhatsapp: "50761234567", confirmedBy: "Coordinación Vijor", simulated: true },
-  "monitoreo.enlace.caido.v1": { ...pre("monitoreo.enlace.caido.v1"), carrier: { name: "Operador Demo", email: "noc@operador.test", circuitId: "CIR-1", accountRef: "CTA-778899" } },
-  "monitoreo.enlace.recuperado.v1": {
-    ...pre("monitoreo.enlace.recuperado.v1"),
-    upAt: "2026-11-12T22:30:00.000Z",
-    downtimeMin: 450,
-    siteAddress: ADDRESS,
-    company: "Cliente Demo SA",
-    carrier: { name: "Operador Demo", email: "noc@operador.test", circuitId: "CIR-1", accountRef: "CTA-778899" },
-    carrierClaimNumber: "RCL-2026-5544",
-    creditClaim: { thresholdMin: 360 },
-  },
 };
 
 function a1(subject: string): Record<string, unknown> {
@@ -489,8 +469,8 @@ describe("A1 catalogue", () => {
     expect(VisitaExtraRechazada.subject).toBe("ventas.visita_extra.rechazada.v1");
   });
 
-  it("has one A1 sample per new or widened subject (3 + 10)", () => {
-    expect(A1_SUBJECTS).toHaveLength(13);
+  it("has one A1 sample per new or widened subject (3 + 8; the 2 widened monitoreo link events retired in Phase 8)", () => {
+    expect(A1_SUBJECTS).toHaveLength(11);
     expect(Object.keys(A1_SAMPLES).sort()).toEqual([...A1_SUBJECTS].sort());
   });
 
@@ -574,7 +554,7 @@ describe("pre-A1 payloads still parse and round-trip (additive optional fields o
   });
 
   it("the typed definitions of the widened subjects are the ones registered", () => {
-    for (const ev of [AddonActualizado, CotizacionEnviada, CotizacionAceptada, ContratoFirmado, ContratoPorVencer, TicketCreado, TicketActualizado, VisitaExtraRequerida, EnlaceCaido, EnlaceRecuperado]) {
+    for (const ev of [AddonActualizado, CotizacionEnviada, CotizacionAceptada, ContratoFirmado, ContratoPorVencer, TicketCreado, TicketActualizado, VisitaExtraRequerida]) {
       expect(EVENTS_BY_SUBJECT.get(ev.subject)).toBe(ev);
       expect(PRE_A1).toHaveProperty([ev.subject]);
     }
@@ -671,16 +651,16 @@ function p4(subject: string): Record<string, unknown> {
 }
 
 describe("Phase 4 catalogue", () => {
-  it("facturacion had 11 events and the catalogue 66 at the end of Phase 4", () => {
+  it("facturacion had 11 events and the catalogue 66 at the end of Phase 4 (55 without the monitoreo events retired in Phase 8)", () => {
     const upToP4 = ALL_EVENTS.filter((e) => !AFTER_P4_SUBJECTS.includes(e.subject));
     expect(upToP4.filter((e) => e.producer === "facturacion")).toHaveLength(11);
-    expect(upToP4).toHaveLength(66);
-    expect(new Set(upToP4.map((e) => e.subject)).size).toBe(66);
+    expect(upToP4).toHaveLength(66 - RETIRED_MONITOREO_P4);
+    expect(new Set(upToP4.map((e) => e.subject)).size).toBe(66 - RETIRED_MONITOREO_P4);
   });
 
-  it("the Phase-4 per-module counts are unchanged except facturacion", () => {
+  it("the Phase-4 per-module counts are unchanged except facturacion (monitoreo retired)", () => {
     const count = (m: string) => ALL_EVENTS.filter((e) => e.producer === m && !AFTER_P4_SUBJECTS.includes(e.subject)).length;
-    expect([count("catalogo"), count("ventas"), count("clientes"), count("mesa"), count("monitoreo"), count("notificaciones"), count("facturacion")]).toEqual([7, 11, 7, 16, 11, 3, 11]);
+    expect([count("catalogo"), count("ventas"), count("clientes"), count("mesa"), count("monitoreo"), count("notificaciones"), count("facturacion")]).toEqual([7, 11, 7, 16, 0, 3, 11]);
   });
 
   it("registers every facturacion definition under its subject", () => {
@@ -841,7 +821,8 @@ function accessSample(over: Record<string, unknown> = {}): Record<string, unknow
   };
 }
 
-const CONSULTA_EVENTS = [ClientesConsultaRegistrada, MesaConsultaRegistrada, FacturacionConsultaRegistrada, MonitoreoConsultaRegistrada, NotificacionesConsultaRegistrada];
+/** Phase 8: integraciones.consulta.registrada replaces the retired monitoreo consulta event (same payload). */
+const CONSULTA_EVENTS = [ClientesConsultaRegistrada, MesaConsultaRegistrada, FacturacionConsultaRegistrada, IntegracionesConsultaRegistrada, NotificacionesConsultaRegistrada];
 
 const M365_SAMPLE = {
   changeId: CHANGE,
@@ -905,15 +886,14 @@ const REPORT_FAILED_SAMPLE = {
 };
 
 describe("Phase 5 catalogue", () => {
-  it("knew 74 events at the end of Phase 5: 66 up to Phase 4 + 5 consulta.registrada + microsoft.usuario_cambiado + 2 reportes", () => {
-    const upToP5 = ALL_EVENTS.filter((e) => !P6_NEW_SUBJECTS.includes(e.subject));
-    expect(upToP5).toHaveLength(74);
-    expect(new Set(upToP5.map((e) => e.subject)).size).toBe(74);
+  it("knew 74 events at the end of Phase 5 (66 up to Phase 4 + 5 consulta.registrada + microsoft.usuario_cambiado + 2 reportes); 62 survive Phase 8", () => {
+    const upToP5 = ALL_EVENTS.filter((e) => !P6_NEW_SUBJECTS.includes(e.subject) && !P8_NEW_SUBJECTS.includes(e.subject));
+    expect(upToP5).toHaveLength(74 - RETIRED_MONITOREO_P5);
+    expect(new Set(upToP5.map((e) => e.subject)).size).toBe(74 - RETIRED_MONITOREO_P5);
     const count = (m: string) => upToP5.filter((e) => e.producer === m).length;
-    expect([count("catalogo"), count("ventas"), count("clientes"), count("mesa"), count("monitoreo"), count("notificaciones"), count("facturacion"), count("reportes")]).toEqual([7, 11, 9, 17, 12, 4, 12, 2]);
+    expect([count("catalogo"), count("ventas"), count("clientes"), count("mesa"), count("monitoreo"), count("notificaciones"), count("facturacion"), count("reportes")]).toEqual([7, 11, 9, 17, 0, 4, 12, 2]);
     expect(Object.keys(clientesEvents)).toHaveLength(9);
     expect(Object.keys(mesaEvents)).toHaveLength(17);
-    expect(Object.keys(monitoreoEvents)).toHaveLength(12);
     expect(Object.keys(facturacionEvents)).toHaveLength(12);
     expect(Object.values(notificacionesEvents).filter((e) => !P6_NEW_SUBJECTS.includes(e.subject))).toHaveLength(4);
     expect(Object.keys(reportesEvents)).toHaveLength(2);
@@ -922,7 +902,7 @@ describe("Phase 5 catalogue", () => {
 
   it("registers every new subject exactly once", () => {
     for (const subject of P5_NEW_SUBJECTS) expect(EVENTS_BY_SUBJECT.get(subject)).toBeDefined();
-    expect(new Set(P5_NEW_SUBJECTS).size).toBe(8);
+    expect(new Set(P5_NEW_SUBJECTS).size).toBe(7);
     expect(EVENTS_BY_SUBJECT.get(ReporteMensualGenerado.subject)).toBe(ReporteMensualGenerado);
     expect(EVENTS_BY_SUBJECT.get(MicrosoftUsuarioCambiado.subject)).toBe(MicrosoftUsuarioCambiado);
   });
@@ -967,10 +947,6 @@ describe("Phase 5 catalogue", () => {
     expect(reportSummarySchema.parse(other)).toEqual(other);
   });
 
-  it("monitoreo.acceso.registrado keeps its subject; only its description changed", () => {
-    expect(AccesoRegistrado.subject).toBe("monitoreo.acceso.registrado.v1");
-    expect(AccesoRegistrado.description).toContain("reportes shows it in the portal access log (Phase 5)");
-  });
 });
 
 describe("Phase 5 negatives", () => {
@@ -1107,13 +1083,13 @@ function p6(subject: string): Record<string, unknown> {
 }
 
 describe("Phase 6 catalogue", () => {
-  it("knows 80 events: 74 up to Phase 5 + contabilidad 3 + mercadeo 2 + notificaciones.preferencia.cambiada", () => {
-    expect(ALL_EVENTS).toHaveLength(80);
-    expect(EVENTS_BY_SUBJECT.size).toBe(80);
-    const count = (m: string) => ALL_EVENTS.filter((e) => e.producer === m).length;
+  it("knew 80 events at the end of Phase 6 (74 up to Phase 5 + contabilidad 3 + mercadeo 2 + notificaciones.preferencia.cambiada); 68 survive Phase 8", () => {
+    const upToP6 = ALL_EVENTS.filter((e) => !P8_NEW_SUBJECTS.includes(e.subject));
+    expect(upToP6).toHaveLength(80 - RETIRED_MONITOREO_P5);
+    const count = (m: string) => upToP6.filter((e) => e.producer === m).length;
     expect(
       [count("catalogo"), count("ventas"), count("clientes"), count("mesa"), count("monitoreo"), count("notificaciones"), count("facturacion"), count("reportes"), count("contabilidad"), count("mercadeo")],
-    ).toEqual([7, 11, 9, 17, 12, 5, 12, 2, 3, 2]);
+    ).toEqual([7, 11, 9, 17, 0, 5, 12, 2, 3, 2]);
     expect(Object.keys(notificacionesEvents)).toHaveLength(5);
     expect(Object.keys(contabilidadEvents)).toEqual(["AsientoPendiente", "PeriodoCerrado", "PeriodoReabierto"]);
     expect(Object.keys(mercadeoEvents)).toEqual(["MensajeSolicitado", "ConsentimientoCambiado"]);
@@ -1202,6 +1178,7 @@ describe("Phase 6 catalogue", () => {
     expect(importsOf("notificaciones.ts")).not.toContain("./mercadeo.js");
     expect(importsOf("mercadeo.ts").sort()).toEqual(["./envelope.js", "./notificaciones.js", "zod"]);
     expect(importsOf("contabilidad.ts").sort()).toEqual(["./envelope.js", "zod"]);
+    expect(importsOf("integraciones.ts").sort()).toEqual(["./common.js", "./envelope.js", "zod"]);
   });
 });
 
@@ -1299,5 +1276,241 @@ describe("Phase 6 additive fields (older payloads still parse)", () => {
   it("whatsapp.recibido keeps its payload (BAJA from a customer is still published there)", () => {
     const msg = { messageId: "wamid.1", conversationId: T, from: "50761234567", text: "BAJA", receivedAt: "2026-12-02T15:00:00.000Z", matchedAccountId: A };
     expect(WhatsappRecibido.parse(envelopeFor(WhatsappRecibido.subject, msg)).payload).toEqual(msg);
+  });
+});
+
+// ── Phase 8 (CONTRACT §2, ADR-0016): ERP puro — monitoreo retired, integraciones (Vijor NetOps) added ─────────────
+const TICKET8 = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b80";
+const SITE8 = "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b81";
+
+/** One valid payload per Phase-8 subject. */
+const P8_SAMPLES: Record<string, unknown> = {
+  "integraciones.ticket.solicitado.v1": {
+    ticketId: TICKET8,
+    externalId: "inc-7781",
+    source: "netops",
+    accountId: A,
+    siteId: SITE8,
+    siteName: "Sede principal",
+    kind: "link_down",
+    kindRaw: "link_down",
+    severity: "critical",
+    title: "Enlace caído en Sede principal",
+    detail: "Sin respuesta del router de borde desde las 10:00.",
+    startedAt: "2026-11-12T15:00:00.000Z",
+    receivedAt: "2026-11-12T15:02:00.000Z",
+    links: [{ label: "Ver en Vijor NetOps", url: "https://netops.vijornetworks.com/incidents/inc-7781" }],
+    simulated: true,
+  },
+  "integraciones.ticket.actualizado.v1": {
+    ticketId: TICKET8,
+    externalId: "inc-7781",
+    action: "resuelto",
+    at: "2026-11-12T15:42:00.000Z",
+    note: "El enlace volvió a responder.",
+    resolution: { resolvedAt: "2026-11-12T15:42:00.000Z", durationMin: 42, cause: "Corte del operador", rfoUrl: "https://netops.vijornetworks.com/rfo/inc-7781" },
+    simulated: true,
+  },
+  "integraciones.uso.mensual.v1": {
+    accountId: A,
+    period: "2026-10",
+    usersCounted: 30,
+    devicesCounted: 12,
+    servers: 1,
+    detailUrl: "https://netops.vijornetworks.com/usage/2026-10",
+    revision: 1,
+    receivedAt: "2026-11-01T11:00:00.000Z",
+    simulated: true,
+  },
+  "integraciones.acceso.registrado.v1": {
+    accessId: "netops:acc-991",
+    accountId: A,
+    at: "2026-11-12T16:00:00.000Z",
+    technicianId: "tecnico@vijor.test",
+    technicianName: "Técnico Vijor",
+    device: "SRV-FILES01",
+    action: "sesion_remota",
+    actionRaw: "remote_session",
+    simulated: true,
+  },
+  "integraciones.informe_tecnico.publicado.v1": {
+    accountId: A,
+    period: "2026-10",
+    url: "https://netops.vijornetworks.com/reports/2026-10/abc",
+    publishedAt: "2026-11-01T12:00:00.000Z",
+    simulated: true,
+  },
+  "integraciones.consulta.registrada.v1": {
+    accessId: ACCESS_ID,
+    accountId: A,
+    actor: { kind: "staff", sub: "kc-user-123", name: "Ana Soporte", email: "ana@vijor.test", app: "erp" },
+    resource: "monitoreo",
+    resourceLabel: "Cliente Demo SA",
+    action: "consulta",
+    at: "2026-11-12T16:00:00.000Z",
+  },
+};
+
+function p8(subject: string): Record<string, unknown> {
+  return { ...(P8_SAMPLES[subject] as Record<string, unknown>) };
+}
+
+describe("Phase 8 catalogue", () => {
+  it("knows 74 events: 80 − 12 monitoreo + 6 integraciones, with the per-module table", () => {
+    expect(ALL_EVENTS).toHaveLength(74);
+    expect(EVENTS_BY_SUBJECT.size).toBe(74);
+    const count = (m: string) => ALL_EVENTS.filter((e) => e.producer === m).length;
+    const table = {
+      catalogo: count("catalogo"),
+      ventas: count("ventas"),
+      clientes: count("clientes"),
+      mesa: count("mesa"),
+      notificaciones: count("notificaciones"),
+      facturacion: count("facturacion"),
+      reportes: count("reportes"),
+      contabilidad: count("contabilidad"),
+      mercadeo: count("mercadeo"),
+      integraciones: count("integraciones"),
+      monitoreo: count("monitoreo"),
+    };
+    expect(table).toEqual({ catalogo: 7, ventas: 11, clientes: 9, mesa: 17, notificaciones: 5, facturacion: 12, reportes: 2, contabilidad: 3, mercadeo: 2, integraciones: 6, monitoreo: 0 });
+    expect(Object.keys(catalogoEvents)).toHaveLength(7);
+    expect(Object.keys(ventasEvents)).toHaveLength(11);
+    expect(Object.keys(integracionesEvents)).toEqual([
+      "IntegracionTicketSolicitado",
+      "IntegracionTicketActualizado",
+      "IntegracionUsoMensual",
+      "IntegracionAccesoRegistrado",
+      "IntegracionInformeTecnicoPublicado",
+      "IntegracionesConsultaRegistrada",
+    ]);
+  });
+
+  it("no subject starts with the retired monitoreo module", () => {
+    const retired = ["monitoreo", "alerta", "critica", "v1"].join(".");
+    expect(ALL_EVENTS.filter((e) => e.subject.startsWith(`${"monitoreo"}.`))).toEqual([]);
+    expect(EVENTS_BY_SUBJECT.has(retired)).toBe(false);
+  });
+
+  it("integraciones has its own stream and registers its six subjects with their typed definitions", () => {
+    expect(streamNameFor("integraciones")).toBe("VIJOR_INTEGRACIONES");
+    const defs = [IntegracionTicketSolicitado, IntegracionTicketActualizado, IntegracionUsoMensual, IntegracionAccesoRegistrado, IntegracionInformeTecnicoPublicado, IntegracionesConsultaRegistrada];
+    expect(defs.map((d) => d.subject).sort()).toEqual([...P8_NEW_SUBJECTS].sort());
+    for (const d of defs) {
+      expect(EVENTS_BY_SUBJECT.get(d.subject)).toBe(d);
+      expect(d.producer).toBe("integraciones");
+    }
+    expect(MODULES).toContain("integraciones");
+  });
+
+  it("has one P8 sample per new subject", () => {
+    expect(Object.keys(P8_SAMPLES).sort()).toEqual([...P8_NEW_SUBJECTS].sort());
+  });
+
+  it.each([...P8_NEW_SUBJECTS])("%s accepts its sample and keeps every field", (subject) => {
+    const def = EVENTS_BY_SUBJECT.get(subject);
+    expect(def).toBeDefined();
+    const r = def?.safeParse(envelopeFor(subject, P8_SAMPLES[subject]));
+    expect(r && !r.success ? r.error.issues : []).toEqual([]);
+    expect(r?.success && r.data.payload).toEqual(P8_SAMPLES[subject]);
+  });
+
+  it("the new enums are exactly the contract's", () => {
+    expect(netopsTicketKindSchema.options).toEqual(["link_down", "device_alert", "backup_failed", "config_backup_failed", "security_alert", "other"]);
+    expect(netopsSeveritySchema.options).toEqual(["critical", "high", "warning", "info"]);
+    expect(remoteAccessActionSchema.options).toEqual(["sesion_remota", "comando", "script", "otro"]);
+    expect(netopsTicketUpdateActionSchema.options).toEqual(["nota", "resuelto", "reclamo_operador"]);
+  });
+
+  it("the other valid variants parse: minimal ticket request, note and carrier claim updates, delivery-id access, no detailUrl", () => {
+    const { siteId: _s, siteName: _n, detail: _d, ...minimal } = p8(IntegracionTicketSolicitado.subject);
+    expect(parses(IntegracionTicketSolicitado.subject, { ...minimal, kind: "other", kindRaw: "printer_toner", severity: "info", links: [] })).toBe(true);
+    const { resolution: _r, ...note } = p8(IntegracionTicketActualizado.subject);
+    expect(parses(IntegracionTicketActualizado.subject, { ...note, action: "nota" })).toBe(true);
+    expect(parses(IntegracionTicketActualizado.subject, { ...note, action: "reclamo_operador", claim: { claimNumber: "RCL-2026-5544", creditRequested: true, siteId: SITE8 } })).toBe(true);
+    expect(parses(IntegracionAccesoRegistrado.subject, { ...p8(IntegracionAccesoRegistrado.subject), accessId: "netops-delivery:d-123" })).toBe(true);
+    const { detailUrl: _u, ...noDetail } = p8(IntegracionUsoMensual.subject);
+    expect(parses(IntegracionUsoMensual.subject, { ...noDetail, revision: 2 })).toBe(true);
+  });
+
+  it("clientes.usuarios.actualizados accepts netops_count (and the historical rmm_count, manual) and refuses rmm", () => {
+    const base8 = SAMPLES[UsuariosActualizados.subject] as Record<string, unknown>;
+    for (const source of ["netops_count", "rmm_count", "manual"]) expect(parses(UsuariosActualizados.subject, { ...base8, source })).toBe(true);
+    expect(parses(UsuariosActualizados.subject, { ...base8, source: "rmm" })).toBe(false);
+  });
+
+  it("reporte_mensual.generado parses with and without technicalReport (v1 kept) and keeps it", () => {
+    expect(ReporteMensualGenerado.parse(envelopeFor(ReporteMensualGenerado.subject, REPORT_SAMPLE)).payload).toEqual(REPORT_SAMPLE);
+    const withTech = { ...REPORT_SAMPLE, summary: { ...SUMMARY, backupOkPercent: null }, technicalReport: { url: "https://netops.vijornetworks.com/reports/2026-10/abc", period: "2026-10" } };
+    expect(ReporteMensualGenerado.parse(envelopeFor(ReporteMensualGenerado.subject, withTech)).payload).toEqual(withTech);
+    expect(ReporteMensualGenerado.version).toBe(1);
+    expect(parses(ReporteMensualGenerado.subject, { ...withTech, technicalReport: { url: "no-url", period: "2026-10" } })).toBe(false);
+  });
+
+  it("an envelope whose producer is the historical monitoreo still parses (stored dead letters, DLQ replay)", () => {
+    const r = envelopeBaseSchema.safeParse({ ...base, type: ["monitoreo", "alerta", "critica"].join("."), version: 1, producer: "monitoreo" });
+    expect(r.success).toBe(true);
+    expect(MODULES).toContain("monitoreo");
+    expect(envelopeBaseSchema.safeParse({ ...base, type: "x.y.z", version: 1, producer: "netops" }).success).toBe(false);
+  });
+
+  it("CuentaSuspendida names integraciones (not monitoreo) among the modules that honour it", () => {
+    expect(CuentaSuspendida.description).toContain("mesa, integraciones and notificaciones honour it");
+  });
+});
+
+describe("Phase 8 negatives", () => {
+  it("ticket.solicitado refuses kind caida, severity urgent, 11 links, a 201-char title and a source other than netops", () => {
+    const s = p8(IntegracionTicketSolicitado.subject);
+    expect(parses(IntegracionTicketSolicitado.subject, { ...s, kind: "caida" })).toBe(false);
+    expect(parses(IntegracionTicketSolicitado.subject, { ...s, severity: "urgent" })).toBe(false);
+    const link = { label: "x", url: "https://netops.vijornetworks.com/x" };
+    expect(parses(IntegracionTicketSolicitado.subject, { ...s, links: Array.from({ length: 11 }, () => link) })).toBe(false);
+    expect(parses(IntegracionTicketSolicitado.subject, { ...s, links: Array.from({ length: 10 }, () => link) })).toBe(true);
+    expect(parses(IntegracionTicketSolicitado.subject, { ...s, title: "x".repeat(201) })).toBe(false);
+    expect(parses(IntegracionTicketSolicitado.subject, { ...s, title: "x".repeat(200) })).toBe(true);
+    expect(parses(IntegracionTicketSolicitado.subject, { ...s, source: "rmm" })).toBe(false);
+    expect(parses(IntegracionTicketSolicitado.subject, { ...s, ticketId: "inc-1" })).toBe(false);
+  });
+
+  it("uso.mensual refuses usersCounted -1, revision 0 and period 2026-13", () => {
+    const s = p8(IntegracionUsoMensual.subject);
+    expect(parses(IntegracionUsoMensual.subject, { ...s, usersCounted: -1 })).toBe(false);
+    expect(parses(IntegracionUsoMensual.subject, { ...s, revision: 0 })).toBe(false);
+    expect(parses(IntegracionUsoMensual.subject, { ...s, period: "2026-13" })).toBe(false);
+    expect(parses(IntegracionUsoMensual.subject, { ...s, devicesCounted: 1.5 })).toBe(false);
+  });
+
+  it("acceso.registrado refuses action ssh", () => {
+    expect(parses(IntegracionAccesoRegistrado.subject, { ...p8(IntegracionAccesoRegistrado.subject), action: "ssh" })).toBe(false);
+  });
+
+  it("informe_tecnico.publicado refuses url no-url", () => {
+    expect(parses(IntegracionInformeTecnicoPublicado.subject, { ...p8(IntegracionInformeTecnicoPublicado.subject), url: "no-url" })).toBe(false);
+  });
+
+  it("ticket.actualizado refuses action cerrado and an empty note", () => {
+    expect(parses(IntegracionTicketActualizado.subject, { ...p8(IntegracionTicketActualizado.subject), action: "cerrado" })).toBe(false);
+    expect(parses(IntegracionTicketActualizado.subject, { ...p8(IntegracionTicketActualizado.subject), note: "" })).toBe(false);
+  });
+
+  it("consulta.registrada refuses resource contraseña like every other access event", () => {
+    expect(parses(IntegracionesConsultaRegistrada.subject, { ...p8(IntegracionesConsultaRegistrada.subject), resource: "contraseña" })).toBe(false);
+  });
+});
+
+describe("Phase 8 additive fields (older payloads still parse)", () => {
+  it("every surviving Phase-3, A1, Phase-4, Phase-5 and Phase-6 sample still parses", () => {
+    for (const subject of PHASE3_SUBJECTS) expect(parses(subject, SAMPLES[subject])).toBe(true);
+    for (const subject of A1_SUBJECTS) expect(parses(subject, A1_SAMPLES[subject])).toBe(true);
+    for (const subject of P4_SUBJECTS) expect(parses(subject, P4_SAMPLES[subject])).toBe(true);
+    for (const def of CONSULTA_EVENTS) expect(parses(def.subject, accessSample())).toBe(true);
+    for (const subject of P6_NEW_SUBJECTS) expect(parses(subject, P6_SAMPLES[subject])).toBe(true);
+    expect(parses(MicrosoftUsuarioCambiado.subject, M365_SAMPLE)).toBe(true);
+    expect(parses(ReporteMensualFallido.subject, REPORT_FAILED_SAMPLE)).toBe(true);
+  });
+
+  it("the access-log resource value monitoreo is kept (label of integration data)", () => {
+    expect(customerDataResourceSchema.safeParse("monitoreo").success).toBe(true);
   });
 });

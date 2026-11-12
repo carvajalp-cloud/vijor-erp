@@ -6,7 +6,7 @@
     { "name": "VIJOR_VENTAS", "subjects": ["ventas.>"] },
     { "name": "VIJOR_CLIENTES", "subjects": ["clientes.>"] },
     { "name": "VIJOR_MESA", "subjects": ["mesa.>"] },
-    { "name": "VIJOR_MONITOREO", "subjects": ["monitoreo.>"] },
+    { "name": "VIJOR_INTEGRACIONES", "subjects": ["integraciones.>"] },
     { "name": "VIJOR_NOTIFICACIONES", "subjects": ["notificaciones.>"] },
     { "name": "VIJOR_FACTURACION", "subjects": ["facturacion.>"] },
     { "name": "VIJOR_CONTABILIDAD", "subjects": ["contabilidad.>"] },

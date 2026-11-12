@@ -29,7 +29,9 @@ add_stream() { # name subjects max_age
   fi
 }
 
-for m in catalogo ventas clientes mesa monitoreo notificaciones facturacion contabilidad mercadeo reportes; do
+# Phase 8 (ADR-0016): the integraciones stream replaces the retired monitoring stream; this script never deletes a
+# stream (infra/deploy/retire-monitoreo.sh deletes the old one).
+for m in catalogo ventas clientes mesa integraciones notificaciones facturacion contabilidad mercadeo reportes; do
   add_stream "VIJOR_$(echo "$m" | tr '[:lower:]' '[:upper:]')" "$m.>" "$MAX_AGE"
 done
 add_stream VIJOR_DLQ "dlq.>" 2160h

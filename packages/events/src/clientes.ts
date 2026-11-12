@@ -179,7 +179,8 @@ export const CuentaActualizada = defineEvent({
 export const UsuariosActualizados = defineEvent({
   type: "clientes.usuarios.actualizados",
   version: 1,
-  description: "The monthly device count exceeds the contracted users of the support contract; billing charges the extra users (Phase 4).",
+  description:
+    "The monthly count (NetOps usage since Phase 8; RMM device count before) changed and exceeds, or exceeded, the contracted users of the support contract; billing charges the extra users (Phase 4).",
   payload: z.object({
     accountId: z.string().uuid(),
     contractId: z.string().uuid(),
@@ -187,7 +188,8 @@ export const UsuariosActualizados = defineEvent({
     users: z.number().int().nonnegative(),
     contractedUsers: z.number().int().nonnegative(),
     billedUsers: z.number().int().nonnegative(),
-    source: z.enum(["rmm_count", "manual"]),
+    /** `rmm_count` is historical (Phase ≤ 7); `netops_count` since Phase 8 (ADR-0016). */
+    source: z.enum(["rmm_count", "manual", "netops_count"]),
   }),
 });
 

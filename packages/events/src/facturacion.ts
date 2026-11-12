@@ -140,7 +140,7 @@ export const FacturaVencida = defineEvent({
 export const CuentaSuspendida = defineEvent({
   type: "facturacion.cuenta.suspendida",
   version: 1,
-  description: "Service suspended for non-payment after the delivered prior notice. clientes sets the account status; mesa, monitoreo and notificaciones honour it.",
+  description: "Service suspended for non-payment after the delivered prior notice. clientes sets the account status; mesa, integraciones and notificaciones honour it.",
   payload: z.object({
     accountId: uuid,
     suspensionId: uuid,

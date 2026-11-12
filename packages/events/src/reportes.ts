@@ -20,10 +20,13 @@ export const reportSummarySchema = z.object({
   visitsDone: count,
   /** Support visits of the period with an on-site deadline that started on time (mesa visita.checkin onsiteOk); null = none with a deadline. */
   onsiteOnTimePercent: percent.nullable(),
+  /** Phase 8: tickets requested by Vijor NetOps in the period that are not link outages (kind alerta_rmm, channel monitor). */
   criticalAlerts: count,
+  /** Phase 8: tickets of kind enlace opened in the period. */
   linkOutages: count,
-  /** Days with every monitored backup OK / days with backup data; null = no backup data. */
+  /** Phase 8: always null — backups are in the NetOps technical report (before: days with every backup OK / days with data). */
   backupOkPercent: percent.nullable(),
+  /** Phase 8: active manual equipment of mesa's register at generation. */
   devicesManaged: count,
   invoicesIssued: count,
   /** Every open balance at generation (ITBMS included). */
@@ -60,6 +63,8 @@ export const ReporteMensualGenerado = defineEvent({
     summary: reportSummarySchema,
     /** Generated outside prod: the PDF carries the test banner. */
     testData: z.boolean(),
+    /** Phase 8 (optional, v1 kept): link to the Vijor NetOps technical report of the same period, when NetOps published one. */
+    technicalReport: z.object({ url: z.string().url().max(2000), period: periodSchema }).optional(),
   }),
 });
 

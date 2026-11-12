@@ -26,7 +26,7 @@ services:
       PG_PASS_VENTAS: ${PG_PASS_VENTAS:-ventas_dev_password}
       PG_PASS_CLIENTES: ${PG_PASS_CLIENTES:-clientes_dev_password}
       PG_PASS_MESA: ${PG_PASS_MESA:-mesa_dev_password}
-      PG_PASS_MONITOREO: ${PG_PASS_MONITOREO:-monitoreo_dev_password}
+      PG_PASS_INTEGRACIONES: ${PG_PASS_INTEGRACIONES:-integraciones_dev_password}
       PG_PASS_NOTIFICACIONES: ${PG_PASS_NOTIFICACIONES:-notificaciones_dev_password}
       PG_PASS_FACTURACION: ${PG_PASS_FACTURACION:-facturacion_dev_password}
       PG_PASS_CONTABILIDAD: ${PG_PASS_CONTABILIDAD:-contabilidad_dev_password}

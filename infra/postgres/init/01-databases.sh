@@ -4,7 +4,9 @@
 # PG_PASS_<MODULE> (dev defaults below are for the dev compose only).
 set -euo pipefail
 
-MODULES="catalogo ventas clientes mesa monitoreo notificaciones facturacion contabilidad mercadeo reportes"
+# Phase 8 (ADR-0016): integraciones replaces the retired monitoring module (its old database is dropped only by
+# infra/deploy/retire-monitoreo.sh, never here).
+MODULES="catalogo ventas clientes mesa integraciones notificaciones facturacion contabilidad mercadeo reportes"
 
 for m in $MODULES; do
   var="PG_PASS_$(echo "$m" | tr '[:lower:]' '[:upper:]')"

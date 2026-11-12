@@ -20,7 +20,8 @@ if (existsSync(target)) {
 cpSync(template, target, { recursive: true });
 
 const title = name.charAt(0).toUpperCase() + name.slice(1);
-const port = 3010 + ["catalogo", "ventas", "clientes", "mesa", "monitoreo", "notificaciones", "facturacion", "contabilidad", "mercadeo", "reportes"].indexOf(name);
+// Port = 3010 + index. Phase 8 (ADR-0016): integraciones reuses 3014, the port of the retired monitoreo.
+const port = 3010 + ["catalogo", "ventas", "clientes", "mesa", "integraciones", "notificaciones", "facturacion", "contabilidad", "mercadeo", "reportes"].indexOf(name);
 const vars = { __NAME__: name, __TITLE__: title, __PORT__: String(port > 3009 ? port : 3099) };
 
 function walk(dir) {
