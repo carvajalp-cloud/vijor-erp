@@ -9,8 +9,8 @@ export const VIJOR_SERVICES = [
   "mesa",
   "ventas",
   "facturacion",
-  "monitoreo",
   "reportes",
+  "integraciones",
   "contabilidad",
   "mercadeo",
 ] as const;

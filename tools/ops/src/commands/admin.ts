@@ -11,7 +11,7 @@ const SERVICES = new Set([
   "ventas",
   "clientes",
   "mesa",
-  "monitoreo",
+  "integraciones",
   "notificaciones",
   "facturacion",
   "contabilidad",

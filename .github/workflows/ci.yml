@@ -71,12 +71,17 @@ jobs:
           NATS_URL: nats://localhost:4222
           AUTH_DISABLED: "true"
           ENV_NAME: test
-      # help-desk, monitoring, billing, report, Microsoft 365, accounting, marketing and backup/ops rules:
-      # >= 90 % lines / 85 % branches of src/domain (thresholds in each vitest.config.mjs; ops since Phase 7)
-      - name: domain coverage gate (mesa, monitoreo, facturacion, reportes, clientes, contabilidad, mercadeo, ops)
+      # Phase 8 (M2): the content-flag locks of apps/erp (netopsLock, reportLock, server-action re-check) are unit
+      # tested without Docker; `pnpm test` already runs them, this step names them in the CI log.
+      - name: apps/erp unit (content-flag locks)
+        run: pnpm --filter @vijor/erp test
+      # help-desk, NetOps integration, billing, report, Microsoft 365, accounting, marketing and backup/ops rules:
+      # >= 90 % lines / 85 % branches of src/domain (thresholds in each vitest.config.mjs; ops since Phase 7,
+      # integraciones since Phase 8, ADR-0016)
+      - name: domain coverage gate (mesa, integraciones, facturacion, reportes, clientes, contabilidad, mercadeo, ops)
         run: |
           pnpm --filter @vijor/mesa exec vitest run src/domain --coverage
-          pnpm --filter @vijor/monitoreo exec vitest run src/domain --coverage
+          pnpm --filter @vijor/integraciones exec vitest run src/domain --coverage
           pnpm --filter @vijor/facturacion exec vitest run src/domain --coverage
           pnpm --filter @vijor/reportes exec vitest run src/domain --coverage
           pnpm --filter @vijor/clientes exec vitest run src/domain --coverage
@@ -122,7 +127,7 @@ jobs:
           - { name: ventas, file: services/ventas/Dockerfile, context: . }
           - { name: clientes, file: services/clientes/Dockerfile, context: . }
           - { name: mesa, file: services/mesa/Dockerfile, context: . }
-          - { name: monitoreo, file: services/monitoreo/Dockerfile, context: . }
+          - { name: integraciones, file: services/integraciones/Dockerfile, context: . }
           - { name: notificaciones, file: services/notificaciones/Dockerfile, context: . }
           - { name: facturacion, file: services/facturacion/Dockerfile, context: . }
           - { name: contabilidad, file: services/contabilidad/Dockerfile, context: . }

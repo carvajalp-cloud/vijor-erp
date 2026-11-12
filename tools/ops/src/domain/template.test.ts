@@ -40,25 +40,31 @@ describe("renderObsRules / vijorServiceTargets (critique M11)", () => {
     expect(out).toContain("{{ $labels.consumer_name }}");
     expect(out).toContain("labels: {}");
   });
-  it("T-TPL6 monitoreo absent: matcher present and runbook replaced", () => {
-    const out = renderObsRules(RULES, { runbookBase: "https://h/docs/runbooks", absent: ["monitoreo"] });
-    expect(out).toContain('jetstream_consumer_num_pending{consumer_name!~"(monitoreo)-on-.+"} > 500');
+  it("T-TPL6 one component absent: matcher present and runbook replaced", () => {
+    const out = renderObsRules(RULES, { runbookBase: "https://h/docs/runbooks", absent: ["mercadeo"] });
+    expect(out).toContain('jetstream_consumer_num_pending{consumer_name!~"(mercadeo)-on-.+"} > 500');
     expect(out).toContain("runbook_url: https://h/docs/runbooks/incident.md#");
     expect(out).not.toContain("RUNBOOK_BASE_URL");
   });
   it("matcher inside an existing label set, names sorted", () => {
     const text = 'm{stream_name="X", ABSENT_CONSUMER_MATCHER} m{ABSENT_CONSUMER_MATCHER, a="b"} ABSENT_CONSUMER_MATCHER';
-    expect(renderObsRules(text, { runbookBase: "x", absent: ["reportes", "monitoreo", "monitoreo"] })).toBe(
-      'm{stream_name="X", consumer_name!~"(monitoreo|reportes)-on-.+"} m{consumer_name!~"(monitoreo|reportes)-on-.+", a="b"} consumer_name!~"(monitoreo|reportes)-on-.+"',
+    expect(renderObsRules(text, { runbookBase: "x", absent: ["reportes", "mercadeo", "mercadeo"] })).toBe(
+      'm{stream_name="X", consumer_name!~"(mercadeo|reportes)-on-.+"} m{consumer_name!~"(mercadeo|reportes)-on-.+", a="b"} consumer_name!~"(mercadeo|reportes)-on-.+"',
     );
     expect(renderObsRules(text, { runbookBase: "x", absent: [] })).toBe('m{stream_name="X"} m{a="b"} ');
     expect(absentConsumerMatcher([" ", ""])).toBe("");
   });
-  it("T-TPL7 file_sd targets without monitoreo", () => {
-    const targets = vijorServiceTargets(VIJOR_SERVICES, ["monitoreo"]);
+  it("T-TPL7 file_sd targets without an absent component", () => {
+    const targets = vijorServiceTargets(VIJOR_SERVICES, ["mercadeo"]);
     expect(targets).toHaveLength(9);
     expect(targets[0]).toEqual({ targets: ["catalogo:3000"], labels: { service: "catalogo" } });
-    expect(JSON.stringify(targets)).not.toContain("monitoreo");
+    expect(JSON.stringify(targets)).not.toContain("mercadeo");
     expect(vijorServiceTargets(VIJOR_SERVICES, [])).toHaveLength(10);
+  });
+  it("T-TPL8 Phase 8: integraciones is a scraped service, after reportes (consumer-first order)", () => {
+    expect(VIJOR_SERVICES).toHaveLength(10);
+    expect(VIJOR_SERVICES).toContain("integraciones");
+    expect(VIJOR_SERVICES.indexOf("integraciones")).toBe(VIJOR_SERVICES.indexOf("reportes") + 1);
+    expect(JSON.stringify(vijorServiceTargets(VIJOR_SERVICES, []))).toContain('"service":"integraciones"');
   });
 });

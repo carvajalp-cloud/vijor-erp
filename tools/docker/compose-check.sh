@@ -35,8 +35,8 @@ for e in staging production rehearsal; do
   echo "$out" | sed 's/^/    /'
   [ $rc = 0 ] && ok "env-check $e: 0 errors" || bad "env-check $e (exit $rc)"
   if [ "$e" = production ]; then
-    echo "$out" | grep -q 'rmm_absent' && ok "prod boot policy: rmm_absent warning printed (monitoreo absent until RMM real)" \
-      || bad "prod boot policy: rmm_absent warning missing"
+    echo "$out" | grep -q 'netops_simulated' && ok "prod boot policy: netops_simulated warning printed (integraciones simulated until NetOps is real)" \
+      || bad "prod boot policy: netops_simulated warning missing"
   fi
 done
 

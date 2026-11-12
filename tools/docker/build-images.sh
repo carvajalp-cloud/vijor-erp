@@ -3,7 +3,7 @@
 #
 #   bash tools/docker/build-images.sh [--tag p7] [--variant rehearsal|staging|prod] [--allow-test-keys] [name …]
 #
-# Default names (this order): catalogo ventas clientes mesa monitoreo notificaciones facturacion contabilidad mercadeo
+# Default names (this order): catalogo ventas clientes mesa integraciones notificaciones facturacion contabilidad mercadeo
 # reportes ops keycloak edge web erp portal tecnico. Tags: vijor/<name>:<tag> and vijor/<name>:<tag>-<git describe>.
 # web inlines NEXT_PUBLIC_* at build time, so it is built per environment:
 #   --variant rehearsal (default)  vijor/web:p7-rehearsal  (Cloudflare test site key, https://rehearsal.vijor.test)
@@ -23,8 +23,8 @@ export PATH="$HOME/.nvm/versions/node/v22.23.1/bin:$PATH"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT" || exit 2
 
-ALL="catalogo ventas clientes mesa monitoreo notificaciones facturacion contabilidad mercadeo reportes ops keycloak edge web erp portal tecnico"
-SERVICES=" catalogo ventas clientes mesa monitoreo notificaciones facturacion contabilidad mercadeo reportes "
+ALL="catalogo ventas clientes mesa integraciones notificaciones facturacion contabilidad mercadeo reportes ops keycloak edge web erp portal tecnico"
+SERVICES=" catalogo ventas clientes mesa integraciones notificaciones facturacion contabilidad mercadeo reportes "
 APPS=" web erp portal tecnico "
 MIN_FREE_GB="${MIN_FREE_GB:-12}"
 NEXT_MEM_MB="${NEXT_MEM_MB:-1800}"
@@ -74,7 +74,19 @@ web_refusal() {
 # ---- preconditions -----------------------------------------------------------------------------------------------
 DOCKER_ROOT="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null)"
 [ -n "$DOCKER_ROOT" ] || { echo "docker is not reachable" >&2; exit 2; }
-FREE_GB=$(df -Pk "$DOCKER_ROOT" | awk 'NR==2{print int($4/1048576)}')
+if [ -d "$DOCKER_ROOT" ]; then
+  FREE_GB=$(df -Pk "$DOCKER_ROOT" | awk 'NR==2{print int($4/1048576)}')
+else
+  # Docker Desktop (WSL integration): the Docker root lives in Docker Desktop's own VM, not in this distro. Measure the
+  # data disk from a throwaway container (its overlay sits on that disk) and, when the Windows drive that holds the
+  # sparse data disk is mounted, take the smaller of the two (the VHD can only grow into the Windows free space).
+  FREE_GB=$(docker run --rm --entrypoint df natsio/nats-box:latest -Pk / 2>/dev/null | awk 'NR==2{print int($4/1048576)}')
+  if [ -d /mnt/c ]; then
+    WIN_GB=$(df -Pk /mnt/c 2>/dev/null | awk 'NR==2{print int($4/1048576)}')
+    [ -n "$WIN_GB" ] && { [ -z "$FREE_GB" ] || [ "$WIN_GB" -lt "$FREE_GB" ]; } && FREE_GB=$WIN_GB
+  fi
+  DOCKER_ROOT="$DOCKER_ROOT (Docker Desktop VM; Windows drive checked too)"
+fi
 echo "Docker root $DOCKER_ROOT: ${FREE_GB} GB free (need ≥ ${MIN_FREE_GB})"
 [ "${FREE_GB:-0}" -ge "$MIN_FREE_GB" ] || { echo "PRECONDITION: less than ${MIN_FREE_GB} GB free on the Docker root" >&2; exit 2; }
 DESCRIBE="$(git describe --always --dirty 2>/dev/null || echo unknown)"
@@ -100,7 +112,8 @@ restart_apps() {
     p=$(app_port "$a")
     # fully detached: the redirections apply to the setsid process itself, so no wrapper subshell keeps this
     # script's stdout (a caller's pipe) open while `next start` runs
-    setsid nohup bash -c 'cd "apps/$1" && exec corepack pnpm exec next start -p "$2"' _ "$a" "$p" > "/tmp/$a.log" 2>&1 < /dev/null &
+    # (-H 0.0.0.0: IPv4 wildcard, so Windows localhost forwarding reaches it from the Docker Desktop e2e container)
+    setsid nohup bash -c 'cd "apps/$1" && exec corepack pnpm exec next start -p "$2" -H 0.0.0.0' _ "$a" "$p" > "/tmp/$a.log" 2>&1 < /dev/null &
     disown $! 2>/dev/null
     echo "restarted $a ($p)"
   done

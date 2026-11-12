@@ -27,6 +27,6 @@
 
 # D11 / ADR-0015: no service route on an app host. The apps' own route handlers never start with a module name.
 (no_service_routes) {
-	@service_routes path_regexp service_routes ^/api/(catalogo|ventas|clientes|mesa|monitoreo|notificaciones|facturacion|contabilidad|mercadeo|reportes)(/|$)
+	@service_routes path_regexp service_routes ^/api/(catalogo|ventas|clientes|mesa|integraciones|notificaciones|facturacion|contabilidad|mercadeo|reportes)(/|$)
 	respond @service_routes 404
 }

@@ -29,11 +29,11 @@ Kuma does **not** notify anybody by itself: Prometheus scrapes its `monitor_stat
 
 ## Import (owner, once per environment)
 
-1. Render the file for the environment; absent components (today `monitoreo` in production while the RMM is
-   simulated — `ABSENT_COMPONENTS` in `infra/compose/state/prod.tags`) are dropped with `--skip`:
+1. Render the file for the environment; absent components (`ABSENT_COMPONENTS` in
+   `infra/compose/state/<env>.tags`; empty by default since Phase 8) are dropped with `--skip a,b`:
    ```bash
    # from a checkout with Node 22 and tools/ops built (the build host, or any workstation):
-   node tools/ops/dist/cli.js render-kuma --apex vijornetworks.com --skip monitoreo --out /tmp/kuma-import.json
+   node tools/ops/dist/cli.js render-kuma --apex vijornetworks.com --out /tmp/kuma-import.json
    ```
    Staging: `--apex staging.vijornetworks.com` (staging runs without the obs profile by default).
 2. Open `https://status.<apex>` from an allow-listed IP (go-live O10), create the admin user (password manager).
@@ -48,9 +48,11 @@ Kuma does **not** notify anybody by itself: Prometheus scrapes its `monitor_stat
 
 ## After a component becomes present
 
-When monitoreo is deployed (RMM real), import its internal monitor by hand (Add New Monitor → HTTP,
-`http://monitoreo:3000/health/ready`, 60 s, tags `interno`, `componente=monitoreo`) or re-import the full
-rendered file with "Skip existing".
+When a component that was left absent is deployed, import its internal monitor by hand (Add New Monitor → HTTP,
+`http://<component>:3000/health/ready`, 60 s, tags `interno`, `componente=<component>`) or re-import the full
+rendered file with "Skip existing". Phase 8: an environment imported before Phase 8 deletes the old internal
+monitor of the retired module and imports "Servicio integraciones (interno)"
+(`http://integraciones:3000/health/ready`) the same way.
 
 ## Notes
 

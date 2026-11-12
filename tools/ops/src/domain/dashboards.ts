@@ -42,6 +42,13 @@ export const KNOWN_METRICS: ReadonlySet<string> = new Set<string>([
   "vijor_messages_failed_24h",
   "vijor_messages_queued_oldest_age_seconds",
   "vijor_ops_alerts_received_total",
+  // integraciones (Phase 8, Vijor NetOps integration; CONTRACT §11)
+  "vijor_integraciones_webhooks_total",
+  "vijor_integraciones_signature_failures_total",
+  "vijor_integraciones_deliveries_pending",
+  "vijor_integraciones_customers_unsynced",
+  "vijor_integraciones_controls_age_seconds",
+  "vijor_integraciones_last_sweep_timestamp_seconds",
   // ops
   "vijor_backup_last_success_timestamp_seconds",
   "vijor_backup_last_failure_timestamp_seconds",

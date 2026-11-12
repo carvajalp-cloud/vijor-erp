@@ -142,7 +142,7 @@ http://:8081 {
 	}
 }
 
-# Webhooks only (allow-list): WhatsApp, Tactical RMM, payment gateways, PAC. Everything else 404. No CSP (JSON).
+# Webhooks only (allow-list): WhatsApp, Vijor NetOps (Phase 8), payment gateways, PAC. Everything else 404. No CSP (JSON).
 {$SITE_SCHEME}api.{$APEX} {
 	import access_log
 	import security_headers DENY "camera=(), microphone=(), geolocation=(), payment=()"
@@ -154,8 +154,8 @@ http://:8081 {
 			path /notificaciones/v1/webhooks/whatsapp
 			method GET POST
 		}
-		@wh_rmm {
-			path /monitoreo/v1/webhooks/rmm
+		@wh_netops {
+			path /integraciones/v1/webhooks/netops
 			method POST
 		}
 		@wh_pagos {
@@ -173,12 +173,13 @@ http://:8081 {
 			rewrite * /api/v1/webhooks/whatsapp?{query}
 			reverse_proxy notificaciones:3000
 		}
-		handle @wh_rmm {
+		handle @wh_netops {
+			# HMAC over the raw body (X-NetOps-Signature); the body is passed through untouched
 			request_body {
 				max_size 1MB
 			}
-			rewrite * /api/v1/webhooks/rmm?{query}
-			reverse_proxy monitoreo:3000
+			rewrite * /api/v1/webhooks/netops
+			reverse_proxy integraciones:3000
 		}
 		handle @wh_pagos {
 			request_body {

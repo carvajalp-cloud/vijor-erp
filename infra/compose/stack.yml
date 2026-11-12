@@ -94,7 +94,7 @@ services:
       PG_PASS_VENTAS: ${PG_PASS_VENTAS:?set PG_PASS_VENTAS}
       PG_PASS_CLIENTES: ${PG_PASS_CLIENTES:?set PG_PASS_CLIENTES}
       PG_PASS_MESA: ${PG_PASS_MESA:?set PG_PASS_MESA}
-      PG_PASS_MONITOREO: ${PG_PASS_MONITOREO:?set PG_PASS_MONITOREO}
+      PG_PASS_INTEGRACIONES: ${PG_PASS_INTEGRACIONES:?set PG_PASS_INTEGRACIONES}
       PG_PASS_NOTIFICACIONES: ${PG_PASS_NOTIFICACIONES:?set PG_PASS_NOTIFICACIONES}
       PG_PASS_FACTURACION: ${PG_PASS_FACTURACION:?set PG_PASS_FACTURACION}
       PG_PASS_CONTABILIDAD: ${PG_PASS_CONTABILIDAD:?set PG_PASS_CONTABILIDAD}
@@ -343,30 +343,30 @@ services:
       <<: *svc_redis_deps
       garage-init: { condition: service_completed_successfully }
 
-  monitoreo:
-    image: ${VIJOR_REGISTRY:-vijor}/monitoreo:${TAG_MONITOREO:-${VIJOR_TAG:?set VIJOR_TAG}}
+  integraciones:
+    # Phase 8 (ADR-0016): the only module that talks to Vijor NetOps. Runs in every environment; with
+    # NETOPS_MODE=simulated it records pushes locally, sends nothing and keeps every NetOps lock closed (D15).
+    # No Redis: in-process loops (D17).
+    image: ${VIJOR_REGISTRY:-vijor}/integraciones:${TAG_INTEGRACIONES:-${VIJOR_TAG:?set VIJOR_TAG}}
     <<: *svc
-    networks: { data: {}, backend: {}, edge: {} }     # webhook /monitoreo/v1/webhooks/rmm on api.<apex>
+    networks: { data: {}, backend: {}, edge: {} }     # webhook /integraciones/v1/webhooks/netops on api.<apex>
     environment:
       <<: *svc_env
-      SERVICE_NAME: monitoreo
-      DATABASE_URL: postgres://monitoreo:${PG_PASS_MONITOREO:?set PG_PASS_MONITOREO}@postgres:5432/vijor_monitoreo
-      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/5
-      RMM_MODE: ${RMM_MODE:-simulated}
-      RMM_BASE_URL: ${RMM_BASE_URL:-}
-      RMM_API_KEY: ${RMM_API_KEY:-}
-      RMM_WEBHOOK_SECRET: ${RMM_WEBHOOK_SECRET:?set RMM_WEBHOOK_SECRET}
-      RMM_BACKUP_MAX_AGE_HOURS: ${RMM_BACKUP_MAX_AGE_HOURS:-36}
-      LINK_PROBE_INTERVAL_SEC: ${LINK_PROBE_INTERVAL_SEC:-60}
-      LINK_FAILURE_THRESHOLD: ${LINK_FAILURE_THRESHOLD:-3}
-      LINK_RECOVERY_THRESHOLD: ${LINK_RECOVERY_THRESHOLD:-2}
-      LINK_PROBE_TIMEOUT_MS: ${LINK_PROBE_TIMEOUT_MS:-5000}
-      LINK_FLAP_WINDOW_MIN: ${LINK_FLAP_WINDOW_MIN:-30}
-      LINK_CONTROL_TARGET: ${LINK_CONTROL_TARGET:-https://dns.google}
-      LINK_CONTROL_BLIND_RUNS: ${LINK_CONTROL_BLIND_RUNS:-5}
-      LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN: ${LINK_CREDIT_CLAIM_MIN_DOWNTIME_MIN:-360}
-      DEVICE_ACTIVE_DAYS: ${DEVICE_ACTIVE_DAYS:-30}
-    depends_on: *svc_redis_deps
+      SERVICE_NAME: integraciones
+      DATABASE_URL: postgres://integraciones:${PG_PASS_INTEGRACIONES:?set PG_PASS_INTEGRACIONES}@postgres:5432/vijor_integraciones
+      NETOPS_MODE: ${NETOPS_MODE:-simulated}
+      NETOPS_API_URL: ${NETOPS_API_URL:-}
+      NETOPS_API_TOKEN: ${NETOPS_API_TOKEN:-}
+      # integraciones refuses a change-me value in staging/prod
+      NETOPS_WEBHOOK_SECRET: ${NETOPS_WEBHOOK_SECRET:?set NETOPS_WEBHOOK_SECRET}
+      NETOPS_WEBHOOK_TOLERANCE_SEC: ${NETOPS_WEBHOOK_TOLERANCE_SEC:-300}
+      NETOPS_PUSH_INTERVAL_SEC: ${NETOPS_PUSH_INTERVAL_SEC:-30}
+      NETOPS_CONTROLS_POLL_MIN: ${NETOPS_CONTROLS_POLL_MIN:-15}
+      NETOPS_CONTROLS_STALE_HOURS: ${NETOPS_CONTROLS_STALE_HOURS:-24}
+      NETOPS_DELIVERY_RETRY_HOURS: ${NETOPS_DELIVERY_RETRY_HOURS:-24}
+      NETOPS_HTTP_TIMEOUT_MS: ${NETOPS_HTTP_TIMEOUT_MS:-10000}
+      NETOPS_RECOMPUTE_INTERVAL_MIN: ${NETOPS_RECOMPUTE_INTERVAL_MIN:-60}
+    depends_on: *svc_deps
 
   notificaciones:
     image: ${VIJOR_REGISTRY:-vijor}/notificaciones:${TAG_NOTIFICACIONES:-${VIJOR_TAG:?set VIJOR_TAG}}
@@ -542,7 +542,7 @@ services:
       VENTAS_URL: http://ventas:3000
       CLIENTES_URL: http://clientes:3000
       MESA_URL: http://mesa:3000
-      MONITOREO_URL: http://monitoreo:3000
+      INTEGRACIONES_URL: http://integraciones:3000
       NOTIFICACIONES_URL: http://notificaciones:3000
       FACTURACION_URL: http://facturacion:3000
       REPORTES_URL: http://reportes:3000
@@ -569,7 +569,6 @@ services:
       AUTH_KEYCLOAK_ID: portal
       CLIENTES_URL: http://clientes:3000
       MESA_URL: http://mesa:3000
-      MONITOREO_URL: http://monitoreo:3000
       FACTURACION_URL: http://facturacion:3000
       REPORTES_URL: http://reportes:3000
       MERCADEO_URL: http://mercadeo:3000

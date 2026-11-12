@@ -3,7 +3,7 @@
 # Edge ports come from the topology overlay (EDGE_HTTP_PUBLISH / EDGE_HTTPS_PUBLISH).
 name: vijor-staging
 
-x-lim-svc: &lim_svc            # catalogo, ventas, clientes, monitoreo, notificaciones, contabilidad, mercadeo
+x-lim-svc: &lim_svc            # catalogo, ventas, clientes, integraciones, notificaciones, contabilidad, mercadeo
   deploy: { resources: { limits: { memory: 256M, cpus: "0.25" } } }
 x-lim-svc-heavy: &lim_svc_heavy   # mesa, facturacion, reportes
   deploy: { resources: { limits: { memory: 288M, cpus: "0.5" } } }
@@ -36,7 +36,7 @@ services:
   catalogo: *lim_svc
   ventas: *lim_svc
   clientes: *lim_svc
-  monitoreo: *lim_svc
+  integraciones: *lim_svc
   notificaciones: *lim_svc
   contabilidad: *lim_svc
   mercadeo: *lim_svc

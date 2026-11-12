@@ -11,7 +11,7 @@ export const DEFAULT_DATABASES = [
   "vijor_ventas",
   "vijor_clientes",
   "vijor_mesa",
-  "vijor_monitoreo",
+  "vijor_integraciones",
   "vijor_notificaciones",
   "vijor_facturacion",
   "vijor_contabilidad",

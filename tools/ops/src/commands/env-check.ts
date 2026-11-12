@@ -25,7 +25,7 @@ export function templateServiceEnv(templateText: string): ServiceEnv {
   const flat: Record<string, string> = {};
   for (const l of parseEnvLines(templateText)) flat[l.key] = l.value;
   const out: Record<string, Record<string, string>> = {};
-  for (const svc of ["notificaciones", "ventas", "facturacion", "monitoreo", "catalogo", "clientes", "mesa", "contabilidad", "mercadeo", "reportes"]) out[svc] = flat;
+  for (const svc of ["notificaciones", "ventas", "facturacion", "integraciones", "catalogo", "clientes", "mesa", "contabilidad", "mercadeo", "reportes"]) out[svc] = flat;
   return out;
 }
 

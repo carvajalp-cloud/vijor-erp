@@ -70,4 +70,16 @@ describe("checkDashboard", () => {
     for (const m of ["vijor_mesa_sla_breaches", "jetstream_stream_last_seq", "up", "ALERTS", "monitor_status", "node_load5"]) expect(KNOWN_METRICS.has(m)).toBe(true);
     expect(KNOWN_METRICS.has("vijor_mesa_sla_breaches_total")).toBe(false);
   });
+  it("KNOWN_METRICS has the six integraciones metrics (Phase 8, CONTRACT §11)", () => {
+    const six = [
+      "vijor_integraciones_webhooks_total",
+      "vijor_integraciones_signature_failures_total",
+      "vijor_integraciones_deliveries_pending",
+      "vijor_integraciones_customers_unsynced",
+      "vijor_integraciones_controls_age_seconds",
+      "vijor_integraciones_last_sweep_timestamp_seconds",
+    ];
+    for (const m of six) expect(KNOWN_METRICS.has(m)).toBe(true);
+    expect([...KNOWN_METRICS].filter((m) => m.startsWith("vijor_integraciones_"))).toHaveLength(6);
+  });
 });

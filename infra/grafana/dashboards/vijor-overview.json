@@ -27,7 +27,7 @@
     {
       "type": "stat",
       "title": "Servicios arriba",
-      "description": "Servicios que responden /metrics (A1). Con monitoreo ausente el total esperado es 9.",
+      "description": "Servicios que responden /metrics (A1): 10 servicios, integraciones incluido (Fase 8). Cada componente en ABSENT_COMPONENTS baja el total esperado en 1.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

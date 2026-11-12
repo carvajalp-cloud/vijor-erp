@@ -3,7 +3,7 @@
 # Total of limits ≈ 12.5 GB. Edge ports come from the topology overlay.
 name: vijor-prod
 
-x-lim-svc: &lim_svc            # catalogo, ventas, clientes, monitoreo, notificaciones, contabilidad, mercadeo
+x-lim-svc: &lim_svc            # catalogo, ventas, clientes, integraciones, notificaciones, contabilidad, mercadeo
   deploy: { resources: { limits: { memory: 320M, cpus: "0.5" } } }
 x-lim-svc-heavy: &lim_svc_heavy   # mesa, facturacion, reportes
   deploy: { resources: { limits: { memory: 384M, cpus: "0.75" } } }
@@ -42,7 +42,7 @@ services:
   catalogo: *lim_svc
   ventas: *lim_svc
   clientes: *lim_svc
-  monitoreo: *lim_svc            # absent until RMM_MODE=real (deploy.sh writes ABSENT_COMPONENTS=monitoreo)
+  integraciones: *lim_svc        # Phase 8: runs from its first deploy; NETOPS_MODE=simulated boots with a warning (D15)
   contabilidad: *lim_svc
   mercadeo: *lim_svc
   notificaciones:

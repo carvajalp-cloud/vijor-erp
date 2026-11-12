@@ -14,7 +14,7 @@ export const PG_MODULES = [
   "ventas",
   "clientes",
   "mesa",
-  "monitoreo",
+  "integraciones",
   "notificaciones",
   "facturacion",
   "contabilidad",
@@ -54,8 +54,8 @@ export const SECRET_VARS: ReadonlySet<string> = new Set<string>([
   "KC_SMTP_PASSWORD",
   "ALERT_SMTP_PASSWORD",
   "GRAPH_CLIENT_SECRET", // S11
-  "RMM_API_KEY", // S12
-  "RMM_WEBHOOK_SECRET",
+  "NETOPS_API_TOKEN", // S12 (Vijor NetOps integration; NETOPS_API_URL is config)
+  "NETOPS_WEBHOOK_SECRET",
   "PAC_API_KEY", // S13
   "PAC_WEBHOOK_SECRET",
   "YAPPY_SECRET_KEY", // S14
@@ -192,6 +192,10 @@ export function checkProdBootPolicy(envs: ServiceEnv, env: "staging" | "prod"): 
   if (kcMode !== undefined && kcMode !== "real") {
     out.push(finding("keycloak_admin_simulated", "clientes", `clientes refuses KEYCLOAK_ADMIN_MODE=${kcMode || "(empty)"} outside dev/test: set KEYCLOAK_ADMIN_MODE=real.`));
   }
+  const integ = envs["integraciones"];
+  if (integ && integ["NETOPS_MODE"] === "real" && (!integ["NETOPS_API_URL"] || !integ["NETOPS_API_TOKEN"])) {
+    out.push(finding("netops_real_incomplete", "integraciones", "integraciones refuses NETOPS_MODE=real without NETOPS_API_URL and NETOPS_API_TOKEN (S12)."));
+  }
   if (env !== "prod") return out;
   const notif = envs["notificaciones"];
   if (notif && (notif["WHATSAPP_MODE"] !== "real" || notif["EMAIL_MODE"] !== "real")) {
@@ -205,9 +209,10 @@ export function checkProdBootPolicy(envs: ServiceEnv, env: "staging" | "prod"): 
   if (fact && fact["BILLING_ENABLED"] === "true" && (fact["PAYMENTS_MODE"] !== "real" || fact["PAC_MODE"] !== "real")) {
     out.push(finding("billing_simulated", "facturacion", "facturacion refuses BILLING_ENABLED=true with simulated payments or PAC in prod."));
   }
-  const mon = envs["monitoreo"];
-  if (mon && mon["RMM_MODE"] !== "real") {
-    out.push(finding("rmm_absent", "monitoreo", "monitoreo refuses RMM_MODE=simulated in prod: deploy.sh leaves it absent until the RMM is real.", "warning"));
+  // Phase 8 (D15): integraciones runs in prod from its first deploy; simulated boots with a warning, sends nothing to
+  // NetOps and keeps every NetOps-backed content-flag lock closed.
+  if (integ && integ["NETOPS_MODE"] !== "real") {
+    out.push(finding("netops_simulated", "integraciones", "integraciones runs with NETOPS_MODE=simulated in prod: nothing is sent to Vijor NetOps and the NetOps-backed content flags stay locked until it is real.", "warning"));
   }
   return out;
 }

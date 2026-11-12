@@ -52,14 +52,14 @@ describe("render-obs", () => {
   const rules = 'groups:\n- name: v\n  rules:\n  - alert: A7\n    expr: jetstream_consumer_num_pending{ABSENT_CONSUMER_MATCHER} > 500\n    annotations:\n      runbook_url: RUNBOOK_BASE_URL/incident.md#a7\n';
   const am = "route:\n  receiver: notificaciones\nreceivers:\n- name: email\n  email_configs:\n  - to: ${ALERT_EMAIL_TO}\n";
 
-  it("renders the three outputs with ABSENT_COMPONENTS=monitoreo", () => {
-    const r = renderObs({ rulesText: rules, amTemplate: am, vars: { RUNBOOK_BASE_URL: "https://example.test/runbooks/", ABSENT_COMPONENTS: "monitoreo", ALERT_EMAIL_TO: "ops@example.test" } });
+  it("renders the three outputs with ABSENT_COMPONENTS=mercadeo", () => {
+    const r = renderObs({ rulesText: rules, amTemplate: am, vars: { RUNBOOK_BASE_URL: "https://example.test/runbooks/", ABSENT_COMPONENTS: "mercadeo", ALERT_EMAIL_TO: "ops@example.test" } });
     expect(r.alertmanager).toContain("to: ops@example.test");
-    expect(r.rules).toContain('consumer_name!~"(monitoreo)-on-.+"');
+    expect(r.rules).toContain('consumer_name!~"(mercadeo)-on-.+"');
     expect(r.rules).toContain("https://example.test/runbooks/incident.md#a7");
     const targets = JSON.parse(r.targets) as { targets: string[]; labels: { service: string } }[];
     expect(targets).toHaveLength(9);
-    expect(targets.some((t) => t.labels.service === "monitoreo")).toBe(false);
+    expect(targets.some((t) => t.labels.service === "mercadeo")).toBe(false);
   });
 
   it("no absent component → no matcher; missing variables fail", () => {
@@ -69,7 +69,7 @@ describe("render-obs", () => {
     expect(() => renderObs({ rulesText: rules, amTemplate: am, vars: { RUNBOOK_BASE_URL: "https://x.test" } })).toThrow(/ALERT_EMAIL_TO/);
     expect(() => renderObs({ rulesText: rules, amTemplate: am, vars: { ALERT_EMAIL_TO: "a@x.test" } })).toThrow(/RUNBOOK_BASE_URL/);
     expect(() => renderObs({ rulesText: rules, amTemplate: am, vars: { RUNBOOK_BASE_URL: "https://x.test", ALERT_EMAIL_TO: "a", ABSENT_COMPONENTS: "redis" } })).toThrow(/unknown/);
-    expect(absentList(" mesa, ,monitoreo ")).toEqual(["mesa", "monitoreo"]);
+    expect(absentList(" mesa, ,integraciones ")).toEqual(["integraciones", "mesa"]);
   });
 
   it("writes world-readable files (644) and directories (755) for Prometheus/Alertmanager, also over old files", async () => {
@@ -96,14 +96,14 @@ describe("render-kuma", () => {
     version: "1.23.16",
     monitorList: [
       { name: "Sitio web", type: "http", url: "https://{APEX}/" },
-      { name: "monitoreo ready", type: "http", url: "http://monitoreo:3000/health/ready" },
+      { name: "integraciones ready", type: "http", url: "http://integraciones:3000/health/ready" },
       { name: "mesa ready", type: "http", url: "http://mesa:3000/health/ready" },
     ],
   });
   it("replaces {APEX} and drops skipped components", () => {
-    const r = renderKuma(doc, "vijornetworks.com", ["monitoreo"]);
+    const r = renderKuma(doc, "vijornetworks.com", ["integraciones"]);
     expect(r.monitors).toBe(2);
-    expect(r.dropped).toEqual(["monitoreo ready"]);
+    expect(r.dropped).toEqual(["integraciones ready"]);
     expect(r.json).toContain("https://vijornetworks.com/");
     expect(r.json).not.toContain("{APEX}");
     expect(() => renderKuma(doc, "not an apex", [])).toThrow(/--apex/);

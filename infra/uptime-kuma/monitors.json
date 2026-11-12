@@ -491,9 +491,9 @@
       "proxyId": null,
       "httpBodyEncoding": "json",
       "id": 11,
-      "name": "Servicio monitoreo (interno)",
-      "description": "Salud de monitoreo (/health/ready).",
-      "url": "http://monitoreo:3000/health/ready",
+      "name": "Servicio integraciones (interno)",
+      "description": "Salud de integraciones, el enlace con Vijor NetOps (/health/ready).",
+      "url": "http://integraciones:3000/health/ready",
       "expiryNotification": false,
       "tags": [
         {
@@ -503,7 +503,7 @@
         },
         {
           "name": "componente",
-          "value": "monitoreo",
+          "value": "integraciones",
           "color": "#2563eb"
         }
       ]

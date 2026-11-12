@@ -76,5 +76,7 @@ Run it under the build lock (`flock -o -w 3600 /tmp/vijor-build.lock …`). It n
 - Postgres role passwords are read by `infra/postgres/init` **only on an empty data directory**; rotating them
   later is `ALTER ROLE` (credential-rotation.md).
 - `TAG_WEB` is per environment (`<tag>-staging`, `<tag>-prod`): `NEXT_PUBLIC_*` are inlined at build time.
-- Prod absent components: while `RMM_MODE` is not `real`, `deploy.sh` leaves monitoreo out and writes
-  `ABSENT_COMPONENTS=monitoreo` to `state/prod.tags` (Prometheus targets, the A7 matcher and Kuma follow).
+- Absent components (generic, empty by default since Phase 8): `ABSENT_COMPONENTS="a b" deploy.sh …` leaves
+  those components out and writes the list to `state/<env>.tags` (Prometheus targets, the A7 matcher and Kuma
+  follow). `integraciones` (Vijor NetOps) runs in every environment; with `NETOPS_MODE=simulated` in prod it boots
+  with a warning (`ops env-check`: `netops_simulated`) and keeps every NetOps-backed content flag locked.

@@ -207,8 +207,8 @@ describe("checkCompose R1–R18 (CONTRACT §7.5)", () => {
     expect(run(c, "prod")).toEqual(["R17_boot_policy"]);
     c.services["notificaciones"]["environment"] = ["ENV_NAME=prod", "WHATSAPP_MODE=real", "EMAIL_MODE=real", "EMPTY"];
     expect(run(c, "prod")).toEqual([]);
-    c.services["monitoreo"] = { ...hard(), image: "vijor/monitoreo:p7", environment: { RMM_MODE: "simulated", N: null }, networks: { data: null } };
-    expect(run(c, "prod")).toEqual([]); // rmm_absent is a warning only
+    c.services["integraciones"] = { ...hard(), image: "vijor/integraciones:p8", environment: { NETOPS_MODE: "simulated", N: null }, networks: { data: null } };
+    expect(run(c, "prod")).toEqual([]); // netops_simulated is a warning only (Phase 8, D15)
   });
   it("T-CP19 T2 with edge aliases", () => {
     const c = fixture();

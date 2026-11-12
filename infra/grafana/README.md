@@ -35,8 +35,9 @@ No `grafana.ini` override is needed: Grafana is configured by environment variab
   `/run/secrets/ops_alert_webhook_secret` (Bearer for notificaciones, equal to its `OPS_ALERT_WEBHOOK_SECRET`) and
   `/run/secrets/alert_smtp_password`.
 - `rules/vijor.rules.yml` ← every `RUNBOOK_BASE_URL` literal replaced by the env value (each rule links to
-  `docs/runbooks/incident.md#<alertname in lower case>`), and the A7 placeholder replaced by
-  `consumer_name!~"(monitoreo)-on-.+"` built from `ABSENT_COMPONENTS` (or removed when nothing is absent).
+  `docs/runbooks/incident.md#<alertname in lower case>`), and the A7 placeholder replaced by a
+  `consumer_name!~"(<a>|<b>)-on-.+"` matcher built from the components listed in `ABSENT_COMPONENTS` (durables named
+  `<consumer>-on-<producer>`), or removed when nothing is absent — the default since Phase 8.
 - `targets/vijor-services.json` ← file_sd list of the deployed services (absent components are not scraped).
 
 After a change of `ABSENT_COMPONENTS`, `deploy.sh` re-runs `obs-config` and sends `SIGHUP` to Prometheus and
@@ -78,7 +79,7 @@ Edit the JSON in the repo (UI changes are not kept) and run
 ```bash
 T=$(mktemp -d /tmp/vijor-p7-am.XXXX)
 ALERT_EMAIL_TO=ops@example.com ALERT_EMAIL_FROM=alertas@example.com ALERT_SMTP_SMARTHOST=smtp.example.com:587 \
-ALERT_SMTP_USER=x RUNBOOK_BASE_URL=https://example.com/runbooks ABSENT_COMPONENTS=monitoreo \
+ALERT_SMTP_USER=x RUNBOOK_BASE_URL=https://example.com/runbooks ABSENT_COMPONENTS= \
   node tools/ops/dist/cli.js render-obs --out $T
 docker run --rm --entrypoint promtool -v $T:/p:ro prom/prometheus:v3.3.1 check rules /p/rules/vijor.rules.yml
 docker run --rm --entrypoint promtool -v $PWD/infra/grafana/prod:/etc/prometheus:ro prom/prometheus:v3.3.1 \

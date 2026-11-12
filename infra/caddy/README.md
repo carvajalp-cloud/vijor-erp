@@ -58,7 +58,7 @@ sources and every IPv6 visitor would share one rate-limit key — enable Docker 
 | `erp.` / `portal.` | `erp:3101` / `portal:3102` | auth 30/min/IP on `POST /api/auth/signin*` and `/api/auth/callback/*` only (never `GET /api/auth/session`); 1200/min/IP (statics excluded); `csp_app`; body ≤ 10MB |
 | `tecnico.` | `tecnico:3103` | as erp; `csp_tecnico` (camera/geolocation `self`, worker, manifest); body ≤ `TECNICO_MAX_BODY` |
 | `id.` | `keycloak:8080` | `/admin*`, `/realms/master*` allow-listed; login-actions POST 30/min/IP; Keycloak's own CSP kept (`?` set-if-absent); XFO `SAMEORIGIN` |
-| `api.` | webhooks only | `/notificaciones/v1/webhooks/whatsapp` (GET, POST), `/monitoreo/v1/webhooks/rmm` (POST), `/facturacion/v1/webhooks/pagos/{tarjeta,ach,yappy}` (GET, POST), `/facturacion/v1/webhooks/pac` (POST, body ≤ 5MB) rewritten to `/api/v1/webhooks/…` (query kept); `/healthz`; everything else 404; 600/min/IP; bodies ≤ 1MB; no CSP |
+| `api.` | webhooks only | `/notificaciones/v1/webhooks/whatsapp` (GET, POST), `/integraciones/v1/webhooks/netops` (POST, Vijor NetOps, query dropped), `/facturacion/v1/webhooks/pagos/{tarjeta,ach,yappy}` (GET, POST), `/facturacion/v1/webhooks/pac` (POST, body ≤ 5MB) rewritten to `/api/v1/webhooks/…` (query kept); `/healthz`; everything else 404; 600/min/IP; bodies ≤ 1MB; no CSP |
 | `grafana.` | `grafana:3000` | allow-listed |
 | `status.` | `uptime-kuma:3001` | public status page (`/status/vijor*`, `/api/status-page/*`, `/assets/*`, `/upload/*`, `/icon.svg`); the rest allow-listed |
 

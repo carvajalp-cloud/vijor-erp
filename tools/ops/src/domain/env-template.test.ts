@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checkEnvTemplate, checkProdBootPolicy, NATS_PASSWORD_FORMAT, parseEnvLines, PUBLIC_VALUES, SECRET_VARS, varsReferenced } from "./env-template.js";
+import { checkEnvTemplate, checkProdBootPolicy, NATS_PASSWORD_FORMAT, parseEnvLines, PG_PASS_VARS, PUBLIC_VALUES, SECRET_VARS, varsReferenced } from "./env-template.js";
 import type { Finding } from "./findings.js";
 
 const codes = (f: Finding[]): string[] => f.map((x) => `${x.code}:${x.path}`).sort();
@@ -67,7 +67,7 @@ describe("checkProdBootPolicy (critique B4)", () => {
     notificaciones: { WHATSAPP_MODE: "real", EMAIL_MODE: "real" },
     ventas: { TURNSTILE_SECRET: "set" },
     facturacion: { BILLING_ENABLED: "false", PAYMENTS_MODE: "simulated", PAC_MODE: "simulated" },
-    monitoreo: { RMM_MODE: "real" },
+    integraciones: { NETOPS_MODE: "real", NETOPS_API_URL: "https://netops.example.test", NETOPS_API_TOKEN: "set" },
   };
   it("a compliant production environment passes", () => {
     expect(checkProdBootPolicy(ok, "prod")).toEqual([]);
@@ -85,16 +85,37 @@ describe("checkProdBootPolicy (critique B4)", () => {
     expect(checkProdBootPolicy({ ...ok, facturacion: { BILLING_ENABLED: "false", PAC_MODE: "simulated" } }, "prod")).toEqual([]);
     expect(checkProdBootPolicy({ ...ok, facturacion: { BILLING_ENABLED: "true", PAYMENTS_MODE: "real", PAC_MODE: "real" } }, "prod")).toEqual([]);
   });
-  it("T-ENV11 simulated RMM is a warning; staging has no rules", () => {
-    const f = checkProdBootPolicy({ ...ok, monitoreo: { RMM_MODE: "simulated" } }, "prod");
-    expect(f).toEqual([expect.objectContaining({ code: "rmm_absent", severity: "warning" })]);
+  it("T-ENV11 simulated NetOps integration is a warning in prod (Phase 8, D15); staging has no rules", () => {
+    const f = checkProdBootPolicy({ ...ok, integraciones: { NETOPS_MODE: "simulated" } }, "prod");
+    expect(f).toEqual([expect.objectContaining({ code: "netops_simulated", path: "integraciones", severity: "warning" })]);
+    // absent NETOPS_MODE = the service default (simulated)
+    expect(codes(checkProdBootPolicy({ ...ok, integraciones: {} }, "prod"))).toEqual(["netops_simulated:integraciones"]);
     const allSimulated = {
       notificaciones: { WHATSAPP_MODE: "simulated", EMAIL_MODE: "simulated" },
       ventas: {},
       facturacion: { BILLING_ENABLED: "true", PAYMENTS_MODE: "simulated", PAC_MODE: "simulated" },
-      monitoreo: { RMM_MODE: "simulated" },
+      integraciones: { NETOPS_MODE: "simulated" },
     };
     expect(checkProdBootPolicy(allSimulated, "staging")).toEqual([]);
+  });
+  it("T-ENV15 NETOPS_MODE=real without URL or token is an error in staging and prod", () => {
+    for (const env of ["staging", "prod"] as const) {
+      for (const integ of [
+        { NETOPS_MODE: "real", NETOPS_API_URL: "", NETOPS_API_TOKEN: "set" },
+        { NETOPS_MODE: "real", NETOPS_API_URL: "https://netops.example.test" },
+      ]) {
+        const f = checkProdBootPolicy({ ...ok, integraciones: integ }, env);
+        expect(f).toEqual([expect.objectContaining({ code: "netops_real_incomplete", path: "integraciones", severity: "error" })]);
+      }
+      expect(checkProdBootPolicy({ ...ok }, env)).toEqual([]);
+    }
+  });
+  it("T-ENV16 S12 keys are the Vijor NetOps integration secrets (Phase 8)", () => {
+    expect(SECRET_VARS.has("NETOPS_API_TOKEN")).toBe(true);
+    expect(SECRET_VARS.has("NETOPS_WEBHOOK_SECRET")).toBe(true);
+    expect(SECRET_VARS.has("NETOPS_API_URL")).toBe(false); // config, not a secret
+    expect(SECRET_VARS.has("PG_PASS_INTEGRACIONES")).toBe(true);
+    expect(PG_PASS_VARS).toHaveLength(11);
   });
   it("T-ENV13 clientes with a simulated Keycloak admin is an error in staging and prod", () => {
     for (const env of ["staging", "prod"] as const) {

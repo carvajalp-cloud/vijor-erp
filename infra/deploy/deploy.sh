@@ -11,7 +11,8 @@
 #                     mesa republish calls even though nothing was deployed in this run (no pre-deploy backup)
 #   --republish-clientes  also POST clientes /api/v1/admin/republish (reportes booted late)
 #   --first-install   prod only, when the project has no postgres yet: skips the mandatory pre-deploy backup
-# Environment knobs: HEALTH_TIMEOUT (180), KEYCLOAK_HEALTH_TIMEOUT (300), LAG_TIMEOUT (600).
+# Environment knobs: HEALTH_TIMEOUT (180), KEYCLOAK_HEALTH_TIMEOUT (300), LAG_TIMEOUT (600),
+#   ABSENT_COMPONENTS ("" — components deliberately left out; written to state/<env>.tags for obs and Kuma).
 set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
@@ -79,8 +80,12 @@ selected() { # selected <group> <component>
   for x in ${SKIP//,/ }; do { [ "$x" = "$c" ] || [ "$x" = "$g" ]; } && return 1; done
   return 0
 }
-ABSENT=""
-if [ "$ENV" = prod ] && [ "$(kv_get "$ENVF" RMM_MODE)" != real ]; then ABSENT="monitoreo"; fi
+# Components deliberately left out of this environment (generic; empty by default since Phase 8). The knob
+# ABSENT_COMPONENTS (space- or comma-separated first-party names) is honoured by the deploy, the Prometheus targets,
+# the A7 matcher and Kuma; an unknown name stops the run.
+ABSENT="${ABSENT_COMPONENTS:-}"; ABSENT="${ABSENT//,/ }"
+for x in $ABSENT; do in_list "$x" $FIRST_PARTY || fail "ABSENT_COMPONENTS: unknown component '$x'"; done
+ABSENT="$(echo $ABSENT)"
 TAGS_FILE="$STATE_DIR/$ENV.tags"
 PREV_FILE="$STATE_DIR/$ENV.tags.prev"
 kv_set "$TAGS_FILE" ABSENT_COMPONENTS "$ABSENT"
@@ -153,7 +158,7 @@ while read -r G C; do
   selected "$G" "$C" || continue
   if [ "$G" = obs ] && [ "$ENV" != prod ]; then continue; fi          # obs: production overlay only (D24)
   if in_list "$C" $ABSENT; then
-    say "WARNING: $C left absent (RMM_MODE is not real in prod; monitoreo refuses simulated)"
+    say "WARNING: $C left absent (ABSENT_COMPONENTS)"
     summary_add "$C" "-" "-" "absent" "0" "ABSENT_COMPONENTS"
     continue
   fi

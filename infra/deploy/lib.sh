@@ -8,7 +8,7 @@ STATE_DIR="$COMPOSE_DIR/state"
 
 OBS_COMPONENTS="obs-config prometheus alertmanager loki tempo otel-collector grafana node-exporter nats-exporter uptime-kuma"
 ONE_SHOTS="nats-init garage-init obs-config"
-FIRST_PARTY="keycloak catalogo ventas clientes mesa monitoreo notificaciones facturacion contabilidad mercadeo reportes web erp portal tecnico edge ops obs-config"
+FIRST_PARTY="keycloak catalogo ventas clientes mesa integraciones notificaciones facturacion contabilidad mercadeo reportes web erp portal tecnico edge ops obs-config"
 LAG_WAIT="contabilidad mercadeo"
 
 say() { echo "[$(date -u +%H:%M:%S)] $*"; }
@@ -111,4 +111,9 @@ summary_print() {
   echo
 }
 
-disk_free_gb() { df -Pk "$1" 2>/dev/null | awk 'NR == 2 { print int($4 / 1048576) }'; }
+# A Docker root that is not a local path (Docker Desktop with WSL integration keeps it in its own VM) is measured from a
+# throwaway container, whose overlay sits on that data disk; a native Docker root is measured with df as before.
+disk_free_gb() {
+  if [ -e "$1" ]; then df -Pk "$1" 2>/dev/null | awk 'NR == 2 { print int($4 / 1048576) }'
+  else docker run --rm --entrypoint df natsio/nats-box:latest -Pk / 2>/dev/null | awk 'NR == 2 { print int($4 / 1048576) }'; fi
+}

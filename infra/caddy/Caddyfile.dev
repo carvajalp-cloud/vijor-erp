@@ -28,7 +28,7 @@ erp.vijor.test {
 	import api_route ventas ventas:3000
 	import api_route clientes clientes:3000
 	import api_route mesa mesa:3000
-	import api_route monitoreo monitoreo:3000
+	import api_route integraciones integraciones:3000
 	import api_route notificaciones notificaciones:3000
 	import api_route facturacion facturacion:3000
 	import api_route contabilidad contabilidad:3000
