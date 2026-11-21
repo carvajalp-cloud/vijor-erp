@@ -1,4 +1,4 @@
-import { d, money, percentLabel } from "./money.js";
+import { d, type Decimal, money, percentLabel } from "./money.js";
 import { prorate, servedDays } from "./proration.js";
 import { TermsError, type BillingTerms } from "./terms.js";
 import { daysInPeriod, periodLabel } from "./time.js";
@@ -6,7 +6,8 @@ import { daysInPeriod, periodLabel } from "./time.js";
 /**
  * Recurring (advance) lines, the combo and the installation (CONTRACT P3–P5, P9, §5.4, §17 M1/M2).
  * Every amount comes from the contract snapshot (`BillingTerms`); the line texts are the exact Spanish of §5.4.
- * No source here (or anywhere) can carry the carrier's internet service: Conecta is link management only.
+ * A2: a Conecta site may carry the link Vijor resells (concession ASEP No. 500): a `conecta`-source line with code
+ * `enlace_reventa` at the signed price, never part of the combo. A customer's own link is never billed here.
  */
 export type LineSource = "plan" | "usuarios_contratados" | "usuarios_conteo" | "conecta" | "combo" | "instalacion" | "visita_extra" | "credito_sla" | "terminacion";
 
@@ -101,8 +102,31 @@ export function advanceLines(c: ComponentFacts, t: BillingTerms, period: string)
     out.push(
       line({ ...base, ref: `conecta:${c.componentId}:${period}:${idx}`, code: i.code, description: `${i.name} — ${site} — ${mes}${note}`, qty: 1, unit: i.pricePerSite, amount: prorate(i.pricePerSite, served, days), source: "conecta" }),
     );
+    const link = (t.links ?? []).find((l) => l.site === site);
+    if (link) {
+      out.push(
+        line({
+          ...base,
+          ref: `enlace:${c.componentId}:${period}:${idx}`,
+          code: LINK_LINE_CODE,
+          description: `Enlace de internet (reventa) — ${site} — ${link.speedMbps} Mbps, ${link.carrier} — ${mes}${note}`.slice(0, 300),
+          qty: 1,
+          unit: link.price,
+          amount: prorate(link.price, served, days),
+          source: "conecta",
+        }),
+      );
+    }
   });
   return out;
+}
+
+/** A2: invoice line code of the resold link (catalogo add-on `enlace_reventa`). */
+export const LINK_LINE_CODE = "enlace_reventa";
+
+/** Σ monthly price of the resold links whose site is one of `sites` (the contract's Conecta sites). */
+export function linksMonthly(t: BillingTerms, sites: readonly string[] | null = null): Decimal {
+  return (t.links ?? []).filter((l) => sites === null || sites.includes(l.site)).reduce((acc, l) => acc.add(l.price), d(0));
 }
 
 /**
@@ -154,7 +178,8 @@ export function fullMonth(t: BillingTerms, contractUsers: number, sites: number)
     const extra = contractedExtraUsers(t, contractUsers);
     if (extra > 0) support = support.add(d(extraUserPriceOf(t)).mul(extra));
   }
-  const internet = t.internet ? d(t.internet.pricePerSite).mul(Math.max(0, sites)) : d(0);
+  // A2: the resold links are part of the signed monthly total (no combo on them)
+  const internet = t.internet ? d(t.internet.pricePerSite).mul(Math.max(0, sites)).add(linksMonthly(t)) : d(0);
   const supportNet = t.comboPercent !== null && !support.isZero() ? d(money(support.mul(d(1).sub(d(t.comboPercent).div(100))))) : support;
   const taxable = d(money(supportNet.add(internet)));
   const total = taxable.add(money(taxable.mul(t.itbmsRate)));

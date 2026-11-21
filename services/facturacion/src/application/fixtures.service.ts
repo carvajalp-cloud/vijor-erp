@@ -21,7 +21,7 @@ export function samplePriceTerms(at: Date): PriceTerms {
     currency: "USD",
     itbmsRate: "0.07",
     supportPlan: { code: "negocio", name: "Negocio", price: "375.00", maxUsers: 15, visitsIncluded: 1 },
-    internetPlan: { code: "conecta", name: "Conecta: gestión de enlace por sede", pricePerSite: "79.00" },
+    internetPlan: { code: "conecta", name: "Conecta: internet gestionado por sede", pricePerSite: "79.00" },
     extraUserPrice: "20.00",
     extraVisitPrice: "40.00",
     installationValue: "200.00",
