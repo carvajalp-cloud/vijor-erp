@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 import { isRole, ROLE_LABELS, roleOrder, ROLES } from "./roles.js";
 
 describe("roles", () => {
-  it("has the 22 roles of §9, unique, starting with cxc and ending with reembolsos_por_pagar", () => {
-    expect(ROLES).toHaveLength(22);
-    expect(new Set(ROLES).size).toBe(22);
+  it("has the 22 roles of §9 + the 2 of A2, unique, starting with cxc, §9 ending with reembolsos_por_pagar", () => {
+    expect(ROLES).toHaveLength(24);
+    expect(new Set(ROLES).size).toBe(24);
     expect(ROLES[0]).toBe("cxc_clientes");
     expect(ROLES[21]).toBe("reembolsos_por_pagar");
+    expect(ROLES.slice(22)).toEqual(["gasto_penalidad_operador", "cxp_operadores"]);
   });
   it("every role has a non-empty Spanish label (§9 Concepto)", () => {
     expect(Object.keys(ROLE_LABELS).sort()).toEqual([...ROLES].sort());

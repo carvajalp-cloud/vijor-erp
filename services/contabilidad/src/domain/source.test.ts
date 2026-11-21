@@ -1,7 +1,7 @@
 import { FacturaEmitida, NotaCreditoEmitida, PagoRegistrado, ReembolsoProcesado } from "@vijor/events";
 import { describe, expect, it } from "vitest";
 
-import { businessKey, documentDateOf, normalizeCreditNote, normalizeInvoice, normalizePayment, normalizeRefund } from "./source.js";
+import { businessKey, documentDateOf, normalizeAbsorbedCost, normalizeCreditNote, normalizeInvoice, normalizePayment, normalizeRefund } from "./source.js";
 
 const usd = (amount: string) => ({ amount, currency: "USD" as const });
 const INV = "11111111-1111-4111-8111-111111111111";
@@ -171,5 +171,34 @@ describe("source normalizers (one signature, no clock)", () => {
     expect(businessKey.pago("a")).toBe("pago:a");
     expect(businessKey.nota_credito("a")).toBe("nota_credito:a");
     expect(businessKey.reembolso("a")).toBe("reembolso:a");
+  });
+});
+
+describe("A2: normalizeAbsorbedCost", () => {
+  it("one document per contract × site, dated when the link's service ended", () => {
+    const doc = normalizeAbsorbedCost({
+      costId: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+      accountId: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
+      subscriptionId: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d",
+      contractId: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e",
+      siteIdx: 1,
+      site: "Bodega",
+      amount: { amount: "410.00", currency: "USD" },
+      penalty: { amount: "300.00", currency: "USD" },
+      installation: { amount: "110.00", currency: "USD" },
+      effectiveAt: "2026-11-20T05:00:00.000Z",
+      recordedAt: "2026-11-20T15:00:00.000Z",
+    });
+    expect(doc).toEqual({
+      kind: "costo_operador",
+      key: "costo_operador:0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e:1",
+      sourceId: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+      number: "Bodega",
+      accountId: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
+      at: new Date("2026-11-20T05:00:00.000Z"),
+      simulated: false,
+      amount: "410.00",
+    });
+    expect(businessKey.costo_operador("c", 0)).toBe("costo_operador:c:0");
   });
 });

@@ -218,6 +218,10 @@ export async function removeTestData(db: FactTestDb, accountIds: readonly string
   await db.delete(schema.extraVisits).where(inArray(schema.extraVisits.accountId, ids));
   await db.delete(schema.slaBreaches).where(inArray(schema.slaBreaches.accountId, ids));
   await db.delete(schema.slaBreachKinds).where(inArray(schema.slaBreachKinds.accountId, ids));
+  // A2 early termination and carrier credits
+  await db.delete(schema.terminationInputs).where(inArray(schema.terminationInputs.accountId, ids));
+  await db.delete(schema.carrierCredits).where(inArray(schema.carrierCredits.accountId, ids));
+  await db.delete(schema.absorbedCosts).where(inArray(schema.absorbedCosts.accountId, ids));
   await db.delete(schema.subscriptions).where(inArray(schema.subscriptions.accountId, ids)); // components + counts cascade
   await db.delete(schema.accountRm).where(inArray(schema.accountRm.accountId, ids));
 }

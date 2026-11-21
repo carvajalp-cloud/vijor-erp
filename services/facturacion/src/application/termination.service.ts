@@ -1,8 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { ContratoCancelado, PayloadOf } from "@vijor/events";
-import { DB, LOGGER, type Logger } from "@vijor/service-kit";
+import { type ContratoCancelado, CostoOperadorAbsorbido, type PayloadOf } from "@vijor/events";
+import { type AuthUser, DB, LOGGER, type Logger, OutboxWriter } from "@vijor/service-kit";
 import { and, desc, eq, inArray } from "drizzle-orm";
+import { v7 as uuidv7 } from "uuid";
 
+import { type LinkTerminationInput, type TerminationCalc, terminationCalc } from "../domain/early-termination.js";
 import { type CreditableLine, creditNoteAllocation, guaranteeCredit, withinGuarantee } from "../domain/guarantee.js";
 import { advanceLines } from "../domain/recurring.js";
 import { type ContractExit, terminationCharge, terminationLine, unservedCredit } from "../domain/termination.js";
@@ -10,12 +12,20 @@ import { addDaysPa, dayStartPa, periodStart } from "../domain/time.js";
 import * as schema from "../infrastructure/db/index.js";
 
 import { type InvoiceRow, InvoicingService } from "./invoicing.service.js";
+import { linkTerminationLines, resoldLinksOf } from "./link-termination.js";
 import { SettingsService } from "./settings.service.js";
 import { SlaService } from "./sla.service.js";
 import { type ComponentRow, type SubscriptionRow, factsOf, termsOfRow } from "./subscriptions.service.js";
 import { type EventMeta, type FactDb, type FactTx, type Scope, fail, inScope, isPositive, m, min, sub, sumMoney } from "./support.js";
 
 const UNSERVED_SOURCES = new Set(["plan", "usuarios_contratados", "conecta"]);
+
+/** A2: what the ERP sends with «Calcular terminación anticipada» / «Confirmar» (validated by `http/dto.ts`). */
+export interface TerminationInputsBody {
+  exit: ContractExit;
+  effectiveDate?: string | undefined;
+  sites: LinkTerminationInput[];
+}
 
 /** Ends the subscription's term: the creditable line view of an invoice (domain shape). */
 function creditable(lines: readonly (typeof schema.invoiceLines.$inferSelect)[]): CreditableLine[] {
@@ -35,6 +45,7 @@ export class TerminationService {
     @Inject(SlaService) private readonly sla: SlaService,
     @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(LOGGER) private readonly log: Logger,
+    @Inject(OutboxWriter) private readonly outbox: OutboxWriter,
   ) {}
 
   /** `clientes.contrato.cancelado` → component end + the credit notes it implies. */
@@ -60,6 +71,8 @@ export class TerminationService {
       .where(eq(schema.subscriptionComponents.id, c.id));
     const ended: ComponentRow = { ...c, effectiveEndAt: effectiveAt, exit, cancelledAt };
     if (s.status === "sin_terminos") return { exit, creditNotes: 0 };
+    // A2: the link breakdown with the recorded exit and end (billed when the service ends; guarantee → absorbed cost)
+    if (c.kind === "internet") await this.computeLinks(tx, s, ended, cancelledAt);
     let notes = 0;
     if (exit === "garantia") {
       notes = await this.guarantee(tx, ended, cancelledAt);
@@ -201,6 +214,8 @@ export class TerminationService {
     const extra = isPositive(charge.amount)
       ? [terminationLine({ subscriptionId: s.id, installationValue: m(s.installationValue), termMonths: s.termMonths, monthsLeft: charge.monthsLeft, amount: charge.amount })]
       : [];
+    // A2: link charges of the internet component not billed yet (refs `terminacion_enlace:*`)
+    extra.push(...(await linkTerminationLines(tx, s, comps, now)));
     const { invoice, carried } = await this.invoicing.issueClosing(tx, s, extra, now, { waiveUsage: exit === "garantia" });
     const unapplied = await this.leftoverCredits(tx, s, carried, now);
     await tx
@@ -267,8 +282,137 @@ export class TerminationService {
     return left;
   }
 
+  // ── A2: early-termination recalculation with the resold links (owner 2026-11-21) ───────────────────────────────
+
+  /** Whether `c` is the last component in force of `s` at `effectiveAt`. */
+  private async isLast(tx: FactTx | FactDb, s: SubscriptionRow, c: ComponentRow, effectiveAt: Date): Promise<boolean> {
+    const others = await tx.select().from(schema.subscriptionComponents).where(eq(schema.subscriptionComponents.subscriptionId, s.id));
+    return !others.some((o) => o.id !== c.id && (o.effectiveEndAt === null || o.effectiveEndAt.getTime() > effectiveAt.getTime()));
+  }
+
+  private async calc(
+    tx: FactTx | FactDb,
+    s: SubscriptionRow,
+    c: ComponentRow,
+    exit: ContractExit,
+    effectiveAt: Date,
+    linkInputs: readonly LinkTerminationInput[],
+    slaEligible: boolean,
+  ): Promise<TerminationCalc> {
+    return terminationCalc({
+      exit,
+      templateVersion: s.templateVersion,
+      renewedCount: s.renewedCount,
+      installationWaived: s.installationWaived,
+      installationValue: s.installationValue === null ? null : m(s.installationValue),
+      termMonths: s.termMonths,
+      initialEndAt: s.initialEndAt,
+      effectiveAt,
+      lastComponent: await this.isLast(tx, s, c, effectiveAt),
+      slaExitEligible: slaEligible,
+      internetEnds: c.kind === "internet",
+      links: resoldLinksOf(termsOfRow(s), c),
+      linkInputs,
+    });
+  }
+
+  /**
+   * Called when the cancellation of an internet component is recorded (and when inputs are saved after it): stores the
+   * breakdown on `termination_inputs` and, for the guarantee, the cost Vijor absorbs (one row + one event per site).
+   */
+  private async computeLinks(tx: FactTx, s: SubscriptionRow, c: ComponentRow, now: Date): Promise<TerminationCalc | null> {
+    if (!c.exit || !c.effectiveEndAt) return null;
+    const links = resoldLinksOf(termsOfRow(s), c);
+    if (links.length === 0) return null;
+    const [row] = await tx.select().from(schema.terminationInputs).where(eq(schema.terminationInputs.contractId, c.contractId)).for("update");
+    const inputs = (row?.sites ?? []) as LinkTerminationInput[];
+    const slaEligible = c.exit === "salida_sla" ? (await this.sla.exitWindow(tx, s.accountId, c.cancelledAt ?? now)).eligible : false;
+    const result = await this.calc(tx, s, c, c.exit, c.effectiveEndAt, inputs, slaEligible);
+    const values = { computed: result, computedAt: now, updatedAt: now, updatedBy: "system" };
+    if (row) await tx.update(schema.terminationInputs).set(values).where(eq(schema.terminationInputs.contractId, c.contractId));
+    else await tx.insert(schema.terminationInputs).values({ contractId: c.contractId, subscriptionId: s.id, componentId: c.id, accountId: s.accountId, sites: [], ...values, createdBy: "system" });
+    if (result.missing.length > 0) this.log.warn({ contractId: c.contractId, missing: result.missing }, "link early termination without the carrier penalty: nothing charged for those sites until it is entered");
+    for (const a of result.absorbed) {
+      const id = uuidv7();
+      const [ins] = await tx
+        .insert(schema.absorbedCosts)
+        .values({
+          id,
+          accountId: s.accountId,
+          subscriptionId: s.id,
+          contractId: c.contractId,
+          site: a.site,
+          siteIdx: a.idx,
+          amount: a.amount,
+          penalty: a.penalty,
+          installation: a.installation,
+          reference: a.reference ?? null,
+          effectiveAt: c.effectiveEndAt,
+          createdBy: "system",
+          updatedBy: "system",
+        })
+        .onConflictDoNothing()
+        .returning({ id: schema.absorbedCosts.id });
+      if (!ins) continue; // business key (contract × site): recorded by an earlier run
+      const [acct] = await tx.select({ company: schema.accountRm.company }).from(schema.accountRm).where(eq(schema.accountRm.accountId, s.accountId));
+      await this.outbox.enqueue(
+        tx,
+        CostoOperadorAbsorbido,
+        {
+          costId: id,
+          accountId: s.accountId,
+          ...(acct?.company ? { company: acct.company } : {}),
+          subscriptionId: s.id,
+          contractId: c.contractId,
+          siteIdx: a.idx,
+          site: a.site,
+          amount: { amount: a.amount, currency: "USD" },
+          penalty: { amount: a.penalty, currency: "USD" },
+          installation: { amount: a.installation, currency: "USD" },
+          ...(a.reference ? { reference: a.reference } : {}),
+          effectiveAt: c.effectiveEndAt.toISOString(),
+          recordedAt: now.toISOString(),
+        },
+        { correlationId: s.correlationId, actor: { kind: "system" } },
+      );
+    }
+    return result;
+  }
+
+  /**
+   * `PUT /contracts/:contractId/termination-inputs` (ERP «Calcular terminación anticipada» → Confirmar): what the person
+   * entered per resold site. Refused while a charged site lacks its carrier penalty. When the cancellation is already
+   * recorded, the breakdown is recomputed at once with the recorded exit and end.
+   */
+  async saveInputs(contractId: string, body: TerminationInputsBody, user: AuthUser | undefined, now = new Date()) {
+    const preview = await this.preview(contractId, body.exit, body.effectiveDate, now, body.sites);
+    if (preview.resoldSites.length === 0) throw fail.conflict("contrato_no_internet");
+    if (preview.missing.length > 0) throw fail.conflict("falta_penalidad", `Falta la penalidad del operador en: ${preview.missing.join("; ")}.`);
+    const by = user?.sub ?? "system";
+    return this.db.transaction(async (tx) => {
+      const [c] = await tx.select().from(schema.subscriptionComponents).where(eq(schema.subscriptionComponents.contractId, contractId)).for("update");
+      if (!c) throw fail.notFound("Este contrato no está en facturación.");
+      const [s] = await tx.select().from(schema.subscriptions).where(eq(schema.subscriptions.id, c.subscriptionId));
+      if (!s) throw fail.notFound("Este contrato no está en facturación.");
+      const values = { exitHint: body.exit, effectiveDate: body.effectiveDate ?? null, sites: body.sites, updatedAt: now, updatedBy: by };
+      await tx
+        .insert(schema.terminationInputs)
+        .values({ contractId, subscriptionId: s.id, componentId: c.id, accountId: s.accountId, ...values, createdBy: by })
+        .onConflictDoUpdate({ target: schema.terminationInputs.contractId, set: values });
+      const recorded = c.exit ? await this.computeLinks(tx, s, c, now) : null;
+      return { ...preview, saved: true, recordedExit: c.exit ?? null, ...(recorded ? { computed: recorded } : {}) };
+    });
+  }
+
+  /** `GET /contracts/:contractId/termination-inputs`: what was saved and, after the cancellation, the computed breakdown. */
+  async inputsOf(contractId: string) {
+    const [row] = await this.db.select().from(schema.terminationInputs).where(eq(schema.terminationInputs.contractId, contractId));
+    if (!row) throw fail.notFound("No hay datos de terminación guardados para este contrato.");
+    return { contractId, exitHint: row.exitHint, effectiveDate: row.effectiveDate, sites: row.sites, computed: row.computed, computedAt: row.computedAt?.toISOString() ?? null, updatedBy: row.updatedBy };
+  }
+
   /** `GET /contracts/:contractId/termination-preview?exit=&effectiveDate=` (F12); no date (only `no_renovacion`) = the current term end. */
-  async preview(contractId: string, exitIn: ContractExit, effectiveDate: string | undefined, now = new Date()) {
+  async preview(contractId: string, exitIn: ContractExit, effectiveDate: string | undefined, now = new Date(), linkInputs: readonly LinkTerminationInput[] = []) {
     const [c] = await this.db.select().from(schema.subscriptionComponents).where(eq(schema.subscriptionComponents.contractId, contractId));
     if (!c) throw fail.notFound("Este contrato no está en facturación.");
     const [s] = await this.db.select().from(schema.subscriptions).where(eq(schema.subscriptions.id, c.subscriptionId));
@@ -297,6 +441,7 @@ export class TerminationService {
       slaExitEligible: slaExit.eligible,
     });
     const terms = termsOfRow(s);
+    const calc = await this.calc(this.db, s, c, exit, effectiveAt, linkInputs, slaExit.eligible);
     let unserved = "0.00";
     if (terms && exit !== "garantia") {
       const lines = await this.db.select().from(schema.invoiceLines).where(eq(schema.invoiceLines.componentId, c.id));
@@ -318,6 +463,13 @@ export class TerminationService {
       slaExit: { eligible: slaExit.eligible, count90: slaExit.count90, until: slaExit.until?.toISOString() ?? null },
       unservedCredit: unserved,
       lastComponent,
+      // A2 recalculation: every line with its basis and clause, the total, the sites still missing a penalty
+      templateVersion: s.templateVersion,
+      resoldSites: resoldLinksOf(terms, c),
+      total: calc.total,
+      breakdown: calc.lines,
+      missing: calc.missing,
+      absorbed: calc.absorbed,
     };
   }
 }

@@ -191,6 +191,74 @@ export const slaBreaches = pgTable(
   (t) => [index("sla_breaches_account_idx").on(t.accountId, t.breachedAt)],
 );
 
+/**
+ * A2 early termination (owner 2026-11-21): what a person entered per site with a resold link (carrier penalty with its
+ * receipt, link installation cost, 3+ carrier failures with the reason) and, once the cancellation is known, the
+ * computed breakdown (`TerminationCalc`). Billed when the component's service ends (refs `terminacion_enlace:*`).
+ */
+export const terminationInputs = pgTable(
+  "termination_inputs",
+  {
+    /** The clientes contract of the internet (Conecta) component. */
+    contractId: uuid("contract_id").primaryKey(),
+    subscriptionId: uuid("subscription_id").notNull(),
+    componentId: uuid("component_id").notNull(),
+    accountId: uuid("account_id").notNull(),
+    /** What the person chose in the ERP (the cancellation in clientes decides the real exit). */
+    exitHint: text("exit_hint", { enum: CONTRACT_EXITS }),
+    effectiveDate: text("effective_date"),
+    /** LinkTerminationInput[] */
+    sites: jsonb("sites").notNull().default([]),
+    /** TerminationCalc computed with the recorded exit and end; null until the cancellation is recorded. */
+    computed: jsonb("computed"),
+    computedAt: ts("computed_at"),
+    ...common,
+  },
+  (t) => [index("termination_inputs_subscription_idx").on(t.subscriptionId)],
+);
+
+/** A2: a credit the carrier recognized for a site's link failures; applied on the account's next invoice (negative line). */
+export const carrierCredits = pgTable(
+  "carrier_credits",
+  {
+    id: uuid("id").primaryKey(),
+    accountId: uuid("account_id").notNull(),
+    subscriptionId: uuid("subscription_id").notNull(),
+    componentId: uuid("component_id").notNull(),
+    site: text("site").notNull(),
+    /** What the carrier recognized to Vijor. */
+    recognizedAmount: numeric("recognized_amount", { precision: 12, scale: 2 }).notNull(),
+    /** What the customer gets: at most the site's monthly link fee. */
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    reference: text("reference").notNull(),
+    recognizedOn: text("recognized_on").notNull(),
+    status: text("status", { enum: ["pendiente", "aplicado"] }).notNull().default("pendiente"),
+    invoiceLineId: uuid("invoice_line_id"),
+    ...common,
+  },
+  (t) => [index("carrier_credits_account_idx").on(t.accountId, t.status), uniqueIndex("carrier_credits_reference_uq").on(t.subscriptionId, t.site, t.reference)],
+);
+
+/** A2: carrier penalty + unamortized link installation Vijor bears (first-month guarantee); one row per contract × site. */
+export const absorbedCosts = pgTable(
+  "absorbed_costs",
+  {
+    id: uuid("id").primaryKey(),
+    accountId: uuid("account_id").notNull(),
+    subscriptionId: uuid("subscription_id").notNull(),
+    contractId: uuid("contract_id").notNull(),
+    site: text("site").notNull(),
+    siteIdx: integer("site_idx").notNull(),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    penalty: numeric("penalty", { precision: 12, scale: 2 }).notNull(),
+    installation: numeric("installation", { precision: 12, scale: 2 }).notNull(),
+    reference: text("reference"),
+    effectiveAt: ts("effective_at").notNull(),
+    ...common,
+  },
+  (t) => [uniqueIndex("absorbed_costs_contract_site_uq").on(t.contractId, t.siteIdx)],
+);
+
 /** §17 H4: the SLA-exit ledger — one row per ticket × kind (the clause counts "incumplimientos"). */
 export const slaBreachKinds = pgTable(
   "sla_breach_kinds",

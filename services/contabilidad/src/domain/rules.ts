@@ -195,6 +195,17 @@ function draftRefund(doc: Extract<SourceDoc, { kind: "reembolso" }>): DraftResul
   ]);
 }
 
+/** A2: the carrier's early-termination penalty Vijor bears (first-month guarantee): cost vs payable to the carrier. */
+function draftAbsorbedCost(doc: Extract<SourceDoc, { kind: "costo_operador" }>): DraftResult {
+  const bad = badAmounts({ amount: doc.amount }) ?? negatives({ amount: doc.amount });
+  if (bad) return invalid(bad);
+  const description = `Penalidad del operador absorbida · ${doc.number}${doc.reference ? ` (${doc.reference})` : ""}`;
+  return build([
+    { role: "gasto_penalidad_operador", side: "debit", amount: doc.amount, description },
+    { role: "cxp_operadores", side: "credit", amount: doc.amount, description },
+  ]);
+}
+
 export function draftFor(doc: SourceDoc): DraftResult {
   switch (doc.kind) {
     case "factura":
@@ -205,6 +216,8 @@ export function draftFor(doc: SourceDoc): DraftResult {
       return draftCreditNote(doc);
     case "reembolso":
       return draftRefund(doc);
+    case "costo_operador":
+      return draftAbsorbedCost(doc);
   }
 }
 

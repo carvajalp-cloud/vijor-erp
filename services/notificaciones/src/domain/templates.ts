@@ -942,7 +942,7 @@ export function accountReportsLink(erpUrl: string, accountId: string): string {
 
 // ── Phase 6 helpers (CONTRACT §12.2, §9) ─────────────────────────────────────
 
-export type AccountingKind = "factura" | "pago" | "nota_credito" | "reembolso";
+export type AccountingKind = "factura" | "pago" | "nota_credito" | "reembolso" | "costo_operador";
 export type PendingCode = "rol_sin_cuenta" | "datos_invalidos" | "descuadre" | "documento_simulado" | "factura_desconocida";
 
 /** `kindLabel` of contabilidad_asiento_pendiente: payments and refunds are followed by their invoice / credit note number. */
@@ -951,6 +951,8 @@ export const ACCOUNTING_KIND_LABEL: Record<AccountingKind, string> = {
   pago: "Pago de",
   nota_credito: "Nota de crédito",
   reembolso: "Reembolso de",
+  // A2: the document number is the site whose carrier penalty Vijor absorbed
+  costo_operador: "Penalidad del operador absorbida en",
 };
 
 /** "Concepto" of each role of the default chart (§9), shown when a role has no account. */
@@ -977,6 +979,8 @@ export const ACCOUNTING_ROLE_LABEL: Record<string, string> = {
   nc_ajuste: "Notas de crédito por ajuste",
   nc_credito_sla: "Notas de crédito por SLA",
   comisiones_cobro: "Comisiones de cobro",
+  gasto_penalidad_operador: "Penalidades de operadores absorbidas (garantía del primer mes)",
+  cxp_operadores: "Cuentas por pagar a operadores de telecomunicaciones",
 };
 
 export const PENDING_REASON_TEXT: Record<Exclude<PendingCode, "rol_sin_cuenta">, string> = {

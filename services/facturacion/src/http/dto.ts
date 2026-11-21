@@ -64,6 +64,42 @@ export const terminationQuery = z
   .refine((q) => q.effectiveDate !== undefined || q.exit === "no_renovacion", { path: ["effectiveDate"], message: "fecha AAAA-MM-DD" });
 export type TerminationQuery = z.infer<typeof terminationQuery>;
 
+/** A2: one resold site of the termination form; 3+ carrier failures need their reason. */
+const linkTerminationInput = z
+  .object({
+    site: z.string().trim().min(1).max(120),
+    carrierPenalty: moneyIn.nullable(),
+    penaltyRef: z.string().trim().min(1).max(200).optional(),
+    installationCost: moneyIn.nullable().optional(),
+    carrierFailures: z.boolean().optional(),
+    carrierFailuresNote: z.string().trim().min(3).max(500).optional(),
+  })
+  .strict()
+  .refine((s) => s.carrierFailures !== true || s.carrierFailuresNote !== undefined, { path: ["carrierFailuresNote"], message: "indica el motivo (tickets o fechas de las fallas)" });
+
+export const terminationCalcBody = z
+  .object({
+    exit: z.enum(["garantia", "no_renovacion", "anticipada", "salida_sla", "incumplimiento_proveedor"]),
+    effectiveDate: isoDate.optional(),
+    sites: z.array(linkTerminationInput).max(50).default([]),
+    at: dt.optional(),
+  })
+  .strict()
+  .refine((q) => q.effectiveDate !== undefined || q.exit === "no_renovacion", { path: ["effectiveDate"], message: "fecha AAAA-MM-DD" })
+  .refine((q) => new Set(q.sites.map((s) => s.site)).size === q.sites.length, { path: ["sites"], message: "una sola fila por sede" });
+export type TerminationCalcBody = z.infer<typeof terminationCalcBody>;
+
+/** A2 «Créditos del operador». */
+export const carrierCreditBody = z
+  .object({
+    site: z.string().trim().min(1).max(120),
+    amount: moneyIn.refine((x) => Number(x) > 0, "mayor que cero"),
+    reference: z.string().trim().min(2).max(200),
+    recognizedOn: isoDate,
+  })
+  .strict();
+export type CarrierCreditBody = z.infer<typeof carrierCreditBody>;
+
 export const tokenQuery = z.object({ token: z.string().max(100).optional() }).passthrough();
 
 export const payBody = z.object({ gateway: z.string().min(1).max(20) }).strict();

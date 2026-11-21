@@ -15,6 +15,7 @@ import { applyCredits, totals } from "../domain/totals.js";
 import { countedUsersLine, extraVisitBillable, extraVisitLine, userArrears, userArrearsDelta } from "../domain/usage.js";
 import * as schema from "../infrastructure/db/index.js";
 
+import { linkTerminationLines, markCarrierCreditApplied, pendingCarrierCredits } from "./link-termination.js";
 import { type ComponentRow, type SubscriptionRow, factsOf, termsOfRow } from "./subscriptions.service.js";
 import {
   DAY,
@@ -131,6 +132,8 @@ export class InvoicingService {
       }
       const before = draft.lines.length;
       await this.advance(tx, s, terms, own, facts, period, draft);
+      // A2: the link early-termination charge of an internet component that ended while the subscription goes on
+      draft.lines.push(...(await linkTerminationLines(tx, s, own, now)));
       if (isFirst) {
         const inst = installationLine(terms, s.id);
         if (inst) draft.lines.push(inst);
@@ -148,6 +151,18 @@ export class InvoicingService {
 
     const charges = draft.lines.filter((l) => l.source !== "credito_sla");
     if (!charges.some((l) => isPositive(l.amount))) return null;
+    // A2: carrier credits recognized for a site's link (negative conecta lines) while the charges still cover them;
+    // one that does not fit stays pending for the next invoice
+    let room = sumMoney(charges.map((l) => l.amount));
+    for (const s of billedSubs) {
+      for (const cr of await pendingCarrierCredits(tx, s.id)) {
+        const next = sumMoney([room, cr.line.amount]);
+        if (next.startsWith("-")) continue;
+        room = next;
+        charges.push(cr.line);
+        draft.after.push((t, ids) => markCarrierCreditApplied(t, cr.id, ids.get(cr.line.ref)));
+      }
+    }
     const credits = draft.lines.filter((l) => l.source === "credito_sla");
     const { applied } = applyCredits(charges, credits);
     const lines = [...charges, ...applied];

@@ -33,6 +33,7 @@ export const DEFAULT_CHART: readonly SeedAccount[] = [
   { code: "1302", name: "ITBMS retenido por clientes", kind: "activo", normalSide: "debito", role: "itbms_retenido_clientes" },
   { code: "2101", name: "ITBMS por pagar", kind: "pasivo", normalSide: "credito", role: "itbms_por_pagar" },
   { code: "2102", name: "Reembolsos por pagar a clientes", kind: "pasivo", normalSide: "credito", role: "reembolsos_por_pagar" },
+  { code: "2103", name: "Cuentas por pagar — operadores de telecomunicaciones", kind: "pasivo", normalSide: "credito", role: "cxp_operadores" },
   { code: "3101", name: "Capital", kind: "patrimonio", normalSide: "credito" },
   { code: "3201", name: "Utilidades retenidas", kind: "patrimonio", normalSide: "credito" },
   { code: "4101", name: "Ingresos — soporte de TI administrado", kind: "ingreso", normalSide: "credito", role: "ingreso_soporte" },
@@ -48,9 +49,14 @@ export const DEFAULT_CHART: readonly SeedAccount[] = [
   { code: "4913", name: "Notas de crédito — ajustes", kind: "ingreso", normalSide: "debito", role: "nc_ajuste" },
   { code: "4914", name: "Notas de crédito — créditos por SLA", kind: "ingreso", normalSide: "debito", role: "nc_credito_sla" },
   { code: "6101", name: "Comisiones de cobro (estimadas)", kind: "gasto", normalSide: "debito", role: "comisiones_cobro" },
+  { code: "6201", name: "Penalidades de operadores absorbidas (garantía del primer mes)", kind: "gasto", normalSide: "debito", role: "gasto_penalidad_operador" },
 ];
 
-/** Loads the default chart once, when `chart_accounts` is empty (one transaction): 24 accounts + 22 role rows. */
+/**
+ * Loads the default chart once, when `chart_accounts` is empty (one transaction): 26 accounts + 24 role rows. A chart
+ * seeded before A2 gets only what it lacks (`upgrade`): the A2 role rows, mapped to the default account when that code
+ * is free; a role the accountant already mapped and every existing account are left untouched.
+ */
 @Injectable()
 export class ChartSeed implements OnModuleInit {
   constructor(
@@ -69,10 +75,34 @@ export class ChartSeed implements OnModuleInit {
     return this.db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(727017)`);
       const [row] = await tx.select({ n: count() }).from(schema.chartAccounts).where(eq(schema.chartAccounts.tenantId, this.env.TENANT_ID));
-      if ((row?.n ?? 0) > 0) return false;
+      if ((row?.n ?? 0) > 0) {
+        await this.upgrade(tx);
+        return false;
+      }
       await this.insertDefault(tx);
       return true;
     });
+  }
+
+  /** Roles without an `account_roles` row (added after the chart was seeded) → default account (if its code is free) + role row. */
+  private async upgrade(tx: ContaTx): Promise<void> {
+    const have = new Set((await tx.select({ role: schema.accountRoles.role }).from(schema.accountRoles).where(eq(schema.accountRoles.tenantId, this.env.TENANT_ID))).map((r) => r.role));
+    const missing = ROLES.filter((r) => !have.has(r));
+    for (const role of missing) {
+      const seed = DEFAULT_CHART.find((a) => a.role === role);
+      let accountId: string | null = null;
+      if (seed) {
+        const id = uuidv7();
+        const [ins] = await tx
+          .insert(schema.chartAccounts)
+          .values({ id, code: seed.code, name: seed.name, kind: seed.kind, normalSide: seed.normalSide, seeded: true, tenantId: this.env.TENANT_ID, createdBy: "system", updatedBy: "system" })
+          .onConflictDoNothing()
+          .returning({ id: schema.chartAccounts.id });
+        accountId = ins?.id ?? null; // a code already used by the accountant is never taken over: the role stays unmapped
+      }
+      await tx.insert(schema.accountRoles).values({ role, accountId, tenantId: this.env.TENANT_ID, createdBy: "system", updatedBy: "system" }).onConflictDoNothing();
+    }
+    if (missing.length > 0) this.log.info({ roles: missing }, "chart upgraded with the roles added after it was seeded");
   }
 
   private async insertDefault(tx: ContaTx): Promise<void> {

@@ -839,8 +839,8 @@ describe("Phase-6 templates (CONTRACT §12.2)", () => {
     expect(pendingReasonText("factura_desconocida", ["x"])).toBe(PENDING_REASON_TEXT.factura_desconocida);
     // an unknown role key is shown as is
     expect(pendingReasonText("rol_sin_cuenta", ["rol_nuevo"])).toBe("falta asignar una cuenta a: rol_nuevo");
-    expect(ACCOUNTING_KIND_LABEL).toEqual({ factura: "Factura", pago: "Pago de", nota_credito: "Nota de crédito", reembolso: "Reembolso de" });
-    expect(Object.keys(ACCOUNTING_ROLE_LABEL)).toHaveLength(22);
+    expect(ACCOUNTING_KIND_LABEL).toEqual({ factura: "Factura", pago: "Pago de", nota_credito: "Nota de crédito", reembolso: "Reembolso de", costo_operador: "Penalidad del operador absorbida en" });
+    expect(Object.keys(ACCOUNTING_ROLE_LABEL)).toHaveLength(24);
   });
 
   it("contabilidad_periodo_cerrado renders the exact text with thousands separators", () => {

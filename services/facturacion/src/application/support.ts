@@ -46,6 +46,10 @@ export type ErrorCode =
   | "retencion_invalida"
   | "sin_aviso"
   | "facturacion_desactivada"
+  | "falta_penalidad"
+  | "sede_sin_enlace"
+  | "contrato_no_internet"
+  | "credito_duplicado"
   | "not_found";
 
 const MESSAGES: Readonly<Record<ErrorCode, string>> = {
@@ -64,6 +68,10 @@ const MESSAGES: Readonly<Record<ErrorCode, string>> = {
   retencion_invalida: "La retención no puede ser mayor que el 50 % del ITBMS pendiente de la factura.",
   sin_aviso: "Esta factura todavía no tiene aviso de suspensión.",
   facturacion_desactivada: "La facturación automática está desactivada en este ambiente.",
+  falta_penalidad: "Falta la penalidad que cobra el operador (con su comprobante) en una o más sedes.",
+  sede_sin_enlace: "Esa sede no tiene un enlace de reventa en este contrato.",
+  contrato_no_internet: "Este contrato no es de Conecta: no tiene enlaces de reventa.",
+  credito_duplicado: "Ese crédito del operador ya está registrado para esa sede.",
   not_found: "No encontramos ese registro.",
 };
 
