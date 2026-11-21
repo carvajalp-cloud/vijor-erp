@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import {
+  ITEMS_PLAN_CODE,
+  ITEMS_PLAN_NAME,
   ContratoActivado,
   ContratoCancelado,
   type ContratoFirmado,
@@ -36,6 +38,8 @@ import {
   billingStatusChange,
   cancellationPlan,
   daysLeft,
+  expiryDue,
+  itemsAutoRenew,
   noticeDue,
   renew,
   renewalDue,
@@ -227,16 +231,27 @@ export class AccountsService {
       sitesOut.push({ siteId, name: s.name, address: s.address, onsiteCoverage: s.onsiteCoverage });
     }
 
-    // contracts: one per kind (support, internet)
+    // contracts: one per kind (support, internet; A3: productos = the "Otros productos y servicios" lines)
     const startAt = new Date(p.startAt);
     const endAt = addMonths(startAt, p.termMonths);
-    const kinds: { kind: "soporte" | "internet"; planCode: string; planName: string; users: number; visitsIncluded: number; sites: string[]; resoldLinkSites: string[]; monthlyTotal: string }[] = [];
-    if (p.planCode !== "conecta") kinds.push({ kind: "soporte", planCode: p.planCode, planName: p.planName, users: p.users, visitsIncluded: p.visitsIncluded, sites: [], resoldLinkSites: [], monthlyTotal: p.monthlyTotal.amount });
+    type Row = { kind: "soporte" | "internet" | "productos"; planCode: string; planName: string; users: number; visitsIncluded: number; sites: string[]; resoldLinkSites: string[]; monthlyTotal: string; autoRenew: boolean };
+    const kinds: Row[] = [];
+    // A3: planCode "productos" = a contract with only product lines (no support contract for it)
+    if (p.planCode !== "conecta" && p.planCode !== ITEMS_PLAN_CODE) {
+      kinds.push({ kind: "soporte", planCode: p.planCode, planName: p.planName, users: p.users, visitsIncluded: p.visitsIncluded, sites: [], resoldLinkSites: [], monthlyTotal: p.monthlyTotal.amount, autoRenew: true });
+    }
     if (p.internet) {
       const internetSites = p.internet.sites;
       const resold = [...new Set((p.priceTerms?.internetLinks ?? []).map((l) => l.site).filter((s) => internetSites.includes(s)))];
-      kinds.push({ kind: "internet", planCode: p.internet.planCode, planName: "Conecta", users: 0, visitsIncluded: 0, sites: internetSites, resoldLinkSites: resold, monthlyTotal: "0.00" });
+      kinds.push({ kind: "internet", planCode: p.internet.planCode, planName: "Conecta", users: 0, visitsIncluded: 0, sites: internetSites, resoldLinkSites: resold, monthlyTotal: "0.00", autoRenew: true });
     }
+    const items = p.priceTerms?.items ?? [];
+    if (items.length > 0) {
+      // 0 users, 0 visits, no sites; renews only with a monthly line (one-time only → ends at the end of the term)
+      const alone = kinds.length === 0;
+      kinds.push({ kind: "productos", planCode: ITEMS_PLAN_CODE, planName: ITEMS_PLAN_NAME, users: 0, visitsIncluded: 0, sites: [], resoldLinkSites: [], monthlyTotal: alone ? p.monthlyTotal.amount : "0.00", autoRenew: itemsAutoRenew(items) });
+    }
+    if (kinds.length === 0) this.log.warn({ salesContractId: p.contractId, planCode: p.planCode }, "signed contract without support, Conecta or product lines: no contract row");
     for (const k of kinds) {
       const contractId = uuidv7();
       await tx.insert(schema.contracts).values({
@@ -257,7 +272,7 @@ export class AccountsService {
         termMonths: p.termMonths,
         startAt,
         endAt,
-        autoRenew: true,
+        autoRenew: k.autoRenew,
         status: "activo",
         pdfKey: p.pdfKey,
         createdBy: "ventas",
@@ -277,7 +292,7 @@ export class AccountsService {
           slaPolicy: DEFAULT_SLA,
           startAt: startAt.toISOString(),
           endAt: endAt.toISOString(),
-          autoRenew: true,
+          autoRenew: k.autoRenew,
           ...(p.promoCode ? { promoCode: p.promoCode } : {}),
           // Phase 3 (decision 19): mesa and integraciones (Vijor NetOps, Phase 8) build their contract read models from
           // these; integraciones reads the internet sites for the NetOps customer snapshot
@@ -326,9 +341,10 @@ export class AccountsService {
    * contract and its account (the dev run `POST /dev/jobs/lifecycle`, demo:a1 step 8); the notice carries the number,
    * kind, term and auto-renewal so notificaciones sends one renewal notice per signed contract number (D14, D39).
    */
-  async dailyLifecycle(now = new Date(), opts: { contractId?: string | undefined } = {}): Promise<{ notices: number; renewals: number; closedAccounts: number }> {
+  async dailyLifecycle(now = new Date(), opts: { contractId?: string | undefined } = {}): Promise<{ notices: number; renewals: number; expiries: number; closedAccounts: number }> {
     let notices = 0;
     let renewals = 0;
+    let expiries = 0;
     const candidates = await this.db
       .select()
       .from(schema.contracts)
@@ -361,15 +377,38 @@ export class AccountsService {
           await this.outbox.enqueue(tx, ContratoRenovado, { accountId: c.accountId, contractId: c.id, newEndAt: newEnd.toISOString() });
           renewals++;
         }
+        if (expiryDue(c, now)) {
+          // A3: a "productos" row with only one-time lines ends at the end of its term, without a renewal or a charge
+          const [locked] = await tx.select().from(schema.contracts).where(eq(schema.contracts.id, c.id)).for("update");
+          if (locked && expiryDue(locked, now)) {
+            await tx
+              .update(schema.contracts)
+              .set({ status: "cancelado", cancelledAt: now, effectiveEndAt: locked.endAt, withinGuarantee: false, cancelReason: "vencimiento", updatedAt: now, updatedBy: "system" })
+              .where(eq(schema.contracts.id, c.id));
+            await this.outbox.enqueue(tx, ContratoCancelado, {
+              accountId: c.accountId,
+              contractId: c.id,
+              kind: locked.kind,
+              cancelledAt: now.toISOString(),
+              effectiveAt: locked.endAt.toISOString(),
+              withinGuarantee: false,
+              reason: "vencimiento",
+              exit: "no_renovacion",
+              renewedCount: locked.renewedCount,
+              number: locked.number,
+            });
+            expiries++;
+          }
+        }
       });
     }
     if (opts.contractId) {
       const [target] = await this.db.select({ accountId: schema.contracts.accountId }).from(schema.contracts).where(eq(schema.contracts.id, opts.contractId)).limit(1);
       const closedAccounts = target ? await this.closeEndedAccounts({ accountId: target.accountId }, now) : 0;
-      return { notices, renewals, closedAccounts };
+      return { notices, renewals, expiries, closedAccounts };
     }
     const closedAccounts = await this.closeEndedAccounts({}, now);
-    return { notices, renewals, closedAccounts };
+    return { notices, renewals, expiries, closedAccounts };
   }
 
   /**
@@ -439,7 +478,8 @@ export class AccountsService {
           errors: [{ path: "terminationReviewed", code: "calculo_terminacion_requerido", message: TERMINATION_REQUIRED_MESSAGE }],
         });
       }
-      const plan = cancellationPlan(c, { ...body, byAdmin: !actor || actor.roles.includes("admin") }, now);
+      // A3: the first-month guarantee never covers the "productos" row
+      const plan = cancellationPlan(c, { ...body, byAdmin: !actor || actor.roles.includes("admin"), guarantee: c.kind !== "productos" }, now);
       if (!plan.ok) {
         const err = { message: plan.message, errors: [{ path: plan.status === 403 ? "exit" : errorPath(plan.code), code: plan.code, message: plan.message }] };
         throw plan.status === 403 ? new ForbiddenException(err) : new BadRequestException(err);

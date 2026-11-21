@@ -76,7 +76,8 @@ export const contracts = pgTable(
     /** The ventas contract this one mirrors (idempotency key of the onboarding). */
     salesContractId: uuid("sales_contract_id").notNull(),
     number: text("number").notNull(),
-    kind: text("kind", { enum: ["soporte", "internet"] }).notNull(),
+    /** A3: "productos" = the row of the contract's "Otros productos y servicios" lines (plain text column: no migration). */
+    kind: text("kind", { enum: ["soporte", "internet", "productos"] }).notNull(),
     planCode: text("plan_code").notNull(),
     planName: text("plan_name").notNull(),
     users: integer("users").notNull().default(0),

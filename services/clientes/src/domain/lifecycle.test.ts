@@ -9,9 +9,11 @@ import {
   dayAfterPa,
   daysLeft,
   effectiveEnd,
+  expiryDue,
   inForceAt,
   isIsoDate,
   isoDatePa,
+  itemsAutoRenew,
   noticeDue,
   renew,
   renewalDue,
@@ -228,5 +230,44 @@ describe("billingStatusChange (P16, CONTRACT §7.2.4)", () => {
     { current: "cancelado", target: "activo", next: null },
   ] as const)("$current + $target → $next", ({ current, target, next }) => {
     expect(billingStatusChange(current, target)).toBe(next);
+  });
+});
+
+describe("A3: the productos row (ADR-0017)", () => {
+  const start = d("2026-11-21T15:00:00Z");
+  const end = addMonths(start, 12);
+
+  it("renews only with a monthly line", () => {
+    expect(itemsAutoRenew([{ billing: "unico" }, { billing: "unico" }])).toBe(false);
+    expect(itemsAutoRenew([{ billing: "unico" }, { billing: "mensual" }])).toBe(true);
+    expect(itemsAutoRenew([])).toBe(false);
+  });
+
+  it("no renewal notice when it does not renew; the notice of a renewing row is unchanged", () => {
+    const c = { endAt: end, noticeSentAt: null, status: "activo" };
+    const inWindow = d("2027-10-01T00:00:00Z");
+    expect(noticeDue({ ...c, autoRenew: false }, inWindow)).toBe(false);
+    expect(noticeDue({ ...c, autoRenew: true }, inWindow)).toBe(true);
+    expect(noticeDue(c, inWindow)).toBe(true);
+  });
+
+  it("a row that does not renew expires at the end of its term, once, and only while open", () => {
+    const c = { endAt: end, autoRenew: false, status: "activo" };
+    expect(expiryDue(c, d("2027-11-21T14:59:59Z"))).toBe(false);
+    expect(expiryDue(c, end)).toBe(true);
+    expect(expiryDue({ ...c, status: "por_vencer" }, end)).toBe(true);
+    expect(expiryDue({ ...c, status: "cancelado" }, end)).toBe(false);
+    expect(expiryDue({ ...c, autoRenew: true }, end)).toBe(false);
+    expect(renewalDue(c, end)).toBe(false);
+  });
+
+  it("the first-month guarantee never applies to the productos row", () => {
+    const c = { startAt: start, endAt: end };
+    const at = d("2026-11-25T15:00:00Z");
+    expect(cancellationPlan(c, { byAdmin: true }, at)).toMatchObject({ ok: true, exit: "garantia", withinGuarantee: true });
+    expect(cancellationPlan(c, { byAdmin: true, guarantee: false }, at)).toEqual({ ok: true, exit: "no_renovacion", effectiveAt: end, withinGuarantee: false, inputIgnored: false });
+    const early = cancellationPlan(c, { byAdmin: true, guarantee: false, exit: "anticipada", effectiveDate: "2026-11-30" }, at);
+    expect(early).toEqual({ ok: true, exit: "anticipada", effectiveAt: dayAfterPa("2026-11-30"), withinGuarantee: false, inputIgnored: false });
+    expect(cancellationPlan(c, { byAdmin: true, guarantee: false, exit: "anticipada" }, at)).toMatchObject({ ok: false, code: "fecha_requerida" });
   });
 });

@@ -31,9 +31,13 @@ export function daysLeft(endAt: Date, now: Date): number {
   return Math.ceil((endAt.getTime() - now.getTime()) / DAY_MS);
 }
 
-/** The 60-day notice is due once, when the end is within NOTICE_DAYS and still in the future. */
-export function noticeDue(c: { endAt: Date; noticeSentAt: Date | null; status: string }, now: Date): boolean {
+/**
+ * The 60-day notice is due once, when the end is within NOTICE_DAYS and still in the future. A3: a contract that does
+ * not renew (`autoRenew` false: a "productos" row with only one-time lines) gets no renewal notice.
+ */
+export function noticeDue(c: { endAt: Date; noticeSentAt: Date | null; status: string; autoRenew?: boolean | undefined }, now: Date): boolean {
   if (c.status !== "activo" && c.status !== "renovado") return false;
+  if (c.autoRenew === false) return false;
   if (c.noticeSentAt) return false;
   const left = daysLeft(c.endAt, now);
   return left <= NOTICE_DAYS && left >= 0;
@@ -44,6 +48,22 @@ export function renewalDue(c: { endAt: Date; autoRenew: boolean; status: string 
   if (!c.autoRenew) return false;
   if (c.status === "cancelado") return false;
   return c.endAt.getTime() <= now.getTime();
+}
+
+/**
+ * A3 (ADR-0017): an open contract that does not renew reached the end of its term → it ends there (exit
+ * `no_renovacion`, no charge). Only a "productos" row with only one-time lines is open with `autoRenew` false; a
+ * cancellation sets `autoRenew` false together with `cancelado`.
+ */
+export function expiryDue(c: { endAt: Date; autoRenew: boolean; status: string }, now: Date): boolean {
+  if (c.autoRenew) return false;
+  if (!(OPEN_CONTRACT_STATUSES as readonly string[]).includes(c.status)) return false;
+  return c.endAt.getTime() <= now.getTime();
+}
+
+/** A3: a "productos" row renews only when one of its lines is monthly. */
+export function itemsAutoRenew(items: readonly { billing: "unico" | "mensual" }[]): boolean {
+  return items.some((i) => i.billing === "mensual");
 }
 
 export function renew(c: { endAt: Date; termMonths: number }): Date {
@@ -125,6 +145,11 @@ export interface CancellationInput {
   effectiveDate?: string | undefined;
   /** The actor is an admin (or the system): only admins record a breach by Vijor. */
   byAdmin: boolean;
+  /**
+   * A3 (owner 2026-11-21): false for a "productos" row — the first-month guarantee covers none of the product and
+   * service lines, so the normal exits apply from day one (default true).
+   */
+  guarantee?: boolean | undefined;
 }
 
 export type CancellationError =
@@ -164,7 +189,7 @@ const refuse = (status: 400 | 403, code: CancellationError): CancellationPlan =>
  * - `incumplimiento_proveedor` is for admins only and needs a reason.
  */
 export function cancellationPlan(c: { startAt: Date; endAt: Date }, input: CancellationInput, now: Date): CancellationPlan {
-  if (withinGuarantee(c.startAt, now)) {
+  if (input.guarantee !== false && withinGuarantee(c.startAt, now)) {
     return { ok: true, exit: "garantia", effectiveAt: now, withinGuarantee: true, inputIgnored: input.exit !== undefined || input.effectiveDate !== undefined };
   }
   const exit: CancelExit = input.exit ?? (input.effectiveDate === undefined ? "no_renovacion" : "anticipada");
