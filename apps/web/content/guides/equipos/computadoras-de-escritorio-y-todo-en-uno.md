@@ -78,7 +78,7 @@ Qué hace la persona que se va a sentar ahí, qué programas abre a la vez, cuá
 
 ### Propuesta
 
-Configuración concreta por puesto, con el disco y la memoria escritos, la garantía elegida y el precio del catálogo en línea al lado para que puedas comparar.
+Configuración concreta por puesto, con el disco y la memoria escritos, la garantía elegida y el precio de cada equipo.
 
 ### Implementación
 
