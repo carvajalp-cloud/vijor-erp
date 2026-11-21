@@ -249,6 +249,8 @@ export interface AddonView {
   currency: "USD";
   billing: "mensual" | "unico";
   active: boolean;
+  /** A2: cotizado = no list price (price is null), sales enters it per quote. */
+  pricing?: "lista" | "cotizado" | undefined;
 }
 export interface PreventiveRunResult {
   period: string;

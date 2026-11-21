@@ -99,7 +99,7 @@ export default async function CatalogPage() {
                 <tr key={a.code}>
                   <td className="font-mono text-xs">{a.code}</td>
                   <td>{a.name}</td>
-                  <td>{money(a.price)} <span className="text-xs text-muted">más ITBMS</span></td>
+                  <td>{a.pricing === "cotizado" || a.price === null ? <span className="text-muted">Se cotiza por sede</span> : <>{money(a.price)} <span className="text-xs text-muted">más ITBMS</span></>}</td>
                   <td>{ADDON_BILLING[a.billing] ?? a.billing}</td>
                 </tr>
               ))}
