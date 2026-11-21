@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { Module } from "@nestjs/common";
 import { ServiceExtrasModule, ServiceKitModule, loadEnv } from "@vijor/service-kit";
 
+import { CarrierCreditsService } from "./application/carrier-credits.service.js";
 import { DunningService } from "./application/dunning.service.js";
 import { FixturesService } from "./application/fixtures.service.js";
 import { InvoicingService } from "./application/invoicing.service.js";
@@ -63,6 +64,7 @@ export const FACTURACION_TRUST_PROXY = "loopback, linklocal, uniquelocal";
     PaymentsService,
     PacService,
     TerminationService,
+    CarrierCreditsService,
     ViewsService,
     PortalService,
     SweepService,

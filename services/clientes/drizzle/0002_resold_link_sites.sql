@@ -1,0 +1,1 @@
+ALTER TABLE "contracts" ADD COLUMN "resold_link_sites" jsonb DEFAULT '[]'::jsonb NOT NULL;

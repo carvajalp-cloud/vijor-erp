@@ -2,6 +2,7 @@ import { Inject, Injectable, type OnApplicationBootstrap, type OnModuleDestroy, 
 import { DB, ENV, JobsService, LOGGER, type Logger } from "@vijor/service-kit";
 
 import type { MesaEnv } from "../app.module.js";
+import { ClaimsService } from "../application/claims.service.js";
 import { MaintenanceService } from "../application/maintenance.service.js";
 import { PreventiveService } from "../application/preventive.service.js";
 import { SlaService } from "../application/sla.service.js";
@@ -31,6 +32,7 @@ export class MesaJobs implements OnModuleInit, OnApplicationBootstrap, OnModuleD
     @Inject(VisitsService) private readonly visits: VisitsService,
     @Inject(PreventiveService) private readonly preventive: PreventiveService,
     @Inject(MaintenanceService) private readonly maintenance: MaintenanceService,
+    @Inject(ClaimsService) private readonly claims: ClaimsService,
     @Inject(ENV) private readonly env: MesaEnv,
     @Inject(LOGGER) private readonly log: Logger,
   ) {}
@@ -50,6 +52,10 @@ export class MesaJobs implements OnModuleInit, OnApplicationBootstrap, OnModuleD
     this.jobs.define("preventive-visits-monthly", async () => {
       const now = new Date();
       await this.preventive.run(quotaPeriod(now), now);
+    });
+    // A2: the customer-claim watch (idempotent: each stage once, the 60-s sweep runs the same method)
+    this.jobs.define("claims-watch", async () => {
+      await this.claims.watchDue(new Date());
     });
   }
 

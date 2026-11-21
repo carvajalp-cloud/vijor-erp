@@ -87,6 +87,9 @@ const tones: Record<string, string> = {
   vencido: RED,
   incidente_seguridad: RED,
   sospecha: AMBER,
+  // A2: customer claims (en_plazo / por_vencer / vencido above)
+  respondido: GREEN,
+  escalado_asep: RED,
 };
 
 export function Pill({ value, label }: { value: string; label?: string | undefined }) {

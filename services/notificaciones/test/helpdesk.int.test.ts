@@ -78,6 +78,8 @@ const EXPECTED_SUBJECTS = [
   "clientes.contrato.por_vencer.v1",
   "mesa.incidente_seguridad.aviso.v1",
   "mesa.visita_extra.anulada.v1",
+  // A2 (customer claims)
+  "mesa.reclamo.aviso.v1",
   // Phase 4 (CONTRACT §3.4, durable notificaciones-on-facturacion; pago.registrado is not consumed)
   "facturacion.factura.emitida.v1",
   "facturacion.factura.pagada.v1",
@@ -724,6 +726,46 @@ describe("A1 helpdesk notifications (CONTRACT A1 §5.6)", () => {
     expect(await rowsFor(silent)).toHaveLength(0);
     expect(warn).toHaveBeenCalledWith(expect.objectContaining({ template: "incidente_seguridad_interno", channel: "whatsapp" }), "internal recipient not configured");
     expect(warn).toHaveBeenCalledWith(expect.objectContaining({ template: "incidente_seguridad_interno", channel: "email" }), "internal recipient not configured");
+  });
+
+  it("A2-H1 onClaimNotice: por_vencer / ultimo_dia → the team; vencido → the team and the owner; once per stage; never the customer; no owner → warn", async () => {
+    const ticketId = uuidv7();
+    tickets.push(ticketId);
+    const base = {
+      ticketId,
+      number: "TK-2026-9201",
+      claimNumber: "RC-2026-9201",
+      company: `TEST Reclamo ${RUN}`,
+      channel: "whatsapp" as const,
+      receivedAt: "2026-11-20T15:00:00.000Z",
+      dueAt: "2026-12-05T05:00:00.000Z",
+      subject: "Me cobraron dos veces",
+      simulated: true,
+    };
+    const owner = { ...env, NOTIF_OWNER_WHATSAPP: "50760001234", NOTIF_OWNER_EMAIL: `dueno+${RUN}@vijor.test` };
+    const warn = vi.fn();
+    const log = { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() } as unknown as Logger;
+    const withOwner = new HelpdeskNotifier(new NotifyService(db, app.get(OutboxWriter), log, owner, app.get(WhatsappAdapter), app.get(EmailAdapter)), owner, log);
+    await inTx((t) => withOwner.onClaimNotice(t, { ...base, stage: "por_vencer", businessDaysLeft: 3 }, meta()));
+    await inTx((t) => withOwner.onClaimNotice(t, { ...base, stage: "por_vencer", businessDaysLeft: 3 }, meta())); // redelivery
+    const warnRows = await rowsFor(ticketId, "reclamo_por_vencer");
+    expect(warnRows.map((r) => r.toAddr).sort()).toEqual([INTERNAL_EMAIL, INTERNAL_WA].sort());
+    expect(warnRows.find((r) => r.channel === "whatsapp")?.body).toBe(
+      `Reclamo RC-2026-9201 (ticket TK-2026-9201) de TEST Reclamo ${RUN}: quedan 3 días hábiles para responder. La respuesta escrita al cliente vence el viernes, 4 de diciembre. Regístrala aquí: ${env.ERP_URL.replace(/\/+$/, "")}/tickets/${ticketId}`,
+    );
+    expect(warnRows.find((r) => r.channel === "email")?.subject).toBe("Reclamo RC-2026-9201 · quedan 3 días hábiles para responder");
+    await inTx((t) => withOwner.onClaimNotice(t, { ...base, stage: "ultimo_dia", businessDaysLeft: 1 }, meta()));
+    expect(await rowsFor(ticketId, "reclamo_por_vencer")).toHaveLength(4);
+    await inTx((t) => withOwner.onClaimNotice(t, { ...base, stage: "vencido", businessDaysLeft: 0 }, meta()));
+    await inTx((t) => withOwner.onClaimNotice(t, { ...base, stage: "vencido", businessDaysLeft: 0 }, meta()));
+    const overdue = await rowsFor(ticketId, "reclamo_vencido");
+    expect(overdue.map((r) => r.toAddr).sort()).toEqual([INTERNAL_EMAIL, INTERNAL_WA, "50760001234", `dueno+${RUN}@vijor.test`].sort());
+    for (const r of [...warnRows, ...overdue]) expect(r.correlation).toEqual({ ticketId });
+    // without NOTIF_OWNER_* only the team gets it, with a warn
+    const t2 = uuidv7();
+    tickets.push(t2);
+    await inTx((t) => helpdesk.onClaimNotice(t, { ...base, ticketId: t2, stage: "vencido", businessDaysLeft: 0 }, meta()));
+    expect((await rowsFor(t2, "reclamo_vencido")).map((r) => r.toAddr).sort()).toEqual([INTERNAL_EMAIL, INTERNAL_WA].sort());
   });
 
   it("A1-H10 the security hint: onTicketCreated with suspectedSecurity → incidente_seguridad_posible internal with the phrase (even with notifyCustomer false); kind incidente_seguridad → none; onTicketUpdated → the same alert once per ticket", async () => {

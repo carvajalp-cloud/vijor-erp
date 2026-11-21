@@ -27,7 +27,10 @@ export const ROLES = [
   "banco_principal",
   "comisiones_cobro",
   "reembolsos_por_pagar",
-] as const; // 22 roles
+  // A2 (2026-11-21): carrier penalty Vijor absorbs inside the first-month guarantee
+  "gasto_penalidad_operador",
+  "cxp_operadores",
+] as const; // 24 roles
 
 export type Role = (typeof ROLES)[number];
 
@@ -55,6 +58,8 @@ export const ROLE_LABELS: Record<Role, string> = {
   banco_principal: "Cobros registrados a mano",
   comisiones_cobro: "Comisiones de cobro",
   reembolsos_por_pagar: "Reembolsos pendientes de pago manual",
+  gasto_penalidad_operador: "Penalidades de operadores absorbidas (garantía del primer mes)",
+  cxp_operadores: "Cuentas por pagar a operadores de telecomunicaciones",
 };
 
 const ROLE_INDEX: ReadonlyMap<string, number> = new Map(ROLES.map((r, i) => [r, i]));
@@ -128,6 +133,18 @@ export type SourceDoc =
       channel: PaymentChannel;
       status: "aprobado" | "rechazado" | "manual";
       amount: string;
+    }
+  | {
+      /** A2: carrier penalty + unamortized link installation Vijor bears (facturacion.costo_operador.absorbido). */
+      kind: "costo_operador";
+      key: string;
+      sourceId: string;
+      number: string /* the site */;
+      accountId: string;
+      at: Date;
+      simulated: boolean;
+      amount: string;
+      reference?: string | undefined;
     };
 
 export type SourceKind = SourceDoc["kind"];

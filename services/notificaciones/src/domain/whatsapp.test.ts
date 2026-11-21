@@ -186,7 +186,8 @@ describe("every Meta template of the catalogue", () => {
 
   it("has a valid, unique Meta name and at most 10 positional parameters in its registered body", () => {
     // 33 until Phase 7; Phase 8 retired vijor_enlace_caido, vijor_enlace_recuperado, vijor_enlace_recuperado_credito (NetOps's own WhatsApp)
-    expect(withName.length).toBe(30);
+    // + 2 of A2 (vijor_reclamo_por_vencer, vijor_reclamo_vencido)
+    expect(withName.length).toBe(32);
     for (const retired of ["vijor_enlace_caido", "vijor_enlace_recuperado", "vijor_enlace_recuperado_credito"]) expect(withName.map((t) => t.waTemplateName)).not.toContain(retired);
     const names = withName.map((t) => t.waTemplateName ?? "");
     expect(new Set(names).size).toBe(names.length);

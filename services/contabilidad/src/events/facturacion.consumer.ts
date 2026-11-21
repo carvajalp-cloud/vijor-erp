@@ -1,5 +1,5 @@
 import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
-import { FacturaEmitida, NotaCreditoEmitida, PagoRegistrado, ReembolsoProcesado } from "@vijor/events";
+import { CostoOperadorAbsorbido, FacturaEmitida, NotaCreditoEmitida, PagoRegistrado, ReembolsoProcesado } from "@vijor/events";
 import { EventBus } from "@vijor/service-kit";
 
 import { PostingService } from "../application/posting.service.js";
@@ -34,6 +34,11 @@ export class FacturacionConsumer implements OnModuleInit {
     this.bus.subscribe(ReembolsoProcesado, async (e, c) => {
       const { tx, meta } = ctxOf(e, c);
       await this.posting.recordRefund(tx, e.payload, meta);
+    });
+    // A2: the carrier penalty Vijor absorbs inside the first-month guarantee
+    this.bus.subscribe(CostoOperadorAbsorbido, async (e, c) => {
+      const { tx, meta } = ctxOf(e, c);
+      await this.posting.recordAbsorbedCost(tx, e.payload, meta);
     });
   }
 }

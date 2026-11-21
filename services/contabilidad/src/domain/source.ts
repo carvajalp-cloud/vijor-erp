@@ -1,4 +1,4 @@
-import type { FacturaEmitida, NotaCreditoEmitida, PagoRegistrado, PayloadOf, ReembolsoProcesado } from "@vijor/events";
+import type { CostoOperadorAbsorbido, FacturaEmitida, NotaCreditoEmitida, PagoRegistrado, PayloadOf, ReembolsoProcesado } from "@vijor/events";
 
 import type { SourceDoc } from "./roles.js";
 import { paDate } from "./time.js";
@@ -16,6 +16,7 @@ export type InvoiceDoc = Extract<SourceDoc, { kind: "factura" }>;
 export type PaymentDoc = Extract<SourceDoc, { kind: "pago" }>;
 export type CreditNoteDoc = Extract<SourceDoc, { kind: "nota_credito" }>;
 export type RefundDoc = Extract<SourceDoc, { kind: "reembolso" }>;
+export type AbsorbedCostDoc = Extract<SourceDoc, { kind: "costo_operador" }>;
 
 /** Business keys (D2): one per document, every refund status included. */
 export const businessKey = {
@@ -23,6 +24,7 @@ export const businessKey = {
   pago: (paymentId: string): string => `pago:${paymentId}`,
   nota_credito: (creditNoteId: string): string => `nota_credito:${creditNoteId}`,
   reembolso: (refundId: string): string => `reembolso:${refundId}`,
+  costo_operador: (contractId: string, siteIdx: number): string => `costo_operador:${contractId}:${siteIdx}`,
 } as const;
 
 export function normalizeInvoice(p: PayloadOf<typeof FacturaEmitida>, opts: NormalizeOptions): InvoiceDoc {
@@ -95,6 +97,21 @@ export function normalizeRefund(p: PayloadOf<typeof ReembolsoProcesado>, opts: N
     channel: p.channel,
     status: p.status,
     amount: p.amount.amount,
+  };
+}
+
+/** A2: one absorbed carrier cost per contract × site (business key), dated when the link's service ended. */
+export function normalizeAbsorbedCost(p: PayloadOf<typeof CostoOperadorAbsorbido>): AbsorbedCostDoc {
+  return {
+    kind: "costo_operador",
+    key: businessKey.costo_operador(p.contractId, p.siteIdx),
+    sourceId: p.costId,
+    number: p.site,
+    accountId: p.accountId,
+    at: new Date(p.effectiveAt),
+    simulated: false,
+    amount: p.amount.amount,
+    ...(p.reference ? { reference: p.reference } : {}),
   };
 }
 

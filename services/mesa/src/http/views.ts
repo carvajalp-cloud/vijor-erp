@@ -234,6 +234,8 @@ export interface SweepResult {
   securityNotices: number;
   /** A1: extra visits cancelled because their quote was not accepted in time. */
   extraVisitsExpired: number;
+  /** A2: customer-claim notices (por_vencer, ultimo_dia, vencido) emitted by this sweep. */
+  claimNotices: number;
 }
 export interface PreventiveRunResult {
   period: string;

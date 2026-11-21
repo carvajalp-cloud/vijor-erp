@@ -11,6 +11,7 @@ import {
   LeadActualizado,
   LeadCreado,
   type PayloadOf,
+  ReclamoAviso,
   SlaEscalado,
   SlaIncumplido,
   TicketActualizado,
@@ -186,6 +187,11 @@ export class Consumers implements OnModuleInit {
 
     this.bus.subscribe(IncidenteSeguridadAviso, async (e, { tx }) => {
       await this.helpdesk.onSecurityNotice(tx as unknown as NotifTx, e.payload, metaOf(e));
+    });
+
+    // A2: the customer-claim clock (internal alerts only)
+    this.bus.subscribe(ReclamoAviso, async (e, { tx }) => {
+      await this.helpdesk.onClaimNotice(tx as unknown as NotifTx, e.payload, metaOf(e));
     });
 
     this.bus.subscribe(VisitaExtraAnulada, async (e, { tx }) => {

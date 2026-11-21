@@ -18,7 +18,7 @@ const by = { createdBy: text("created_by"), updatedBy: text("updated_by") };
 const money = (name: string) => numeric(name, { precision: 12, scale: 2 });
 
 export const ACCOUNT_KINDS = ["activo", "pasivo", "patrimonio", "ingreso", "gasto"] as const;
-export const SOURCE_KINDS = ["factura", "pago", "nota_credito", "reembolso"] as const;
+export const SOURCE_KINDS = ["factura", "pago", "nota_credito", "reembolso", "costo_operador"] as const;
 export const SOURCE_STATUSES = ["pendiente", "contabilizado", "ignorado"] as const;
 export const EXPORT_KINDS = ["diario", "balance", "mayor", "itbms", "itbms_detalle", "cxc"] as const;
 export type AccountKind = (typeof ACCOUNT_KINDS)[number];

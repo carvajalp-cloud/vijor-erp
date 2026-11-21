@@ -82,6 +82,8 @@ export const contracts = pgTable(
     users: integer("users").notNull().default(0),
     visitsIncluded: integer("visits_included").notNull().default(0),
     sites: jsonb("sites").notNull().default([]),
+    /** A2: the internet sites whose link Vijor resells (from the signed priceTerms); cancelling needs the termination calc. */
+    resoldLinkSites: jsonb("resold_link_sites").notNull().default([]),
     monthlyTotal: numeric("monthly_total", { precision: 12, scale: 2 }).notNull(),
     promoCode: text("promo_code"),
     slaPolicy: jsonb("sla_policy").notNull(),

@@ -433,6 +433,32 @@ export const EquipoInventariado = defineEvent({
   }),
 });
 
+/** A2 (contract «Reclamos y derechos del usuario»): the stages of the 10-business-day clock of a customer claim. */
+export const claimStageSchema = z.enum(["por_vencer", "ultimo_dia", "vencido"]);
+export const claimChannelSchema = z.enum(["whatsapp", "email", "portal", "manual"]);
+
+export const ReclamoAviso = defineEvent({
+  type: "mesa.reclamo.aviso",
+  version: 1,
+  description:
+    "A2: a customer claim (contract «Reclamos y derechos del usuario») is near or past its written-answer deadline of 10 Panamá business days: por_vencer (3 business days left) and ultimo_dia go to the team, vencido to the team and the owner. Internal only, never to the customer; each stage exactly once.",
+  payload: z.object({
+    ticketId: uuid,
+    number: z.string().regex(/^TK-\d{4}-\d{4,}$/),
+    claimNumber: z.string().regex(/^RC-\d{4}-\d{4,}$/),
+    accountId: uuid.optional(),
+    company: z.string().min(1).optional(),
+    stage: claimStageSchema,
+    channel: claimChannelSchema,
+    receivedAt: dt,
+    dueAt: dt,
+    /** Business days left including today (0 once overdue). */
+    businessDaysLeft: z.number().int().nonnegative(),
+    subject: z.string().min(1).max(300).optional(),
+    simulated: z.boolean(),
+  }),
+});
+
 export const MesaConsultaRegistrada = defineEvent({
   type: "mesa.consulta.registrada",
   version: 1,
@@ -460,4 +486,6 @@ export const mesaEvents = {
   VisitaExtraAnulada,
   // Phase 5 (16 → 17)
   MesaConsultaRegistrada,
+  // A2 customer claims (17 → 18)
+  ReclamoAviso,
 } as const;

@@ -10,7 +10,8 @@ const uuid = z.string().uuid();
 const dt = z.string().datetime({ offset: true });
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
-export const accountingSourceKindSchema = z.enum(["factura", "pago", "nota_credito", "reembolso"]);
+/** A2 widening: "costo_operador" (facturacion.costo_operador.absorbido) — consumer-first (notificaciones before contabilidad). */
+export const accountingSourceKindSchema = z.enum(["factura", "pago", "nota_credito", "reembolso", "costo_operador"]);
 export const pendingEntryCodeSchema = z.enum(["rol_sin_cuenta", "datos_invalidos", "descuadre", "documento_simulado", "factura_desconocida"]);
 export const accountingActorSchema = z.object({ sub: z.string().min(1).max(120), name: z.string().min(1).max(120).optional() });
 

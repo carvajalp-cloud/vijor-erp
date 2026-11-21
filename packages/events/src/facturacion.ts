@@ -270,6 +270,33 @@ export const FacturacionConsultaRegistrada = defineEvent({
   payload: customerDataAccessSchema,
 });
 
+/**
+ * A2 (owner 2026-11-21): inside the first-month guarantee the customer pays nothing for ending a resold link, and Vijor
+ * bears what the carrier charges (penalty with its receipt + unamortized link installation). contabilidad posts it as a
+ * cost against a payable to the carrier. One event per contract × site (business key `costo_operador:<contractId>:<idx>`).
+ */
+export const CostoOperadorAbsorbido = defineEvent({
+  type: "facturacion.costo_operador.absorbido",
+  version: 1,
+  description:
+    "A2: Vijor absorbs a carrier's early-termination penalty (+ unamortized link installation) because the customer ended inside the first-month guarantee. contabilidad: cost vs payable to carriers.",
+  payload: z.object({
+    costId: uuid,
+    accountId: uuid,
+    company: z.string().min(1).optional(),
+    subscriptionId: uuid,
+    contractId: uuid,
+    siteIdx: z.number().int().nonnegative(),
+    site: z.string().min(1).max(120),
+    amount: moneySchema,
+    penalty: moneySchema,
+    installation: moneySchema,
+    reference: z.string().min(1).max(200).optional(),
+    effectiveAt: dt,
+    recordedAt: dt,
+  }),
+});
+
 export const facturacionEvents = {
   FacturaEmitida,
   FacturaPagada,
@@ -284,6 +311,8 @@ export const facturacionEvents = {
   ReembolsoProcesado,
   // Phase 5 (11 → 12)
   FacturacionConsultaRegistrada,
+  // A2 early termination (12 → 13)
+  CostoOperadorAbsorbido,
 } as const;
 
 export type InvoiceKind = z.infer<typeof invoiceKindSchema>;

@@ -242,6 +242,30 @@ describe("P4-2 cancellation with exit kind and date (CONTRACT §7.2.2)", () => {
     expect(payloadOf(ev)).toMatchObject({ exit: "incumplimiento_proveedor", reason: "TEST sin atención reiterada" });
     expect((ev.envelope as { actor?: { id?: string } }).actor?.id).toBe("TEST-admin");
   });
+
+  it("A2: a Conecta with a resold link is cancelled only through the termination calculation (terminationReviewed)", async () => {
+    const p = signed({ company: "TEST A2 Enlace Revendido, S.A.", startAt: new Date(Date.now() - 60 * DAY) });
+    const withLink = { ...p, priceTerms: { ...PRICE_TERMS, internetLinks: [{ site: "Sede principal", monthlyPrice: "95.00", speedMbps: 200, carrier: "TEST Operador" }, { site: "Otra sede", monthlyPrice: "50.00", speedMbps: 50, carrier: "TEST" }] } };
+    const r = await db.transaction((tx) => accounts.onboard(tx, withLink));
+    const rows = await contractsOf(r.accountId);
+    const net = rows.find((c) => c.kind === "internet")!;
+    const sup = rows.find((c) => c.kind === "soporte")!;
+    // only the contract's own internet sites are kept
+    expect(net.resoldLinkSites).toEqual(["Sede principal"]);
+    expect(sup.resoldLinkSites).toEqual([]);
+    const refused = await http().post(`/api/v1/contracts/${net.id}/cancel`).send({ exit: "anticipada", effectiveDate: paDate(10) }).expect(409);
+    expect(refused.body.errors[0]).toMatchObject({ path: "terminationReviewed", code: "calculo_terminacion_requerido" });
+    expect(await cancelEvents(net.id)).toHaveLength(0);
+    // the support contract of the same account is not affected
+    await http().post(`/api/v1/contracts/${sup.id}/cancel`).send({ exit: "anticipada", effectiveDate: paDate(10) }).expect(201);
+    const ok = await http().post(`/api/v1/contracts/${net.id}/cancel`).send({ exit: "anticipada", effectiveDate: paDate(10), terminationReviewed: true }).expect(201);
+    expect(ok.body).toMatchObject({ contractId: net.id, exit: "anticipada" });
+    expect(await cancelEvents(net.id)).toHaveLength(1);
+  });
+
+  it("A2: a Conecta without a resold link cancels as before", () => {
+    expect(internet.resoldLinkSites).toEqual([]);
+  });
 });
 
 describe("P4-3 dev cancellation with `at` (CONTRACT §7.2.3)", () => {

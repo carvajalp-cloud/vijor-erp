@@ -1,5 +1,6 @@
 import {
   accountStatusSchema,
+  claimChannelSchema,
   contractKindSchema,
   contractStatusSchema,
   equipmentItemSchema,
@@ -17,6 +18,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { SLOT_KINDS, SLOT_STATUSES } from "../src/domain/agenda.js";
+import { CLAIM_CATEGORIES, CLAIM_STATUSES } from "../src/domain/claims.js";
 import { ACCOUNT_STATUSES, CONTRACT_KINDS, CONTRACT_STATUSES } from "../src/domain/contract.js";
 import { EQUIPMENT_SOURCES, EQUIPMENT_STATUSES, EQUIPMENT_TYPES } from "../src/domain/equipment.js";
 import { NETOPS_SEVERITIES, NETOPS_TICKET_KINDS } from "../src/domain/netops.js";
@@ -64,6 +66,10 @@ const CASES: [string, readonly string[], readonly string[], readonly string[] | 
   ["security_incidents.detected_by", schema.securityIncidents.detectedBy.enumValues, DETECTED_BY, null],
   ["security_incidents.personal_data", schema.securityIncidents.personalData.enumValues, PERSONAL_DATA, personalDataSchema.options],
   ["security_incidents.closed_reason", schema.securityIncidents.closedReason.enumValues, CLOSE_REASONS, null],
+  // A2 customer claims
+  ["customer_claims.status", schema.customerClaims.status.enumValues, CLAIM_STATUSES, null],
+  ["customer_claims.category", schema.customerClaims.category.enumValues, CLAIM_CATEGORIES, null],
+  ["customer_claims.channel", schema.customerClaims.channel.enumValues, ["whatsapp", "email", "portal", "manual"], claimChannelSchema.options],
 ];
 
 describe("schema enums = domain constants = event vocabularies (C11)", () => {
@@ -96,6 +102,7 @@ describe("schema enums = domain constants = event vocabularies (C11)", () => {
         "clientCommands",
         "contractRm",
         "counters",
+        "customerClaims",
         "equipment",
         "holidays",
         "kpiSnapshots",

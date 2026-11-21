@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import {
   ALL_EVENTS,
   AddonActualizado,
+  CostoOperadorAbsorbido,
+  ReclamoAviso,
   CobroFallido,
   ContratoActivado,
   ContratoCancelado,
@@ -139,8 +141,14 @@ const P8_NEW_SUBJECTS: readonly string[] = [
   "integraciones.consulta.registrada.v1",
 ];
 
+/** The 2 subjects added after Phase 8 by A2 (early termination, customer claims). */
+const A2_NEW_SUBJECTS: readonly string[] = ["facturacion.costo_operador.absorbido.v1", "mesa.reclamo.aviso.v1"];
+
+/** Everything added after Phase 8 (the historic count checks exclude it). */
+const AFTER_P8_SUBJECTS: readonly string[] = [...P8_NEW_SUBJECTS, ...A2_NEW_SUBJECTS];
+
 /** Everything added after Phase 4 (the Phase-3 and Phase-4 count checks exclude it). */
-const AFTER_P4_SUBJECTS: readonly string[] = [...P5_NEW_SUBJECTS, ...P6_NEW_SUBJECTS, ...P8_NEW_SUBJECTS];
+const AFTER_P4_SUBJECTS: readonly string[] = [...P5_NEW_SUBJECTS, ...P6_NEW_SUBJECTS, ...AFTER_P8_SUBJECTS];
 
 const base = {
   id: "018f3b1e-6f2a-7c2b-9a7e-0f3c2e8a1b2c",
@@ -501,6 +509,49 @@ describe("A1 catalogue", () => {
   });
 });
 
+describe("A2: early termination and customer claims", () => {
+  const T = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+  it("facturacion.costo_operador.absorbido.v1 carries money objects and the site index", () => {
+    const ok = {
+      costId: T,
+      accountId: T,
+      subscriptionId: T,
+      contractId: T,
+      siteIdx: 0,
+      site: "Sede principal",
+      amount: usd("410.00"),
+      penalty: usd("300.00"),
+      installation: usd("110.00"),
+      reference: "OP-123",
+      effectiveAt: "2026-11-20T05:00:00.000Z",
+      recordedAt: "2026-11-20T15:00:00.000Z",
+    };
+    expect(CostoOperadorAbsorbido.subject).toBe("facturacion.costo_operador.absorbido.v1");
+    expect(CostoOperadorAbsorbido.payload.safeParse(ok).success).toBe(true);
+    expect(CostoOperadorAbsorbido.payload.safeParse({ ...ok, amount: "410.00" }).success).toBe(false);
+    expect(CostoOperadorAbsorbido.payload.safeParse({ ...ok, siteIdx: -1 }).success).toBe(false);
+  });
+  it("mesa.reclamo.aviso.v1: three stages, RC- numbers, never negative days", () => {
+    const ok = {
+      ticketId: T,
+      number: "TK-2026-0042",
+      claimNumber: "RC-2026-0001",
+      stage: "por_vencer",
+      channel: "whatsapp",
+      receivedAt: "2026-11-20T15:00:00.000Z",
+      dueAt: "2026-12-05T05:00:00.000Z",
+      businessDaysLeft: 3,
+      simulated: false,
+    };
+    expect(ReclamoAviso.subject).toBe("mesa.reclamo.aviso.v1");
+    expect(ReclamoAviso.payload.safeParse(ok).success).toBe(true);
+    for (const stage of ["por_vencer", "ultimo_dia", "vencido"]) expect(ReclamoAviso.payload.safeParse({ ...ok, stage }).success).toBe(true);
+    expect(ReclamoAviso.payload.safeParse({ ...ok, stage: "recordatorio" }).success).toBe(false);
+    expect(ReclamoAviso.payload.safeParse({ ...ok, claimNumber: "TK-2026-0001" }).success).toBe(false);
+    expect(ReclamoAviso.payload.safeParse({ ...ok, businessDaysLeft: -1 }).success).toBe(false);
+  });
+});
+
 describe("A2: resold internet link (concession ASEP 500)", () => {
   const link = { site: "Sede principal", monthlyPrice: "65.00", speedMbps: 200, carrier: "Proveedor X" };
 
@@ -692,7 +743,7 @@ describe("Phase 4 catalogue", () => {
     expect(EVENTS_BY_SUBJECT.get("facturacion.factura.emitida.v1")).toBeDefined();
     expect(EVENTS_BY_SUBJECT.get(FacturaEmitida.subject)).toBe(FacturaEmitida);
     for (const ev of Object.values(facturacionEvents)) expect(EVENTS_BY_SUBJECT.get(ev.subject)).toBe(ev);
-    expect(Object.values(facturacionEvents).map((e) => e.subject).filter((x) => !P5_NEW_SUBJECTS.includes(x)).sort()).toEqual([...P4_SUBJECTS].sort());
+    expect(Object.values(facturacionEvents).map((e) => e.subject).filter((x) => !P5_NEW_SUBJECTS.includes(x) && !A2_NEW_SUBJECTS.includes(x)).sort()).toEqual([...P4_SUBJECTS].sort());
     expect(streamNameFor("facturacion")).toBe("VIJOR_FACTURACION");
   });
 
@@ -912,14 +963,15 @@ const REPORT_FAILED_SAMPLE = {
 
 describe("Phase 5 catalogue", () => {
   it("knew 74 events at the end of Phase 5 (66 up to Phase 4 + 5 consulta.registrada + microsoft.usuario_cambiado + 2 reportes); 62 survive Phase 8", () => {
-    const upToP5 = ALL_EVENTS.filter((e) => !P6_NEW_SUBJECTS.includes(e.subject) && !P8_NEW_SUBJECTS.includes(e.subject));
+    const upToP5 = ALL_EVENTS.filter((e) => !P6_NEW_SUBJECTS.includes(e.subject) && !AFTER_P8_SUBJECTS.includes(e.subject));
     expect(upToP5).toHaveLength(74 - RETIRED_MONITOREO_P5);
     expect(new Set(upToP5.map((e) => e.subject)).size).toBe(74 - RETIRED_MONITOREO_P5);
     const count = (m: string) => upToP5.filter((e) => e.producer === m).length;
     expect([count("catalogo"), count("ventas"), count("clientes"), count("mesa"), count("monitoreo"), count("notificaciones"), count("facturacion"), count("reportes")]).toEqual([7, 11, 9, 17, 0, 4, 12, 2]);
     expect(Object.keys(clientesEvents)).toHaveLength(9);
-    expect(Object.keys(mesaEvents)).toHaveLength(17);
-    expect(Object.keys(facturacionEvents)).toHaveLength(12);
+    // A2 added mesa.reclamo.aviso and facturacion.costo_operador.absorbido after Phase 8
+    expect(Object.keys(mesaEvents)).toHaveLength(18);
+    expect(Object.keys(facturacionEvents)).toHaveLength(13);
     expect(Object.values(notificacionesEvents).filter((e) => !P6_NEW_SUBJECTS.includes(e.subject))).toHaveLength(4);
     expect(Object.keys(reportesEvents)).toHaveLength(2);
     expect(streamNameFor("reportes")).toBe("VIJOR_REPORTES");
@@ -1109,7 +1161,7 @@ function p6(subject: string): Record<string, unknown> {
 
 describe("Phase 6 catalogue", () => {
   it("knew 80 events at the end of Phase 6 (74 up to Phase 5 + contabilidad 3 + mercadeo 2 + notificaciones.preferencia.cambiada); 68 survive Phase 8", () => {
-    const upToP6 = ALL_EVENTS.filter((e) => !P8_NEW_SUBJECTS.includes(e.subject));
+    const upToP6 = ALL_EVENTS.filter((e) => !AFTER_P8_SUBJECTS.includes(e.subject));
     expect(upToP6).toHaveLength(80 - RETIRED_MONITOREO_P5);
     const count = (m: string) => upToP6.filter((e) => e.producer === m).length;
     expect(
@@ -1146,7 +1198,8 @@ describe("Phase 6 catalogue", () => {
 
   it("the new enums are exactly the contract's", () => {
     expect(clickIdKindSchema.options).toEqual(["gclid", "fbclid", "msclkid"]);
-    expect(accountingSourceKindSchema.options).toEqual(["factura", "pago", "nota_credito", "reembolso"]);
+    // A2 widened it with costo_operador (consumer-first: notificaciones before contabilidad)
+    expect(accountingSourceKindSchema.options).toEqual(["factura", "pago", "nota_credito", "reembolso", "costo_operador"]);
     expect(pendingEntryCodeSchema.options).toEqual(["rol_sin_cuenta", "datos_invalidos", "descuadre", "documento_simulado", "factura_desconocida"]);
     expect(marketingPurposeSchema.options).toEqual(["seguimiento", "promocional"]);
     expect(consentStatusSchema.options).toEqual(["aceptado", "baja"]);
@@ -1381,9 +1434,9 @@ function p8(subject: string): Record<string, unknown> {
 }
 
 describe("Phase 8 catalogue", () => {
-  it("knows 74 events: 80 − 12 monitoreo + 6 integraciones, with the per-module table", () => {
-    expect(ALL_EVENTS).toHaveLength(74);
-    expect(EVENTS_BY_SUBJECT.size).toBe(74);
+  it("knows 76 events: 80 − 12 monitoreo + 6 integraciones + 2 of A2 (costo_operador.absorbido, reclamo.aviso), with the per-module table", () => {
+    expect(ALL_EVENTS).toHaveLength(76);
+    expect(EVENTS_BY_SUBJECT.size).toBe(76);
     const count = (m: string) => ALL_EVENTS.filter((e) => e.producer === m).length;
     const table = {
       catalogo: count("catalogo"),
@@ -1398,7 +1451,7 @@ describe("Phase 8 catalogue", () => {
       integraciones: count("integraciones"),
       monitoreo: count("monitoreo"),
     };
-    expect(table).toEqual({ catalogo: 7, ventas: 11, clientes: 9, mesa: 17, notificaciones: 5, facturacion: 12, reportes: 2, contabilidad: 3, mercadeo: 2, integraciones: 6, monitoreo: 0 });
+    expect(table).toEqual({ catalogo: 7, ventas: 11, clientes: 9, mesa: 18, notificaciones: 5, facturacion: 13, reportes: 2, contabilidad: 3, mercadeo: 2, integraciones: 6, monitoreo: 0 });
     expect(Object.keys(catalogoEvents)).toHaveLength(7);
     expect(Object.keys(ventasEvents)).toHaveLength(11);
     expect(Object.keys(integracionesEvents)).toEqual([

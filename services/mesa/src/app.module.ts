@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { AgendaService } from "./application/agenda.service.js";
 import { CalendarService } from "./application/calendar.service.js";
+import { ClaimsService } from "./application/claims.service.js";
 import { ClientCommandsService } from "./application/client-commands.service.js";
 import { EquipmentService } from "./application/equipment.service.js";
 import { KpiService } from "./application/kpi.service.js";
@@ -27,6 +28,7 @@ import { NotificacionesConsumer } from "./events/notificaciones.consumer.js";
 import { VentasConsumer } from "./events/ventas.consumer.js";
 import { AdminController } from "./http/admin.controller.js";
 import { AgendaController } from "./http/agenda.controller.js";
+import { ClaimsController } from "./http/claims.controller.js";
 import { DevController } from "./http/dev.controller.js";
 import { EquipmentController } from "./http/equipment.controller.js";
 import { MeController } from "./http/me.controller.js";
@@ -58,7 +60,7 @@ export type MesaEnv = StorageEnv & {
     ServiceKitModule.forRoot({ env, schema, migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) }),
     ServiceExtrasModule.with({ jobs: true, storage: true }),
   ],
-  controllers: [AgendaController, TicketsController, VisitsController, MeController, EquipmentController, AdminController, DevController, StatsController, PortalController],
+  controllers: [AgendaController, TicketsController, VisitsController, MeController, EquipmentController, AdminController, DevController, StatsController, PortalController, ClaimsController],
   providers: [
     AgendaService,
     SettingsService,
@@ -71,6 +73,7 @@ export type MesaEnv = StorageEnv & {
     TicketsService,
     VisitsService,
     SecurityService,
+    ClaimsService,
     KpiService,
     EquipmentService,
     PreventiveService,

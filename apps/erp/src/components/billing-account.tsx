@@ -1,4 +1,4 @@
-import { Field, Input } from "@vijor/ui";
+import { Field, Input, Select } from "@vijor/ui";
 import Link from "next/link";
 
 import { ActionForm } from "@/components/action-form";
@@ -6,7 +6,7 @@ import { BillingBanners } from "@/components/billing-status";
 import { CreditNoteTable, InvoiceTable } from "@/components/billing-tables";
 import { ContractCancelForm } from "@/components/contract-cancel-form";
 import { Banner, Panel, Pill, ResultRows, ServiceProblem } from "@/components/ui";
-import { deactivateMethodAction, paymentSetupAction, reactivateAccountAction } from "@/lib/actions";
+import { addCarrierCreditAction, deactivateMethodAction, paymentSetupAction, reactivateAccountAction } from "@/lib/actions";
 import { apiResult } from "@/lib/api";
 import {
   BREACH_IGNORED,
@@ -25,7 +25,7 @@ import {
 } from "@/lib/format";
 import { qs } from "@/lib/params";
 import { hasRole } from "@/lib/roles";
-import type { AccountBilling, BillingBreachView, CreditNoteView, FacturacionStatus, InvoiceListItem, PriceTermsView, SlaExitView, SubscriptionView } from "@/lib/types";
+import type { AccountBilling, BillingBreachView, CarrierCreditView, CreditNoteView, FacturacionStatus, InvoiceListItem, PriceTermsView, SlaExitView, SubscriptionView } from "@/lib/types";
 
 const WB: readonly string[] = ["admin", "contador"];
 
@@ -34,6 +34,7 @@ function FrozenPrices({ pt }: { pt: PriceTermsView }) {
   const rows: [string, string][] = [];
   if (pt.supportPlan) rows.push([`Plan ${pt.supportPlan.name} (hasta ${pt.supportPlan.maxUsers} usuarios, ${pt.supportPlan.visitsIncluded} visita(s)/mes)`, `${money(pt.supportPlan.price)} al mes`]);
   if (pt.internetPlan) rows.push([pt.internetPlan.name, `${money(pt.internetPlan.pricePerSite)} por sede al mes`]);
+  for (const l of pt.internetLinks ?? []) rows.push([`Enlace de internet (reventa) · ${l.site} · ${l.speedMbps} Mbps, ${l.carrier}`, `${money(l.monthlyPrice)} al mes`]);
   if (pt.extraUserPrice) rows.push(["Usuario adicional", `${money(pt.extraUserPrice)} al mes`]);
   if (pt.extraVisitPrice) rows.push(["Visita adicional", money(pt.extraVisitPrice)]);
   if (pt.installationValue) rows.push(["Instalación", pt.installationWaived ? `${money(pt.installationValue)} (bonificada)` : money(pt.installationValue)]);
@@ -88,7 +89,7 @@ function Subscription({ s, accountId, isAdmin }: { s: SubscriptionView; accountI
             .filter((c) => c.status === "activo" && !c.exit)
             .map((c) => (
               <details key={c.id} className="mt-2" data-testid="component-cancel">
-                <summary className="cursor-pointer font-medium text-brand">Registrar cancelación · {c.kind === "soporte" ? "Soporte" : "Conecta"}</summary>
+                <summary className="flex min-h-12 cursor-pointer items-center font-medium text-brand">Calcular terminación anticipada · {c.kind === "soporte" ? "Soporte" : "Conecta"}</summary>
                 <ContractCancelForm contractId={c.contractId} accountId={accountId} isAdmin={isAdmin} />
               </details>
             ))
@@ -115,12 +116,13 @@ function slaExitText(x: SlaExitView): string {
 
 /** The "Facturación" tab of /clientes/[id] (§10.1). */
 export async function AccountBillingTab({ accountId, roles }: { accountId: string; roles: string[] }) {
-  const [status, billing, invoices, notes, breaches] = await Promise.all([
+  const [status, billing, invoices, notes, breaches, carrierCredits] = await Promise.all([
     apiResult<FacturacionStatus>("facturacion", "/status"),
     apiResult<AccountBilling>("facturacion", `/accounts/${accountId}/billing`),
     apiResult<InvoiceListItem[]>("facturacion", `/invoices${qs({ accountId, limit: 50 })}`),
     apiResult<CreditNoteView[]>("facturacion", `/credit-notes${qs({ accountId })}`),
     apiResult<BillingBreachView[]>("facturacion", `/sla-breaches${qs({ accountId })}`),
+    apiResult<CarrierCreditView[]>("facturacion", `/accounts/${accountId}/carrier-credits`),
   ]);
   if (!status.ok) return <BillingBanners status={status} />;
   if (!billing.ok) {
@@ -134,6 +136,8 @@ export async function AccountBillingTab({ accountId, roles }: { accountId: strin
   const b = billing.data;
   const isAdmin = roles.includes("admin");
   const canWrite = hasRole(roles, WB);
+  // A2: sites with a link resold by Vijor (the carrier-credit form appears only when there is one)
+  const linkSites = [...new Set(b.subscriptions.flatMap((s) => (s.priceTerms?.internetLinks ?? []).map((l) => l.site)))];
   return (
     <div className="space-y-6" data-testid="tab-facturacion">
       <BillingBanners status={status} />
@@ -196,6 +200,49 @@ export async function AccountBillingTab({ accountId, roles }: { accountId: strin
           {(rows) => <CreditNoteTable rows={rows} showCompany={false} />}
         </ResultRows>
       </Panel>
+      {linkSites.length > 0 ? (
+        <Panel title="Créditos del operador" testId="billing-carrier-credits">
+          <p className="mt-1 text-sm text-muted">Lo que el operador reconozca por fallas de un enlace de reventa se descuenta en la próxima factura, hasta la mensualidad del enlace de esa sede. Vijor no da créditos propios por el enlace.</p>
+          <ResultRows result={carrierCredits} what="Facturación" empty="Sin créditos del operador registrados.">
+            {(rows) => (
+              <ul className="mt-3 space-y-2 text-sm">
+                {rows.map((r) => (
+                  <li key={r.id} className="rounded-lg border border-line p-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold">{r.site} · {money(r.amount)}{r.capped ? ` (de ${money(r.recognizedAmount)})` : ""}</span>
+                      <Pill value={r.status === "aplicado" ? "activo" : "pendiente"} label={r.status === "aplicado" ? "Aplicado" : "En la próxima factura"} />
+                    </div>
+                    <p className="text-xs text-muted">Ref. {r.reference} · reconocido el {date(`${r.recognizedOn}T17:00:00Z`)}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </ResultRows>
+          {canWrite ? (
+            <ActionForm action={addCarrierCreditAction} submitLabel="Registrar crédito del operador" className="mt-4 space-y-3 border-t border-line pt-4">
+              <input type="hidden" name="accountId" value={accountId} />
+              <Field label="Sede" htmlFor="cc-site">
+                <Select id="cc-site" name="site" buttons="always" defaultValue={linkSites[0]}>
+                  {linkSites.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </Select>
+              </Field>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Monto que reconoció el operador" htmlFor="cc-amount">
+                  <Input id="cc-amount" name="amount" inputMode="decimal" required placeholder="20.00" />
+                </Field>
+                <Field label="Referencia del operador" htmlFor="cc-ref">
+                  <Input id="cc-ref" name="reference" required minLength={2} maxLength={200} />
+                </Field>
+                <Field label="Fecha en que lo reconoció" htmlFor="cc-date">
+                  <Input id="cc-date" name="recognizedOn" type="date" required />
+                </Field>
+              </div>
+            </ActionForm>
+          ) : null}
+        </Panel>
+      ) : null}
       <Panel title="Incumplimientos de tiempos y créditos" testId="billing-breaches">
         <ResultRows result={breaches} what="Facturación" empty="Sin incumplimientos registrados.">
           {(rows) => (

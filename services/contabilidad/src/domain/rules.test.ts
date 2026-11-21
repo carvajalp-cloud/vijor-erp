@@ -391,3 +391,23 @@ describe("property: 200 random invoices always balance (seeded PRNG)", () => {
     expect(okCount).toBeGreaterThan(190);
   });
 });
+
+describe("A2: carrier penalty absorbed by Vijor (first-month guarantee)", () => {
+  const doc: SourceDoc = { kind: "costo_operador", key: "costo_operador:c-1:0", sourceId: "cost-1", number: "Sede principal", accountId: "a-1", at: new Date("2026-11-20T05:00:00Z"), simulated: false, amount: "410.00", reference: "OP-123" };
+  it("debits the absorbed-penalty cost and credits the payable to carriers", () => {
+    const r = draftFor(doc);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.draft.lines.map((l) => [l.role, l.debit, l.credit])).toEqual([
+      ["gasto_penalidad_operador", "410.00", "0.00"],
+      ["cxp_operadores", "0.00", "410.00"],
+    ]);
+    expect(r.draft.memo).toBe("Penalidad del operador absorbida · Sede principal (OP-123)");
+    assertBalanced(r.draft.lines);
+  });
+  it("refuses a negative or invalid amount and drops a zero one", () => {
+    expect(draftFor({ ...doc, amount: "-1.00" })).toMatchObject({ ok: false, code: "datos_invalidos" });
+    expect(draftFor({ ...doc, amount: "abc" })).toMatchObject({ ok: false, code: "datos_invalidos" });
+    expect(draftFor({ ...doc, amount: "0.00" })).toMatchObject({ ok: false, code: "importe_cero" });
+  });
+});

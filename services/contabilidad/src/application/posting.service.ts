@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
   AsientoPendiente,
+  type CostoOperadorAbsorbido,
   type FacturaEmitida,
   type NotaCreditoEmitida,
   type PagoRegistrado,
@@ -23,6 +24,7 @@ import {
   businessKey,
   draftFor,
   entryNumber,
+  normalizeAbsorbedCost,
   normalizeCreditNote,
   normalizeInvoice,
   normalizePayment,
@@ -137,6 +139,12 @@ export class PostingService {
       cufe: null,
       parentKeys: [businessKey.nota_credito(p.creditNoteId), businessKey.pago(p.paymentId)],
     });
+  }
+
+  /** A2: `facturacion.costo_operador.absorbido.v1` → cost vs payable to the carrier (business key per contract × site). */
+  async recordAbsorbedCost(tx: ContaTx, p: PayloadOf<typeof CostoOperadorAbsorbido>, meta: EventMeta): Promise<void> {
+    const doc = normalizeAbsorbedCost(p);
+    await this.store(tx, doc, { meta, customerName: p.company ?? null, fiscalNumber: null, cufe: null, parentKeys: [] });
   }
 
   // ------------------------------------------------------------------ source document

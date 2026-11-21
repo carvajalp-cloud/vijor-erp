@@ -3,6 +3,7 @@ import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { AccessRecorder, type AuthUser, CurrentUser, CustomerData, DB, ENV, Public, Roles, ZodValidationPipe } from "@vijor/service-kit";
 import { eq } from "drizzle-orm";
 
+import { CarrierCreditsService } from "../application/carrier-credits.service.js";
 import { DunningService } from "../application/dunning.service.js";
 import { MethodsService } from "../application/methods.service.js";
 import { PacService } from "../application/pac.service.js";
@@ -19,7 +20,11 @@ import {
   type ManualPaymentBody,
   type NoticeEvidenceBody,
   type TerminationQuery,
+  type CarrierCreditBody,
+  type TerminationCalcBody,
   accountQuery,
+  carrierCreditBody,
+  terminationCalcBody,
   dunningBody,
   emptyBody,
   invoicesQuery,
@@ -52,6 +57,7 @@ export class BillingController {
     @Inject(PacService) private readonly pac: PacService,
     @Inject(MethodsService) private readonly methods: MethodsService,
     @Inject(TerminationService) private readonly termination: TerminationService,
+    @Inject(CarrierCreditsService) private readonly carrierCredits: CarrierCreditsService,
     @Inject(SlaService) private readonly sla: SlaService,
     @Inject(AccessRecorder) private readonly recorder: AccessRecorder,
   ) {}
@@ -174,6 +180,46 @@ export class BillingController {
     // the simulated instant is a dev simulator input: refused outside dev|test
     assertDev(this.env);
     return this.termination.preview(contractId, q.exit, q.effectiveDate, new Date(q.at));
+  }
+
+  /** A2 «Calcular terminación anticipada»: the breakdown with the carrier penalties the person entered (read-only). */
+  @Roles(...RB)
+  @Post("contracts/:contractId/termination-calc")
+  @HttpCode(200)
+  @ApiOperation({ summary: "A2: early-termination breakdown (installation clause + per resold site: lesser of fees left and carrier penalty, + unamortized link installation). Writes nothing." })
+  calc(@Param("contractId", new ZodValidationPipe(uuidParam)) contractId: string, @Body(new ZodValidationPipe(terminationCalcBody)) b: TerminationCalcBody) {
+    if (b.at === undefined) return this.termination.preview(contractId, b.exit, b.effectiveDate, new Date(), b.sites);
+    assertDev(this.env);
+    return this.termination.preview(contractId, b.exit, b.effectiveDate, new Date(b.at), b.sites);
+  }
+
+  /** A2 «Confirmar»: keeps what the person entered; billed when the cancellation (clientes) ends the link's service. */
+  @Roles("contador", "coordinador")
+  @Put("contracts/:contractId/termination-inputs")
+  @ApiOperation({ summary: "A2: save the carrier penalties (with receipt), link installation costs and 3+ carrier failures per resold site; refused while a charged site lacks its penalty" })
+  saveInputs(@Param("contractId", new ZodValidationPipe(uuidParam)) contractId: string, @Body(new ZodValidationPipe(terminationCalcBody)) b: TerminationCalcBody, @CurrentUser() user: AuthUser | undefined) {
+    if (b.at !== undefined) assertDev(this.env);
+    return this.termination.saveInputs(contractId, { exit: b.exit, effectiveDate: b.effectiveDate, sites: b.sites }, user, b.at ? new Date(b.at) : new Date());
+  }
+
+  @Roles(...RB)
+  @Get("contracts/:contractId/termination-inputs")
+  termInputs(@Param("contractId", new ZodValidationPipe(uuidParam)) contractId: string) {
+    return this.termination.inputsOf(contractId);
+  }
+
+  /** A2 «Créditos del operador»: applied on the account's next invoice, at most the site's monthly link fee. */
+  @Roles("contador")
+  @Post("accounts/:accountId/carrier-credits")
+  @ApiOperation({ summary: "A2: register a credit the carrier recognized for a site's link failures (applied on the next invoice as a negative line)" })
+  addCarrierCredit(@Param("accountId", new ZodValidationPipe(uuidParam)) accountId: string, @Body(new ZodValidationPipe(carrierCreditBody)) b: CarrierCreditBody, @CurrentUser() user: AuthUser | undefined) {
+    return this.carrierCredits.register(accountId, b, user);
+  }
+
+  @Roles(...RB)
+  @Get("accounts/:accountId/carrier-credits")
+  listCarrierCredits(@Param("accountId", new ZodValidationPipe(uuidParam)) accountId: string) {
+    return this.carrierCredits.list(accountId);
   }
 
   @Roles(...RB)
