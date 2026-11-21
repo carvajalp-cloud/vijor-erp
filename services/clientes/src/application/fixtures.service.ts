@@ -39,6 +39,18 @@ export interface PortalFixtureResult {
   m365: { tenantId: string; domain: string } | null;
 }
 
+export interface ConectaFixtureInput {
+  company: string;
+  startDaysAgo?: number | undefined;
+  sites?: string[] | undefined;
+  internetLinks?: { site: string; monthlyPrice: string; speedMbps: number; carrier: string }[] | undefined;
+}
+
+export interface ConectaFixtureResult {
+  accountId: string;
+  contracts: { id: string; kind: string; resoldLinkSites: string[] }[];
+}
+
 const conflict = (code: string, message: string, path = ""): ConflictException => new ConflictException({ message, errors: [{ path, code, message }] });
 
 /** First day of the previous Panamá month (UTC−5 all year), 00:00 PA. */
@@ -163,6 +175,78 @@ export class FixturesService {
     }
     await this.db.transaction((tx) => this.accounts.bindPortalUser(tx, accountId, contactId, probe.id, "dev-fixture", now));
     return probe.id;
+  }
+
+  /**
+   * `POST /dev/fixtures/conecta` (A2, dev/test only): a Negocio + Conecta account whose signed contract carries the A1
+   * price terms with resold links (`priceTerms.internetLinks`), started `startDaysAgo` days ago (default 60, outside the
+   * 30-day guarantee), for the ERP «Calcular terminación anticipada» e2e spec. Onboarded like a real signature, so
+   * `clientes.contrato.activado` gives facturacion the subscription with the same terms. No portal user is created.
+   */
+  async conecta(input: ConectaFixtureInput, now = new Date()): Promise<ConectaFixtureResult> {
+    const company = input.company.trim();
+    if (!HELD_FIXTURE_PREFIXES.some((p) => company.startsWith(p))) {
+      const message = `La empresa de prueba debe empezar con ${HELD_FIXTURE_PREFIXES.map((p) => `"${p}"`).join(", ")}.`;
+      throw new BadRequestException({ message, errors: [{ path: "company", code: "prefijo_no_retenido", message }] });
+    }
+    const startAt = new Date(now.getTime() - (input.startDaysAgo ?? 60) * 86_400_000);
+    const sites = input.sites ?? ["Sede principal", "Sucursal"];
+    const links = input.internetLinks ?? [{ site: sites[0] ?? "Sede principal", monthlyPrice: "95.00", speedMbps: 200, carrier: "TEST Operador" }];
+    const hash = createHash("sha256").update(`${company}:${now.toISOString()}`).digest("hex");
+    const digits = (BigInt(`0x${hash.slice(0, 12)}`) % 10_000_000n).toString().padStart(7, "0");
+    const whatsapp = `+5076${digits}`;
+    const email = `conecta+${hash.slice(0, 6)}@vijor.test`;
+    const p: EventOf<typeof ContratoFirmado>["payload"] = {
+      contractId: uuidv7(),
+      number: `CON-FIX-${hash.slice(0, 6).toUpperCase()}`,
+      leadId: uuidv7(),
+      quoteId: uuidv7(),
+      account: {
+        company,
+        ruc: `FIX-${hash.slice(0, 10)}`,
+        dv: "00",
+        legalRepresentative: "Cliente Conecta",
+        billingEmail: email,
+        whatsapp,
+        contacts: [{ name: "Cliente Conecta", role: "Administrador", phone: whatsapp, email, portalAccess: false }],
+        sites: sites.map((name) => ({ name, address: "Ciudad de Panamá", onsiteCoverage: true })),
+      },
+      planCode: "negocio",
+      planName: "Negocio",
+      users: 15,
+      visitsIncluded: 1,
+      monthlyTotal: { amount: "471.51", currency: "USD" },
+      termMonths: 12,
+      startAt: startAt.toISOString(),
+      internet: { planCode: "conecta", sites },
+      pdfKey: "fixtures/conecta/contrato.pdf",
+      ndaKey: "fixtures/conecta/anexo.pdf",
+      signature: { method: "otp_whatsapp", signerName: "Cliente Conecta", at: startAt.toISOString(), pdfSha256: "0".repeat(64) },
+      priceTerms: {
+        pricedAt: startAt.toISOString(),
+        currency: "USD",
+        itbmsRate: "0.07",
+        supportPlan: { code: "negocio", name: "Negocio", price: "375.00", maxUsers: 15, visitsIncluded: 1 },
+        internetPlan: { code: "conecta", name: "Conecta: gestión de enlace por sede", pricePerSite: "79.00" },
+        internetLinks: links,
+        extraUserPrice: "20.00",
+        extraVisitPrice: "40.00",
+        installationValue: "300.00",
+        installationWaived: true,
+        comboPercent: "10",
+        slaCreditPercent: "10",
+        slaCreditCapPercent: "100",
+      },
+      templateVersion: "2026-11-A1",
+    };
+    const { accountId } = await this.db.transaction((tx) => this.accounts.onboard(tx, p, undefined, now));
+    const contracts = await this.db
+      .select({ id: schema.contracts.id, kind: schema.contracts.kind, resoldLinkSites: schema.contracts.resoldLinkSites })
+      .from(schema.contracts)
+      .where(eq(schema.contracts.accountId, accountId))
+      .orderBy(asc(schema.contracts.createdAt));
+    this.log.info({ accountId, contracts: contracts.length }, "dev conecta fixture ready");
+    return { accountId, contracts: contracts.map((c) => ({ id: c.id, kind: c.kind, resoldLinkSites: Array.isArray(c.resoldLinkSites) ? (c.resoldLinkSites as string[]) : [] })) };
   }
 
   /** A contact or an account other than `accountId` (any tenant) still holds this Keycloak user. */

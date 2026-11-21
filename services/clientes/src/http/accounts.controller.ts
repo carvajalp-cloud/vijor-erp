@@ -33,6 +33,19 @@ const devPortalFixtureBody = z
     m365: z.boolean().optional(),
   })
   .strict();
+/** A2: the dev Conecta fixture with resold links (early-termination e2e). */
+const devConectaFixtureBody = z
+  .object({
+    company: z.string().trim().regex(/^TEST .{3,80}$/),
+    startDaysAgo: z.number().int().min(0).max(400).optional(),
+    sites: z.array(z.string().trim().min(1).max(120)).min(1).max(5).optional(),
+    internetLinks: z
+      .array(z.object({ site: z.string().trim().min(1).max(120), monthlyPrice: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/), speedMbps: z.number().int().min(1).max(100_000), carrier: z.string().trim().min(1).max(80) }).strict())
+      .min(1)
+      .max(5)
+      .optional(),
+  })
+  .strict();
 /** A1 (§5.7): the dev lifecycle run for one contract at a chosen instant. */
 const devLifecycleBody = z.object({ at: z.coerce.date(), contractId: z.string().uuid() }).strict();
 /**
@@ -158,6 +171,18 @@ export class AccountsController {
     this.devOnly();
     if (!this.fixtures) throw new ForbiddenException({ message: "solo en desarrollo", errors: [{ path: "", code: "dev_only", message: "solo en desarrollo" }] });
     return this.fixtures.portal(body);
+  }
+
+  @Public()
+  @Post("dev/fixtures/conecta")
+  @ApiOperation({
+    summary:
+      "Dev/test only (A2): a Negocio + Conecta account (TEST WP / TEST DEMO5 / TEST E2E prefix) whose signed price terms carry resold links, started `startDaysAgo` days ago (default 60), for the early-termination e2e spec",
+  })
+  devConectaFixture(@Body(new ZodValidationPipe(devConectaFixtureBody)) body: z.infer<typeof devConectaFixtureBody>) {
+    this.devOnly();
+    if (!this.fixtures) throw new ForbiddenException({ message: "solo en desarrollo", errors: [{ path: "", code: "dev_only", message: "solo en desarrollo" }] });
+    return this.fixtures.conecta(body);
   }
 
   /** C8: dev simulators answer 403 dev_only unless ENV_NAME is dev|test. */
