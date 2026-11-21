@@ -19,6 +19,8 @@ export const REVENUE_ROLE: Readonly<Partial<Record<InvoiceLineSource, Role>>> = 
   instalacion: "ingreso_instalacion",
   visita_extra: "ingreso_visitas",
   terminacion: "ingreso_terminacion",
+  // A3: other products and services (one-time and monthly lines)
+  productos: "ingreso_productos",
 };
 
 /** Negative invoice line source → discount role. */

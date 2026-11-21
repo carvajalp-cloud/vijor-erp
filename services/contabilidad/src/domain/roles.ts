@@ -30,7 +30,9 @@ export const ROLES = [
   // A2 (2026-11-21): carrier penalty Vijor absorbs inside the first-month guarantee
   "gasto_penalidad_operador",
   "cxp_operadores",
-] as const; // 24 roles
+  // A3 (2026-11-21, ADR-0017): revenue of "Otros productos y servicios" (invoice line source productos)
+  "ingreso_productos",
+] as const; // 25 roles
 
 export type Role = (typeof ROLES)[number];
 
@@ -60,6 +62,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   reembolsos_por_pagar: "Reembolsos pendientes de pago manual",
   gasto_penalidad_operador: "Penalidades de operadores absorbidas (garantía del primer mes)",
   cxp_operadores: "Cuentas por pagar a operadores de telecomunicaciones",
+  ingreso_productos: "Ingresos por venta de equipos, licencias y proyectos",
 };
 
 const ROLE_INDEX: ReadonlyMap<string, number> = new Map(ROLES.map((r, i) => [r, i]));

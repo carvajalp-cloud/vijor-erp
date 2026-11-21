@@ -263,6 +263,7 @@ describe("refusals and edge cases", () => {
     expect(REVENUE_ROLE.usuarios_contratados).toBe("ingreso_soporte");
     expect(REVENUE_ROLE.visita_extra).toBe("ingreso_visitas");
     expect(REVENUE_ROLE.terminacion).toBe("ingreso_terminacion");
+    expect(REVENUE_ROLE.productos).toBe("ingreso_productos");
     expect(REVENUE_ROLE.combo).toBeUndefined();
     expect(discountRole("combo")).toBe("descuento_combo");
     expect(discountRole("credito_sla")).toBe("credito_sla");
@@ -409,5 +410,28 @@ describe("A2: carrier penalty absorbed by Vijor (first-month guarantee)", () => 
     expect(draftFor({ ...doc, amount: "-1.00" })).toMatchObject({ ok: false, code: "datos_invalidos" });
     expect(draftFor({ ...doc, amount: "abc" })).toMatchObject({ ok: false, code: "datos_invalidos" });
     expect(draftFor({ ...doc, amount: "0.00" })).toMatchObject({ ok: false, code: "importe_cero" });
+  });
+});
+
+describe("A3: other products and services", () => {
+  it("an invoice with product lines posts them to ingreso_productos, apart from support and installation", () => {
+    const lines: [InvoiceLineSource, string][] = [
+      ["plan", "375.00"],
+      ["productos", "899.98"],
+      ["productos", "125.00"],
+      ["instalacion", "200.00"],
+    ];
+    const draft = ok(draftFor(factura(lines, "1599.98", "0.00", "112.00", "1711.98")));
+    expect(shape(draft.lines)).toEqual([
+      ["cxc_clientes", "1711.98", "0.00"],
+      ["ingreso_soporte", "0.00", "375.00"],
+      ["ingreso_instalacion", "0.00", "200.00"],
+      ["itbms_por_pagar", "0.00", "112.00"],
+      ["ingreso_productos", "0.00", "1024.98"],
+    ]);
+  });
+
+  it("a negative product line is a discount, never revenue", () => {
+    expect(discountRole("productos")).toBe("descuento_otros");
   });
 });

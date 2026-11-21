@@ -4,11 +4,11 @@ import { isRole, ROLE_LABELS, roleOrder, ROLES } from "./roles.js";
 
 describe("roles", () => {
   it("has the 22 roles of §9 + the 2 of A2, unique, starting with cxc, §9 ending with reembolsos_por_pagar", () => {
-    expect(ROLES).toHaveLength(24);
-    expect(new Set(ROLES).size).toBe(24);
+    expect(ROLES).toHaveLength(25);
+    expect(new Set(ROLES).size).toBe(25);
     expect(ROLES[0]).toBe("cxc_clientes");
     expect(ROLES[21]).toBe("reembolsos_por_pagar");
-    expect(ROLES.slice(22)).toEqual(["gasto_penalidad_operador", "cxp_operadores"]);
+    expect(ROLES.slice(22)).toEqual(["gasto_penalidad_operador", "cxp_operadores", "ingreso_productos"]);
   });
   it("every role has a non-empty Spanish label (§9 Concepto)", () => {
     expect(Object.keys(ROLE_LABELS).sort()).toEqual([...ROLES].sort());

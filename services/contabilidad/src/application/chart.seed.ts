@@ -41,6 +41,8 @@ export const DEFAULT_CHART: readonly SeedAccount[] = [
   { code: "4103", name: "Ingresos — instalación", kind: "ingreso", normalSide: "credito", role: "ingreso_instalacion" },
   { code: "4104", name: "Ingresos — visitas adicionales", kind: "ingreso", normalSide: "credito", role: "ingreso_visitas" },
   { code: "4105", name: "Ingresos — cargos por terminación anticipada", kind: "ingreso", normalSide: "credito", role: "ingreso_terminacion" },
+  // A3 (owner 2026-11-21): the next free code of the income range
+  { code: "4106", name: "Venta de equipos, licencias y proyectos", kind: "ingreso", normalSide: "credito", role: "ingreso_productos" },
   { code: "4901", name: "Descuento combo (internet y soporte)", kind: "ingreso", normalSide: "debito", role: "descuento_combo" },
   { code: "4902", name: "Créditos por incumplimiento de SLA", kind: "ingreso", normalSide: "debito", role: "credito_sla" },
   { code: "4903", name: "Otros descuentos", kind: "ingreso", normalSide: "debito", role: "descuento_otros" },
@@ -53,8 +55,8 @@ export const DEFAULT_CHART: readonly SeedAccount[] = [
 ];
 
 /**
- * Loads the default chart once, when `chart_accounts` is empty (one transaction): 26 accounts + 24 role rows. A chart
- * seeded before A2 gets only what it lacks (`upgrade`): the A2 role rows, mapped to the default account when that code
+ * Loads the default chart once, when `chart_accounts` is empty (one transaction): 27 accounts + 25 role rows. A chart
+ * seeded before A2 or A3 gets only what it lacks (`upgrade`): the A2 and A3 role rows, mapped to the default account when that code
  * is free; a role the accountant already mapped and every existing account are left untouched.
  */
 @Injectable()

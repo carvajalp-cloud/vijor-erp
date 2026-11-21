@@ -58,14 +58,14 @@ async function cust(opts: Parameters<typeof customer>[1] = {}) {
 const tx = <R>(fn: (t: Parameters<Parameters<Booted["db"]["transaction"]>[0]>[0]) => Promise<R>) => b.db.transaction(fn);
 
 describe("chart seed", () => {
-  it("seeds 26 accounts and 24 roles once (A2: + 2 carrier accounts and roles), and leaves no role unmapped", async () => {
+  it("seeds 27 accounts and 25 roles once (A2: + 2 carrier accounts and roles; A3: + 4106 ingreso_productos), and leaves no role unmapped", async () => {
     const [seeded] = await b.db.select({ n: count() }).from(schema.chartAccounts).where(and(eq(schema.chartAccounts.tenantId, b.env.TENANT_ID), eq(schema.chartAccounts.seeded, true)));
-    expect(seeded?.n).toBe(26);
+    expect(seeded?.n).toBe(27);
     const [roles] = await b.db.select({ n: count() }).from(schema.accountRoles).where(eq(schema.accountRoles.tenantId, b.env.TENANT_ID));
-    expect(roles?.n).toBe(24);
+    expect(roles?.n).toBe(25);
     expect(await b.app.get(ChartSeed).seed()).toBe(false);
     const [again] = await b.db.select({ n: count() }).from(schema.chartAccounts).where(and(eq(schema.chartAccounts.tenantId, b.env.TENANT_ID), eq(schema.chartAccounts.seeded, true)));
-    expect(again?.n).toBe(26);
+    expect(again?.n).toBe(27);
     expect(await b.chart.unmappedRoles()).toEqual([]);
     const res = await request(b.app.getHttpServer()).get("/api/v1/status").expect(200);
     expect(res.body).toMatchObject({ envName: "test", chartAccounts: expect.any(Number), unmappedRoles: [], itbmsRate: "0.07" });
