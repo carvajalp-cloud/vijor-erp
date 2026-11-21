@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import { ForbiddenException, type INestApplication } from "@nestjs/common";
 import { type BaseEnv, DB, type Database, ENV, bootstrapService, loadEnv, outbox } from "@vijor/service-kit";
-import { and, gte, inArray, isNull, like } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, like } from "drizzle-orm";
 import request from "supertest";
 import { v7 as uuidv7 } from "uuid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -179,5 +179,58 @@ describe("A1 renewal notice data and the dev lifecycle run (CONTRACT A1 §5.7)",
     }
     expect(refused).toBeInstanceOf(ForbiddenException);
     expect((refused as ForbiddenException).getResponse()).toMatchObject({ errors: [{ code: "dev_only" }] });
+  });
+});
+
+describe("A3: the productos row (written, run by the owner)", () => {
+  const PT = { pricedAt: new Date().toISOString(), currency: "USD" as const, itbmsRate: "0.07" };
+  const laptop = { kind: "computadoras" as const, description: "TEST Laptop", qty: 2, unitPrice: "449.99", billing: "unico" as const };
+  const m365 = { kind: "licencias" as const, description: "TEST Microsoft 365", qty: 10, unitPrice: "12.50", billing: "mensual" as const };
+  const company = (n: string) => ({ ...signed(uuidv7(), new Date()).account, company: `TEST Empresa Productos ${n}, S.A.` });
+
+  it("items only: one productos row (0 users, 0 visits, no sites), no support row, no renewal without a monthly line", async () => {
+    const id = uuidv7();
+    const p = { ...signed(id, new Date()), account: company("Uno"), planCode: "productos", planName: "Otros productos y servicios", users: 1, visitsIncluded: 0, monthlyTotal: { amount: "0.00", currency: "USD" as const }, internet: undefined, promoCode: undefined, priceTerms: { ...PT, items: [laptop] } };
+    const r = await db.transaction((tx) => accounts.onboard(tx, p));
+    const a = await request(app.getHttpServer()).get(`/api/v1/accounts/${r.accountId}`).expect(200);
+    expect(a.body.contracts).toHaveLength(1);
+    expect(a.body.contracts[0]).toMatchObject({ kind: "productos", planCode: "productos", users: 0, visitsIncluded: 0, sites: [], autoRenew: false, monthlyTotal: "0.00" });
+    const activado = (await eventsOf(r.accountId)).filter((x) => x.subject === "clientes.contrato.activado.v1");
+    expect(activado).toHaveLength(1);
+    expect(payloadOf(activado[0]!)).toMatchObject({ kind: "productos", autoRenew: false, users: 0, priceTerms: { items: [laptop] } });
+  });
+
+  it("support + products: two rows, the productos row renews with a monthly line and is never inside the guarantee", async () => {
+    const id = uuidv7();
+    const p = { ...signed(id, new Date()), account: company("Dos"), internet: undefined, priceTerms: { ...PT, supportPlan: { code: "negocio", name: "Negocio", price: "375.00", maxUsers: 15, visitsIncluded: 2 }, items: [laptop, m365] } };
+    const r = await db.transaction((tx) => accounts.onboard(tx, p));
+    const a = await request(app.getHttpServer()).get(`/api/v1/accounts/${r.accountId}`).expect(200);
+    const kinds = (a.body.contracts as { kind: string; autoRenew: boolean; id: string }[]).sort((x, y) => x.kind.localeCompare(y.kind));
+    expect(kinds.map((c) => [c.kind, c.autoRenew])).toEqual([
+      ["productos", true],
+      ["soporte", true],
+    ]);
+    // inside the first 30 days a cancellation of the productos row is not a guarantee exit
+    const res = await request(app.getHttpServer()).post(`/api/v1/contracts/${kinds[0]!.id}/cancel`).send({ reason: "prueba" }).expect(201);
+    expect(res.body.withinGuarantee).toBe(false);
+  });
+
+  it("the daily lifecycle ends a non-renewing productos row at the end of its term, without a renewal notice", async () => {
+    const id = uuidv7();
+    const start = new Date(Date.now() - 400 * 86_400_000);
+    const p = { ...signed(id, start), account: company("Tres"), planCode: "productos", planName: "Otros productos y servicios", users: 1, visitsIncluded: 0, monthlyTotal: { amount: "0.00", currency: "USD" as const }, internet: undefined, promoCode: undefined, priceTerms: { ...PT, items: [laptop] } };
+    const r = await db.transaction((tx) => accounts.onboard(tx, p));
+    const [row] = await db.select().from(schema.contracts).where(eq(schema.contracts.salesContractId, id));
+    const run = await accounts.dailyLifecycle(new Date(), { contractId: row!.id });
+    expect(run).toMatchObject({ notices: 0, renewals: 0, expiries: 1 });
+    const [after] = await db.select().from(schema.contracts).where(eq(schema.contracts.id, row!.id));
+    expect(after).toMatchObject({ status: "cancelado", withinGuarantee: false, cancelReason: "vencimiento" });
+    const mine = await eventsOf(r.accountId);
+    expect(mine.filter((x) => x.subject === "clientes.contrato.por_vencer.v1")).toHaveLength(0);
+    const cancelled = mine.filter((x) => x.subject === "clientes.contrato.cancelado.v1");
+    expect(cancelled.map((x) => payloadOf(x))).toMatchObject([{ kind: "productos", exit: "no_renovacion", withinGuarantee: false }]);
+    const acc = await request(app.getHttpServer()).get(`/api/v1/accounts/${r.accountId}`).expect(200);
+    expect(acc.body.status).toBe("cancelado");
+    expect(await accounts.dailyLifecycle(new Date(), { contractId: row!.id })).toMatchObject({ expiries: 0 });
   });
 });

@@ -525,7 +525,7 @@ await runStep(
     const c = await get(`${VENTAS}/api/v1/contracts/${S.contractId}`);
     S.contractNumber = c.number;
     const sig = (c.signatures ?? []).at(-1) ?? {};
-    check(c.templateVersion === "2026-11-A2", `plantilla 2026-11-A2 (es ${c.templateVersion})`, 4);
+    check(c.templateVersion === "2026-11-A3", `plantilla 2026-11-A3 (es ${c.templateVersion})`, 4);
     check(
       sig.signerIdType === "cedula" && sig.signerIdNumber === "8-123-4567",
       "documento del firmante guardado",

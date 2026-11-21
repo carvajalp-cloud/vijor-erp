@@ -236,3 +236,38 @@ describe("termination (F9)", () => {
     expect(Number(((await subOf(s.subscriptionId))?.termination as { slaCreditUnapplied?: string }).slaCreditUnapplied ?? "0")).toBeGreaterThan(0);
   });
 });
+
+describe("A3: the guarantee never credits a product line (written, run by the owner)", () => {
+  const ITEMS = [
+    { kind: "computadoras" as const, description: "TEST Laptop", qty: 1, unitPrice: "500.00", billing: "unico" as const },
+    { kind: "licencias" as const, description: "TEST Microsoft 365", qty: 10, unitPrice: "12.50", billing: "mensual" as const },
+  ];
+
+  it("support cancelled inside 30 days gets its guarantee note; the products row only gets the unused days of its monthly line", async () => {
+    const s = await seeded({ start: T0, internet: false, pt: { items: ITEMS }, template: "2026-11-A3" });
+    expect(s.productosContractId).not.toBeNull();
+    await b.sweep.run(new Date(T0.getTime() + 60_000), { accountId: s.accountId });
+    const [inv] = await invoicesOf(b.db, s.accountId);
+    expect(inv).toBeDefined();
+    const at = new Date(T0.getTime() + 10 * DAY);
+    await cancel(s, "soporte", { cancelledAt: at, effectiveAt: at, withinGuarantee: true });
+    // even if a guarantee exit reached billing for the products row, only the unused monthly days are credited
+    await b.db.transaction((tx) =>
+      b.app.get(TerminationService).onContractCancelled(
+        tx,
+        { accountId: s.accountId, contractId: s.productosContractId!, kind: "productos", cancelledAt: at.toISOString(), effectiveAt: at.toISOString(), withinGuarantee: true, exit: "garantia", renewedCount: 0 },
+        meta(),
+      ),
+    );
+    await b.sweep.run(new Date(at.getTime() + 60_000), { accountId: s.accountId });
+    const lines = await linesOf(b.db, inv!.id);
+    const laptop = lines.find((l) => l.code === "producto_computadoras");
+    const m365 = lines.find((l) => l.code === "producto_licencias");
+    expect(laptop).toMatchObject({ source: "productos", amount: "500.00" });
+    expect(Math.abs(Number(laptop!.creditedAmount))).toBe(0);
+    expect(Math.abs(Number(m365!.creditedAmount))).toBeGreaterThan(0);
+    expect(Math.abs(Number(m365!.creditedAmount))).toBeLessThan(Number(m365!.amount));
+    const notes = await notesOf(s.accountId);
+    expect(notes.map((n) => n.reason).sort()).toEqual(["garantia", "terminacion"].sort());
+  });
+});

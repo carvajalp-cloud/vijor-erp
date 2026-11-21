@@ -320,3 +320,26 @@ describe("numbering and immutability", () => {
     expect(updates[0]?.slice(0, 120)).toMatch(/^\s*\.set\(\{\s*reversedByEntryId/);
   });
 });
+
+describe("A3: other products and services (written, run by the owner)", () => {
+  it("productos lines post to ingreso_productos on account 4106", async () => {
+    const c = await cust();
+    const inv = invoicePayload(c, pa(2001, 1, 14), {
+      lines: [
+        { source: "plan", amount: "375.00" },
+        { source: "productos", amount: "899.98" },
+        { source: "productos", amount: "125.00" },
+      ],
+      subtotal: "1399.98",
+      discount: "0.00",
+      itbms: "98.00",
+      total: "1497.98",
+    });
+    await tx((t) => b.posting.recordInvoice(t, inv, meta()));
+    const key = `factura:${inv.invoiceId}`;
+    expect(await docByKey(b.db, key)).toMatchObject({ status: "contabilizado" });
+    const { lines } = await entryOf(b.db, key);
+    expect(sorted(shape(lines))).toEqual(sorted(["cxc_clientes 1497.98/0.00", "ingreso_soporte 0.00/375.00", "ingreso_productos 0.00/1024.98", "itbms_por_pagar 0.00/98.00"]));
+    expect(lines.find((l) => l.role === "ingreso_productos")).toMatchObject({ accountCode: "4106", accountName: "Venta de equipos, licencias y proyectos" });
+  });
+});

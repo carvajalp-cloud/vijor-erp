@@ -72,6 +72,8 @@ export interface Seeded {
   salesContractId: string;
   supportContractId: string | null;
   internetContractId: string | null;
+  /** A3: the productos row (present when `pt.items` is given and `productos` is not false). */
+  productosContractId: string | null;
   subscriptionId: string;
   company: string;
 }
@@ -93,6 +95,8 @@ export async function seedSubscription(
     ruc?: string;
     template?: string | null;
     withAccount?: boolean;
+    /** A3: false = do not activate the productos row even when `pt.items` has lines (the "waits for the row" case). */
+    productos?: boolean;
   },
 ): Promise<Seeded> {
   const accountId = uuidv7();
@@ -113,6 +117,7 @@ export async function seedSubscription(
   const readModel = app.get(ReadModelService);
   const supportContractId = withSupport ? uuidv7() : null;
   const internetContractId = withInternet ? uuidv7() : null;
+  const productosContractId = (pt.items?.length ?? 0) > 0 && opts.productos !== false ? uuidv7() : null;
   let subscriptionId = "";
   await db.transaction(async (tx) => {
     if (opts.withAccount !== false) {
@@ -153,8 +158,13 @@ export async function seedSubscription(
       const r = await subs.onContractActivated(tx, { ...common, contractId: internetContractId, kind: "internet", planCode: "conecta", planName: "Conecta", users: 0, sites: ["TEST Sede principal"] }, meta());
       subscriptionId = r?.subscriptionId ?? subscriptionId;
     }
+    if (productosContractId) {
+      const monthly = pt.items?.some((i) => i.billing === "mensual") ?? false;
+      const r = await subs.onContractActivated(tx, { ...common, autoRenew: monthly, contractId: productosContractId, kind: "productos", planCode: "productos", planName: "Otros productos y servicios", users: 0, visitsIncluded: 0, sites: [] }, meta());
+      subscriptionId = r?.subscriptionId ?? subscriptionId;
+    }
   });
-  return { accountId, salesContractId, supportContractId, internetContractId, subscriptionId, company };
+  return { accountId, salesContractId, supportContractId, internetContractId, productosContractId, subscriptionId, company };
 }
 
 /** Registers a simulated card (or ACH) method with a behaviour through the real setup → start → complete path. */

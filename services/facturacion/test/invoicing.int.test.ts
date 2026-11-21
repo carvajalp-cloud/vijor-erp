@@ -214,3 +214,50 @@ describe("A2: resold internet link billed from the signed snapshot", () => {
     expect(sub!.templateVersion).toBe("2026-11-A2");
   });
 });
+
+describe("A3: other products and services billed from the signed snapshot (written, run by the owner)", () => {
+  const ITEMS = [
+    { kind: "computadoras" as const, description: "TEST Laptop de 14 pulgadas", qty: 2, unitPrice: "449.99", billing: "unico" as const },
+    { kind: "licencias" as const, description: "TEST Microsoft 365 Empresa Estándar", qty: 10, unitPrice: "12.50", billing: "mensual" as const },
+  ];
+
+  it("support + Conecta + products: one-time lines once on the first invoice, the monthly line every month, no combo on either", async () => {
+    const start = new Date("2026-12-01T05:00:00Z"); // 00:00 Panamá, a full December
+    const s = await seedSubscription(b.app, b.db, { start, pt: { items: ITEMS }, template: "2026-11-A3" });
+    accounts.push(s.accountId);
+    const dec = await issue(s.accountId, DEC);
+    expect(dec).not.toBeNull();
+    const lines = await linesOf(b.db, dec!.id);
+    expect(amounts(lines)).toEqual(["combo -41.50", "conecta 79.00", "plan 375.00", "productos 125.00", "productos 899.98", "usuarios_contratados 40.00"].sort());
+    const laptop = lines.find((l) => l.code === "producto_computadoras");
+    expect(laptop).toMatchObject({ ref: `producto_unico:${s.subscriptionId}:0`, qty: "2", unitPrice: "449.99", amount: "899.98", period: null });
+    const m365 = lines.find((l) => l.code === "producto_licencias");
+    expect(m365).toMatchObject({ amount: "125.00", period: "2026-12", description: "Microsoft 365 y licencias: TEST Microsoft 365 Empresa Estándar — diciembre de 2026" });
+    const [sub] = await b.db.select().from(schema.subscriptions).where(eq(schema.subscriptions.id, s.subscriptionId));
+    expect(sub!.signedMonthlyTotal).toBe("617.93"); // 375 + 40 − 41.50 + 79 + 125 = 577.50, ITBMS 40.43
+    const jan = await issue(s.accountId, JAN);
+    const janLines = await linesOf(b.db, jan!.id);
+    expect(janLines.filter((l) => l.code === "producto_computadoras")).toEqual([]);
+    expect(janLines.find((l) => l.code === "producto_licencias")).toMatchObject({ amount: "125.00", period: "2027-01" });
+  });
+
+  it("products only, one-time: one invoice with the lines, nothing after", async () => {
+    const start = new Date("2026-12-01T05:00:00Z");
+    const s = await seedSubscription(b.app, b.db, { start, support: false, internet: false, pt: { items: [ITEMS[0]!] }, template: "2026-11-A3" });
+    accounts.push(s.accountId);
+    const [sub] = await b.db.select().from(schema.subscriptions).where(eq(schema.subscriptions.id, s.subscriptionId));
+    expect(sub).toMatchObject({ status: "activa", signedMonthlyTotal: "0.00" });
+    const dec = await issue(s.accountId, DEC);
+    expect(dec).toMatchObject({ taxable: "899.98", itbms: "63.00", total: "962.98" });
+    expect(await issue(s.accountId, JAN)).toBeNull();
+  });
+
+  it("the first invoice waits for the productos row", async () => {
+    const start = new Date("2026-12-01T05:00:00Z");
+    const s = await seedSubscription(b.app, b.db, { start, internet: false, pt: { items: ITEMS }, template: "2026-11-A3", productos: false });
+    accounts.push(s.accountId);
+    expect(s.productosContractId).toBeNull();
+    expect(s.supportContractId).not.toBeNull();
+    expect(await issue(s.accountId, DEC)).toBeNull();
+  });
+});

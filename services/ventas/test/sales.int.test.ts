@@ -16,7 +16,7 @@ import * as schema from "../src/infrastructure/db/index.js";
 /**
  * Phase 2 + A1 end to end against the dev stack (Postgres, NATS, Gotenberg, Garage):
  * catalogue read models → manual lead → quote with its price snapshot → send (PDF) → public acceptance with legal data
- * → contract (template 2026-11-A2, issue hash) → OTP (WhatsApp only by default) → signature with full evidence
+ * → contract (template 2026-11-A3, issue hash) → OTP (WhatsApp only by default) → signature with full evidence
  * → signed PDF = presented + evidence page → events for clientes/catalogo/notificaciones.
  * Stop the running ventas before this suite (shared database and outbox).
  */
@@ -204,7 +204,7 @@ describe("pipeline → quote → acceptance → contract → signature", () => {
     expect(pdf.body.length).toBeGreaterThan(5000);
   });
 
-  it("the customer accepts with the legal data and a security contact → contract 2026-11-A2 with its issue hash", async () => {
+  it("the customer accepts with the legal data and a security contact → contract 2026-11-A3 with its issue hash", async () => {
     const res = await http()
       .post(`/api/v1/quotes/${quoteId}/public/accept?token=${quoteToken}`)
       .set("x-forwarded-for", "203.0.113.7")
@@ -221,7 +221,7 @@ describe("pipeline → quote → acceptance → contract → signature", () => {
     const q = await db.query.quotes.findFirst({ where: eq(schema.quotes.id, quoteId) });
     expect(q?.acceptedFrom).toEqual({ ip: "203.0.113.7", userAgent: "E2E-A1" });
     const c = await http().get(`/api/v1/contracts/${contractId}`).expect(200);
-    expect(c.body).toMatchObject({ status: "enviado", number: expect.stringMatching(/^CON-\d{4}-\d{4}$/), users: 18, visitsIncluded: 1, planName: "Negocio", promoCode: "instalacion_gratis", templateVersion: "2026-11-A2" });
+    expect(c.body).toMatchObject({ status: "enviado", number: expect.stringMatching(/^CON-\d{4}-\d{4}$/), users: 18, visitsIncluded: 1, planName: "Negocio", promoCode: "instalacion_gratis", templateVersion: "2026-11-A3" });
     expect(c.body.priceTerms.extraVisitPrice).toBe("40.00");
     expect(c.body.accountDraft.contacts).toContainEqual({ name: "Contacto de seguridad y datos personales", role: SECURITY_CONTACT_ROLE, email: "seguridad@fasedos.com.pa", portalAccess: false });
     const stored = await storage.get("contratos", c.body.pdfKey);
@@ -240,7 +240,7 @@ describe("pipeline → quote → acceptance → contract → signature", () => {
 
   it("the signing page gets the declarations, the document hash and only the WhatsApp channel; e-mail codes are refused", async () => {
     const pub = await http().get(`/api/v1/contracts/${contractId}/public?token=${contractToken}`).expect(200);
-    expect(pub.body).toMatchObject({ status: "enviado", company: "Fase Dos, S.A.", channels: { whatsapp: true, email: false }, templateVersion: "2026-11-A2" });
+    expect(pub.body).toMatchObject({ status: "enviado", company: "Fase Dos, S.A.", channels: { whatsapp: true, email: false }, templateVersion: "2026-11-A3" });
     expect(pub.body.documentSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(pub.body.declarations.version).toBe("2026-11-A2");
     expect(pub.body.declarations.items.map((d: { key: string }) => d.key)).toEqual(["aceptacion", "facultades", "acceso_remoto"]);
@@ -334,7 +334,7 @@ describe("A2: resold internet link (concession ASEP No. 500)", () => {
     await http().post("/api/v1/quotes/preview").send({ ...BODY, internetLinks: [{ ...LINK, monthlyPrice: "65,00" }] }).expect(400);
   });
 
-  it("the snapshot reaches the contract and ventas.contrato.firmado (template 2026-11-A2)", async () => {
+  it("the snapshot reaches the contract and ventas.contrato.firmado (current template 2026-11-A3)", async () => {
     const lead = await http().post("/api/v1/leads/manual").send({ name: `${NAME} reventa`, company: "Fase Dos, S.A.", phone: "6112-4242", email: "ana@fasedos.com.pa", need: "combo", users: 18 }).expect(201);
     const q = await http().post(`/api/v1/leads/${lead.body.id}/quotes`).send(BODY).expect(201);
     expect(q.body.priceTerms.internetLinks).toEqual([{ site: "Sede principal", monthlyPrice: "65.00", speedMbps: 200, carrier: "Operador Uno" }]);
@@ -343,17 +343,64 @@ describe("A2: resold internet link (concession ASEP No. 500)", () => {
     const acc = await http().post(`/api/v1/quotes/${q.body.id}/public/accept?token=${sent.body.token}`).send(ACCEPT_BODY).expect(201);
     tokens.set(acc.body.contractId, acc.body.contractToken);
     const [row] = await db.select().from(schema.contracts).where(eq(schema.contracts.id, acc.body.contractId));
-    expect(row!.templateVersion).toBe("2026-11-A2");
+    expect(row!.templateVersion).toBe("2026-11-A3");
     expect(row!.monthlyTotal).toBe("572.99");
     expect(row!.priceTerms?.internetLinks).toHaveLength(1);
     const code = await codeOf(acc.body.contractId);
     await http().post(`/api/v1/contracts/${acc.body.contractId}/public/sign?token=${acc.body.contractToken}`).send({ ...SIGNER, code }).expect(201);
     const [ev] = await outboxBy("ventas.contrato.firmado.v1", "contractId", acc.body.contractId);
     const p = payloadOf<{ templateVersion: string; monthlyTotal: { amount: string }; priceTerms: { internetLinks: unknown[] }; internet: { sites: string[] } }>(ev!);
-    expect(p.templateVersion).toBe("2026-11-A2");
+    expect(p.templateVersion).toBe("2026-11-A3");
     expect(p.monthlyTotal.amount).toBe("572.99");
     expect(p.priceTerms.internetLinks).toEqual([{ site: "Sede principal", monthlyPrice: "65.00", speedMbps: 200, carrier: "Operador Uno" }]);
     expect(p.internet.sites).toEqual(["Sede principal"]);
+  });
+});
+
+describe("A3: other products and services (written, run by the owner)", () => {
+  const LAPTOP = { kind: "computadoras", description: "Laptop de 14 pulgadas", qty: 2, unitPrice: "449.99", billing: "unico" };
+  const M365 = { kind: "licencias", description: "Microsoft 365 Empresa Estándar", qty: 10, unitPrice: "12.5", billing: "mensual" };
+
+  it("a quote of only product lines: the catalogue's ITBMS rate, one-time and monthly apart, no combo", async () => {
+    const preview = await http().post("/api/v1/quotes/preview").send({ items: [LAPTOP, M365] }).expect(201);
+    expect((preview.body.lines as { code: string }[]).map((l) => l.code)).toEqual(["producto_computadoras", "producto_licencias"]);
+    expect(preview.body).toMatchObject({ discount: "0.00", oneTime: "899.98", monthlyTotal: "133.75", itbms: "71.75", total: "1096.73" });
+    expect(preview.body.split).toEqual({ oneTime: { subtotal: "899.98", itbms: "63.00", total: "962.98" }, monthly: { subtotal: "125.00", itbms: "8.75", total: "133.75" } });
+    await http().post("/api/v1/quotes/preview").send({}).expect(400);
+    await http().post("/api/v1/quotes/preview").send({ items: [{ ...LAPTOP, unitPrice: "0" }] }).expect(400);
+    await http().post("/api/v1/quotes/preview").send({ items: [{ ...LAPTOP, kind: "telefonos" }] }).expect(400);
+    await http().post("/api/v1/quotes/preview").send({ items: [{ ...LAPTOP, description: " " }] }).expect(400);
+  });
+
+  it("the combo stays on the support plan when there are product lines", async () => {
+    const preview = await http().post("/api/v1/quotes/preview").send({ supportPlanCode: "negocio", users: 18, internetSites: ["Sede principal"], items: [M365] }).expect(201);
+    expect(preview.body.discount).toBe("43.50"); // 10 % of 375 + 60, as without the line
+    expect((preview.body.lines as { code: string }[]).map((l) => l.code)).toEqual(["negocio", "usuario_adicional", "conecta", "producto_licencias", "instalacion"]);
+  });
+
+  it("items only → contract planCode productos (template 2026-11-A3) → ventas.contrato.firmado with priceTerms.items; the public pages split the totals", async () => {
+    const lead = await http().post("/api/v1/leads/manual").send({ name: `${NAME} productos`, company: "Fase Dos, S.A.", phone: "6112-4242", email: "ana@fasedos.com.pa", need: "otros" }).expect(201);
+    const q = await http().post(`/api/v1/leads/${lead.body.id}/quotes`).send({ items: [LAPTOP] }).expect(201);
+    expect(q.body.priceTerms).toMatchObject({ itbmsRate: "0.07", items: [{ ...LAPTOP, unitPrice: "449.99" }] });
+    expect(q.body.priceTerms.supportPlan).toBeUndefined();
+    expect(q.body).toMatchObject({ total: "962.98", monthlyTotal: "0.00" });
+    const sent = await http().post(`/api/v1/quotes/${q.body.id}/send`).expect(201);
+    const pub = await http().get(`/api/v1/quotes/${q.body.id}/public?token=${sent.body.token}`).expect(200);
+    expect(pub.body.split).toEqual({ oneTime: { subtotal: "899.98", itbms: "63.00", total: "962.98" }, monthly: { subtotal: "0.00", itbms: "0.00", total: "0.00" } });
+    const acc = await http().post(`/api/v1/quotes/${q.body.id}/public/accept?token=${sent.body.token}`).send(ACCEPT_BODY).expect(201);
+    tokens.set(acc.body.contractId, acc.body.contractToken);
+    const [row] = await db.select().from(schema.contracts).where(eq(schema.contracts.id, acc.body.contractId));
+    expect(row).toMatchObject({ planCode: "productos", planName: "Otros productos y servicios", users: 0, visitsIncluded: 0, templateVersion: "2026-11-A3", monthlyTotal: "0.00" });
+    const cpub = await http().get(`/api/v1/contracts/${acc.body.contractId}/public?token=${acc.body.contractToken}`).expect(200);
+    expect(cpub.body.declarations.version).toBe("2026-11-A3");
+    expect(cpub.body.lines).toEqual([{ description: "Computadoras: Laptop de 14 pulgadas", qty: 2, lineTotal: "899.98", recurring: false }]);
+    const code = await codeOf(acc.body.contractId);
+    await http().post(`/api/v1/contracts/${acc.body.contractId}/public/sign?token=${acc.body.contractToken}`).send({ ...SIGNER, code }).expect(201);
+    const [ev] = await outboxBy("ventas.contrato.firmado.v1", "contractId", acc.body.contractId);
+    const p = payloadOf<{ planCode: string; users: number; monthlyTotal: { amount: string }; priceTerms: { items: unknown[] }; internet?: unknown; templateVersion: string }>(ev!);
+    expect(p).toMatchObject({ planCode: "productos", users: 1, monthlyTotal: { amount: "0.00" }, templateVersion: "2026-11-A3" });
+    expect(p.internet).toBeUndefined();
+    expect(p.priceTerms.items).toHaveLength(1);
   });
 });
 
