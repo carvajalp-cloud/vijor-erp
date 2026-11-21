@@ -15,7 +15,7 @@ export default function ContactPage() {
   const co = t.company;
   return (
     <>
-      <PageIntro title={c.title} text={c.intro} />
+      <PageIntro title={c.title} text={c.intro} crumbs={[{ name: c.title, path: "/contacto" }]} />
       <Section>
         <Container className="grid gap-10 md:grid-cols-5">
           <div className="space-y-4 md:col-span-2">

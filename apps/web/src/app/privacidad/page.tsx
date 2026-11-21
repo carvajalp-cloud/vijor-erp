@@ -7,5 +7,5 @@ import { t } from "@/lib/t";
 export const metadata: Metadata = pageMetadata("/privacidad", t.legal.privacy.metaTitle, t.legal.privacy.sections[0]?.p ?? "");
 
 export default function PrivacyPage() {
-  return <LegalPage doc={t.legal.privacy} />;
+  return <LegalPage doc={t.legal.privacy} path="/privacidad" />;
 }

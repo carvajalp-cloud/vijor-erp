@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import { LeadForm } from "@/components/lead-form";
 import { PageIntro } from "@/components/page-intro";
 import { getProducts } from "@/lib/catalogo";
-import { LINES, isLine, lineCopy, lineOf, linePath, productPath } from "@/lib/equipment";
+import { BASE_PATH, LINES, isLine, lineCopy, lineOf, linePath, productPath } from "@/lib/equipment";
 import { pageMetadata } from "@/lib/seo";
 import { t } from "@/lib/t";
 
@@ -32,7 +32,7 @@ export default async function LinePage({ params }: { params: Promise<{ linea: st
   const compare = "compare" in line ? line.compare : null;
   return (
     <>
-      <PageIntro title={line.title} text={line.summary}>
+      <PageIntro title={line.title} text={line.summary} crumbs={[{ name: e.title, path: BASE_PATH }, { name: line.title, path: linePath(linea) }]}>
         <p className="mt-4 max-w-3xl text-lg font-semibold leading-8 text-brand-dark">{line.hook}</p>
       </PageIntro>
       <Section>

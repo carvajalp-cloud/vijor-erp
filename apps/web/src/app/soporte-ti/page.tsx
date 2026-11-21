@@ -3,12 +3,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Faq } from "@/components/faq";
+import { JsonLd } from "@/components/json-ld";
 import { LeadForm } from "@/components/lead-form";
 import { PageIntro } from "@/components/page-intro";
 import { PlanCards } from "@/components/plan-cards";
 import { addonPrice, getAddons, getFlags, getPlans, getPromotions, promotionAvailable, supportPlans } from "@/lib/catalogo";
 import { money } from "@/lib/format";
-import { pageMetadata } from "@/lib/seo";
+import { pageMetadata, serviceJsonLd } from "@/lib/seo";
 import { t } from "@/lib/t";
 
 export const metadata: Metadata = pageMetadata("/soporte-ti", t.support.metaTitle, t.support.metaDescription);
@@ -53,7 +54,12 @@ export default async function SupportPage() {
 
   return (
     <>
-      <PageIntro title={s.title} text={s.intro} />
+      <PageIntro title={s.title} text={s.intro} crumbs={[{ name: t.nav.support, path: "/soporte-ti" }]} />
+      {on("precios_planes")
+        ? support.map((p) => (
+            <JsonLd key={p.code} data={serviceJsonLd({ name: `Soporte de TI administrado: plan ${p.name}`, path: "/soporte-ti", description: t.common.upTo.replace("{n}", String(p.maxUsers)), price: p.price ?? "", unit: "mes" })} />
+          ))
+        : null}
       <Section>
         <Container>
           <h2 className="text-2xl font-bold text-ink sm:text-3xl">{s.plansTitle}</h2>

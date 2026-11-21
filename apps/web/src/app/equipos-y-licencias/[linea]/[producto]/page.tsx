@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import { LeadForm } from "@/components/lead-form";
 import { PageIntro } from "@/components/page-intro";
 import { getProduct, getProducts } from "@/lib/catalogo";
-import { isLine, lineCopy, lineOf, linePath, productPath } from "@/lib/equipment";
+import { BASE_PATH, isLine, lineCopy, lineOf, linePath, productPath } from "@/lib/equipment";
 import { pageMetadata } from "@/lib/seo";
 import { t } from "@/lib/t";
 
@@ -32,7 +32,7 @@ export default async function ProductPage({ params }: { params: Promise<{ linea:
   const specs = Object.entries(p.specs ?? {});
   return (
     <>
-      <PageIntro title={p.name} text={p.summary}>
+      <PageIntro title={p.name} text={p.summary} crumbs={[{ name: t.equipment.title, path: BASE_PATH }, { name: line.title, path: linePath(linea) }, { name: p.name, path: productPath(p) }]}>
         <Link href={linePath(linea)} className="mt-4 inline-block text-sm font-semibold text-brand hover:underline">
           ← {line.title}
         </Link>

@@ -13,7 +13,7 @@ export default function EquipmentPage() {
   const e = t.equipment;
   return (
     <>
-      <PageIntro title={e.title} text={e.intro} />
+      <PageIntro title={e.title} text={e.intro} crumbs={[{ name: e.title, path: BASE_PATH }]} />
       <Section>
         <Container>
           <div className="grid gap-6 md:grid-cols-2">

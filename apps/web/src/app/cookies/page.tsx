@@ -7,5 +7,5 @@ import { t } from "@/lib/t";
 export const metadata: Metadata = pageMetadata("/cookies", t.legal.cookies.metaTitle, t.legal.cookies.sections[0]?.p ?? "");
 
 export default function CookiesPage() {
-  return <LegalPage doc={t.legal.cookies} />;
+  return <LegalPage doc={t.legal.cookies} path="/cookies" />;
 }

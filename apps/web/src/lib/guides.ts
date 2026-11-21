@@ -6,40 +6,68 @@ import { remark } from "remark";
 import html from "remark-html";
 
 /**
- * Markdown guides the owner delivers (brief §6/§9): apps/web/content/guides/<section>/<slug>.md
- * with frontmatter `title`, `description`. URLs keep the historical paths /internet/<slug> and /wifi/<slug>.
+ * Markdown guides: apps/web/content/guides/<section>/<slug>.md, frontmatter `title`, `description`, `updated`
+ * (YYYY-MM-DD, the date its content last changed) and optional `faq` ([{q, a}], shown on the page and as FAQPage).
+ * URLs keep the historical paths /<section>/<slug> (restored 2026-11-20 from the previous site).
  */
-export type GuideSection = "internet" | "wifi";
+export const GUIDE_SECTIONS = ["internet", "wifi", "redes", "ciberseguridad", "microsoft", "equipos", "videovigilancia", "problemas"] as const;
+export type GuideSection = (typeof GUIDE_SECTIONS)[number];
 
-export interface Guide {
+export const SECTION_TITLES: Record<GuideSection, string> = {
+  internet: "Internet",
+  wifi: "Wifi",
+  redes: "Redes",
+  ciberseguridad: "Ciberseguridad",
+  microsoft: "Microsoft 365",
+  equipos: "Equipos",
+  videovigilancia: "Videovigilancia",
+  problemas: "Problemas y soluciones",
+};
+
+export interface GuideMeta {
   section: GuideSection;
   slug: string;
   title: string;
   description: string;
+  updated: string;
+}
+
+export interface Guide extends GuideMeta {
   html: string;
+  faq: { q: string; a: string }[];
 }
 
 const root = path.join(process.cwd(), "content", "guides");
 
-export async function listGuides(section: GuideSection): Promise<Pick<Guide, "section" | "slug" | "title" | "description">[]> {
+const str = (v: unknown, fallback: string): string => (typeof v === "string" ? v : v instanceof Date ? v.toISOString().slice(0, 10) : fallback);
+
+function meta(section: GuideSection, slug: string, data: Record<string, unknown>): GuideMeta {
+  return {
+    section,
+    slug,
+    title: str(data["title"], slug),
+    description: str(data["description"], ""),
+    updated: str(data["updated"], "2026-11-20"),
+  };
+}
+
+export async function listGuides(section: GuideSection): Promise<GuideMeta[]> {
   let files: string[] = [];
   try {
     files = (await readdir(path.join(root, section))).filter((f) => f.endsWith(".md"));
   } catch {
     return [];
   }
-  const out = [];
+  const out: GuideMeta[] = [];
   for (const file of files) {
-    const raw = await readFile(path.join(root, section, file), "utf8");
-    const { data } = matter(raw);
-    out.push({
-      section,
-      slug: file.replace(/\.md$/, ""),
-      title: String(data["title"] ?? file),
-      description: String(data["description"] ?? ""),
-    });
+    const { data } = matter(await readFile(path.join(root, section, file), "utf8"));
+    out.push(meta(section, file.replace(/\.md$/, ""), data));
   }
   return out.sort((a, b) => a.title.localeCompare(b.title, "es"));
+}
+
+export async function listAllGuides(): Promise<GuideMeta[]> {
+  return (await Promise.all(GUIDE_SECTIONS.map((s) => listGuides(s)))).flat();
 }
 
 export async function getGuide(section: GuideSection, slug: string): Promise<Guide | null> {
@@ -48,7 +76,8 @@ export async function getGuide(section: GuideSection, slug: string): Promise<Gui
     const raw = await readFile(path.join(root, section, `${slug}.md`), "utf8");
     const { data, content } = matter(raw);
     const rendered = await remark().use(html, { sanitize: true }).process(content);
-    return { section, slug, title: String(data["title"] ?? slug), description: String(data["description"] ?? ""), html: String(rendered) };
+    const faq = Array.isArray(data["faq"]) ? (data["faq"] as { q: unknown; a: unknown }[]).map((f) => ({ q: str(f.q, ""), a: str(f.a, "") })).filter((f) => f.q && f.a) : [];
+    return { ...meta(section, slug, data), html: String(rendered), faq };
   } catch {
     return null;
   }

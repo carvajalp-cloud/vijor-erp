@@ -2,13 +2,14 @@ import { Card, Container, Section } from "@vijor/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { JsonLd } from "@/components/json-ld";
 import { LeadForm } from "@/components/lead-form";
 import { PageIntro } from "@/components/page-intro";
 import { flagOn } from "@/components/promise";
 import { getPlans, internetPlan } from "@/lib/catalogo";
 import { money } from "@/lib/format";
 import { listGuides } from "@/lib/guides";
-import { pageMetadata } from "@/lib/seo";
+import { pageMetadata, serviceJsonLd } from "@/lib/seo";
 import { t } from "@/lib/t";
 
 export const metadata: Metadata = pageMetadata("/internet", t.internet.metaTitle, t.internet.metaDescription);
@@ -26,7 +27,8 @@ export default async function InternetPage() {
 
   return (
     <>
-      <PageIntro title={i.title} text={i.intro} />
+      <PageIntro title={i.title} text={i.intro} crumbs={[{ name: t.nav.internet, path: "/internet" }]} />
+      {prices && conecta ? <JsonLd data={serviceJsonLd({ name: i.plan.title, path: "/internet", description: i.plan.text, price: conecta.price ?? "", unit: "mes por sede", region: true })} /> : null}
       <Section>
         <Container>
           <h2 className="text-2xl font-bold text-ink sm:text-3xl">{i.offerings.title}</h2>

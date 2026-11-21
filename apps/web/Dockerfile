@@ -54,6 +54,7 @@ RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
 WORKDIR /app
 COPY --from=build --chown=10001:10001 /repo/apps/web/.next/standalone ./
 COPY --from=build --chown=10001:10001 /repo/apps/web/.next/static ./apps/web/.next/static
+COPY --from=build --chown=10001:10001 /repo/apps/web/public ./apps/web/public
 COPY --from=build --chown=10001:10001 /repo/apps/web/content ./apps/web/content
 USER 10001:10001
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3100 NEXT_TELEMETRY_DISABLED=1

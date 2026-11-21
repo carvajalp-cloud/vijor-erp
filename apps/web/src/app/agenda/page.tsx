@@ -15,7 +15,7 @@ export default async function BookingPage() {
   const enabled = await flagOn("visita_gratis_2h");
   return (
     <>
-      <PageIntro title={b.title} text={b.intro}>
+      <PageIntro title={b.title} text={b.intro} crumbs={[{ name: b.title, path: "/agenda" }]}>
         <p className="mt-3 text-sm text-muted">{b.scope}</p>
       </PageIntro>
       <Section>

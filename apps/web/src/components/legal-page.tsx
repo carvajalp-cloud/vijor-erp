@@ -1,10 +1,12 @@
 import { Container } from "@vijor/ui";
 
+import { Breadcrumbs } from "@/components/breadcrumbs";
 import { t } from "@/lib/t";
 
-export function LegalPage({ doc }: { doc: { title: string; updated: string; sections: { h: string; p: string }[] } }) {
+export function LegalPage({ doc, path }: { doc: { title: string; updated: string; sections: { h: string; p: string }[] }; path: string }) {
   return (
     <Container className="max-w-3xl py-12">
+      <Breadcrumbs items={[{ name: doc.title, path }]} />
       <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">{doc.title}</h1>
       <p className="mt-2 text-sm text-muted">{doc.updated}</p>
       {doc.sections.map((s) => (

@@ -16,23 +16,69 @@ export function pageMetadata(path: string, title: string, description: string): 
   };
 }
 
-/** schema.org ProfessionalService (not Store), areaServed Panamá — brief §6. */
+export const ORG_ID = () => `${publicEnv.siteUrl}/#org`;
+
+const PANAMA = { "@type": "Country", name: "Panamá" };
+/** Countries confirmed by the owner (2026-11-20) for internet and remote support; no offices there. */
+const REGION = ["Costa Rica", "Puerto Rico", "Colombia", "Perú", "Paraguay", "Brasil", "Chile"].map((name) => ({ "@type": "Country", name }));
+
+/** schema.org ProfessionalService (not Store) — one node, referenced by @id from every Service. */
 export function organizationJsonLd(): Record<string, unknown> {
   const c = t.company;
   return {
     "@context": "https://schema.org",
     "@type": "ProfessionalService",
+    "@id": ORG_ID(),
     name: SITE_NAME,
     legalName: c.legalName,
     url: publicEnv.siteUrl,
     telephone: c.phoneIntl,
     email: c.email,
-    foundingDate: "2009",
+    foundingDate: c.foundingYear,
+    founder: { "@type": "Person", name: t.about.founder.name, jobTitle: t.about.founder.role },
     slogan: c.slogan,
-    areaServed: { "@type": "Country", name: "Panamá" },
-    address: { "@type": "PostalAddress", addressLocality: "Ciudad de Panamá", addressRegion: "Panamá", addressCountry: "PA" },
     description: t.home.hero.subtitle,
+    areaServed: PANAMA,
+    address: { "@type": "PostalAddress", addressLocality: c.address, addressRegion: "Panamá", addressCountry: "PA" },
+    openingHoursSpecification: [
+      { "@type": "OpeningHoursSpecification", dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], opens: "08:00", closes: "18:00" },
+      { "@type": "OpeningHoursSpecification", dayOfWeek: ["Saturday"], opens: "08:00", closes: "12:00" },
+    ],
     sameAs: [],
+  };
+}
+
+/** One Service per plan, with the exact price the page shows (it comes from catalogo, like the visible card). */
+export function serviceJsonLd(o: { name: string; path: string; description: string; price: string; unit: string; region?: boolean }): Record<string, unknown> {
+  const url = `${publicEnv.siteUrl}${o.path}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "Service",
+    name: o.name,
+    description: o.description,
+    url,
+    provider: { "@id": ORG_ID() },
+    areaServed: o.region ? [PANAMA, ...REGION] : PANAMA,
+    offers: {
+      "@type": "Offer",
+      price: o.price,
+      priceCurrency: "USD",
+      url,
+      priceSpecification: { "@type": "UnitPriceSpecification", price: o.price, priceCurrency: "USD", unitText: o.unit, valueAddedTaxIncluded: false },
+    },
+  };
+}
+
+export interface Crumb {
+  name: string;
+  path: string;
+}
+
+export function breadcrumbJsonLd(items: Crumb[]): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: `${publicEnv.siteUrl}${c.path}` })),
   };
 }
 

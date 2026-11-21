@@ -13,7 +13,7 @@ export default function AboutPage() {
   const a = t.about;
   return (
     <>
-      <PageIntro title={a.title} text={a.intro} />
+      <PageIntro title={a.title} text={a.intro} crumbs={[{ name: a.title, path: "/nosotros" }]} />
       <Section>
         <Container>
           <h2 className="text-2xl font-bold text-ink sm:text-3xl">{a.founder.title}</h2>
