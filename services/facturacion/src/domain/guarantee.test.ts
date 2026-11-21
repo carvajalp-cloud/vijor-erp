@@ -225,3 +225,17 @@ describe("creditNoteAllocation (§17 B1)", () => {
     }
   });
 });
+
+describe("A3: the guarantee never credits a product line", () => {
+  it("productos is not a guarantee source; a productos line of the same component gets nothing", () => {
+    expect(GUARANTEE_SOURCES).not.toContain("productos");
+    const lines = [...FIRST, CL("l-m365", "productos", "100.00", "c-sup", "2026-11", "producto:c-sup:2026-11:1"), CL("l-laptop", "productos", "899.98", "c-sup", null, "producto_unico:sub-1:0")];
+    const wanted = guaranteeCredit(lines, new Set(["c-sup"]));
+    expect(wanted.map((w) => w.invoiceLineId)).toEqual(["l-plan", "l-usr"]);
+  });
+
+  it("the unused part of a monthly product line is credited like any prepaid line", () => {
+    // 125.00 billed for December, service ends 16 December 00:00 Panamá: 15 of 31 days served
+    expect(unservedCredit("125.00", "125.00", "2026-12", START, at("2026-12-16T05:00Z"))).toBe("64.52");
+  });
+});

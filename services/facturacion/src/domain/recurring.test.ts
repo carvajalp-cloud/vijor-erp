@@ -2,7 +2,19 @@ import type { PriceTerms } from "@vijor/events";
 import { Decimal } from "decimal.js";
 import { describe, expect, it } from "vitest";
 
-import { advanceLines, comboActiveAt, comboLine, contractedExtraUsers, fullMonth, installationLine, matchesSignedTotal, type ComponentFacts, type LineDraft } from "./recurring.js";
+import {
+  advanceLines,
+  comboActiveAt,
+  comboLine,
+  contractedExtraUsers,
+  fullMonth,
+  installationLine,
+  itemsMonthly,
+  matchesSignedTotal,
+  oneTimeItemLines,
+  type ComponentFacts,
+  type LineDraft,
+} from "./recurring.js";
 import { termsOf, TermsError } from "./terms.js";
 import { totals } from "./totals.js";
 
@@ -268,5 +280,78 @@ describe("A2: resold internet link (concession ASEP No. 500)", () => {
     expect(matchesSignedTotal(L, 17, 1, "553.73")).toBe(true);
     expect(matchesSignedTotal(L, 17, 1, "484.18")).toBe(false);
     expect(matchesSignedTotal(S1, 17, 1, "484.18")).toBe(true);
+  });
+});
+
+describe("A3: other products and services (ADR-0017)", () => {
+  const items: NonNullable<PriceTerms["items"]> = [
+    { kind: "computadoras", description: "Laptop de 14 pulgadas", qty: 2, unitPrice: "449.99", billing: "unico" },
+    { kind: "licencias", description: "Microsoft 365 Empresa Estándar", qty: 10, unitPrice: "12.50", billing: "mensual" },
+    { kind: "proyecto", description: "Cableado de 12 puntos", qty: 1, unitPrice: "600.00", billing: "unico" },
+  ];
+  const P = termsOf({ ...S1_PT, items });
+  const ONLY = termsOf({ pricedAt: S1_PT.pricedAt, currency: "USD", itbmsRate: "0.07", items });
+  const PROD: ComponentFacts = { componentId: "c-prod", subscriptionId: "sub-1", kind: "productos", startAt: START, effectiveEndAt: null, contractUsers: 0, sites: [] };
+
+  it("T-A3-1 termsOf keeps the lines at 2 dp; none = []", () => {
+    expect(P.items).toHaveLength(3);
+    expect(P.items[1]).toEqual({ kind: "licencias", description: "Microsoft 365 Empresa Estándar", qty: 10, unitPrice: "12.50", billing: "mensual" });
+    expect(S1.items).toEqual([]);
+  });
+
+  it("T-A3-2 a full month bills the monthly lines only, source productos, qty × unit", () => {
+    const lines = advanceLines(PROD, P, "2026-12");
+    expect(lines).toEqual([
+      {
+        ref: "producto:c-prod:2026-12:1",
+        code: "producto_licencias",
+        description: "Microsoft 365 y licencias: Microsoft 365 Empresa Estándar — diciembre de 2026",
+        qty: "10",
+        unitPrice: "12.50",
+        amount: "125.00",
+        source: "productos",
+        period: "2026-12",
+        componentId: "c-prod",
+        subscriptionId: "sub-1",
+        taxable: true,
+      },
+    ]);
+  });
+
+  it("T-A3-3 the first month prorates a monthly line (qty 1, unit = amount)", () => {
+    const [l] = advanceLines(PROD, P, "2026-11");
+    expect(l!.amount).toBe("100.00"); // 125 × 24 / 30
+    expect(l!.qty).toBe("1");
+    expect(l!.unitPrice).toBe("100.00");
+    expect(l!.description).toContain("(prorrateo: 24 de 30 días)");
+    expect(advanceLines({ ...PROD, effectiveEndAt: at("2026-12-01T05:00Z") }, P, "2026-12")).toEqual([]);
+  });
+
+  it("T-A3-4 the one-time lines, once per subscription, with stable refs", () => {
+    const once = oneTimeItemLines(P, "sub-1", "c-prod");
+    expect(once.map((l) => [l.ref, l.code, l.qty, l.unitPrice, l.amount, l.source, l.componentId])).toEqual([
+      ["producto_unico:sub-1:0", "producto_computadoras", "2", "449.99", "899.98", "productos", "c-prod"],
+      ["producto_unico:sub-1:2", "producto_proyecto", "1", "600.00", "600.00", "productos", "c-prod"],
+    ]);
+    expect(once[0]!.description).toBe("Computadoras: Laptop de 14 pulgadas");
+    expect(once[0]!.period).toBeUndefined();
+    expect(oneTimeItemLines(S1, "sub-1")).toEqual([]);
+  });
+
+  it("T-A3-5 the combo never touches the product lines; fullMonth adds the monthly lines (quote I2: 541.50 → 579.41)", () => {
+    expect(itemsMonthly(P).toFixed(2)).toBe("125.00");
+    // S1 with 15 users: 375 − 37.50 + 79 + 125 = 541.50; × 1.07 = 579.405 → 579.41
+    expect(fullMonth(P, 15, 1)).toEqual({ taxable: "541.50", total: "579.41" });
+    expect(matchesSignedTotal(P, 15, 1, "579.41")).toBe(true);
+    expect(matchesSignedTotal(P, 15, 1, "445.66")).toBe(false);
+    expect(fullMonth(ONLY, 0, 0)).toEqual({ taxable: "125.00", total: "133.75" });
+    const sup = advanceLines(SUP, P, "2026-12");
+    expect(comboLine(sup, P.comboPercent, "combo:c-sup:2026-12", "2026-12")!.amount).toBe(comboLine(advanceLines(SUP, S1, "2026-12"), S1.comboPercent, "combo:c-sup:2026-12", "2026-12")!.amount);
+  });
+
+  it("T-A3-6 one-time only: no monthly line, fullMonth 0 (signed monthly total 0.00)", () => {
+    const once = termsOf({ pricedAt: S1_PT.pricedAt, currency: "USD", itbmsRate: "0.07", items: [items[0]!] });
+    expect(advanceLines(PROD, once, "2026-12")).toEqual([]);
+    expect(matchesSignedTotal(once, 0, 0, "0.00")).toBe(true);
   });
 });

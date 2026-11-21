@@ -14,7 +14,7 @@ import { type ContractExit, type TerminationReason, fullMonthsBetween, terminati
  */
 
 /** Templates whose text has the link clause «Plazo mínimo y terminación anticipada del enlace». */
-export const TEMPLATES_WITH_LINK_TERMINATION: readonly string[] = ["2026-11-A2"];
+export const TEMPLATES_WITH_LINK_TERMINATION: readonly string[] = ["2026-11-A2", "2026-11-A3"];
 
 export const INSTALLATION_CLAUSE = "Terminación anticipada";
 export const LINK_CLAUSE = "Plazo mínimo y terminación anticipada del enlace";

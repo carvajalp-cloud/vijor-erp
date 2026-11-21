@@ -150,7 +150,7 @@ describe("terminationCalc — link clause (A2)", () => {
   });
 
   it("only A2 has the link clause", () => {
-    expect(TEMPLATES_WITH_LINK_TERMINATION).toEqual(["2026-11-A2"]);
+    expect(TEMPLATES_WITH_LINK_TERMINATION).toEqual(["2026-11-A2", "2026-11-A3"]);
     expect(unamortizedInstallation(null, 7, 12)).toBe("0.00");
     expect(unamortizedInstallation("120.00", 0, 12)).toBe("0.00");
   });

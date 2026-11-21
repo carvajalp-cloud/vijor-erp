@@ -29,6 +29,8 @@ export const LINE_SOURCES = [
   "visita_extra",
   "credito_sla",
   "terminacion",
+  // A3 (ADR-0017): "Otros productos y servicios" (plain text column: no migration)
+  "productos",
 ] as const;
 
 export const CONTRACT_EXITS = ["garantia", "no_renovacion", "anticipada", "salida_sla", "incumplimiento_proveedor"] as const;
@@ -109,7 +111,8 @@ export const subscriptionComponents = pgTable(
     accountId: uuid("account_id").notNull(),
     /** clientes contract (unique). */
     contractId: uuid("contract_id").notNull(),
-    kind: text("kind", { enum: ["soporte", "internet"] }).notNull(),
+    /** A3: "productos" = the component of the "Otros productos y servicios" lines (plain text column: no migration). */
+    kind: text("kind", { enum: ["soporte", "internet", "productos"] }).notNull(),
     planCode: text("plan_code").notNull(),
     planName: text("plan_name").notNull(),
     contractUsers: integer("contract_users").notNull().default(0),

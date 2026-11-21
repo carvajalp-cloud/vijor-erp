@@ -1,4 +1,4 @@
-import type { PriceTerms } from "@vijor/events";
+import type { ItemBilling, ItemKind, PriceTerms } from "@vijor/events";
 
 import { d, money } from "./money.js";
 
@@ -13,6 +13,8 @@ export interface BillingTerms {
   internet?: { code: string; name: string; pricePerSite: string } | undefined;
   /** A2: links resold by Vijor (concession ASEP No. 500), one per Conecta site, at the signed price; [] = own links only. */
   links?: { site: string; price: string; speedMbps: number; carrier: string }[] | undefined;
+  /** A3: "Otros productos y servicios" at the signed price (pre-ITBMS); [] = none. Never in the combo or the guarantee. */
+  items: { kind: ItemKind; description: string; qty: number; unitPrice: string; billing: ItemBilling }[];
   extraUserPrice?: string | undefined;
   extraVisitPrice?: string | undefined;
   installationValue?: string | undefined;
@@ -38,6 +40,7 @@ export function termsOf(pt: PriceTerms): BillingTerms {
     support: sp ? { code: sp.code, name: sp.name, price: money(d(sp.price)), maxUsers: sp.maxUsers, visitsIncluded: sp.visitsIncluded } : undefined,
     internet: ip ? { code: ip.code, name: ip.name, pricePerSite: money(d(ip.pricePerSite)) } : undefined,
     links: ip ? (pt.internetLinks ?? []).map((l) => ({ site: l.site, price: money(d(l.monthlyPrice)), speedMbps: l.speedMbps, carrier: l.carrier })) : [],
+    items: (pt.items ?? []).map((i) => ({ kind: i.kind, description: i.description, qty: i.qty, unitPrice: money(d(i.unitPrice)), billing: i.billing })),
     extraUserPrice: amt(pt.extraUserPrice),
     extraVisitPrice: amt(pt.extraVisitPrice),
     installationValue: amt(pt.installationValue),

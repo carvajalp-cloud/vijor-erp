@@ -19,7 +19,7 @@ export function fullMonthsBetween(from: Date, to: Date): number {
 export type ContractExit = "garantia" | "no_renovacion" | "anticipada" | "salida_sla" | "incumplimiento_proveedor";
 
 /** Contract templates whose text has the «Terminación anticipada» clause. */
-export const TEMPLATES_WITH_TERMINATION_CLAUSE: readonly string[] = ["2026-11-A1", "2026-11-A2"];
+export const TEMPLATES_WITH_TERMINATION_CLAUSE: readonly string[] = ["2026-11-A1", "2026-11-A2", "2026-11-A3"];
 
 export type TerminationReason = "cobrado" | "garantia" | "vencimiento" | "renovado" | "instalacion_cobrada" | "salida_sla" | "incumplimiento_proveedor" | "parcial" | "plantilla";
 

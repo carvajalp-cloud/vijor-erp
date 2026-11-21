@@ -7,7 +7,7 @@ import { dueAtFor } from "../domain/dunning.js";
 import { GUARANTEE_DAYS } from "../domain/guarantee.js";
 import { documentNumber } from "../domain/numbering.js";
 import { servedDays } from "../domain/proration.js";
-import { type ComponentFacts, type LineDraft, advanceLines, comboActiveAt, comboLine, installationLine, matchesSignedTotal } from "../domain/recurring.js";
+import { type ComponentFacts, type LineDraft, advanceLines, comboActiveAt, comboLine, installationLine, matchesSignedTotal, oneTimeItemLines } from "../domain/recurring.js";
 import { slaCreditLine, slaCredits, supportFeeBasis } from "../domain/sla.js";
 import type { BillingTerms } from "../domain/terms.js";
 import { daysInPeriod, nextPeriod, periodOf, periodStart, yearPa } from "../domain/time.js";
@@ -117,7 +117,9 @@ export class InvoicingService {
       if (isFirst) {
         const support = own.find((c) => c.kind === "soporte");
         const internet = own.find((c) => c.kind === "internet");
-        if ((terms.support && !support) || (terms.internet && !internet)) continue; // wait for the other row
+        const productos = own.find((c) => c.kind === "productos");
+        // wait for the other rows (A3: the productos row when the snapshot has product lines)
+        if ((terms.support && !support) || (terms.internet && !internet) || (terms.items.length > 0 && !productos)) continue;
         const sites = internet ? factsOf(internet).sites.length : 0;
         if (!s.signedMonthlyTotal || !matchesSignedTotal(terms, support?.contractUsers ?? 0, sites, m(s.signedMonthlyTotal))) {
           await this.flag(tx, s.id, "terminos_incompletos", "sin_terminos");
@@ -137,6 +139,11 @@ export class InvoicingService {
       if (isFirst) {
         const inst = installationLine(terms, s.id);
         if (inst) draft.lines.push(inst);
+        // A3: the one-time product lines, once, with the first invoice
+        const productos = own.find((c) => c.kind === "productos");
+        const fresh = oneTimeItemLines(terms, s.id, productos?.id);
+        const known = await this.existingRefs(tx, fresh.map((l) => l.ref));
+        draft.lines.push(...fresh.filter((l) => !known.has(l.ref)));
       }
       if (kind === "mensual") await this.usage(tx, s, terms, own, facts, draft);
       if (draft.lines.length > before) {

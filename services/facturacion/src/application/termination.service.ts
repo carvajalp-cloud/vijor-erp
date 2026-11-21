@@ -18,7 +18,8 @@ import { SlaService } from "./sla.service.js";
 import { type ComponentRow, type SubscriptionRow, factsOf, termsOfRow } from "./subscriptions.service.js";
 import { type EventMeta, type FactDb, type FactTx, type Scope, fail, inScope, isPositive, m, min, sub, sumMoney } from "./support.js";
 
-const UNSERVED_SOURCES = new Set(["plan", "usuarios_contratados", "conecta"]);
+/** A3: `productos` = the unused part of a monthly product line (one-time lines have no period and are never credited). */
+const UNSERVED_SOURCES = new Set(["plan", "usuarios_contratados", "conecta", "productos"]);
 
 /** A2: what the ERP sends with «Calcular terminación anticipada» / «Confirmar» (validated by `http/dto.ts`). */
 export interface TerminationInputsBody {
@@ -74,7 +75,9 @@ export class TerminationService {
     // A2: the link breakdown with the recorded exit and end (billed when the service ends; guarantee → absorbed cost)
     if (c.kind === "internet") await this.computeLinks(tx, s, ended, cancelledAt);
     let notes = 0;
-    if (exit === "garantia") {
+    // A3 (owner 2026-11-21): the guarantee covers none of the product lines: a productos component is credited only
+    // for its unused monthly days, whatever exit is recorded
+    if (exit === "garantia" && c.kind !== "productos") {
       notes = await this.guarantee(tx, ended, cancelledAt);
       await tx.update(schema.usageUserCounts).set({ waived: true, updatedAt: new Date() }).where(eq(schema.usageUserCounts.componentId, c.id));
     } else {
@@ -424,7 +427,7 @@ export class TerminationService {
       // 00:00 Panamá of the day after the date (the same rule as clientes' cancellationPlan)
       effectiveAt = addDaysPa(dayStartPa(new Date(Date.UTC(y ?? 1970, (mo ?? 1) - 1, d ?? 1, 17))), 1);
     }
-    const exit: ContractExit = withinGuarantee(s.startAt, now) ? "garantia" : exitIn;
+    const exit: ContractExit = withinGuarantee(s.startAt, now) && c.kind !== "productos" ? "garantia" : exitIn;
     const others = await this.db.select().from(schema.subscriptionComponents).where(eq(schema.subscriptionComponents.subscriptionId, s.id));
     const lastComponent = !others.some((o) => o.id !== c.id && (o.effectiveEndAt === null || o.effectiveEndAt.getTime() > effectiveAt.getTime()));
     const slaExit = await this.sla.exitWindow(this.db, s.accountId, now);
