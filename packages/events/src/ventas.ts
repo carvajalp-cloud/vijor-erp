@@ -114,6 +114,44 @@ export const publicLinkSchema = z.object({ url: z.string().url() });
 const decimal2 = z.string().regex(/^\d+\.\d{2}$/, "decimal string with 2 dp");
 const percentString = z.string().regex(/^\d+(\.\d{1,2})?$/);
 
+// ── A3: other products and services (ADR-0017) ───────────────────────────────
+/** The line kinds sales picks from (the public site's "Equipos y licencias" lines + one-off work). */
+export const ITEM_KINDS = ["computadoras", "impresoras", "redes", "camaras", "licencias", "proyecto"] as const;
+export const itemKindSchema = z.enum(ITEM_KINDS);
+export type ItemKind = z.infer<typeof itemKindSchema>;
+/** Spanish label of each kind, printed on quotes, contracts and invoices. */
+export const ITEM_KIND_LABEL: Readonly<Record<ItemKind, string>> = {
+  computadoras: "Computadoras",
+  impresoras: "Impresoras",
+  redes: "Redes y wifi",
+  camaras: "Cámaras",
+  licencias: "Microsoft 365 y licencias",
+  proyecto: "Trabajo o proyecto",
+};
+export const itemBillingSchema = z.enum(["unico", "mensual"]);
+export type ItemBilling = z.infer<typeof itemBillingSchema>;
+export const MAX_ITEMS = 50;
+export const ITEM_DESCRIPTION_MAX = 200;
+/**
+ * planCode of `ventas.contrato.firmado` when the contract has neither support nor Conecta (only items), and the
+ * planCode / kind `productos` of the clientes contract row that carries the items.
+ */
+export const ITEMS_PLAN_CODE = "productos";
+export const ITEMS_PLAN_NAME = "Otros productos y servicios";
+/** Quote and invoice line code of an item: `producto_<kind>` (≤ 40 chars). */
+export const itemLineCode = (kind: ItemKind): string => `producto_${kind}`;
+/** "Computadoras: Laptop de 14 pulgadas con Windows 11 Pro" */
+export const itemLineDescription = (i: { kind: ItemKind; description: string }): string => `${ITEM_KIND_LABEL[i.kind]}: ${i.description.trim()}`;
+
+const itemTermsSchema = z.object({
+  kind: itemKindSchema,
+  description: z.string().min(1).max(ITEM_DESCRIPTION_MAX),
+  qty: z.number().int().positive().max(10_000),
+  /** pre-ITBMS unit price typed by sales */
+  unitPrice: decimal2,
+  billing: itemBillingSchema,
+});
+
 /** A1 (D2): the prices and terms a quote was priced with; the signed contract keeps them. Decimal strings, one currency. */
 export const priceTermsSchema = z.object({
   pricedAt: z.string().datetime({ offset: true }),
@@ -146,9 +184,16 @@ export const priceTermsSchema = z.object({
     )
     .max(50)
     .optional(),
+  /**
+   * A3 (2026-11-21, ADR-0017): "Otros productos y servicios" — goods, licences and one-off work priced by sales per line
+   * (pre-ITBMS, no list price). `unico` lines are invoiced once with the first invoice after signing; `mensual` lines
+   * with every monthly invoice. The combo never applies to them. Absent = the contract has none.
+   */
+  items: z.array(itemTermsSchema).max(MAX_ITEMS).optional(),
 });
 export type PriceTerms = z.infer<typeof priceTermsSchema>;
 export type InternetLinkTerms = NonNullable<PriceTerms["internetLinks"]>[number];
+export type ItemTerms = NonNullable<PriceTerms["items"]>[number];
 
 /** A1 (D10): a regular plan quote, or the automatic one-time quote of a billable extra visit. */
 export const quoteKindSchema = z.enum(["plan", "visita_extra"]);
