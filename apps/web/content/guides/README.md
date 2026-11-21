@@ -1,17 +1,23 @@
-# Guides (pending from the owner — brief §9)
+# Guides
 
-Drop the current site's guides here as markdown and they become pages with the same URLs:
-
-- `internet/<slug>.md` → `/internet/<slug>`
-- `wifi/<slug>.md` → `/wifi/<slug>`
+`<section>/<slug>.md` → `/<section>/<slug>` (the URLs of the previous site). Sections: internet, wifi, redes,
+ciberseguridad, microsoft, equipos, videovigilancia, problemas (`src/lib/guides.ts` → `GUIDE_SECTIONS`).
+Each section has its route in `src/app/<section>/[slug]/page.tsx` (rendered by `components/guide-page.tsx`).
 
 Frontmatter:
 
 ```md
 ---
-title: Cómo elegir el internet para tu oficina
-description: Fibra, satelital o enlace dedicado: qué conviene según tu zona y tu tamaño.
+title: "<title> (without the brand; the layout appends it)"
+heading: "h1 of the page"
+description: "meta description"
+updated: "YYYY-MM-DD"   # date the CONTENT last changed (sitemap lastmod) — update it when you edit the guide
+source: "/old/path"     # where it came from
+faq:                    # optional; shown on the page and emitted as FAQPage with the same words
+  - q: "…"
+    a: "…"
 ---
 ```
 
-Body in Markdown (headings `##`, lists, links). Rendered with `remark-html` (sanitised). They are listed on `/internet` and in the sitemap automatically.
+The 53 guides were restored on 2026-11-20 from the VilmIA backup with `tools/seo/import_guides.py` (cleans
+company data, retired services and store prices). The closing call to action comes from the page, per section.
