@@ -130,8 +130,25 @@ export const priceTermsSchema = z.object({
   comboPercent: percentString.optional(),
   slaCreditPercent: percentString.optional(),
   slaCreditCapPercent: percentString.optional(),
+  /**
+   * A2 (concession ASEP No. 500, Resolución AN No. 20172-Telco): the internet links Vijor resells, at most one per
+   * Conecta site (`site` is one of the contract's internet sites). The monthly price is entered by sales per site
+   * (no list price); the combo never applies to it. Absent = every Conecta site uses the customer's own link.
+   */
+  internetLinks: z
+    .array(
+      z.object({
+        site: z.string().min(1).max(120),
+        monthlyPrice: decimal2,
+        speedMbps: z.number().int().positive().max(100_000),
+        carrier: z.string().min(1).max(80),
+      }),
+    )
+    .max(50)
+    .optional(),
 });
 export type PriceTerms = z.infer<typeof priceTermsSchema>;
+export type InternetLinkTerms = NonNullable<PriceTerms["internetLinks"]>[number];
 
 /** A1 (D10): a regular plan quote, or the automatic one-time quote of a billable extra visit. */
 export const quoteKindSchema = z.enum(["plan", "visita_extra"]);
