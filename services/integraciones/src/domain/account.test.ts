@@ -110,3 +110,17 @@ describe("mergeContracts", () => {
     expect(mergeContracts(r.contracts, [{ kind: "renovado", contractId: "c1", newEndAt: T3 }], T1).applied).toBe(0);
   });
 });
+
+describe("A3: the productos row stays out of NetOps", () => {
+  it("activado, cancelado and snapshot patches of kind productos are not kept", () => {
+    const T = "2026-11-21T15:00:00.000Z";
+    for (const p of [
+      { kind: "activado" as const, contractId: "p1", contractKind: "productos" as const, startAt: T, endAt: T },
+      { kind: "cancelado" as const, contractId: "p1", contractKind: "productos" as const, effectiveAt: T, withinGuarantee: false },
+      { kind: "snapshot" as const, contractId: "p1", contractKind: "productos" as const, status: "activo" as const, sites: [], startAt: T, endAt: T },
+    ]) {
+      expect(mergeContract([], p, T)).toEqual({ contracts: [], applied: false, reason: "productos" });
+    }
+    expect(mergeContracts([], [{ kind: "activado", contractId: "s1", contractKind: "soporte", startAt: T, endAt: T }, { kind: "activado", contractId: "p1", contractKind: "productos", startAt: T, endAt: T }], T).contracts.map((c) => c.contractId)).toEqual(["s1"]);
+  });
+});

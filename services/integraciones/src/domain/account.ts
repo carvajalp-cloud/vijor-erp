@@ -1,4 +1,7 @@
-import type { ContractKind, ContractStatus, RmContract } from "./customer.js";
+import type { ContractStatus, RmContract } from "./customer.js";
+
+/** clientes contract kinds; A3 "productos" (the "Otros productos y servicios" row) is never kept: NetOps never sees it. */
+export type PatchContractKind = "soporte" | "internet" | "productos";
 
 /**
  * CONTRACT §2.6 / §5.1 (critique B2): how the clientes events merge into the contracts of `account_rm`, per
@@ -10,7 +13,7 @@ export type ContractPatch =
   | {
       kind: "activado";
       contractId: string;
-      contractKind: ContractKind;
+      contractKind: PatchContractKind;
       sites?: string[] | undefined;
       startAt: string;
       endAt: string;
@@ -18,7 +21,7 @@ export type ContractPatch =
   | {
       kind: "cancelado";
       contractId: string;
-      contractKind: ContractKind;
+      contractKind: PatchContractKind;
       effectiveAt: string;
       withinGuarantee: boolean;
     }
@@ -27,7 +30,7 @@ export type ContractPatch =
   | {
       kind: "snapshot";
       contractId: string;
-      contractKind: ContractKind;
+      contractKind: PatchContractKind;
       status: ContractStatus;
       sites: string[];
       startAt: string;
@@ -35,12 +38,14 @@ export type ContractPatch =
       effectiveEndAt?: string | undefined;
     };
 
-export type MergeResult = { contracts: RmContract[]; applied: boolean; reason?: "anterior" | "desconocido" };
+export type MergeResult = { contracts: RmContract[]; applied: boolean; reason?: "anterior" | "desconocido" | "productos" };
 
 const isOpen = (s: ContractStatus) => s !== "cancelado";
 
 /** Applies one patch dated `at` (the clientes envelope occurredAt). */
 export function mergeContract(contracts: readonly RmContract[], patch: ContractPatch, at: string): MergeResult {
+  // A3 (ADR-0017): the products row is not a NetOps service (no support, no Conecta site): left out of the snapshot
+  if ("contractKind" in patch && patch.contractKind === "productos") return { contracts: [...contracts], applied: false, reason: "productos" };
   const idx = contracts.findIndex((c) => c.contractId === patch.contractId);
   const prev = idx >= 0 ? contracts[idx] : undefined;
   if (prev && Date.parse(prev.lastEventAt) > Date.parse(at)) return { contracts: [...contracts], applied: false, reason: "anterior" };
@@ -49,7 +54,7 @@ export function mergeContract(contracts: readonly RmContract[], patch: ContractP
     case "activado":
       next = {
         contractId: patch.contractId,
-        kind: patch.contractKind,
+        kind: patch.contractKind as RmContract["kind"],
         // never revives a cancelled contract (a replayed activation after the cancellation)
         status: prev?.status ?? "activo",
         sites: patch.sites ?? prev?.sites ?? [],
@@ -64,7 +69,7 @@ export function mergeContract(contracts: readonly RmContract[], patch: ContractP
     case "cancelado":
       next = {
         contractId: patch.contractId,
-        kind: patch.contractKind,
+        kind: patch.contractKind as RmContract["kind"],
         status: "cancelado",
         sites: prev?.sites ?? [],
         startAt: prev?.startAt ?? patch.effectiveAt,
@@ -85,7 +90,7 @@ export function mergeContract(contracts: readonly RmContract[], patch: ContractP
     case "snapshot":
       next = {
         contractId: patch.contractId,
-        kind: patch.contractKind,
+        kind: patch.contractKind as RmContract["kind"],
         status: patch.status,
         sites: patch.sites,
         startAt: patch.startAt,

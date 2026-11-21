@@ -1019,6 +1019,8 @@ export const ACCOUNTING_ROLE_LABEL: Record<string, string> = {
   comisiones_cobro: "Comisiones de cobro",
   gasto_penalidad_operador: "Penalidades de operadores absorbidas (garantía del primer mes)",
   cxp_operadores: "Cuentas por pagar a operadores de telecomunicaciones",
+  // A3 (ADR-0017)
+  ingreso_productos: "Ingresos por venta de equipos, licencias y proyectos",
 };
 
 export const PENDING_REASON_TEXT: Record<Exclude<PendingCode, "rol_sin_cuenta">, string> = {

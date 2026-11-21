@@ -4,7 +4,11 @@
  * cancelado contract stays active until its effective_end_at (trap #46).
  */
 
-export const CONTRACT_KINDS = ["soporte", "internet"] as const;
+/**
+ * A3 (ADR-0017): "productos" = the contract row of the "Otros productos y servicios" lines. It never gives an SLA, visits
+ * or a ticket contract: `pickContract` only picks soporte, then internet.
+ */
+export const CONTRACT_KINDS = ["soporte", "internet", "productos"] as const;
 export type ContractKind = (typeof CONTRACT_KINDS)[number];
 export const CONTRACT_STATUSES = ["activo", "por_vencer", "renovado", "cancelado"] as const;
 export type ContractStatus = (typeof CONTRACT_STATUSES)[number];

@@ -25,7 +25,7 @@ export interface AccountRow {
 
 export interface ContractRow {
   contractId: string;
-  kind: "soporte" | "internet";
+  kind: "soporte" | "internet" | "productos";
   number?: string | null | undefined;
   planName?: string | null | undefined;
   users?: number | undefined;

@@ -393,7 +393,7 @@ export class ReadModelsService {
       contractId: string;
       accountId: string;
       number: string | null;
-      kind: "soporte" | "internet";
+      kind: "soporte" | "internet" | "productos";
       planName: string | null;
       users: number;
       visitsIncluded: number;
