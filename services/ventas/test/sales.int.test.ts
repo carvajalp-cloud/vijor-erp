@@ -16,7 +16,7 @@ import * as schema from "../src/infrastructure/db/index.js";
 /**
  * Phase 2 + A1 end to end against the dev stack (Postgres, NATS, Gotenberg, Garage):
  * catalogue read models → manual lead → quote with its price snapshot → send (PDF) → public acceptance with legal data
- * → contract (template 2026-11-A1, issue hash) → OTP (WhatsApp only by default) → signature with full evidence
+ * → contract (template 2026-11-A2, issue hash) → OTP (WhatsApp only by default) → signature with full evidence
  * → signed PDF = presented + evidence page → events for clientes/catalogo/notificaciones.
  * Stop the running ventas before this suite (shared database and outbox).
  */
@@ -202,7 +202,7 @@ describe("pipeline → quote → acceptance → contract → signature", () => {
     expect(pdf.body.length).toBeGreaterThan(5000);
   });
 
-  it("the customer accepts with the legal data and a security contact → contract 2026-11-A1 with its issue hash", async () => {
+  it("the customer accepts with the legal data and a security contact → contract 2026-11-A2 with its issue hash", async () => {
     const res = await http()
       .post(`/api/v1/quotes/${quoteId}/public/accept?token=${quoteToken}`)
       .set("x-forwarded-for", "203.0.113.7")
@@ -219,7 +219,7 @@ describe("pipeline → quote → acceptance → contract → signature", () => {
     const q = await db.query.quotes.findFirst({ where: eq(schema.quotes.id, quoteId) });
     expect(q?.acceptedFrom).toEqual({ ip: "203.0.113.7", userAgent: "E2E-A1" });
     const c = await http().get(`/api/v1/contracts/${contractId}`).expect(200);
-    expect(c.body).toMatchObject({ status: "enviado", number: expect.stringMatching(/^CON-\d{4}-\d{4}$/), users: 18, visitsIncluded: 1, planName: "Negocio", promoCode: "instalacion_gratis", templateVersion: "2026-11-A1" });
+    expect(c.body).toMatchObject({ status: "enviado", number: expect.stringMatching(/^CON-\d{4}-\d{4}$/), users: 18, visitsIncluded: 1, planName: "Negocio", promoCode: "instalacion_gratis", templateVersion: "2026-11-A2" });
     expect(c.body.priceTerms.extraVisitPrice).toBe("40.00");
     expect(c.body.accountDraft.contacts).toContainEqual({ name: "Contacto de seguridad y datos personales", role: SECURITY_CONTACT_ROLE, email: "seguridad@fasedos.com.pa", portalAccess: false });
     const stored = await storage.get("contratos", c.body.pdfKey);
@@ -238,9 +238,9 @@ describe("pipeline → quote → acceptance → contract → signature", () => {
 
   it("the signing page gets the declarations, the document hash and only the WhatsApp channel; e-mail codes are refused", async () => {
     const pub = await http().get(`/api/v1/contracts/${contractId}/public?token=${contractToken}`).expect(200);
-    expect(pub.body).toMatchObject({ status: "enviado", company: "Fase Dos, S.A.", channels: { whatsapp: true, email: false }, templateVersion: "2026-11-A1" });
+    expect(pub.body).toMatchObject({ status: "enviado", company: "Fase Dos, S.A.", channels: { whatsapp: true, email: false }, templateVersion: "2026-11-A2" });
     expect(pub.body.documentSha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(pub.body.declarations.version).toBe("2026-11-A1");
+    expect(pub.body.declarations.version).toBe("2026-11-A2");
     expect(pub.body.declarations.items.map((d: { key: string }) => d.key)).toEqual(["aceptacion", "facultades", "acceso_remoto"]);
     const mail = await http().post(`/api/v1/contracts/${contractId}/public/otp?token=${contractToken}`).send({ channel: "email" }).expect(400);
     expect(mail.body.errors[0]).toEqual({ path: "channel", message: "Para firmar te enviamos el código por WhatsApp. Si no lo recibes, escríbenos y te ayudamos." });
@@ -286,7 +286,7 @@ describe("pipeline → quote → acceptance → contract → signature", () => {
       userAgent: "E2E-A1",
     });
     expect(s.declarations).toHaveLength(3);
-    expect(s.evidence).toMatchObject({ environment: "test", declarationsVersion: "2026-11-A1", attempts: 1, otpId: otpBefore!.id });
+    expect(s.evidence).toMatchObject({ environment: "test", declarationsVersion: "2026-11-A2", attempts: 1, otpId: otpBefore!.id });
     expect(s.evidence).not.toHaveProperty("emailFallback");
     expect(s.pdfSha256).toBe(c.body.pdfSha256);
     expect(s.signedPdfSha256).toMatch(/^[0-9a-f]{64}$/);
@@ -302,7 +302,7 @@ describe("pipeline → quote → acceptance → contract → signature", () => {
     const [ev] = await outboxBy("ventas.contrato.firmado.v1", "contractId", contractId);
     const p = payloadOf<{ link: { url: string }; templateVersion: string; priceTerms: { extraVisitPrice: string }; signature: Record<string, unknown> }>(ev!);
     expect(p.link.url).toContain(`/firma/${contractId}?token=`);
-    expect(p.templateVersion).toBe("2026-11-A1");
+    expect(p.templateVersion).toBe("2026-11-A2");
     expect(p.priceTerms.extraVisitPrice).toBe("40.00");
     expect(p.signature).toMatchObject({ signedPdfSha256: s.signedPdfSha256, pdfSha256: s.pdfSha256, authorityDeclared: true, remoteAccessAuthorized: true, phoneVerified: true, signerRole: "Gerente general", userAgent: "E2E-A1" });
     expect(JSON.stringify(ev!.envelope)).not.toContain("8-123-4567");

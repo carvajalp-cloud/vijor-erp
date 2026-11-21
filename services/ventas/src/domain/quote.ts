@@ -49,6 +49,48 @@ export interface QuoteRequest {
   comboRule?: DiscountRuleSnapshot | undefined;
   /** A1: ITBMS rate of a quote without a plan (extra visit); a plan's rate always wins. */
   itbmsRate?: string | undefined;
+  /**
+   * A2 (concession ASEP No. 500): at most one resold internet link per Conecta site, priced by sales (no list price).
+   * A site without a link uses the customer's own link. The combo never applies to these lines.
+   */
+  internetLinks?: InternetLinkRequest[] | undefined;
+  /** The catalogue's `enlace_reventa` add-on (code and name of the line); required when there are links. */
+  linkAddon?: Pick<AddonSnapshot, "code" | "name"> | undefined;
+}
+
+export interface InternetLinkRequest {
+  site: string;
+  /** pre-ITBMS monthly price, decimal string */
+  monthlyPrice: string;
+  speedMbps: number;
+  carrier: string;
+}
+
+/** A2: catalogo's add-on of the resold link (pricing `cotizado`). */
+export const LINK_ADDON_CODE = "enlace_reventa";
+
+/** "Enlace de internet (reventa) — Sede principal — 200 Mbps, Proveedor X" */
+export function linkLineDescription(name: string, l: Pick<InternetLinkRequest, "site" | "speedMbps" | "carrier">): string {
+  return `${name} — ${l.site} — ${l.speedMbps} Mbps, ${l.carrier}`;
+}
+
+/** Validates the links against the Conecta sites; returns them keyed by site. Throws QuoteError. */
+function linksBySite(req: QuoteRequest): Map<string, InternetLinkRequest> {
+  const out = new Map<string, InternetLinkRequest>();
+  const links = req.internetLinks ?? [];
+  if (links.length === 0) return out;
+  if (!req.internetPlan || (req.internetSites?.length ?? 0) === 0) throw new QuoteError("a resold link needs a Conecta site");
+  if (!req.linkAddon) throw new QuoteError("a resold link needs the enlace_reventa add-on in the catalogue");
+  const sites = new Set(req.internetSites);
+  for (const l of links) {
+    if (!sites.has(l.site)) throw new QuoteError(`the resold link's site is not a Conecta site: ${l.site}`);
+    if (out.has(l.site)) throw new QuoteError(`only one resold link per site: ${l.site}`);
+    if (!/^\d+(\.\d{1,2})?$/.test(l.monthlyPrice) || !d(l.monthlyPrice).gt(0)) throw new QuoteError("the resold link needs a monthly price above 0");
+    if (!Number.isInteger(l.speedMbps) || l.speedMbps <= 0) throw new QuoteError("the resold link needs a speed in Mbps");
+    if (l.carrier.trim().length === 0) throw new QuoteError("the resold link needs the carrier");
+    out.set(l.site, l);
+  }
+  return out;
 }
 
 export interface QuoteLine {
@@ -104,10 +146,17 @@ export function buildQuote(req: QuoteRequest): QuoteTotals {
 
   const hasInternet = !!req.internetPlan && (req.internetSites?.length ?? 0) > 0;
   if (req.internetPlan && !hasInternet) throw new QuoteError("internet needs at least one site");
+  const links = linksBySite(req);
   if (req.internetPlan && req.internetSites) {
     for (const site of req.internetSites) {
       const unit = d(req.internetPlan.price);
       lines.push({ code: req.internetPlan.code, description: `${req.internetPlan.name} — ${site}`, qty: 1, unitPrice: money(unit), lineTotal: money(unit), recurring: true });
+      // A2: the resold link of the site, right below its Conecta line; monthly, no combo
+      const link = links.get(site);
+      if (link && req.linkAddon) {
+        const price = money(d(link.monthlyPrice));
+        lines.push({ code: req.linkAddon.code, description: linkLineDescription(req.linkAddon.name, link), qty: 1, unitPrice: price, lineTotal: price, recurring: true });
+      }
     }
   }
 
@@ -130,7 +179,8 @@ export function buildQuote(req: QuoteRequest): QuoteTotals {
     if (free) promoApplied = req.installationPromo.code;
   }
 
-  // Combo: −10 % on the support plan (plan + extra users) while an internet contract is active; never Conecta, never add-ons.
+  // Combo: −10 % on the support plan (plan + extra users) while an internet contract is active; never Conecta, never
+  // add-ons, never the resold link (A2: supportBase only ever holds the support lines).
   let discount = d(0);
   let percent = d(0);
   if (req.supportPlan && hasInternet && req.comboRule?.active && req.comboRule.kind === "combo_internet") {
@@ -187,6 +237,11 @@ export function priceTermsOf(req: QuoteRequest, x: PriceTermsExtras): PriceTerms
     ...(req.installationPromo ? { installationValue: money(d(req.installationPromo.fallbackPrice)), installationWaived: req.installationPromo.available } : {}),
     ...(comboApplied && req.comboRule ? { comboPercent: d(req.comboRule.percent).toFixed(2) } : {}),
     ...(x.slaCredit ? { slaCreditPercent: d(x.slaCredit.percent).toFixed(2), ...(x.slaCredit.capPercent ? { slaCreditCapPercent: d(x.slaCredit.capPercent).toFixed(2) } : {}) } : {}),
+    ...(req.internetPlan && (req.internetLinks?.length ?? 0) > 0
+      ? {
+          internetLinks: (req.internetLinks ?? []).map((l) => ({ site: l.site, monthlyPrice: money(d(l.monthlyPrice)), speedMbps: l.speedMbps, carrier: l.carrier.trim() })),
+        }
+      : {}),
   };
 }
 

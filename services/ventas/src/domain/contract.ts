@@ -57,7 +57,13 @@ export function normalizeRuc(ruc: string): string {
 
 // ── A1: contract template, signer identity and the signing declarations (D12, D19, D23) ──
 
-export const CONTRACT_TEMPLATE_VERSION = "2026-11-A1";
+/**
+ * A2 (2026-11-21): Conecta with a resold link (concession ASEP No. 500) or the customer's own link. Contracts keep the
+ * version they were issued with (`contracts.template_version`); their stored PDF is never re-rendered.
+ */
+export const CONTRACT_TEMPLATE_VERSION = "2026-11-A2";
+/** Templates whose signing declarations are the A1 set (annexes A and B, remote-access clause), oldest first. */
+export const A1_DECLARATION_TEMPLATES: readonly string[] = ["2026-11-A1", "2026-11-A2"];
 export const LEGACY_DECLARATIONS_VERSION = "2026-11-A1-anterior";
 export const SIGNER_ID_TYPES = ["cedula", "pasaporte", "ruc"] as const;
 export type SignerIdType = (typeof SIGNER_ID_TYPES)[number];
@@ -81,9 +87,10 @@ export interface Declaration {
 /** The three declarations of D23, served by GET /contracts/:id/public and stored verbatim. Legacy set for contracts issued before A1. */
 export function signingDeclarations(c: { company: string; number: string; templateVersion: string | null }): { version: string; items: Declaration[] } {
   const facultades: Declaration = { key: "facultades", text: `Declaro que tengo facultades para obligar a ${c.company} con esta firma y que los datos de identidad que escribí son verdaderos.` };
-  if (c.templateVersion === CONTRACT_TEMPLATE_VERSION) {
+  if (c.templateVersion !== null && A1_DECLARATION_TEMPLATES.includes(c.templateVersion)) {
     return {
-      version: CONTRACT_TEMPLATE_VERSION,
+      // the contract's own version: an A1 contract signed after A2 shipped keeps "2026-11-A1"
+      version: c.templateVersion,
       items: [
         {
           key: "aceptacion",

@@ -8,7 +8,7 @@ import { v7 as uuidv7 } from "uuid";
 
 import { normalizeRuc } from "../domain/contract.js";
 import { normalizePhone, randomToken } from "../domain/lead.js";
-import { type AddonSnapshot, QUOTE_VALID_DAYS, QuoteError, type QuoteLine, type QuoteRequest, buildQuote, extraVisitAcceptBy, priceTermsOf } from "../domain/quote.js";
+import { type AddonSnapshot, LINK_ADDON_CODE, QUOTE_VALID_DAYS, QuoteError, type QuoteLine, type QuoteRequest, buildQuote, extraVisitAcceptBy, priceTermsOf } from "../domain/quote.js";
 import * as schema from "../infrastructure/db/index.js";
 import { dateWithWeekday } from "../infrastructure/pdf/layout.js";
 import { type QuoteView, quoteHtml } from "../infrastructure/pdf/quote.html.js";
@@ -103,9 +103,17 @@ export class QuotesService {
       req.internetSites = body.internetSites;
       req.comboRule = await this.catalog.comboRule();
     }
+    if (body.internetLinks && body.internetLinks.length > 0) {
+      // A2: the line's code and name come from catalogo; the price only from sales (the add-on has no list price)
+      const linkAddon = await this.catalog.addon(LINK_ADDON_CODE);
+      if (!linkAddon) throw new BadRequestException({ message: "validation failed", errors: [{ path: "internetLinks", message: "el catálogo no tiene el enlace de internet (reventa)" }] });
+      req.linkAddon = { code: linkAddon.code, name: linkAddon.name };
+      req.internetLinks = body.internetLinks;
+    }
     if (body.addons && body.addons.length > 0) {
       req.addons = [];
       for (const a of body.addons) {
+        if (a.code === LINK_ADDON_CODE) throw new BadRequestException({ message: "validation failed", errors: [{ path: "addons", message: "el enlace de reventa se cotiza por sede (internetLinks)" }] });
         const addon = await this.catalog.addon(a.code);
         if (!addon) throw new BadRequestException({ message: "validation failed", errors: [{ path: "addons", message: `add-on desconocido: ${a.code}` }] });
         req.addons.push({ addon, qty: a.qty });
@@ -210,6 +218,7 @@ export class QuotesService {
       kind: q.kind,
       priceTerms: q.priceTerms ?? null,
       extraVisit: x ? { ticketNumber: x.ticketNumber ?? null, scheduledAt: new Date(x.scheduledAt), visitsIncluded: x.visitsIncluded, acceptBy: q.validUntil } : null,
+      internetSites: x ? [] : ((q.request as Partial<QuoteRequestBody>).internetSites ?? []),
     };
   }
 

@@ -8,7 +8,7 @@ const terms: PriceTerms = {
   currency: "USD",
   itbmsRate: "0.07",
   supportPlan: { code: "negocio", name: "Negocio", price: "375.00", maxUsers: 15, visitsIncluded: 1 },
-  internetPlan: { code: "conecta", name: "Conecta: gestión de enlace por sede", pricePerSite: "79.00" },
+  internetPlan: { code: "conecta", name: "Conecta: internet gestionado por sede", pricePerSite: "79.00" },
   extraUserPrice: "20.00",
   extraVisitPrice: "40.00",
   comboPercent: "10.00",
@@ -24,7 +24,7 @@ const plan: QuoteView = {
   email: "ana@fasedos.com.pa",
   lines: [
     { code: "negocio", description: "Plan Negocio (hasta 15 usuarios)", qty: 1, unitPrice: "375.00", lineTotal: "375.00", recurring: true },
-    { code: "conecta", description: "Conecta: gestión de enlace por sede — Sede principal", qty: 1, unitPrice: "79.00", lineTotal: "79.00", recurring: true },
+    { code: "conecta", description: "Conecta: internet gestionado por sede — Sede principal", qty: 1, unitPrice: "79.00", lineTotal: "79.00", recurring: true },
   ],
   subtotal: "454.00",
   discount: "37.50",
@@ -37,6 +37,7 @@ const plan: QuoteView = {
   kind: "plan",
   priceTerms: terms,
   extraVisit: null,
+  internetSites: ["Sede principal"],
 };
 
 const body = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/, "");
@@ -47,29 +48,56 @@ describe("plan quote PDF", () => {
     expect(html).toContain("cada usuario adicional se factura a $20.00 mensuales más ITBMS");
     expect(html).toContain("Incluye 1 visita(s) en sitio al mes; la visita de mantenimiento preventivo cuenta como una de ellas");
     expect(html).toContain("te la cotizamos antes a $40.00 más ITBMS y solo la hacemos si la aceptas.");
-    expect(html).toContain("Conecta es un servicio de gestión del enlace por sede");
-    expect(html).toContain("Vijor Networks no vende ni revende internet ni garantiza su velocidad.");
+    expect(html).toContain("Conecta es internet gestionado por sede: router o firewall y punto de acceso wifi en comodato");
+    expect(html).toContain(
+      "En la sede Sede principal, el enlace de internet es tuyo: lo contratas y lo pagas directamente con tu proveedor de internet, y Vijor Networks lo gestiona. Ese enlace no lo factura Vijor Networks, que tampoco garantiza su velocidad.",
+    );
+    expect(html).not.toMatch(/no vende ni revende|no revende/);
+    expect(html).not.toContain("concesión No. 500");
     expect(html).toContain("Pago mensual por tarjeta, ACH o Yappy, con factura electrónica.");
     expect(html).toContain("ITBMS (7 %)");
     expect(html).toContain("ITBMS del 7 % incluido donde se indica.");
     expect(html).toContain("Mensualidad (ITBMS incluido)");
     expect(html).toContain(QUOTE_LEGAL_FOOTER);
-    expect(QUOTE_LEGAL_FOOTER).toBe("Condiciones pendientes de revisión de abogado (plantilla 2026-11-A1)");
+    expect(QUOTE_LEGAL_FOOTER).toBe("Condiciones pendientes de revisión de abogado (plantilla 2026-11-A2)");
     const b = body(html);
     for (const f of ["$15.00", "se cotiza aparte", "automático", "firma digital", "{", "}", "undefined", "null", "NaN"]) expect(b).not.toContain(f);
   });
 
   it("prints the Conecta condition only with Conecta lines and drops lines whose value is missing", () => {
     const supportOnly = quoteHtml({ ...plan, lines: [plan.lines[0]!], priceTerms: { ...terms, extraVisitPrice: undefined } });
-    expect(supportOnly).not.toContain("Conecta es un servicio");
+    expect(supportOnly).not.toContain("Conecta es internet gestionado");
     expect(supportOnly).toContain("es una visita adicional: te la cotizamos antes y solo la hacemos si la aceptas.");
     const conectaOnly = quoteHtml({ ...plan, lines: [plan.lines[1]!], priceTerms: { pricedAt: terms.pricedAt, currency: "USD", itbmsRate: "0.07", internetPlan: terms.internetPlan! } });
-    expect(conectaOnly).toContain("Conecta es un servicio");
+    expect(conectaOnly).toContain("Conecta es internet gestionado por sede");
     expect(conectaOnly).not.toContain("usuario adicional");
     expect(conectaOnly).not.toContain("visita(s) en sitio");
     const legacy = body(quoteHtml({ ...plan, priceTerms: null }));
     expect(legacy).not.toContain("undefined");
     expect(legacy).toContain("ITBMS (7 %)");
+    // a quote row without its site list (never the case for new quotes) reads as the customer's own link
+    expect(quoteHtml({ ...plan, internetSites: [] })).toContain("En tus sedes, el enlace de internet es tuyo");
+  });
+
+  it("A2: a resold link prints the concession, the carrier's service levels and the claims; mixed sites name both modalities", () => {
+    const link = { site: "Sede principal", monthlyPrice: "65.00", speedMbps: 200, carrier: "Operador Uno" };
+    const resold: QuoteView = {
+      ...plan,
+      lines: [...plan.lines, { code: "enlace_reventa", description: "Enlace de internet (reventa) — Sede principal — 200 Mbps, Operador Uno", qty: 1, unitPrice: "65.00", lineTotal: "65.00", recurring: true }],
+      priceTerms: { ...terms, internetLinks: [link] },
+    };
+    const html = quoteHtml(resold);
+    expect(html).toContain(
+      "En la sede Sede principal, el enlace de internet te lo provee Vijor Networks como revendedor autorizado (concesión No. 500 para el Servicio de Reventa de Servicios de Telecomunicaciones, otorgada por la Autoridad Nacional de los Servicios Públicos (ASEP) mediante la Resolución AN No. 20172-Telco de 21 de abril de 2025), con la velocidad y el operador que indica el detalle. Sus niveles de servicio son los que ofrece ese operador y Vijor Networks gestiona por ti los reclamos ante él. El enlace se factura cada mes con tu mensualidad y no lleva el descuento combo.",
+    );
+    expect(html).toContain("Enlace de internet (reventa) — Sede principal — 200 Mbps, Operador Uno");
+    expect(html).not.toContain("el enlace de internet es tuyo");
+    const b = body(html);
+    for (const f of ["{", "}", "undefined", "null", "NaN"]) expect(b).not.toContain(f);
+
+    const mixed = quoteHtml({ ...resold, internetSites: ["Sede principal", "Bodega"] });
+    expect(mixed).toContain("En la sede Sede principal, el enlace de internet te lo provee Vijor Networks");
+    expect(mixed).toContain("En la sede Bodega, el enlace de internet es tuyo");
   });
 });
 
@@ -87,6 +115,7 @@ describe("extra-visit quote PDF", () => {
     kind: "visita_extra",
     priceTerms: { pricedAt: terms.pricedAt, currency: "USD", itbmsRate: "0.07", extraVisitPrice: "40.00" },
     extraVisit: { ticketNumber: "TK-2026-0042", scheduledAt: new Date("2026-11-13T14:00:00Z"), visitsIncluded: 1, acceptBy: new Date("2026-11-13T12:00:00Z") },
+    internetSites: [],
   };
 
   it("has no monthly row and prints the deadline sentence", () => {

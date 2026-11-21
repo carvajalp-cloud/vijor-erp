@@ -82,7 +82,6 @@ describe("signer identity (A1, D19)", () => {
 describe("signing declarations (A1, D23)", () => {
   it("the A1 set names both annexes and the remote-access clause", () => {
     const d = signingDeclarations({ company: "Fase Dos, S.A.", number: "CON-2026-0001", templateVersion: "2026-11-A1" });
-    expect(CONTRACT_TEMPLATE_VERSION).toBe("2026-11-A1");
     expect(d.version).toBe("2026-11-A1");
     expect(d.items).toEqual([
       {
@@ -95,6 +94,15 @@ describe("signing declarations (A1, D23)", () => {
         text: "Autorizo expresamente a Vijor Networks, S.A. a acceder de forma remota a los equipos y sistemas de Fase Dos, S.A., con el alcance y las condiciones de la cláusula «Acceso remoto y custodia de credenciales» del contrato.",
       },
     ]);
+  });
+  it("A2: new contracts use template 2026-11-A2 with the same declarations; A1 contracts keep their version", () => {
+    expect(CONTRACT_TEMPLATE_VERSION).toBe("2026-11-A2");
+    const a1 = signingDeclarations({ company: "Fase Dos, S.A.", number: "CON-2026-0001", templateVersion: "2026-11-A1" });
+    const a2 = signingDeclarations({ company: "Fase Dos, S.A.", number: "CON-2026-0001", templateVersion: CONTRACT_TEMPLATE_VERSION });
+    expect(a2.version).toBe("2026-11-A2");
+    expect(a1.version).toBe("2026-11-A1");
+    expect(a2.items).toEqual(a1.items);
+    expect(signingDeclarations({ company: "X", number: "CON-1", templateVersion: "2099-01-Z9" }).version).toBe(LEGACY_DECLARATIONS_VERSION);
   });
   it("contracts issued before A1 get the legacy set", () => {
     const d = signingDeclarations({ company: "Fase Dos, S.A.", number: "CON-2026-0001", templateVersion: null });

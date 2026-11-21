@@ -57,16 +57,32 @@ export interface ContractView {
 
 const clause = (key: string, heading: string, text: string): Clause => ({ key, heading, text, review: PENDING });
 
-/** The clauses of template 2026-11-A1, in order, skipping the conditional ones (contract A1 §3.6). Cross-references use headings, never numbers. */
+/** A2: the concession under which Vijor resells the link (Resolución AN No. 20172-Telco of 21 April 2025). */
+export const CONCESSION_TEXT =
+  "concesión No. 500 para el Servicio de Reventa de Servicios de Telecomunicaciones, otorgada por la Autoridad Nacional de los Servicios Públicos (ASEP) mediante la Resolución AN No. 20172-Telco de 21 de abril de 2025";
+
+/** A2: the Conecta sites split by link modality: (a) link resold by Vijor, (b) the customer's own link managed by Vijor. */
+export function linkModalities(sites: readonly string[], t: PriceTerms | null): { resold: NonNullable<PriceTerms["internetLinks"]>; own: string[] } {
+  const links = (t?.internetLinks ?? []).filter((l) => sites.includes(l.site));
+  const resoldSites = new Set(links.map((l) => l.site));
+  return { resold: links, own: sites.filter((s) => !resoldSites.has(s)) };
+}
+
+/** The clauses of template 2026-11-A2, in order, skipping the conditional ones (contract A1 §3.6). Cross-references use headings, never numbers. */
 export function clauses(c: ContractView): Clause[] {
   const t = c.priceTerms;
   const S = c.hasSupport;
   const C = c.internetSites.length > 0;
+  const { resold, own } = linkModalities(c.internetSites, t);
+  const R = C && resold.length > 0;
+  const O = C && own.length > 0;
   const out: Clause[] = [];
 
   const servicios = [
     S ? `el servicio de soporte de tecnología administrado bajo el plan ${esc(c.planName)} para hasta ${c.users} usuarios` : "",
-    C ? `el servicio Conecta de gestión del enlace de internet en ${c.internetSites.length} sede(s): ${esc(c.internetSites.join("; "))}` : "",
+    C
+      ? `el servicio Conecta de internet gestionado en ${c.internetSites.length} sede(s): ${esc(c.internetSites.join("; "))}${R ? `, con el enlace de internet provisto por EL PROVEEDOR en ${esc(resold.map((l) => l.site).join("; "))}` : ""}`
+      : "",
   ]
     .filter(Boolean)
     .join(", y ");
@@ -90,11 +106,32 @@ export function clauses(c: ContractView): Clause[] {
   }
 
   if (C) {
+    // A2: the modality of each site's link is stated; the own-link text applies only to the sites without a resold link
+    const where = (sites: string[]) => (sites.length > 1 && sites.length === c.internetSites.length ? "todas las sedes" : `${sites.length === 1 ? "la sede" : "las sedes"} ${esc(sites.join("; "))}`);
+    const modality = [
+      R ? `En ${where(resold.map((l) => l.site))}, el enlace de internet lo provee EL PROVEEDOR conforme a la cláusula «Enlace de internet provisto por EL PROVEEDOR».` : "",
+      O
+        ? `En ${where(own)}, el enlace de internet es propio de EL CLIENTE: EL CLIENTE lo contrata y lo paga directamente a su proveedor de internet, y EL PROVEEDOR lo gestiona; para ese enlace EL PROVEEDOR no factura el servicio de internet y no garantiza su velocidad ni su disponibilidad, que dependen de ese proveedor. EL CLIENTE autoriza expresamente a EL PROVEEDOR a presentar en su nombre y dar seguimiento a los reclamos ante su proveedor de internet, incluida la solicitud de los créditos o compensaciones que la normativa o el contrato de EL CLIENTE con su proveedor reconozcan, y a recibir la información de cada reclamo; para ello EL CLIENTE le entregará los datos de su cuenta con el proveedor y la carta de autorización firmada que el proveedor pida. Los créditos que ese proveedor otorgue corresponden a EL CLIENTE.`
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
     out.push(
       clause(
         "conecta",
-        "Conecta: gestión del enlace",
-        "Por cada sede indicada, el servicio Conecta comprende: (i) la entrega en comodato de un router o firewall y de un punto de acceso wifi, que siguen siendo propiedad de EL PROVEEDOR; (ii) su instalación, configuración y administración; (iii) el monitoreo de la disponibilidad del enlace de internet de la sede; y (iv) la gestión de los reclamos por fallas ante el proveedor de internet de EL CLIENTE. EL CLIENTE contrata y paga directamente a su proveedor el servicio de internet; EL PROVEEDOR no presta, vende, revende ni factura servicios de telecomunicaciones y no garantiza la velocidad ni la disponibilidad del enlace, que dependen de ese proveedor. El servicio no incluye un enlace de respaldo por red móvil. EL CLIENTE autoriza expresamente a EL PROVEEDOR a presentar en su nombre y dar seguimiento a esos reclamos, incluida la solicitud de los créditos o compensaciones que la normativa o el contrato de EL CLIENTE con su proveedor reconozcan, y a recibir la información de cada reclamo; para ello EL CLIENTE le entregará los datos de su cuenta con el proveedor y la carta de autorización firmada que el proveedor pida. Los créditos que el proveedor otorgue corresponden a EL CLIENTE. EL CLIENTE cuidará los equipos en comodato, no los trasladará sin avisar a EL PROVEEDOR y los devolverá al terminar el contrato; responde por su pérdida o daño, salvo el desgaste normal por el uso.",
+        "Conecta: internet gestionado por sede",
+        `Por cada sede indicada, el servicio Conecta comprende: (i) la entrega en comodato de un router o firewall y de un punto de acceso wifi, que siguen siendo propiedad de EL PROVEEDOR; (ii) su instalación, configuración y administración; (iii) el monitoreo de la disponibilidad del enlace de internet de la sede; y (iv) la gestión de los reclamos por fallas ante el proveedor del enlace. ${modality} El servicio no incluye un enlace de respaldo por red móvil. EL CLIENTE cuidará los equipos en comodato, no los trasladará sin avisar a EL PROVEEDOR y los devolverá al terminar el contrato; responde por su pérdida o daño, salvo el desgaste normal por el uso.`,
+      ),
+    );
+  }
+
+  if (R) {
+    const detail = resold.map((l) => `${esc(l.site)} (${l.speedMbps} Mbps, operador ${esc(l.carrier)}, ${esc(money(l.monthlyPrice))} mensuales más ITBMS)`).join("; ");
+    out.push(
+      clause(
+        "enlace_reventa",
+        "Enlace de internet provisto por EL PROVEEDOR",
+        `EL PROVEEDOR es titular de la ${CONCESSION_TEXT}, y bajo esa concesión revende a EL CLIENTE el enlace de internet de las siguientes sedes: ${detail}. Cada enlace lo presta el operador de telecomunicaciones indicado, del que EL PROVEEDOR lo adquiere; los niveles de servicio del enlace (velocidad, disponibilidad y tiempos de reparación) son los que ese operador ofrece para el servicio contratado, y EL PROVEEDOR no ofrece niveles de servicio propios sobre el enlace. EL PROVEEDOR recibe los reportes de falla del enlace de EL CLIENTE y presenta y da seguimiento a los reclamos ante ese operador. El precio de cada enlace se factura cada mes junto con la mensualidad, no lleva el descuento combo y se mantiene conforme a la cláusula «Precio y forma de pago». EL CLIENTE usa el enlace para su propia actividad y no lo revende ni lo cede a terceros.`,
       ),
     );
   }
@@ -160,7 +197,7 @@ export function clauses(c: ContractView): Clause[] {
   }
   if (C) {
     sla.push(
-      "Para Conecta, EL PROVEEDOR abre un ticket y avisa a EL CLIENTE en cuanto su monitoreo detecta una caída del enlace, y gestiona el reclamo ante el proveedor de internet de EL CLIENTE; la reparación del enlace corresponde a ese proveedor.",
+      `Para Conecta, EL PROVEEDOR abre un ticket y avisa a EL CLIENTE en cuanto su monitoreo detecta una caída del enlace, y gestiona el reclamo ante ${R && O ? "el proveedor del enlace (el operador del enlace provisto por EL PROVEEDOR o el proveedor de internet de EL CLIENTE, según la sede)" : R ? "el operador del enlace provisto por EL PROVEEDOR" : "el proveedor de internet de EL CLIENTE"}; la reparación del enlace corresponde a ese ${R && !O ? "operador" : "proveedor"}.`,
     );
   }
   out.push(clause("niveles", "Niveles de servicio", sla.join(" ")));
@@ -179,7 +216,7 @@ export function clauses(c: ContractView): Clause[] {
     clause(
       "obligaciones",
       "Obligaciones de EL CLIENTE",
-      `Permitir la instalación del agente de monitoreo en los equipos cubiertos, designar un contacto responsable, facilitar el acceso a sus instalaciones para las visitas programadas y mantener al día los pagos${C ? "; y, en las sedes con Conecta, mantener vigente con su proveedor el servicio de internet" : ""}.`,
+      `Permitir la instalación del agente de monitoreo en los equipos cubiertos, designar un contacto responsable, facilitar el acceso a sus instalaciones para las visitas programadas y mantener al día los pagos${O ? `; y, en las sedes con Conecta y enlace propio, mantener vigente con su proveedor el servicio de internet` : ""}.`,
     ),
   );
   out.push(clause("suspension", "Suspensión", "Ante mora superior a 15 días, EL PROVEEDOR podrá suspender el servicio previo aviso por WhatsApp y correo, y reactivarlo al regularizarse el pago."));
@@ -292,7 +329,7 @@ export function anyPending(list: readonly { review: Review }[]): boolean {
   return list.some((x) => x.review === PENDING);
 }
 
-/** The unsigned contract of template 2026-11-A1. The evidence page is a separate document merged at signing (§3.10). */
+/** The unsigned contract of template 2026-11-A2 (A1 + the Conecta link modalities). The evidence page is a separate document merged at signing (§3.10). */
 export function contractHtml(c: ContractView): string {
   const a = c.account;
   const list = clauses(c);
