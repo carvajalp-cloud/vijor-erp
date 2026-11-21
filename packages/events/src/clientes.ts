@@ -6,7 +6,12 @@ import { priceTermsSchema } from "./ventas.js"; // Phase 4; ventas.ts never impo
 
 const dt = z.string().datetime({ offset: true });
 
-export const contractKindSchema = z.enum(["soporte", "internet"]);
+/**
+ * A3 widening (2026-11-21, ADR-0017): "productos" = the row of a signed contract that carries its "Otros productos y
+ * servicios" lines (0 users, 0 visits, no sites). Consumer-first: every consumer of clientes events before clientes.
+ */
+export const contractKindSchema = z.enum(["soporte", "internet", "productos"]);
+export type ContractKind = z.infer<typeof contractKindSchema>;
 
 /** Phase 4: how a contract ends; absent = derived by consumers (garantia | no_renovacion | anticipada). */
 export const contractExitSchema = z.enum(["garantia", "no_renovacion", "anticipada", "salida_sla", "incumplimiento_proveedor"]);

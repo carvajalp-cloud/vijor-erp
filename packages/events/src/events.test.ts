@@ -99,6 +99,15 @@ import {
   remoteAccessActionSchema,
   ventasEvents,
   catalogoEvents,
+  ITEM_KINDS,
+  ITEM_KIND_LABEL,
+  ITEMS_PLAN_CODE,
+  ITEMS_PLAN_NAME,
+  MAX_ITEMS,
+  contractKindSchema,
+  invoiceLineSourceSchema,
+  itemLineCode,
+  itemLineDescription,
 } from "./index.js";
 import type { Attribution, Touch } from "./index.js";
 
@@ -1590,5 +1599,63 @@ describe("Phase 8 additive fields (older payloads still parse)", () => {
 
   it("the access-log resource value monitoreo is kept (label of integration data)", () => {
     expect(customerDataResourceSchema.safeParse("monitoreo").success).toBe(true);
+  });
+});
+describe("A3: other products and services (ADR-0017)", () => {
+  const item = { kind: "computadoras", description: "Laptop de 14 pulgadas con Windows 11 Pro", qty: 2, unitPrice: "899.00", billing: "unico" };
+  const monthly = { kind: "licencias", description: "Microsoft 365 Empresa Estándar", qty: 10, unitPrice: "12.50", billing: "mensual" };
+
+  it("priceTerms.items is optional, keeps every field and survives ContratoFirmado and ContratoActivado", () => {
+    const terms = { ...PRICE_TERMS, items: [item, monthly] };
+    expect(priceTermsSchema.parse(terms).items).toEqual([item, monthly]);
+    expect(priceTermsSchema.parse(PRICE_TERMS).items).toBeUndefined();
+    expect(parses(ContratoFirmado.subject, { ...a1(ContratoFirmado.subject), priceTerms: terms })).toBe(true);
+    const activado = { ...(SAMPLES["clientes.contrato.activado.v1"] as Record<string, unknown>), kind: "productos", planCode: ITEMS_PLAN_CODE, planName: ITEMS_PLAN_NAME, users: 0, visitsIncluded: 0, sites: [], priceTerms: terms };
+    expect(parses(ContratoActivado.subject, activado)).toBe(true);
+  });
+
+  it("an items-only snapshot has neither a support plan nor Conecta", () => {
+    const only = { pricedAt: "2026-11-21T15:00:00.000Z", currency: "USD", itbmsRate: "0.07", items: [item] };
+    expect(priceTermsSchema.safeParse(only).success).toBe(true);
+    expect(parses(ContratoFirmado.subject, { ...a1(ContratoFirmado.subject), planCode: ITEMS_PLAN_CODE, planName: ITEMS_PLAN_NAME, users: 1, visitsIncluded: 0, priceTerms: only })).toBe(true);
+  });
+
+  it("refuses an unknown kind or billing, an empty description, a zero quantity, a price without 2 dp and more than 50 lines", () => {
+    const bad = (x: Record<string, unknown>) => priceTermsSchema.safeParse({ ...PRICE_TERMS, items: [{ ...item, ...x }] }).success;
+    expect(bad({ kind: "telefonos" })).toBe(false);
+    expect(bad({ billing: "anual" })).toBe(false);
+    expect(bad({ description: "" })).toBe(false);
+    expect(bad({ description: "x".repeat(201) })).toBe(false);
+    expect(bad({ qty: 0 })).toBe(false);
+    expect(bad({ qty: 1.5 })).toBe(false);
+    expect(bad({ unitPrice: "899" })).toBe(false);
+    expect(bad({ unitPrice: "-1.00" })).toBe(false);
+    expect(priceTermsSchema.safeParse({ ...PRICE_TERMS, items: Array.from({ length: MAX_ITEMS }, () => item) }).success).toBe(true);
+    expect(priceTermsSchema.safeParse({ ...PRICE_TERMS, items: Array.from({ length: MAX_ITEMS + 1 }, () => item) }).success).toBe(false);
+  });
+
+  it("six kinds with their Spanish labels; line code and description helpers", () => {
+    expect([...ITEM_KINDS]).toEqual(["computadoras", "impresoras", "redes", "camaras", "licencias", "proyecto"]);
+    expect(ITEM_KIND_LABEL.redes).toBe("Redes y wifi");
+    expect(ITEM_KIND_LABEL.licencias).toBe("Microsoft 365 y licencias");
+    for (const k of ITEM_KINDS) expect(itemLineCode(k).length).toBeLessThanOrEqual(40);
+    expect(itemLineCode("camaras")).toBe("producto_camaras");
+    expect(itemLineDescription({ kind: "proyecto", description: "  Cableado de 12 puntos  " })).toBe("Trabajo o proyecto: Cableado de 12 puntos");
+    // the longest description still fits an invoice line (300)
+    const longest = Math.max(...ITEM_KINDS.map((k) => itemLineDescription({ kind: k, description: "x".repeat(200) }).length));
+    expect(longest).toBeLessThanOrEqual(300 - " — diciembre de 2026 (prorrateo: 30 de 31 días)".length);
+  });
+
+  it("contract kind productos and invoice line source productos are accepted (additive widening, v1 kept)", () => {
+    expect(contractKindSchema.options).toEqual(["soporte", "internet", "productos"]);
+    expect(invoiceLineSourceSchema.options.at(-1)).toBe("productos");
+    expect(invoiceLineSourceSchema.options.slice(0, -1)).toEqual(["plan", "usuarios_contratados", "usuarios_conteo", "conecta", "combo", "instalacion", "visita_extra", "credito_sla", "terminacion"]);
+    const cancelado = { accountId: A, contractId: T, kind: "productos", cancelledAt: "2026-12-01T15:00:00.000Z", effectiveAt: "2027-01-01T05:00:00.000Z", withinGuarantee: false, exit: "anticipada", number: "CON-2026-0010" };
+    expect(parses(ContratoCancelado.subject, cancelado)).toBe(true);
+    expect(parses(ContratoPorVencer.subject, { ...a1(ContratoPorVencer.subject), kind: "productos" })).toBe(true);
+    const inv = P4_SAMPLES[FacturaEmitida.subject] as { lines: unknown[] };
+    const line = { code: "producto_computadoras", description: "Computadoras: Laptop de 14 pulgadas con Windows 11 Pro", qty: "2", unitPrice: usd("899.00"), amount: usd("1798.00"), source: "productos" };
+    expect(parses(FacturaEmitida.subject, { ...inv, lines: [...inv.lines, line] })).toBe(true);
+    expect(parses(FacturaEmitida.subject, { ...inv, lines: [{ ...line, source: "equipos" }] })).toBe(false);
   });
 });

@@ -22,6 +22,9 @@ export const invoiceLineSourceSchema = z.enum([
   "visita_extra",
   "credito_sla",
   "terminacion",
+  // A3 widening (ADR-0017): "Otros productos y servicios" lines (one-time with the first invoice, monthly in advance);
+  // consumer-first: contabilidad before facturacion
+  "productos",
 ]);
 export const gatewaySchema = z.enum(["tarjeta", "ach", "yappy"]);
 export const paymentChannelSchema = z.enum(["tarjeta", "ach", "yappy", "manual"]);
