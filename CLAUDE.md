@@ -78,6 +78,25 @@ Read `docs/phase-0-proposal.md` and the ADRs in `docs/adr/` first; they are the 
 - **Early-termination recalculation** (2026-11-21): rules only in facturacion `src/domain/early-termination.ts` (`terminationCalc`: installation clause for A1/A2 + per resold site the lesser of fees left and the carrier penalty a person enters with its receipt, + unamortized link installation; zero reasons; guarantee → `absorbed`). ERP «Calcular terminación anticipada» → `POST /contracts/:id/termination-calc` (read-only) → «Confirmar» = `PUT …/termination-inputs` then clientes `POST /contracts/:id/cancel`; the breakdown is stored at `clientes.contrato.cancelado` and billed once the service ended (ref `terminacion_enlace:<sub>:<idx>`). Guarantee → `absorbed_costs` + `facturacion.costo_operador.absorbido.v1` → contabilidad (`gasto_penalidad_operador` vs `cxp_operadores`; a chart seeded earlier gets the missing role rows on boot). Carrier credits (`carrier_credits`) go on the next invoice as negative `conecta` lines `credito_operador`, capped at the site's monthly fee, only while the charges cover them.
 - **Customer claims** (2026-11-21, mesa): rules only in `src/domain/claims.ts` (10 Panamá business days, holidays from the `holidays` table); `customer_claims` per ticket (RC-YYYY-NNNN), stages por_vencer / ultimo_dia / vencido sent once each by the 60-s sweep (the BullMQ repeatable `claims-watch` only adds a check) → `mesa.reclamo.aviso.v1` → notificaciones `reclamo_por_vencer` (team) / `reclamo_vencido` (team + `NOTIF_OWNER_*`), Meta names `vijor_reclamo_por_vencer` / `vijor_reclamo_vencido` (to approve). ERP `/reclamos` and the ticket panel; the written answer stops the clock.
 
+## Amendment A3 specifics (other products and services, 2026-11-21; ADR-0017)
+- A quote may hold lines of «Otros productos y servicios» (`priceTerms.items`: kind computadoras | impresoras | redes |
+  camaras | licencias | proyecto, description, qty, unit price typed by sales, billing `unico` | `mensual`, ≤ 50) — no
+  list price, never invent one; no combo; the first-month guarantee never covers them. Rule: plan, Conecta site or one
+  line; an items-only quote takes the ITBMS rate from the catalogue. Totals split one-time / monthly only through
+  ventas `quoteSplit()` (from stored values; older quotes split too).
+- Items-only contract: `planCode "productos"` (`ITEMS_PLAN_CODE`); clientes adds one row of kind `productos` (0 users,
+  0 visits, no sites) whenever the snapshot has lines; it renews only with a monthly line, a non-renewing row gets no
+  notice and expires at the end of its term (exit `no_renovacion`); never inside the guarantee.
+- facturacion: monthly lines = advance lines of the `productos` component (source `productos`, prorated); one-time
+  lines once on the first invoice like the installation; `fullMonth` includes the monthly lines; the first invoice
+  waits for the row; unused monthly days are credited on cancellation. contabilidad: role `ingreso_productos` → 4106.
+- Template **2026-11-A3** = A2 + the sale clauses (pending lawyer review); a new template version goes into
+  `A1_DECLARATION_TEMPLATES` (ventas) and `TEMPLATES_WITH_TERMINATION_CLAUSE` + `TEMPLATES_WITH_LINK_TERMINATION`
+  (facturacion). Service-only clauses print only with support, Conecta or a monthly line.
+- Consumers: mesa never picks a `productos` row for a ticket; integraciones never merges it (NetOps never sees it). The
+  ERP keeps its own copy of the kinds and labels (`apps/erp/src/lib/quote-items.ts`): change it with `@vijor/events`.
+- Deploy consumer-first, no migration: `docs/runbooks/deploy.md` §12c.
+
 ## Phase 4 specifics (facturacion; ADR-0012, `docs/phase-4-plan.md`, runbook §5f)
 - Billing rules live only in `services/facturacion/src/domain` (money, time, proration, terms, recurring, usage, totals, sla, termination, guarantee, dunning, fees, numbering); coverage gate like mesa. Panamá time only through its `time.ts`.
 - **Bill only from the contract snapshot**: `clientes.contrato.activado.priceTerms` (pass-through of ventas); facturacion has no plan/add-on price read model and never calls catalogo for prices. The combo percent comes only from the snapshot (`comboPercent`, present when support was signed with Conecta); `/status.comboRule` is informational. Extra visits are billed at the price the customer accepted (`extraVisit.unitPrice`). Event money is `{ amount, currency }` (wrap with `usd()`).
