@@ -495,6 +495,8 @@ export interface PriceTermsView {
   comboPercent?: string | undefined;
   slaCreditPercent?: string | undefined;
   slaCreditCapPercent?: string | undefined;
+  /** A2: links resold by Vijor (concession ASEP No. 500), one per Conecta site. */
+  internetLinks?: { site: string; monthlyPrice: Money; speedMbps: number; carrier: string }[] | undefined;
 }
 
 export interface SubscriptionComponentView {
@@ -599,6 +601,83 @@ export interface TerminationPreview {
   slaExit: SlaExitView;
   unservedCredit: Money;
   lastComponent: boolean;
+  // A2 recalculation (POST /contracts/:id/termination-calc; the GET preview carries them too)
+  templateVersion?: string | null | undefined;
+  resoldSites?: { idx: number; site: string; price: Money }[] | undefined;
+  total?: Money | undefined;
+  breakdown?: TerminationLine[] | undefined;
+  missing?: string[] | undefined;
+  absorbed?: { site: string; idx: number; amount: Money; penalty: Money; installation: Money; reference?: string | undefined }[] | undefined;
+}
+
+/** A2: one line of the early-termination breakdown (facturacion `domain/early-termination.ts`). */
+export interface TerminationLine {
+  kind: "instalacion" | "enlace";
+  idx?: number | undefined;
+  site?: string | undefined;
+  amount: Money;
+  status: "cobrado" | "sin_cargo" | "falta_penalidad";
+  reason?: string | undefined;
+  basis: string;
+  clause: string;
+}
+
+/** A2: what the person enters per resold site. */
+export interface LinkTerminationInput {
+  site: string;
+  carrierPenalty: string | null;
+  penaltyRef?: string | undefined;
+  installationCost?: string | null | undefined;
+  carrierFailures?: boolean | undefined;
+  carrierFailuresNote?: string | undefined;
+}
+
+/** A2 facturacion `GET /accounts/:id/carrier-credits`. */
+export interface CarrierCreditView {
+  id: string;
+  site: string;
+  recognizedAmount: Money;
+  amount: Money;
+  capped: boolean;
+  reference: string;
+  recognizedOn: string;
+  status: "pendiente" | "aplicado";
+  invoiceLineId: string | null;
+  createdAt: Iso;
+  createdBy: string | null;
+}
+
+/** A2 mesa customer claims (`GET /claims`, `GET /tickets/:id/claim`). */
+export type ClaimDisplay = "en_plazo" | "por_vencer" | "vencido" | "respondido" | "cerrado" | "escalado_asep";
+export interface ClaimView {
+  ticketId: string;
+  ticketNumber: string;
+  number: string;
+  subject: string;
+  accountId: string | null;
+  company: string | null;
+  channel: "whatsapp" | "email" | "portal" | "manual";
+  category: "enlace" | "facturacion" | "calidad" | "atencion" | "otro";
+  receivedAt: Iso;
+  dueAt: Iso;
+  status: "abierto" | "respondido" | "cerrado" | "escalado_asep";
+  display: ClaimDisplay;
+  businessDaysLeft: number;
+  answeredOnTime: boolean | null;
+  respondedAt: Iso | null;
+  responseText: string | null;
+  responseUrl: string | null;
+  respondedBy: string | null;
+  escalatedAt: Iso | null;
+  escalationNote: string | null;
+  closedAt: Iso | null;
+  noticesSent: string[];
+}
+export interface ClaimCounts {
+  abiertos: number;
+  en_plazo: number;
+  por_vencer: number;
+  vencido: number;
 }
 
 // ── Phase 5: clientes Microsoft 365, reportes and the access log (CONTRACT §5.1, §5.5, §12.2) ───────────────────

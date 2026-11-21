@@ -20,6 +20,9 @@ import type {
   ReportesStatus,
   TerminationPreview,
   TicketDetail,
+  CarrierCreditView,
+  ClaimView,
+  LinkTerminationInput,
 } from "@/lib/types";
 import { M365_ERROR } from "@/lib/types";
 
@@ -44,6 +47,9 @@ const DOMAIN_CODES: ReadonlySet<string> = new Set([
   "rango_invalido", "rol_sin_cuenta", "datos_invalidos", "no_encontrado", "campana_no_editable", "marcador_desconocido", "sin_mensaje",
   "no_aprobada", "mercadeo_desactivado", "ya_terminada", "evidencia_requerida", "plantilla_requerida", "no_activa", "canal_no_incluido",
   "asunto_requerido", "mensaje_largo", "direccion_invalida",
+  // A2: early termination, carrier credits (facturacion) and customer claims (mesa)
+  "falta_penalidad", "sede_sin_enlace", "contrato_no_internet", "credito_duplicado",
+  "claim_unknown", "claim_not_open", "claim_channel", "claim_answer_required", "received_at_invalid",
 ]);
 
 /**
@@ -272,6 +278,180 @@ export async function terminationPreviewAction(
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return { ok: false, message: "Facturación todavía no tiene este contrato: no se puede calcular el cargo." };
     return fail(err) as { ok: false; message: string };
+  }
+}
+
+// ── A2: early-termination recalculation (facturacion) ─────────────────────────
+export interface TerminationDraft {
+  exit: string;
+  effectiveDate: string;
+  reason: string;
+  sites: LinkTerminationInput[];
+}
+
+const MONEY_IN = /^\d{1,9}(\.\d{1,2})?$/;
+
+/** Only the rows the person actually filled, with amounts as facturacion expects them ("," → "."). */
+function cleanSites(sites: readonly LinkTerminationInput[]): LinkTerminationInput[] {
+  return sites.map((s) => {
+    const penalty = (s.carrierPenalty ?? "").trim().replace(",", ".");
+    const cost = (s.installationCost ?? "").trim().replace(",", ".");
+    const ref = s.penaltyRef?.trim();
+    const note = s.carrierFailuresNote?.trim();
+    return {
+      site: s.site,
+      carrierPenalty: penalty === "" ? null : penalty,
+      ...(ref ? { penaltyRef: ref } : {}),
+      installationCost: cost === "" ? null : cost,
+      ...(s.carrierFailures ? { carrierFailures: true } : {}),
+      ...(s.carrierFailures && note ? { carrierFailuresNote: note } : {}),
+    };
+  });
+}
+
+function badSites(sites: readonly LinkTerminationInput[]): string | null {
+  for (const s of sites) {
+    if (s.carrierPenalty !== null && !MONEY_IN.test(s.carrierPenalty)) return `Revisa la penalidad del operador de ${s.site}: solo números, hasta 2 decimales.`;
+    if (s.installationCost != null && !MONEY_IN.test(s.installationCost)) return `Revisa la instalación del enlace de ${s.site}: solo números, hasta 2 decimales.`;
+    if (s.carrierFailures && (s.carrierFailuresNote ?? "").length < 3) return `Indica el motivo de las fallas del operador en ${s.site} (tickets o fechas).`;
+  }
+  return null;
+}
+
+/** «Calcular terminación anticipada»: the breakdown with what was entered (writes nothing). */
+export async function terminationCalcAction(contractId: string, d: TerminationDraft): Promise<{ ok: true; preview: TerminationPreview } | { ok: false; message: string }> {
+  if (!isUuid(contractId)) return { ok: false, message: "Referencia inválida: recarga la página e intenta de nuevo." };
+  if (!EXITS.includes(d.exit)) return { ok: false, message: "Elige el motivo de la salida." };
+  if (d.exit !== "no_renovacion" && !ISO_DAY.test(d.effectiveDate)) return { ok: false, message: "Indica la fecha de término." };
+  const sites = cleanSites(d.sites);
+  const bad = badSites(sites);
+  if (bad) return { ok: false, message: bad };
+  try {
+    const preview = await api<TerminationPreview>("facturacion", `/contracts/${contractId}/termination-calc`, {
+      method: "POST",
+      body: { exit: d.exit, ...(d.exit === "no_renovacion" ? {} : { effectiveDate: d.effectiveDate }), sites },
+    });
+    return { ok: true, preview };
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return { ok: false, message: "Facturación todavía no tiene este contrato: no se puede calcular el cargo." };
+    return fail(err) as { ok: false; message: string };
+  }
+}
+
+/**
+ * «Confirmar»: keeps the carrier penalties in facturacion (resold links only), then records the cancellation in
+ * clientes — the same call as «Registrar cancelación»; facturacion bills the charge when the service ends.
+ */
+export async function confirmTerminationAction(contractId: string, accountId: string, d: TerminationDraft & { hasResoldSites: boolean }): Promise<ActionResult> {
+  if (!isUuid(contractId)) return BAD_ID;
+  if (!EXITS.includes(d.exit)) return { ok: false, message: "Elige el motivo de la salida." };
+  if (d.exit !== "no_renovacion" && !ISO_DAY.test(d.effectiveDate)) return { ok: false, message: "Indica la fecha de término." };
+  if (d.exit === "incumplimiento_proveedor" && d.reason.trim() === "") return { ok: false, message: "Escribe el motivo: es obligatorio para un incumplimiento de Vijor." };
+  const sites = cleanSites(d.sites);
+  const bad = badSites(sites);
+  if (bad) return { ok: false, message: bad };
+  try {
+    if (d.hasResoldSites) {
+      await api("facturacion", `/contracts/${contractId}/termination-inputs`, {
+        method: "PUT",
+        body: { exit: d.exit, ...(d.exit === "no_renovacion" ? {} : { effectiveDate: d.effectiveDate }), sites },
+      });
+    }
+    const r = await api<{ withinGuarantee: boolean; effectiveAt: string; exit: string }>("clientes", `/contracts/${contractId}/cancel`, {
+      method: "POST",
+      body: { exit: d.exit, ...(d.exit === "no_renovacion" ? {} : { effectiveDate: d.effectiveDate }), ...(d.reason.trim() ? { reason: d.reason.trim() } : {}) },
+    });
+    if (isUuid(accountId)) revalidatePath(`/clientes/${accountId}`);
+    revalidatePath("/contratos");
+    if (r.withinGuarantee) return { ok: true, message: "Cancelado dentro de la garantía del primer mes: sin cargo para el cliente; si el operador cobra penalidad, la asume Vijor." };
+    return { ok: true, message: `Terminación registrada (${(CONTRACT_EXIT[r.exit] ?? r.exit).toLowerCase()}): el último día de servicio es el ${lastServiceDay(r.effectiveAt)}. Facturación cobra el cargo al terminar el servicio.` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+// ── A2: carrier credits (facturacion) ──────────────────────────────────────────
+export async function addCarrierCreditAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const accountId = str(fd, "accountId");
+  if (!isUuid(accountId)) return BAD_ID;
+  const amount = str(fd, "amount").replace(",", ".");
+  if (!MONEY_IN.test(amount) || Number(amount) <= 0) return { ok: false, message: "Escribe el monto del crédito: mayor que cero, hasta 2 decimales." };
+  const recognizedOn = str(fd, "recognizedOn");
+  if (!ISO_DAY.test(recognizedOn)) return { ok: false, message: "Indica la fecha en que el operador reconoció el crédito." };
+  try {
+    const r = await api<CarrierCreditView>("facturacion", `/accounts/${accountId}/carrier-credits`, {
+      method: "POST",
+      body: { site: str(fd, "site"), amount, reference: str(fd, "reference"), recognizedOn },
+    });
+    revalidatePath(`/clientes/${accountId}`);
+    return { ok: true, message: r.capped ? `Crédito registrado: se aplica ${r.amount} (el máximo es la mensualidad del enlace de la sede) en la próxima factura.` : `Crédito registrado: se aplica ${r.amount} en la próxima factura.` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+// ── A2: customer claims (mesa) ─────────────────────────────────────────────────
+const CLAIM_CATEGORIES: readonly string[] = ["enlace", "facturacion", "calidad", "atencion", "otro"];
+
+function revalidateClaim(ticketId: string): void {
+  revalidateTicket(ticketId);
+  revalidatePath("/reclamos");
+}
+
+export async function registerClaimAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_ID;
+  const receivedRaw = str(fd, "receivedAt");
+  const receivedAt = receivedRaw ? panamaInputToIso(receivedRaw) : undefined;
+  if (receivedRaw && !receivedAt) return { ok: false, message: "Revisa «Cuándo lo recibimos»: indica día y hora." };
+  try {
+    const c = await api<ClaimView>("mesa", `/tickets/${id}/claim`, {
+      method: "POST",
+      body: { category: pick(str(fd, "category"), CLAIM_CATEGORIES, "otro"), ...(receivedAt ? { receivedAt } : {}) },
+    });
+    revalidateClaim(id);
+    return { ok: true, message: `Reclamo ${c.number} registrado: la respuesta escrita vence el ${dayLabel(dueDateOf(c.dueAt))}.` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function respondClaimAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_ID;
+  const text = opt(str(fd, "text"));
+  const url = opt(str(fd, "url"));
+  if (!text && !url) return { ok: false, message: "Escribe la respuesta enviada al cliente o pega el enlace del documento." };
+  try {
+    const c = await api<ClaimView>("mesa", `/tickets/${id}/claim/response`, { method: "POST", body: { ...(text ? { text } : {}), ...(url ? { url } : {}) } });
+    revalidateClaim(id);
+    return { ok: true, message: c.answeredOnTime === false ? "Respuesta registrada (fuera del plazo de 10 días hábiles)." : "Respuesta registrada dentro del plazo: el reloj se detuvo." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function escalateClaimAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_ID;
+  try {
+    await api("mesa", `/tickets/${id}/claim/asep`, { method: "POST", body: { note: str(fd, "note") } });
+    revalidateClaim(id);
+    return { ok: true, message: "Registrado: el cliente acudió a la ASEP." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function closeClaimAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_ID;
+  try {
+    await api("mesa", `/tickets/${id}/claim/close`, { method: "POST" });
+    revalidateClaim(id);
+    return { ok: true, message: "Reclamo cerrado." };
+  } catch (err) {
+    return fail(err);
   }
 }
 

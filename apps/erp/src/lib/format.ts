@@ -252,6 +252,33 @@ export const TERMINATION_REASON: Record<string, string> = {
   parcial: "el contrato sigue con otro servicio",
   plantilla: "contrato sin esta cláusula",
 };
+/** A2: the traffic light of a customer claim (10 business days for the written answer). */
+export const CLAIM_DISPLAY: Record<string, string> = {
+  en_plazo: "En plazo",
+  por_vencer: "Por vencer",
+  vencido: "Vencido",
+  respondido: "Respondido",
+  cerrado: "Cerrado",
+  escalado_asep: "En la ASEP",
+};
+export const CLAIM_CATEGORY: Record<string, string> = { enlace: "Enlace de internet", facturacion: "Facturación", calidad: "Calidad del servicio", atencion: "Atención", otro: "Otro" };
+export const CLAIM_STAGE: Record<string, string> = { por_vencer: "Aviso: quedan 3 días hábiles", ultimo_dia: "Aviso: último día hábil", vencido: "Aviso: vencido" };
+/** The claim's traffic light in words: "Por vencer · 2 días hábiles". */
+export function claimDisplayLabel(display: string, businessDaysLeft: number): string {
+  const base = CLAIM_DISPLAY[display] ?? display;
+  if (display === "en_plazo" || display === "por_vencer") return `${base} · ${businessDaysLeft} ${businessDaysLeft === 1 ? "día hábil" : "días hábiles"}`;
+  return base;
+}
+/** A2: why a link line of the termination breakdown is zero. */
+export const LINK_ZERO_REASON: Record<string, string> = {
+  garantia: "garantía del primer mes",
+  vencimiento: "plazo mínimo cumplido",
+  incumplimiento_proveedor: "incumplimiento de Vijor",
+  renovado: "período renovado",
+  plantilla: "contrato sin esta cláusula",
+  salida_sla: "salida por incumplimiento del SLA",
+  fallas_operador: "3 o más fallas del operador",
+};
 export const BREACH_IGNORED: Record<string, string> = { conecta: "Conecta (sin crédito)", sin_credito: "Contrato sin crédito", suspendida: "Cuenta suspendida", sin_contrato: "Sin contrato" };
 /** The status pill of an invoice: "Vencida (N días)" while an emitted invoice is overdue with a balance. */
 export function invoiceStatusLabel(x: { status: string; overdueDays?: number | null | undefined; balance?: string | null | undefined }): { tone: string; label: string } {

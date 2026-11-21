@@ -38,9 +38,10 @@ export const MODULES: readonly ModuleDef[] = [
   {
     key: "mesa",
     label: "Mesa de ayuda",
-    description: "Tickets y SLA, agenda del técnico e inventario de equipos.",
+    description: "Tickets y SLA, reclamos de clientes, agenda del técnico e inventario de equipos.",
     pages: [
       { href: "/tickets", label: "Tickets" },
+      { href: "/reclamos", label: "Reclamos" },
       { href: "/agenda", label: "Agenda" },
       { href: "/inventario", label: "Inventario" },
     ],

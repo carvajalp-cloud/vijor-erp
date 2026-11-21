@@ -6,7 +6,7 @@ import { Pill, ServiceProblem } from "@/components/ui";
 import { type ApiResult, apiResult, tryApi } from "@/lib/api";
 import { MSG_STATUS, STAGES, dateTime, money } from "@/lib/format";
 import { type ModuleDef, visibleModules } from "@/lib/modules";
-import type { ContabilidadStatus, FacturacionStatus, HelpdeskStats, IntegracionesStatus, MercadeoStatus } from "@/lib/types";
+import type { ClaimCounts, ContabilidadStatus, FacturacionStatus, HelpdeskStats, IntegracionesStatus, MercadeoStatus } from "@/lib/types";
 
 interface Lead { id: string; stage: string; contactName: string; company: string | null; createdAt: string }
 interface Contract { id: string; number: string; status: string; monthlyTotal: string; account: { company: string } }
@@ -26,7 +26,7 @@ export default async function Dashboard() {
   const modules = visibleModules(session?.roles ?? []);
   const can = (key: string): boolean => modules.some((m) => m.key === key);
 
-  const [leads, quotes, contracts, accounts, messages, helpdesk, integraciones, facturacion, overdue, contabilidad, mercadeo, flags, plans] = await Promise.all([
+  const [leads, quotes, contracts, accounts, messages, helpdesk, integraciones, facturacion, overdue, contabilidad, mercadeo, flags, plans, claims] = await Promise.all([
     tryApi<Lead[]>("ventas", "/leads?limit=200", []),
     tryApi<{ id: string; status: string }[]>("ventas", "/quotes", []),
     tryApi<Contract[]>("clientes", "/contracts", []),
@@ -40,6 +40,7 @@ export default async function Dashboard() {
     can("mercadeo") ? apiResult<MercadeoStatus>("mercadeo", "/status") : Promise.resolve(NOT_ASKED),
     tryApi<Flag[] | null>("catalogo", "/flags", null),
     tryApi<{ code: string }[] | null>("catalogo", "/plans", null),
+    can("mesa") ? tryApi<ClaimCounts | null>("mesa", "/claims/counts", null) : Promise.resolve(null),
   ]);
 
   const byStage = Object.keys(STAGES).map((s) => ({ stage: s, n: leads.filter((l) => l.stage === s).length }));
@@ -101,6 +102,19 @@ export default async function Dashboard() {
                 <ServiceProblem what="Mesa de ayuda" status={helpdesk.status} />
               )}
             </div>
+            {/* A2: customer claims, 10 business days for the written answer */}
+            <Link href="/reclamos" className="mt-4 block rounded-xl border border-line bg-slate-50 p-3 hover:border-brand" data-testid="claims-counter">
+              <p className="text-sm font-bold">Reclamos de clientes</p>
+              {claims ? (
+                <Figures>
+                  <Figure label="Abiertos" value={claims.abiertos} />
+                  <Figure label="Por vencer" value={claims.por_vencer} hint="3 días hábiles o menos" />
+                  <Figure label="Vencidos" value={claims.vencido} hint="sin respuesta escrita" />
+                </Figures>
+              ) : (
+                <p className="text-sm text-muted">No disponible por ahora.</p>
+              )}
+            </Link>
           </ModuleCard>
         ) : null}
 

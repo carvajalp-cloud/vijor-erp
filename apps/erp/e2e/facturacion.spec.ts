@@ -117,18 +117,19 @@ test.describe("facturación en el ERP", () => {
     await page.goto(`/clientes/${fx.accountId}?tab=facturacion`);
     await expect(page.getByTestId("frozen-prices").first()).toContainText("Precios firmados (congelados)");
 
-    // the cancellation form: Terminación anticipada + date → "Calcular" → preview from facturacion
+    // A2: «Calcular terminación anticipada»: motive (buttons) + date → breakdown from facturacion (basis + clause per line)
     const cancel = page.getByTestId("component-cancel").first();
     await cancel.locator("summary").click();
     // "No renovar" (the default) needs no date: facturacion previews at the current term end
-    await expect(cancel.getByLabel("Fecha de término")).toHaveCount(0);
-    await cancel.getByRole("button", { name: "Calcular" }).click();
+    await expect(cancel.getByLabel("Último día de servicio")).toHaveCount(0);
+    await cancel.getByTestId("termination-calc").click();
     await expect(cancel.getByTestId("termination-preview")).toContainText("Sin cargo");
     // Select renders as buttons (radios) since 2026-11-08: pick the option by its value
-    await cancel.getByLabel("Tipo de salida").locator('input[type="radio"][value="anticipada"]').check({ force: true });
+    await cancel.getByLabel("Motivo de la salida").locator('input[type="radio"][value="anticipada"]').check({ force: true });
     const inTwoMonths = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
-    await cancel.getByLabel("Fecha de término").fill(inTwoMonths);
-    await cancel.getByRole("button", { name: "Calcular" }).click();
-    await expect(cancel.getByTestId("termination-preview")).toContainText(/Cargo por terminación anticipada|Sin cargo/);
+    await cancel.getByLabel("Último día de servicio").fill(inTwoMonths);
+    await cancel.getByTestId("termination-calc").click();
+    await expect(cancel.getByTestId("termination-preview")).toContainText(/Cargo por terminación|Sin cargo/);
+    await expect(cancel.getByTestId("termination-preview")).toContainText("Cláusula «Terminación anticipada»");
   });
 });

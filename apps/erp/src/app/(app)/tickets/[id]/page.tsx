@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { auth } from "@/auth";
 import { ActionForm } from "@/components/action-form";
 import { SlaBox } from "@/components/sla";
+import { TicketClaim } from "@/components/ticket-claim";
 import { NetopsPanel } from "@/components/ticket-netops";
 import { TicketSecurity } from "@/components/ticket-security";
 import { TicketTimeline } from "@/components/ticket-timeline";
@@ -24,7 +25,7 @@ import {
 } from "@/lib/actions";
 import { ApiError, api, apiResult, isNextControlFlow, tryApi } from "@/lib/api";
 import { MANUAL_TICKET_KINDS, OPEN_TICKET_STATUSES, PRIORITY, RESOLUTION, TICKET_CHANNEL, TICKET_KIND, TICKET_STATUS, dateTime } from "@/lib/format";
-import type { TechnicianView, TicketDetail } from "@/lib/types";
+import type { ClaimView, TechnicianView, TicketDetail } from "@/lib/types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -117,7 +118,9 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
   }
   // a ticket without activity may come without the collections: never blank the page for that
   const t: TicketDetail = { ...raw, events: raw.events ?? [], visits: raw.visits ?? [], security: raw.security ?? null };
-  const [session, technicians] = await Promise.all([auth(), tryApi<TechnicianView[]>("mesa", "/technicians", [])]);
+  const [session, technicians, claimRes] = await Promise.all([auth(), tryApi<TechnicianView[]>("mesa", "/technicians", []), apiResult<ClaimView>("mesa", `/tickets/${id}/claim`)]);
+  // A2: a 404 means the ticket is not a claim (yet)
+  const claim = claimRes.ok ? claimRes.data : null;
 
   const roles = session?.roles ?? [];
   const canEdit = roles.some((r) => r === "admin" || r === "coordinador" || r === "tecnico");
@@ -183,6 +186,8 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
             ) : null}
             {closed ? <p className="mt-4 text-sm text-muted">Ticket cerrado: solo lectura.</p> : null}
           </Panel>
+
+          <TicketClaim t={t} claim={claim} canEdit={canCoordinate} />
 
           <TicketSecurity t={t} canEdit={canCoordinate} open={open} />
 

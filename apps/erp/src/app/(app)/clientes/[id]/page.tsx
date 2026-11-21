@@ -76,7 +76,7 @@ function Summary({ a, isAdmin, counts }: { a: Account; isAdmin: boolean; counts:
             </dl>
             {isAdmin && c.status !== "cancelado" ? (
               <details className="mt-3">
-                <summary className="cursor-pointer font-medium text-brand">Registrar cancelación</summary>
+                <summary className="flex min-h-12 cursor-pointer items-center font-medium text-brand">Calcular terminación anticipada</summary>
                 <ContractCancelForm contractId={c.id} accountId={a.id} isAdmin={isAdmin} />
               </details>
             ) : null}
