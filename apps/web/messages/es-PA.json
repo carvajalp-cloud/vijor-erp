@@ -29,7 +29,7 @@
     }
   },
   "footer": {
-    "tagline": "Soporte de TI administrado y gestión de tu internet para pequeñas empresas en Panamá, por una mensualidad fija.",
+    "tagline": "Soporte de TI administrado e internet gestionado para pequeñas empresas en Panamá, por una mensualidad fija.",
     "services": "Servicios",
     "company": "Empresa",
     "legal": "Legal",
@@ -101,7 +101,7 @@
       "title": "Dos servicios, un solo equipo",
       "internet": {
         "title": "Conecta",
-        "text": "Administramos la red de tu oficina sobre el internet que contratas con tu proveedor: router y firewall en comodato y wifi para toda la oficina.",
+        "text": "Internet gestionado para tu oficina: router y firewall en comodato, wifi para toda la oficina y el enlace cotizado a tu medida.",
         "cta": "Conocer Conecta"
       },
       "support": {
@@ -138,8 +138,8 @@
     "faq": {
       "title": "Preguntas frecuentes",
       "items": [
-        { "q": "¿Trabajan con empresas pequeñas?", "a": "Sí. Nuestros clientes tienen entre 1 y 25 usuarios; la mayoría entre 10 y 25. Los planes están pensados para ese tamaño." },
-        { "q": "¿Ustedes venden el internet?", "a": "No. El internet lo contratas con el proveedor que prefieras. Con Conecta administramos la red de tu oficina sobre ese enlace: router y firewall en comodato y wifi para toda la oficina." },
+        { "q": "¿Trabajan con empresas pequeñas?", "a": "Sí. Los planes cubren de 1 a 25 usuarios, y si tu equipo crece puedes sumar usuarios adicionales." },
+        { "q": "¿Ustedes venden el internet?", "a": "Sí. Vijor Networks tiene la concesión No. 500 de reventa de servicios de telecomunicaciones. Con Conecta te cotizamos el enlace aparte, según tu zona y la velocidad que necesitas, y administramos la red de tu oficina: router y firewall en comodato y wifi para toda la oficina." },
         { "q": "¿Atienden fuera de Ciudad de Panamá?", "a": "El soporte remoto llega a todo Panamá. Las visitas en sitio las hacemos en Ciudad de Panamá y alrededores." },
         { "q": "¿Cómo empiezo?", "a": "Escríbenos por WhatsApp o llena el formulario de contacto. Te respondemos lo antes posible en horario hábil." }
       ]
@@ -147,27 +147,27 @@
     "cta": { "title": "Hablemos de tu empresa", "text": "Cuéntanos qué necesitas y te decimos cómo lo resolvemos.", "button": "Agenda tu visita sin costo", "buttonFallback": "Escríbenos" }
   },
   "internet": {
-    "metaTitle": "Conecta: gestión de internet para empresas en Panamá | Vijor Networks",
-    "metaDescription": "Conecta administra la red de tu oficina sobre el internet que contratas con tu proveedor: router y firewall en comodato y wifi administrado, por sede.",
-    "title": "Conecta: gestión de tu internet",
-    "intro": "Tú eliges y contratas el internet con tu proveedor; nosotros administramos la red de tu oficina sobre ese enlace.",
+    "metaTitle": "Conecta: internet gestionado para empresas en Panamá",
+    "metaDescription": "Conecta: internet gestionado por sede desde $79/mes. Router y firewall en comodato, wifi administrado y el enlace cotizado a tu medida.",
+    "title": "Conecta: internet gestionado",
+    "intro": "Una sola empresa responsable de tu conexión: te cotizamos el enlace y administramos la red de tu oficina.",
     "offerings": {
       "title": "Qué incluye Conecta",
       "items": [
-        { "title": "Con el proveedor que tú elijas", "text": "El servicio de internet lo contratas y lo pagas directamente con tu proveedor. Vijor Networks no vende ni revende internet." },
+        { "title": "El enlace, cotizado a tu medida", "text": "Te cotizamos el enlace de internet aparte, según tu zona y la velocidad que necesitas. Vijor Networks tiene la concesión No. 500 para el Servicio de Reventa de Servicios de Telecomunicaciones (Resolución AN No. 20172-Telco del 21 de abril de 2025)." },
         { "title": "Router, firewall y wifi en comodato", "text": "Instalamos el equipo de red sin que tengas que comprarlo: sigue siendo nuestro y lo cuidamos mientras dure el contrato." },
         { "title": "Wifi administrado", "text": "Cobertura en toda la oficina, red separada para visitantes y equipos que nosotros cuidamos." }
       ]
     },
     "plan": {
       "title": "Plan Conecta",
-      "text": "Por sede: router y firewall en comodato, wifi administrado y soporte de la red de tu oficina. El internet lo contratas y lo pagas directamente con tu proveedor.",
-      "priceNote": "por sede, más ITBMS. No incluye el servicio de internet.",
+      "text": "Por sede: router y firewall en comodato, wifi administrado y soporte de la red de tu oficina. El enlace de internet se cotiza aparte.",
+      "priceNote": "por sede, más ITBMS. El enlace de internet se cotiza aparte.",
       "cta": "Solicitar cotización"
     },
     "coverage": {
       "title": "Cotiza Conecta para tu oficina",
-      "text": "Cuéntanos dónde está tu oficina, cuántas sedes tienes y con qué proveedor de internet trabajas, y te enviamos la cotización.",
+      "text": "Cuéntanos dónde está tu oficina, cuántas sedes tienes y qué velocidad necesitas, y te enviamos la cotización del enlace y de Conecta.",
       "zone": "Dirección o zona de la oficina",
       "zonePlaceholder": "Ej.: Calle 50, San Francisco",
       "sites": "Cantidad de sedes",
@@ -176,7 +176,7 @@
     "guides": { "title": "Guías", "text": "Artículos sobre internet y wifi para empresas." }
   },
   "support": {
-    "metaTitle": "Soporte de TI administrado para empresas en Panamá: planes desde $150/mes | Vijor Networks",
+    "metaTitle": "Soporte de TI administrado para empresas en Panamá: planes desde $150/mes",
     "metaDescription": "Planes de soporte de TI por mensualidad fija para empresas de 1 a 25 usuarios en Panamá: Básico, Negocio y Empresa. Un equipo técnico que cuida tus computadoras, correo, red y respaldos.",
     "title": "Soporte de TI administrado",
     "intro": "Un equipo técnico para tu empresa por una mensualidad fija, según la cantidad de usuarios.",
@@ -223,7 +223,7 @@
     "bookingCta": { "title": "Agenda tu visita sin costo", "text": "Dos horas en tu oficina para conocer tu red y tus equipos. Sin compromiso.", "button": "Elegir fecha y hora" }
   },
   "other": {
-    "metaTitle": "Microsoft 365, equipos, cámaras e impresión para empresas | Vijor Networks",
+    "metaTitle": "Microsoft 365, equipos, cámaras e impresión para empresas",
     "metaDescription": "Servicios adicionales para tu empresa en Panamá: Microsoft 365, equipos de cómputo y red, cámaras de seguridad e impresión. Todo con cotización a tu medida.",
     "title": "Otros servicios",
     "intro": "Complementos para tu empresa, sin protagonismo: los cotizamos cuando los necesitas.",
@@ -269,7 +269,7 @@
     "quoteCta": "Solicitar cotización"
   },
   "catalog": {
-    "metaTitle": "Catálogo de equipos para empresas | Vijor Networks",
+    "metaTitle": "Catálogo de equipos para empresas",
     "metaDescription": "Computadoras, equipos de red, cámaras, impresoras y accesorios para empresas en Panamá. Sin precios públicos: cada cotización se arma a tu medida.",
     "title": "Catálogo de equipos",
     "intro": "Equipos que instalamos y administramos. Los precios se cotizan según tu empresa.",
@@ -286,7 +286,7 @@
     "quote": { "title": "Solicitar cotización", "text": "Déjanos tus datos y te enviamos una cotización a tu medida.", "product": "Equipo", "success": "Recibimos tu solicitud. Te enviamos la cotización lo antes posible." }
   },
   "about": {
-    "metaTitle": "Nosotros: tu departamento de TI | Vijor Networks",
+    "metaTitle": "Nosotros: tu departamento de TI",
     "metaDescription": "Desde 2009 conectamos empresas en Panamá. Hoy somos su departamento de TI: cuidamos la red, los equipos, la información y la conexión de cada oficina.",
     "title": "Nosotros",
     "intro": "Desde 2009 conectamos empresas en Panamá. Hoy somos su departamento de TI: cuidamos la red, los equipos, la información y la conexión de cada oficina.",
@@ -307,7 +307,7 @@
     }
   },
   "contact": {
-    "metaTitle": "Contacto | Vijor Networks",
+    "metaTitle": "Contacto",
     "metaDescription": "Escríbenos por WhatsApp, llámanos o déjanos un mensaje. Vijor Networks, San Francisco, Ciudad de Panamá.",
     "title": "Contacto",
     "intro": "Escríbenos por WhatsApp, llámanos o déjanos un mensaje y te respondemos en horario hábil.",
@@ -326,7 +326,7 @@
     "email": "Correo",
     "message": "Mensaje",
     "need": "¿Qué te interesa?",
-    "needOptions": { "internet": "Conecta (gestión de internet)", "soporte": "Soporte TI", "combo": "Conecta y soporte", "otros": "Otro" },
+    "needOptions": { "internet": "Conecta (internet gestionado)", "soporte": "Soporte TI", "combo": "Conecta y soporte", "otros": "Otro" },
     "consent": "Acepto que Vijor Networks use mis datos para responder esta solicitud, según la política de privacidad.",
     "contactRequired": "Indica un WhatsApp, teléfono o correo para responderte.",
     "phoneInvalid": "Revisa el número: por ejemplo 6112-4242 o +507 6112-4242.",
@@ -336,7 +336,7 @@
     "privacyLink": "política de privacidad"
   },
   "booking": {
-    "metaTitle": "Agenda tu visita sin costo | Vijor Networks",
+    "metaTitle": "Agenda tu visita sin costo",
     "metaDescription": "Elige fecha y hora para una visita sin costo de 2 horas en tu oficina en Ciudad de Panamá. Conocemos tu red y tus equipos y te decimos qué necesitas.",
     "title": "Agenda tu visita sin costo",
     "intro": "Dos horas en tu oficina para conocer tu red y tus equipos. Elige el día y la hora que te convengan; te confirmamos al instante.",
@@ -370,7 +370,7 @@
     "disabled": "La agenda en línea estará disponible pronto. Mientras tanto, escríbenos por WhatsApp para coordinar una visita."
   },
   "quote": {
-    "metaTitle": "Tu cotización | Vijor Networks",
+    "metaTitle": "Tu cotización",
     "title": "Cotización {{number}}",
     "for": "Para",
     "validUntil": "Válida hasta el {{date}}",
@@ -424,7 +424,7 @@
     }
   },
   "signing": {
-    "metaTitle": "Firma tu contrato | Vijor Networks",
+    "metaTitle": "Firma tu contrato",
     "title": "Contrato {{number}}",
     "intro": "Revisa tu contrato y fírmalo con un código de verificación. Toma dos minutos.",
     "summary": "Resumen",
@@ -499,7 +499,7 @@
   },
   "legal": {
     "terms": {
-      "metaTitle": "Términos del servicio | Vijor Networks",
+      "metaTitle": "Términos del servicio",
       "title": "Términos del servicio",
       "updated": "Última actualización: noviembre de 2026",
       "sections": [
@@ -514,7 +514,7 @@
       ]
     },
     "privacy": {
-      "metaTitle": "Política de privacidad | Vijor Networks",
+      "metaTitle": "Política de privacidad",
       "title": "Política de privacidad",
       "updated": "Última actualización: noviembre de 2026",
       "sections": [
@@ -528,7 +528,7 @@
       ]
     },
     "cookies": {
-      "metaTitle": "Política de cookies | Vijor Networks",
+      "metaTitle": "Política de cookies",
       "title": "Política de cookies",
       "updated": "Última actualización: noviembre de 2026",
       "sections": [
