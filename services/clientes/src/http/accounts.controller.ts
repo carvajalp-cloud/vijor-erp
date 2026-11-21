@@ -15,6 +15,8 @@ const cancelFields = {
   reason: z.string().trim().max(500).optional(),
   exit: z.enum(["no_renovacion", "anticipada", "salida_sla", "incumplimiento_proveedor"]).optional(),
   effectiveDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  /** A2: required (true) for a Conecta contract with a resold link; only the termination form sends it. */
+  terminationReviewed: z.boolean().optional(),
 };
 const cancelBody = z.object(cancelFields).strict();
 /** Phase 4 (§7.2.3): the same body + the instant the cancellation is recorded at. */

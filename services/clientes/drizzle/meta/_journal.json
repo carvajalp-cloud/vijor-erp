@@ -15,6 +15,13 @@
       "when": 1794097781039,
       "tag": "0001_superb_ulik",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795294762183,
+      "tag": "0002_resold_link_sites",
+      "breakpoints": true
     }
   ]
 }

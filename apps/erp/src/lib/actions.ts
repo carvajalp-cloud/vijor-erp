@@ -359,7 +359,13 @@ export async function confirmTerminationAction(contractId: string, accountId: st
     }
     const r = await api<{ withinGuarantee: boolean; effectiveAt: string; exit: string }>("clientes", `/contracts/${contractId}/cancel`, {
       method: "POST",
-      body: { exit: d.exit, ...(d.exit === "no_renovacion" ? {} : { effectiveDate: d.effectiveDate }), ...(d.reason.trim() ? { reason: d.reason.trim() } : {}) },
+      body: {
+        exit: d.exit,
+        ...(d.exit === "no_renovacion" ? {} : { effectiveDate: d.effectiveDate }),
+        ...(d.reason.trim() ? { reason: d.reason.trim() } : {}),
+        // A2: clientes refuses to cancel a Conecta with a resold link unless it went through this calculation
+        terminationReviewed: true,
+      },
     });
     if (isUuid(accountId)) revalidatePath(`/clientes/${accountId}`);
     revalidatePath("/contratos");

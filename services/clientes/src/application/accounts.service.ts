@@ -76,7 +76,13 @@ export interface CancelInput {
   reason?: string | undefined;
   exit?: CancelExit | undefined;
   effectiveDate?: string | undefined;
+  /** A2: set by the ERP «Calcular terminación anticipada» form after it saved the carrier penalties in facturacion. */
+  terminationReviewed?: boolean | undefined;
 }
+
+/** A2: a Conecta contract with a resold link is cancelled only through the termination calculation. */
+export const TERMINATION_REQUIRED_MESSAGE =
+  "Este Conecta tiene enlace revendido por Vijor: cancélalo con «Calcular terminación anticipada» para que el cargo del enlace quede calculado.";
 
 /** `POST /contracts/:id/cancel` response; `inputIgnored` = inside the guarantee the exit and the date of the body do not apply. */
 export interface CancelResult {
@@ -224,9 +230,13 @@ export class AccountsService {
     // contracts: one per kind (support, internet)
     const startAt = new Date(p.startAt);
     const endAt = addMonths(startAt, p.termMonths);
-    const kinds: { kind: "soporte" | "internet"; planCode: string; planName: string; users: number; visitsIncluded: number; sites: string[]; monthlyTotal: string }[] = [];
-    if (p.planCode !== "conecta") kinds.push({ kind: "soporte", planCode: p.planCode, planName: p.planName, users: p.users, visitsIncluded: p.visitsIncluded, sites: [], monthlyTotal: p.monthlyTotal.amount });
-    if (p.internet) kinds.push({ kind: "internet", planCode: p.internet.planCode, planName: "Conecta", users: 0, visitsIncluded: 0, sites: p.internet.sites, monthlyTotal: "0.00" });
+    const kinds: { kind: "soporte" | "internet"; planCode: string; planName: string; users: number; visitsIncluded: number; sites: string[]; resoldLinkSites: string[]; monthlyTotal: string }[] = [];
+    if (p.planCode !== "conecta") kinds.push({ kind: "soporte", planCode: p.planCode, planName: p.planName, users: p.users, visitsIncluded: p.visitsIncluded, sites: [], resoldLinkSites: [], monthlyTotal: p.monthlyTotal.amount });
+    if (p.internet) {
+      const internetSites = p.internet.sites;
+      const resold = [...new Set((p.priceTerms?.internetLinks ?? []).map((l) => l.site).filter((s) => internetSites.includes(s)))];
+      kinds.push({ kind: "internet", planCode: p.internet.planCode, planName: "Conecta", users: 0, visitsIncluded: 0, sites: internetSites, resoldLinkSites: resold, monthlyTotal: "0.00" });
+    }
     for (const k of kinds) {
       const contractId = uuidv7();
       await tx.insert(schema.contracts).values({
@@ -240,6 +250,7 @@ export class AccountsService {
         users: k.users,
         visitsIncluded: k.visitsIncluded,
         sites: k.sites,
+        resoldLinkSites: k.resoldLinkSites,
         monthlyTotal: k.monthlyTotal,
         promoCode: p.promoCode ?? null,
         slaPolicy: DEFAULT_SLA,
@@ -421,6 +432,13 @@ export class AccountsService {
       const [c] = await tx.select().from(schema.contracts).where(eq(schema.contracts.id, contractId)).for("update");
       if (!c) throw new NotFoundException(`contract ${contractId} not found`);
       if (c.status === "cancelado") throw new ConflictException("already cancelled");
+      const resold = Array.isArray(c.resoldLinkSites) ? c.resoldLinkSites : [];
+      if (c.kind === "internet" && resold.length > 0 && body.terminationReviewed !== true) {
+        throw new ConflictException({
+          message: TERMINATION_REQUIRED_MESSAGE,
+          errors: [{ path: "terminationReviewed", code: "calculo_terminacion_requerido", message: TERMINATION_REQUIRED_MESSAGE }],
+        });
+      }
       const plan = cancellationPlan(c, { ...body, byAdmin: !actor || actor.roles.includes("admin") }, now);
       if (!plan.ok) {
         const err = { message: plan.message, errors: [{ path: plan.status === 403 ? "exit" : errorPath(plan.code), code: plan.code, message: plan.message }] };
