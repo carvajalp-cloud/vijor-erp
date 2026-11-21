@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { LeadForm } from "@/components/lead-form";
+import { MAP_FOCUS, OfficeMap } from "@/components/office-map";
 import { PageIntro } from "@/components/page-intro";
 import { getProducts } from "@/lib/catalogo";
 import { BASE_PATH, LINES, isLine, lineCopy, lineOf, linePath, productPath } from "@/lib/equipment";
@@ -32,7 +33,7 @@ export default async function LinePage({ params }: { params: Promise<{ linea: st
   const compare = "compare" in line ? line.compare : null;
   return (
     <>
-      <PageIntro title={line.title} text={line.summary} crumbs={[{ name: e.title, path: BASE_PATH }, { name: line.title, path: linePath(linea) }]}>
+      <PageIntro title={line.title} text={line.summary} crumbs={[{ name: e.title, path: BASE_PATH }, { name: line.title, path: linePath(linea) }]} art={<OfficeMap lit={MAP_FOCUS[linea]} label={`Mapa de la oficina con ${line.short} resaltado.`} />}>
         <p className="mt-4 max-w-3xl text-lg font-semibold leading-8 text-brand-dark">{line.hook}</p>
       </PageIntro>
       <Section>

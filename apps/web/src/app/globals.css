@@ -10,6 +10,107 @@ body {
   @apply bg-white text-ink antialiased;
 }
 
+:root {
+  --color-map-grid: #e9eefc;
+  --color-map-line: #cdd6f0;
+  --color-map-idle: #94a3b8;
+  --color-live: #14b8e6;
+}
+
+/* Display face for headings (Bricolage Grotesque, self-hosted by next/font) */
+h1,
+h2,
+h3 {
+  font-family: var(--font-display), var(--font-sans);
+  letter-spacing: -0.015em;
+}
+
+/* ── Office map (components/office-map.tsx) ───────────────────────────── */
+.om-link {
+  fill: none;
+  stroke: var(--color-map-line);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.om-link--air {
+  stroke-dasharray: 3 7;
+}
+.om-link--on {
+  stroke: var(--color-brand);
+  stroke-width: 3;
+}
+.om-link--on.om-link--air {
+  stroke: var(--color-live);
+  stroke-width: 2.5;
+}
+.om-node rect {
+  fill: #fff;
+  stroke: var(--color-map-line);
+  stroke-width: 1.5;
+}
+.om-node g {
+  stroke: var(--color-map-idle);
+}
+.om-node--on rect {
+  fill: var(--color-brand-soft);
+  stroke: var(--color-brand);
+  stroke-width: 2;
+}
+.om-node--on g {
+  stroke: var(--color-brand-dark);
+}
+.om-label {
+  font-size: 13px;
+  font-weight: 500;
+  fill: var(--color-map-idle);
+}
+.om-node--on .om-label {
+  fill: var(--color-ink);
+  font-weight: 650;
+}
+.om-label--short {
+  display: none;
+}
+/* Phones: the map is drawn at ~55 % scale, so tiles grow and labels switch to short, larger words. */
+@media (max-width: 639px) {
+  .om-label--long {
+    display: none;
+  }
+  .om-label--short {
+    display: inline;
+    font-size: 21px;
+  }
+  .om-tile {
+    transform: scale(1.3);
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+}
+/* The one orchestrated moment: on the home page the live path draws itself once. */
+.office-map--animate .om-link--on:not(.om-link--air) {
+  stroke-dasharray: 260;
+  stroke-dashoffset: 260;
+  animation: om-draw 0.9s ease-out forwards;
+}
+.office-map--animate .om-link--on:not(.om-link--air):nth-of-type(n + 4) {
+  animation-delay: 0.45s;
+}
+.office-map--animate .om-link--on:not(.om-link--air):nth-of-type(n + 6) {
+  animation-delay: 0.8s;
+}
+@keyframes om-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .office-map--animate .om-link--on:not(.om-link--air) {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
 /* Markdown guides (/internet/<slug>, /wifi/<slug>) */
 .prose-guide h2 {
   @apply mt-8 text-2xl font-bold text-brand-dark;

@@ -3,12 +3,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Faq } from "@/components/faq";
+import { Glyph, type GlyphName, SECTION_GLYPH } from "@/components/glyph";
+import { OfficeMap } from "@/components/office-map";
 import { flagOn } from "@/components/promise";
 import { getFlags } from "@/lib/catalogo";
 import { LINES, lineCopy, linePath } from "@/lib/equipment";
 import { securityItems } from "@/lib/security";
 import { pageMetadata } from "@/lib/seo";
 import { t } from "@/lib/t";
+
+/** One glyph per pain, in the order of t.home.pains.items: link down, no backup, paid emergencies, unknown protection. */
+const PAIN_GLYPHS: GlyphName[] = ["caida", "respaldo", "reloj", "firewall"];
 
 export const metadata: Metadata = pageMetadata("/", t.home.metaTitle, t.home.metaDescription);
 export const revalidate = 300;
@@ -22,9 +27,9 @@ export default async function HomePage() {
 
   return (
     <>
-      <div className="bg-gradient-to-b from-brand-soft to-white">
-        <Container className="py-16 sm:py-24">
-          <div className="max-w-3xl">
+      <div className="border-b border-line bg-white">
+        <Container className="grid items-center gap-10 py-14 sm:py-20 lg:grid-cols-[1fr_1.05fr] lg:gap-14">
+          <div className="max-w-2xl">
             <h1 className="text-4xl font-extrabold tracking-tight text-ink sm:text-6xl">{h.hero.title}</h1>
             <p className="mt-6 text-lg leading-8 text-muted sm:text-xl">{h.hero.subtitle}</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -36,6 +41,7 @@ export default async function HomePage() {
               </Link>
             </div>
           </div>
+          <OfficeMap lit="all" animate label="Mapa de la red de una oficina: internet, firewall, switch, wifi, computadoras, impresora, cámaras y Microsoft 365, todo administrado por Vijor Networks." />
         </Container>
       </div>
 
@@ -75,14 +81,20 @@ export default async function HomePage() {
           <h2 className="text-2xl font-bold text-ink sm:text-3xl">{h.pillars.title}</h2>
           <div className="mt-8 grid gap-6 md:grid-cols-2">
             <Card>
-              <h3 className="text-xl font-bold text-brand-dark">{h.pillars.internet.title}</h3>
+              <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-brand-soft text-brand-dark">
+                <Glyph name="internet" className="h-7 w-7" />
+              </span>
+              <h3 className="mt-4 text-xl font-bold text-brand-dark">{h.pillars.internet.title}</h3>
               <p className="mt-3 leading-7 text-muted">{h.pillars.internet.text}</p>
               <Link href="/internet" className="mt-4 inline-block font-semibold text-brand hover:underline">
                 {h.pillars.internet.cta} →
               </Link>
             </Card>
             <Card>
-              <h3 className="text-xl font-bold text-brand-dark">{h.pillars.support.title}</h3>
+              <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-brand-soft text-brand-dark">
+                <Glyph name="soporte" className="h-7 w-7" />
+              </span>
+              <h3 className="mt-4 text-xl font-bold text-brand-dark">{h.pillars.support.title}</h3>
               <p className="mt-3 leading-7 text-muted">{h.pillars.support.text}</p>
               <Link href="/soporte-ti" className="mt-4 inline-block font-semibold text-brand hover:underline">
                 {h.pillars.support.cta} →
@@ -102,10 +114,10 @@ export default async function HomePage() {
         <Container>
           <h2 className="text-2xl font-bold text-ink sm:text-3xl">{h.pains.title}</h2>
           <ul className="mt-8 grid gap-4 sm:grid-cols-2">
-            {h.pains.items.map((item) => (
-              <li key={item} className="flex gap-3 rounded-xl border border-line bg-white p-5 text-ink">
-                <span aria-hidden="true" className="text-brand">
-                  ✕
+            {h.pains.items.map((item, i) => (
+              <li key={item} className="flex items-center gap-4 rounded-xl border border-line bg-white p-5 text-ink">
+                <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-700">
+                  <Glyph name={PAIN_GLYPHS[i] ?? "problemas"} className="h-6 w-6" />
                 </span>
                 {item}
               </li>
@@ -147,17 +159,22 @@ export default async function HomePage() {
 
       <Section className="pt-0">
         <Container>
-          <p className="text-center text-sm text-muted" data-testid="home-equipment-band">
-            {t.equipment.homeBand}{" "}
-            {LINES.map((slug, i) => (
-              <span key={slug}>
-                <Link href={linePath(slug)} className="text-brand underline">
-                  {lineCopy(slug).short}
-                </Link>
-                {i < LINES.length - 2 ? ", " : i === LINES.length - 2 ? " y " : "."}
-              </span>
-            ))}
-          </p>
+          <div className="text-center" data-testid="home-equipment-band">
+            <p className="text-sm text-muted">{t.equipment.homeBand}</p>
+            <ul className="mt-4 flex flex-wrap justify-center gap-2 sm:gap-3">
+              {LINES.map((slug) => (
+                <li key={slug}>
+                  <Link
+                    href={linePath(slug)}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-4 py-2 text-sm font-medium text-ink hover:border-brand hover:text-brand"
+                  >
+                    <Glyph name={SECTION_GLYPH[slug] ?? "computadoras"} className="h-5 w-5 text-brand" />
+                    {lineCopy(slug).short}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
         </Container>
       </Section>
     </>

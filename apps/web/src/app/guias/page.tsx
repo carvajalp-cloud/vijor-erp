@@ -1,6 +1,7 @@
 import { Container, Section } from "@vijor/ui";
 import type { Metadata } from "next";
 
+import { Glyph, SECTION_GLYPH } from "@/components/glyph";
 import { GuideList } from "@/components/guide-list";
 import { PageIntro } from "@/components/page-intro";
 import { GUIDE_SECTIONS, SECTION_TITLES, listGuides } from "@/lib/guides";
@@ -25,7 +26,12 @@ export default async function GuidesPage() {
         <Container>
           {groups.map(({ s, guides }) => (
             <div key={s} className="mb-12" id={s}>
-              <h2 className="text-2xl font-bold text-ink">{SECTION_TITLES[s]}</h2>
+              <h2 className="flex items-center gap-3 text-2xl font-bold text-ink">
+                <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft text-brand-dark">
+                  <Glyph name={SECTION_GLYPH[s] ?? "guia"} className="h-6 w-6" />
+                </span>
+                {SECTION_TITLES[s]}
+              </h2>
               <GuideList guides={guides} />
             </div>
           ))}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Faq } from "@/components/faq";
 import { JsonLd } from "@/components/json-ld";
 import { LeadForm } from "@/components/lead-form";
+import { MAP_FOCUS, OfficeMap } from "@/components/office-map";
 import { PageIntro } from "@/components/page-intro";
 import { PlanCards } from "@/components/plan-cards";
 import { addonPrice, getAddons, getFlags, getPlans, getPromotions, promotionAvailable, supportPlans } from "@/lib/catalogo";
@@ -54,7 +55,7 @@ export default async function SupportPage() {
 
   return (
     <>
-      <PageIntro title={s.title} text={s.intro} crumbs={[{ name: t.nav.support, path: "/soporte-ti" }]} />
+      <PageIntro title={s.title} text={s.intro} crumbs={[{ name: t.nav.support, path: "/soporte-ti" }]} art={<OfficeMap lit={MAP_FOCUS["soporte"]} label="Mapa de la oficina con computadoras, laptops, impresora, red y correo resaltados: lo que cuida el soporte de TI." />} />
       {on("precios_planes")
         ? support.map((p) => (
             <JsonLd key={p.code} data={serviceJsonLd({ name: `Soporte de TI administrado: plan ${p.name}`, path: "/soporte-ti", description: t.common.upTo.replace("{n}", String(p.maxUsers)), price: p.price ?? "", unit: "mes" })} />

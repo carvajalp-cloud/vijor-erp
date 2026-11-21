@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { JsonLd } from "@/components/json-ld";
 import { LeadForm } from "@/components/lead-form";
+import { MAP_FOCUS, OfficeMap } from "@/components/office-map";
 import { PageIntro } from "@/components/page-intro";
 import { flagOn } from "@/components/promise";
 import { getPlans, internetPlan } from "@/lib/catalogo";
@@ -27,7 +28,7 @@ export default async function InternetPage() {
 
   return (
     <>
-      <PageIntro title={i.title} text={i.intro} crumbs={[{ name: t.nav.internet, path: "/internet" }]} />
+      <PageIntro title={i.title} text={i.intro} crumbs={[{ name: t.nav.internet, path: "/internet" }]} art={<OfficeMap lit={MAP_FOCUS["internet"]} label="Mapa de la oficina con el enlace de internet, el firewall y el wifi resaltados: lo que administra Conecta." />} />
       {prices && conecta ? <JsonLd data={serviceJsonLd({ name: i.plan.title, path: "/internet", description: i.plan.text, price: conecta.price ?? "", unit: "mes por sede", region: true })} /> : null}
       <Section>
         <Container>

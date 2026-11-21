@@ -2,6 +2,7 @@ import { Card, Container, Section } from "@vijor/ui";
 import type { Metadata } from "next";
 import Image from "next/image";
 
+import { OfficeMap } from "@/components/office-map";
 import { PageIntro } from "@/components/page-intro";
 import founder from "@/content/founder.json";
 import { pageMetadata } from "@/lib/seo";
@@ -13,7 +14,7 @@ export default function AboutPage() {
   const a = t.about;
   return (
     <>
-      <PageIntro title={a.title} text={a.intro} crumbs={[{ name: a.title, path: "/nosotros" }]} />
+      <PageIntro title={a.title} text={a.intro} crumbs={[{ name: a.title, path: "/nosotros" }]} art={<OfficeMap lit="all" label="Mapa de una oficina completa: la red, los equipos, la información y la conexión que cuida Vijor Networks." />} />
       <Section>
         <Container>
           <h2 className="text-2xl font-bold text-ink sm:text-3xl">{a.founder.title}</h2>

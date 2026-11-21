@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Faq } from "@/components/faq";
+import { Glyph, SECTION_GLYPH } from "@/components/glyph";
 import { type GuideSection, getGuide, listGuides } from "@/lib/guides";
 import { type Crumb, pageMetadata } from "@/lib/seo";
 
@@ -43,7 +44,10 @@ export async function GuidePage({ section, params }: { section: GuideSection; pa
   return (
     <Container className="max-w-3xl py-12">
       <Breadcrumbs items={[...guideCrumbs(section), { name: guide.heading, path: `/${section}/${slug}` }]} />
-      <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">{guide.heading}</h1>
+      <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-brand-soft text-brand-dark">
+        <Glyph name={SECTION_GLYPH[section] ?? "guia"} className="h-7 w-7" />
+      </span>
+      <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">{guide.heading}</h1>
       <article className="prose-guide mt-8" dangerouslySetInnerHTML={{ __html: guide.html }} />
       {guide.faq.length > 0 ? (
         <div className="mt-12">
