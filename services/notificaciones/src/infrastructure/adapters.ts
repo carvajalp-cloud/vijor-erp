@@ -30,6 +30,9 @@ export const notificacionesEnvSchema = {
   NOTIF_MARKETING_REPLY_TO: optionalString(),
   /** Phase 7 (CONTRACT §5.2): Bearer secret of the Alertmanager webhook `POST /ops/alerts` (≥ 32 chars). Unset or shorter → 503. */
   OPS_ALERT_WEBHOOK_SECRET: optionalString(),
+  /** A2: the owner's WhatsApp (digits) and mailbox for the overdue customer-claim alert. Unset → only the team gets it (warn). */
+  NOTIF_OWNER_WHATSAPP: optionalString(),
+  NOTIF_OWNER_EMAIL: optionalString(),
 };
 export type NotificacionesEnv = BaseEnv & {
   WHATSAPP_MODE: "real" | "simulated";
@@ -48,6 +51,8 @@ export type NotificacionesEnv = BaseEnv & {
   NOTIF_ACCOUNTANT_EMAIL?: string | undefined;
   NOTIF_MARKETING_REPLY_TO?: string | undefined;
   OPS_ALERT_WEBHOOK_SECRET?: string | undefined;
+  NOTIF_OWNER_WHATSAPP?: string | undefined;
+  NOTIF_OWNER_EMAIL?: string | undefined;
 };
 
 export interface SendResult {

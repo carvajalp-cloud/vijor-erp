@@ -639,7 +639,45 @@ const PHASE6_TEMPLATES: TemplateDef[] = [
 /** The five Phase-6 codes (CONTRACT §12.2). */
 export const PHASE6_CODES = [MARKETING_TEMPLATE_CODE, "baja_confirmada", "contabilidad_asiento_pendiente", "contabilidad_periodo_cerrado", "contabilidad_periodo_reabierto"] as const;
 
-export const TEMPLATES: TemplateDef[] = [...PHASE2_TEMPLATES, ...PHASE3_TEMPLATES, ...A1_TEMPLATES, ...PHASE4_TEMPLATES, ...PHASE5_TEMPLATES, ...PHASE6_TEMPLATES];
+/**
+ * A2 (contract «Reclamos y derechos del usuario», owner 2026-11-21): internal alerts of the 10-business-day clock of a
+ * customer claim. They carry Meta template names (business-initiated, usually outside the 24-hour window) so they reach
+ * the team's and the owner's phones; e-mail is the reliable copy. Never sent to the customer.
+ */
+export const A2_CLAIM_TEMPLATES: TemplateDef[] = [
+  {
+    code: "reclamo_por_vencer",
+    channel: "whatsapp",
+    waTemplateName: "vijor_reclamo_por_vencer",
+    body: "Reclamo {{claimNumber}} (ticket {{number}}) de {{company}}: {{stage}}. La respuesta escrita al cliente vence el {{due}}. Regístrala aquí: {{link}}",
+  },
+  {
+    code: "reclamo_por_vencer",
+    channel: "email",
+    subject: "Reclamo {{claimNumber}} · {{stage}}",
+    body: "Reclamo {{claimNumber}} (ticket {{number}}) de {{company}}: {{stage}}.\n\nAsunto: {{subject}}\n\nLa respuesta escrita al cliente vence el {{due}} (10 días hábiles desde que lo recibimos). Envíala y regístrala en el ERP con «Registrar respuesta escrita»: {{link}}\n\nMesa de ayuda de Vijor Networks",
+  },
+  {
+    code: "reclamo_vencido",
+    channel: "whatsapp",
+    waTemplateName: "vijor_reclamo_vencido",
+    body: "Reclamo {{claimNumber}} (ticket {{number}}) de {{company}} vencido sin respuesta escrita: el plazo de 10 días hábiles terminó el {{due}}. El cliente puede acudir a la ASEP. Respóndele y regístralo ya: {{link}}",
+  },
+  {
+    code: "reclamo_vencido",
+    channel: "email",
+    subject: "Reclamo {{claimNumber}} vencido sin respuesta escrita",
+    body: "El reclamo {{claimNumber}} (ticket {{number}}) de {{company}} no tiene respuesta escrita y su plazo de 10 días hábiles terminó el {{due}}.\n\nAsunto: {{subject}}\n\nEl cliente puede acudir a la Autoridad Nacional de los Servicios Públicos (ASEP). Respóndele por escrito cuanto antes y regístralo en el ERP: {{link}}\n\nMesa de ayuda de Vijor Networks",
+  },
+];
+
+/** {{stage}} of reclamo_por_vencer: the business days actually left (a claim registered late can start with fewer than 3). */
+export function claimStageText(stage: "por_vencer" | "ultimo_dia", businessDaysLeft: number): string {
+  if (stage === "ultimo_dia" || businessDaysLeft <= 1) return "hoy es el último día hábil para responder";
+  return `quedan ${businessDaysLeft} días hábiles para responder`;
+}
+
+export const TEMPLATES: TemplateDef[] = [...PHASE2_TEMPLATES, ...PHASE3_TEMPLATES, ...A1_TEMPLATES, ...PHASE4_TEMPLATES, ...PHASE5_TEMPLATES, ...PHASE6_TEMPLATES, ...A2_CLAIM_TEMPLATES];
 
 /** A template row retired by the boot seed: `active = false` at `version` (the last shipped version + 1). */
 export interface RetiredTemplate {

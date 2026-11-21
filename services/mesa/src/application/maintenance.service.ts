@@ -10,6 +10,7 @@ import type { SweepResult } from "../http/views.js";
 import * as schema from "../infrastructure/db/index.js";
 import { safely } from "../infrastructure/jobs.js";
 
+import { ClaimsService } from "./claims.service.js";
 import { KpiService } from "./kpi.service.js";
 import { PreventiveService } from "./preventive.service.js";
 import { SecurityService } from "./security.service.js";
@@ -24,6 +25,8 @@ const POISON_RETRY_MS = 5 * MINUTE_MS;
 const PREVENTIVE_CATCH_UP_DAYS = 7;
 /** BullMQ cron of the monthly preventive run: 06:30 Panamá on day 1 (server time is UTC). */
 export const PREVENTIVE_CRON = "30 11 1 * *";
+/** A2: BullMQ repeatable of the customer-claim watch (every 15 minutes). */
+export const CLAIMS_WATCH_CRON = "*/15 * * * *";
 
 /**
  * The in-process loops of mesa (§7, decision 14, N6): the 60-s SLA and check-in sweep that always
@@ -42,6 +45,7 @@ export class MaintenanceService {
     @Inject(PreventiveService) private readonly preventive: PreventiveService,
     @Inject(SecurityService) private readonly security: SecurityService,
     @Inject(KpiService) private readonly kpi: KpiService,
+    @Inject(ClaimsService) private readonly claims: ClaimsService,
     @Inject(JobsService) private readonly jobs: JobsService,
     @Inject(ENV) private readonly env: MesaEnv,
     @Inject(LOGGER) private readonly log: Logger,
@@ -65,6 +69,7 @@ export class MaintenanceService {
       alerted: 0,
       securityNotices: 0,
       extraVisitsExpired: 0,
+      claimNotices: 0,
     };
     const due = await this.db
       .select({ id: schema.tickets.id })
@@ -154,6 +159,12 @@ export class MaintenanceService {
         this.log.error({ err, visitId: id }, "extra-visit expiry failed");
       }
     }
+    // A2: the 10-business-day clock of open customer claims (each stage once)
+    try {
+      result.claimNotices = await this.claims.watchDue(now, opts);
+    } catch (err) {
+      this.log.error({ err }, "claim watch failed");
+    }
     this.lastSweep = new Date();
     return result;
   }
@@ -192,6 +203,8 @@ export class MaintenanceService {
   registerSchedulers(): void {
     if (!this.jobs.enabled) return;
     safely(this.log, "preventive-visits-monthly scheduler", () => this.jobs.every("preventive-visits-monthly", PREVENTIVE_CRON));
+    // A2: an extra look at the customer claims every 15 minutes (the 60-s sweep already decides; Redis only adds a check)
+    safely(this.log, "claims-watch scheduler", () => this.jobs.every("claims-watch", CLAIMS_WATCH_CRON));
   }
 
   /** F3.10 boot: re-schedules the delayed jobs of open tickets and future check-in watches (deterministic ids → no duplicates). */

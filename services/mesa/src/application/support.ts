@@ -64,7 +64,13 @@ export type ErrorCode =
   | "security_open"
   | "security_closed"
   | "use_security_endpoint"
-  | "known_at_invalid";
+  | "known_at_invalid"
+  // A2 customer claims
+  | "claim_unknown"
+  | "claim_not_open"
+  | "claim_channel"
+  | "claim_answer_required"
+  | "received_at_invalid";
 
 /** Spanish of Panamá, "tú" (C4). */
 const MESSAGES: Readonly<Record<ErrorCode, string>> = {
@@ -102,6 +108,11 @@ const MESSAGES: Readonly<Record<ErrorCode, string>> = {
   security_closed: "El seguimiento del incidente de seguridad ya está cerrado",
   use_security_endpoint: "Para marcar un incidente de seguridad usa «Confirmar incidente de seguridad»",
   known_at_invalid: "La fecha no puede ser futura ni más de 30 días anterior a la apertura del ticket",
+  claim_unknown: "Este ticket no está registrado como reclamo",
+  claim_not_open: "El reclamo ya no está abierto para esa acción",
+  claim_channel: "Solo un mensaje del cliente (WhatsApp, correo, portal o registro manual) puede ser un reclamo",
+  claim_answer_required: "Escribe la respuesta enviada al cliente o pega el enlace del documento",
+  received_at_invalid: "La fecha de recepción no puede ser futura ni anterior a la apertura del ticket",
 };
 
 export interface ProblemBody {

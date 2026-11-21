@@ -28,7 +28,9 @@ import {
   SLA_KIND_LABEL,
   SLA_NONE_TEXT,
   SUMMARY_FALLBACK,
-  TEMPLATES,
+  TEMPLATES as ALL_TEMPLATES,
+  A2_CLAIM_TEMPLATES,
+  claimStageText,
   TEST_DOCUMENT_NOTE,
   accountBillingLink,
   accountingLink,
@@ -69,6 +71,10 @@ import {
   ticketLink,
   waId,
 } from "./templates.js";
+
+/** The historic checks below pin the catalogue up to Phase 8; the A2 claim rows are pinned in their own describe. */
+const A2_CODES: ReadonlySet<string> = new Set(A2_CLAIM_TEMPLATES.map((t) => t.code));
+const TEMPLATES = ALL_TEMPLATES.filter((t) => !A2_CODES.has(t.code));
 
 /** ICU may use no-break spaces in time formats; compare single-line texts with plain spaces. */
 const plain = (s: string): string => s.replace(/[^\S\n]/g, " ");
@@ -946,5 +952,41 @@ describe("Phase-8 templates (CONTRACT §8)", () => {
     // same 8 Meta parameters as v1, so the dispatcher needs no change when the row is bumped
     expect(variablesOf(REPORTE_MENSUAL_WA_V2.waTemplateBody ?? "")).toEqual(variablesOf(PHASE5_REPORT_WA.waTemplateBody));
     expect(`${REPORTE_MENSUAL_WA_V2.body}`.replace("{{testNote}}", "")).toBe(REPORTE_MENSUAL_WA_V2.waTemplateBody);
+  });
+});
+
+describe("A2 customer-claim alerts (internal, Meta template names)", () => {
+  const def = (code: string, channel: "whatsapp" | "email") => A2_CLAIM_TEMPLATES.find((t) => t.code === code && t.channel === channel);
+  const r = (code: string, channel: "whatsapp" | "email", vars: Record<string, string | number>) => render(def(code, channel)?.body ?? "", vars);
+  const vars = { claimNumber: "RC-2026-0001", number: "TK-2026-0042", company: "Cliente Demo, S.A.", due: "viernes, 4 de diciembre", subject: "Me cobraron dos veces", link: "http://localhost:3101/tickets/x" };
+
+  it("2 codes × 2 channels, unique, in the catalogue, Meta names on WhatsApp", () => {
+    expect(A2_CLAIM_TEMPLATES.map((t) => `${t.code}/${t.channel}/${t.waTemplateName ?? "-"}`)).toEqual([
+      "reclamo_por_vencer/whatsapp/vijor_reclamo_por_vencer",
+      "reclamo_por_vencer/email/-",
+      "reclamo_vencido/whatsapp/vijor_reclamo_vencido",
+      "reclamo_vencido/email/-",
+    ]);
+    for (const t of A2_CLAIM_TEMPLATES) expect(ALL_TEMPLATES).toContain(t);
+    expect(new Set(ALL_TEMPLATES.map((t) => `${t.code}/${t.channel}`)).size).toBe(ALL_TEMPLATES.length);
+    expect(ALL_TEMPLATES).toHaveLength(TEMPLATES.length + 4);
+  });
+
+  it("renders the exact texts", () => {
+    expect(r("reclamo_por_vencer", "whatsapp", { ...vars, stage: claimStageText("por_vencer", 3) })).toBe(
+      "Reclamo RC-2026-0001 (ticket TK-2026-0042) de Cliente Demo, S.A.: quedan 3 días hábiles para responder. La respuesta escrita al cliente vence el viernes, 4 de diciembre. Regístrala aquí: http://localhost:3101/tickets/x",
+    );
+    expect(r("reclamo_vencido", "whatsapp", vars)).toBe(
+      "Reclamo RC-2026-0001 (ticket TK-2026-0042) de Cliente Demo, S.A. vencido sin respuesta escrita: el plazo de 10 días hábiles terminó el viernes, 4 de diciembre. El cliente puede acudir a la ASEP. Respóndele y regístralo ya: http://localhost:3101/tickets/x",
+    );
+    expect(render(def("reclamo_vencido", "email")?.subject ?? "", vars)).toBe("Reclamo RC-2026-0001 vencido sin respuesta escrita");
+    expect(r("reclamo_por_vencer", "email", { ...vars, stage: claimStageText("ultimo_dia", 1) })).toContain("hoy es el último día hábil para responder.\n\nAsunto: Me cobraron dos veces");
+  });
+
+  it("claimStageText says the business days actually left", () => {
+    expect(claimStageText("por_vencer", 3)).toBe("quedan 3 días hábiles para responder");
+    expect(claimStageText("por_vencer", 2)).toBe("quedan 2 días hábiles para responder");
+    expect(claimStageText("por_vencer", 1)).toBe("hoy es el último día hábil para responder");
+    expect(claimStageText("ultimo_dia", 1)).toBe("hoy es el último día hábil para responder");
   });
 });

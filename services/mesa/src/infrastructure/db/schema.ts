@@ -440,6 +440,41 @@ export const securityIncidents = pgTable(
   (t) => [index("security_incidents_check_idx").on(t.nextCheckAt), index("security_incidents_account_idx").on(t.accountId, t.knownAt)],
 );
 
+/**
+ * A2 (contract «Reclamos y derechos del usuario», owner 2026-11-21): a ticket marked as a customer claim. Number
+ * RC-YYYY-NNNN, a written answer due within 10 Panamá business days (`domain/claims.ts`, holidays from `holidays`); the
+ * 60-s sweep (and the BullMQ repeatable `claims-watch`) sends each stage once while it is `abierto`.
+ */
+export const customerClaims = pgTable(
+  "customer_claims",
+  {
+    ticketId: uuid("ticket_id")
+      .primaryKey()
+      .references(() => tickets.id),
+    accountId: uuid("account_id"),
+    number: text("number").notNull(),
+    channel: text("channel", { enum: ["whatsapp", "email", "portal", "manual"] }).notNull(),
+    category: text("category", { enum: ["enlace", "facturacion", "calidad", "atencion", "otro"] }).notNull().default("otro"),
+    receivedAt: tstz("received_at").notNull(),
+    dueAt: tstz("due_at").notNull(),
+    status: text("status", { enum: ["abierto", "respondido", "cerrado", "escalado_asep"] }).notNull().default("abierto"),
+    /** The written answer that stops the clock: its text and/or a link to the document sent. */
+    respondedAt: tstz("responded_at"),
+    responseText: text("response_text"),
+    responseUrl: text("response_url"),
+    respondedBy: text("responded_by"),
+    escalatedAt: tstz("escalated_at"),
+    escalationNote: text("escalation_note"),
+    closedAt: tstz("closed_at"),
+    registeredBy: text("registered_by").notNull(),
+    /** { sent: { por_vencer?, ultimo_dia?, vencido? } } (ISO instants; skipped stages too), `simulated` for dev runs. */
+    state: jsonb("state").$type<{ sent: Partial<Record<"por_vencer" | "ultimo_dia" | "vencido", string>>; skipped?: string[]; simulated?: boolean }>().notNull().default({ sent: {} }),
+    nextCheckAt: tstz("next_check_at"),
+    ...common,
+  },
+  (t) => [uniqueIndex("customer_claims_number_uq").on(t.number), index("customer_claims_check_idx").on(t.nextCheckAt), index("customer_claims_status_idx").on(t.status, t.dueAt)],
+);
+
 /** A1 (D31): frozen KPIs of a closed Panamá month (point-in-time values such as endpoints per technician). */
 export const kpiSnapshots = pgTable("kpi_snapshots", {
   period: text("period").primaryKey(),
@@ -466,5 +501,6 @@ export const mesaSchema = {
   equipment,
   clientCommands,
   securityIncidents,
+  customerClaims,
   kpiSnapshots,
 };

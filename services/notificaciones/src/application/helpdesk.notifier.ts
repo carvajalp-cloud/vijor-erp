@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import {
   type IncidenteSeguridadAviso,
   type PayloadOf,
+  type ReclamoAviso,
   SECURITY_CONTACT_ROLE,
   type SlaEscalado,
   type SlaIncumplido,
@@ -22,6 +23,7 @@ import {
   SLA_KIND_LABEL,
   SUMMARY_FALLBACK,
   ackHoursNote,
+  claimStageText,
   firstText,
   fmtDay,
   fmtRange,
@@ -272,6 +274,38 @@ export class HelpdeskNotifier {
       (ch) => `incidente_seguridad_interno:${p.ticketId}:${stage}:${ch}`,
       { ticketId: p.ticketId },
     );
+  }
+
+  /**
+   * A2 `mesa.reclamo.aviso.v1`: por_vencer / ultimo_dia → the team (reclamo_por_vencer); vencido → the team and the owner
+   * (reclamo_vencido). Internal only, never the customer; one message per stage and recipient (dedupe keys).
+   */
+  async onClaimNotice(tx: NotifTx, p: PayloadOf<typeof ReclamoAviso>, _meta: EventMeta): Promise<void> {
+    const account = p.accountId ? await this.notify.account(tx, p.accountId) : undefined;
+    const vars: Vars = {
+      claimNumber: p.claimNumber,
+      number: p.number,
+      company: firstText(p.company, account?.company) ?? "cliente sin cuenta",
+      due: fmtDay(new Date(new Date(p.dueAt).getTime() - 1).toISOString()),
+      subject: firstText(p.subject) ?? "—",
+      link: ticketLink(this.env.ERP_URL, p.ticketId),
+      ...(p.stage === "vencido" ? {} : { stage: claimStageText(p.stage, p.businessDaysLeft) }),
+    };
+    const code = p.stage === "vencido" ? "reclamo_vencido" : "reclamo_por_vencer";
+    const correlation: Correlation = { ticketId: p.ticketId };
+    await this.notify.queueInternal(tx, code, vars, (ch) => `reclamo:${p.ticketId}:${p.stage}:${ch}`, correlation);
+    if (p.stage !== "vencido") return;
+    const owner: [Channel, string | undefined][] = [
+      ["whatsapp", this.env.NOTIF_OWNER_WHATSAPP],
+      ["email", this.env.NOTIF_OWNER_EMAIL],
+    ];
+    for (const [channel, to] of owner) {
+      if (!to) {
+        this.log.warn({ ticketId: p.ticketId, template: code, channel }, "owner recipient not configured (NOTIF_OWNER_*): only the team got the overdue claim");
+        continue;
+      }
+      await this.notify.queue(tx, { channel, to, templateCode: code, variables: vars, correlation, dedupeKey: `reclamo:${p.ticketId}:vencido:dueno:${channel}` });
+    }
   }
 
   /** The billing e-mail plus every contact e-mail with role SECURITY_CONTACT_ROLE, lowercased and deduplicated (D29). */

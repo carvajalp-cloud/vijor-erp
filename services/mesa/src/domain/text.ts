@@ -51,6 +51,12 @@ export function fmtWhen(at: Date): string {
   return `${WEEKDAYS_ES[p.weekday]!} ${p.day} de ${MONTHS_ES[p.month - 1]!}, ${hour}:${two(p.minute)} ${half}`;
 }
 
+/** "viernes 4 de diciembre" (Panamá day of `at`). */
+export function fmtDay(at: Date): string {
+  const p = toPanama(at);
+  return `${WEEKDAYS_ES[p.weekday]!} ${p.day} de ${MONTHS_ES[p.month - 1]!}`;
+}
+
 /** "05/11/2026 07:00" (Panamá time). */
 export function fmtDateTime(at: Date): string {
   const p = toPanama(at);

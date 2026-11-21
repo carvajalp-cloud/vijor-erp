@@ -199,6 +199,8 @@ export async function removeTestData(db: MesaTestDb, accountIds: readonly string
   // A1: the security record references its ticket (no cascade: it is the register).
   if (ticketIds.length > 0) await db.delete(schema.securityIncidents).where(inArray(schema.securityIncidents.ticketId, ticketIds));
   if (accounts.length > 0) await db.delete(schema.securityIncidents).where(inArray(schema.securityIncidents.accountId, accounts));
+  // A2: customer claims reference their ticket too
+  if (ticketIds.length > 0) await db.delete(schema.customerClaims).where(inArray(schema.customerClaims.ticketId, ticketIds));
   if (ticketIds.length > 0) await db.delete(schema.tickets).where(inArray(schema.tickets.id, ticketIds));
   if (accounts.length > 0) {
     const equipment = await db.select({ id: schema.equipment.id }).from(schema.equipment).where(inArray(schema.equipment.accountId, accounts));
