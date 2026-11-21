@@ -400,19 +400,22 @@ await runStep(2, "el sitio antes de los flags — GET WEB/ · /soporte-ti · /in
       2,
     );
   else say("visita_adicional_cotizada ya está ON (corrida anterior): /soporte-ti puede mostrar su precio");
+  // A2 (2026-11-21): Conecta = internet gestionado por sede; the link is quoted apart (resold under concession No. 500)
   check(internet.includes("Conecta"), '/internet dice "Conecta"', 2);
-  for (const t of ["Vendemos el enlace", "4G", "Mbps"])
+  check(internet.includes("internet gestionado"), '/internet dice "internet gestionado"', 2);
+  check(/el enlace de internet se cotiza aparte|te cotizamos el enlace/i.test(internet), '/internet dice que el enlace de internet se cotiza aparte', 2);
+  for (const t of ["Vendemos el enlace", "no revende", "no vende ni revende"])
     check(!internet.includes(t), `/internet no dice "${t}"`, 2);
   const start = internetHtml.indexOf('data-testid="plan-conecta"');
   if (start >= 0) {
     const end = internetHtml.indexOf("</section>", start);
     const card = pageText(internetHtml.slice(start, end < 0 ? undefined : end));
-    check(!card.includes("desde"), 'la tarjeta de Conecta no dice "desde"', 2);
-    check(internet.includes("más ITBMS"), '/internet dice "más ITBMS"', 2);
+    check(card.includes("más ITBMS"), 'la tarjeta de Conecta dice "más ITBMS"', 2);
+    check(card.includes("se cotiza aparte"), 'la tarjeta de Conecta dice que el enlace se cotiza aparte', 2);
   } else if (prices) check(false, "/internet no muestra la tarjeta plan-conecta", 2);
   say(
     `portada: seguridad y continuidad + fuente · /soporte-ti: ${prices ? "precios del catálogo y nota de ITBMS" : "sin precios"} · ` +
-      "/internet: Conecta como gestión del enlace, sin velocidades ni tecnologías",
+      "/internet: Conecta como internet gestionado, el enlace se cotiza aparte",
   );
 });
 

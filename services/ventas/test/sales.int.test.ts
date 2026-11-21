@@ -49,7 +49,7 @@ const startedAt = new Date();
 
 // ── trap T2: the catalogue read models are shared with the running service; snapshot → A1 values → restore ──
 const PLAN_CODES = ["negocio", "conecta"];
-const ADDON_CODES = ["usuario_adicional", "visita_adicional"];
+const ADDON_CODES = ["usuario_adicional", "visita_adicional", "enlace_reventa"];
 const PROMO_CODES = ["instalacion_gratis"];
 const RULE_CODES = ["combo_internet", "sla_credit"];
 let snap: {
@@ -90,6 +90,8 @@ beforeAll(async () => {
     await rm.applyPlan(tx, { planCode: "conecta", type: "internet", name: "Conecta: gestión de enlace por sede", price: { amount: "79.00", currency: "USD" }, maxUsers: 0, visitsIncluded: 0, ...base });
     await rm.applyAddon(tx, { addonCode: "usuario_adicional", name: "Usuario adicional", price: { amount: "20.00", currency: "USD" }, active: true, billing: "mensual" });
     await rm.applyAddon(tx, { addonCode: "visita_adicional", name: "Visita adicional en sitio", price: { amount: "40.00", currency: "USD" }, active: true, billing: "unico" });
+    // A2: the resold link has no list price (pricing cotizado); ventas takes only its code and name
+    await rm.applyAddon(tx, { addonCode: "enlace_reventa", name: "Enlace de internet (reventa)", price: { amount: "0.00", currency: "USD" }, active: true, billing: "mensual", pricing: "cotizado" });
     await rm.applyPromo(tx, { promoCode: "instalacion_gratis", kind: "instalacion_gratis", cap: 10, used: 0, startsAt: new Date(Date.now() - 86400000).toISOString(), endsAt: null, active: true, fallbackPrice: { amount: "200.00", currency: "USD" } });
     await rm.applyRule(tx, { ruleCode: "combo_internet", kind: "combo_internet", percent: "10.00", capPercent: null, conditions: {}, active: true });
     await rm.applyRule(tx, { ruleCode: "sla_credit", kind: "sla_credit", percent: "10.00", capPercent: "100.00", conditions: {}, active: true });
@@ -311,6 +313,47 @@ describe("pipeline → quote → acceptance → contract → signature", () => {
     // the same code cannot sign again, and the contract stays signed
     const again = await http().post(`/api/v1/contracts/${contractId}/public/sign?token=${contractToken}`).send({ ...SIGNER, code }).expect(201);
     expect(again.body.status).toBe("firmado");
+  });
+});
+
+describe("A2: resold internet link (concession ASEP No. 500)", () => {
+  const LINK = { site: "Sede principal", monthlyPrice: "65", speedMbps: 200, carrier: "Operador Uno" };
+  const BODY = { supportPlanCode: "negocio", users: 18, internetSites: ["Sede principal"], internetLinks: [LINK] };
+
+  it("prices the link after its Conecta line, outside the combo, and refuses it through addons[] or on an unknown site", async () => {
+    const preview = await http().post("/api/v1/quotes/preview").send(BODY).expect(201);
+    expect((preview.body.lines as { code: string }[]).map((l) => l.code)).toEqual(["negocio", "usuario_adicional", "conecta", "enlace_reventa", "instalacion"]);
+    expect(preview.body.lines[3]).toMatchObject({ description: "Enlace de internet (reventa) — Sede principal — 200 Mbps, Operador Uno", unitPrice: "65.00", lineTotal: "65.00", recurring: true });
+    expect(preview.body.discount).toBe("43.50"); // 10 % of 375 + 60, as without the link
+    expect(preview.body.monthlyRecurring).toBe("535.50"); // 375 + 60 + 79 + 65 − 43.50
+    expect(preview.body.monthlyTotal).toBe("572.99");
+    const viaAddons = await http().post("/api/v1/quotes/preview").send({ supportPlanCode: "negocio", addons: [{ code: "enlace_reventa", qty: 1 }] }).expect(400);
+    expect(viaAddons.body.errors[0].path).toBe("addons");
+    const unknown = await http().post("/api/v1/quotes/preview").send({ ...BODY, internetLinks: [{ ...LINK, site: "Otra" }] }).expect(400);
+    expect(unknown.body.errors[0].message).toMatch(/not a Conecta site/);
+    await http().post("/api/v1/quotes/preview").send({ ...BODY, internetLinks: [{ ...LINK, monthlyPrice: "65,00" }] }).expect(400);
+  });
+
+  it("the snapshot reaches the contract and ventas.contrato.firmado (template 2026-11-A2)", async () => {
+    const lead = await http().post("/api/v1/leads/manual").send({ name: `${NAME} reventa`, company: "Fase Dos, S.A.", phone: "6112-4242", email: "ana@fasedos.com.pa", need: "combo", users: 18 }).expect(201);
+    const q = await http().post(`/api/v1/leads/${lead.body.id}/quotes`).send(BODY).expect(201);
+    expect(q.body.priceTerms.internetLinks).toEqual([{ site: "Sede principal", monthlyPrice: "65.00", speedMbps: 200, carrier: "Operador Uno" }]);
+    expect(q.body.priceTerms.comboPercent).toBe("10.00");
+    const sent = await http().post(`/api/v1/quotes/${q.body.id}/send`).expect(201);
+    const acc = await http().post(`/api/v1/quotes/${q.body.id}/public/accept?token=${sent.body.token}`).send(ACCEPT_BODY).expect(201);
+    tokens.set(acc.body.contractId, acc.body.contractToken);
+    const [row] = await db.select().from(schema.contracts).where(eq(schema.contracts.id, acc.body.contractId));
+    expect(row!.templateVersion).toBe("2026-11-A2");
+    expect(row!.monthlyTotal).toBe("572.99");
+    expect(row!.priceTerms?.internetLinks).toHaveLength(1);
+    const code = await codeOf(acc.body.contractId);
+    await http().post(`/api/v1/contracts/${acc.body.contractId}/public/sign?token=${acc.body.contractToken}`).send({ ...SIGNER, code }).expect(201);
+    const [ev] = await outboxBy("ventas.contrato.firmado.v1", "contractId", acc.body.contractId);
+    const p = payloadOf<{ templateVersion: string; monthlyTotal: { amount: string }; priceTerms: { internetLinks: unknown[] }; internet: { sites: string[] } }>(ev!);
+    expect(p.templateVersion).toBe("2026-11-A2");
+    expect(p.monthlyTotal.amount).toBe("572.99");
+    expect(p.priceTerms.internetLinks).toEqual([{ site: "Sede principal", monthlyPrice: "65.00", speedMbps: 200, carrier: "Operador Uno" }]);
+    expect(p.internet.sites).toEqual(["Sede principal"]);
   });
 });
 

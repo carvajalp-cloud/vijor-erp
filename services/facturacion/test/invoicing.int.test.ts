@@ -194,3 +194,23 @@ describe("invoicing (F2)", () => {
     expect(kinds.map((k) => k.ignoredReason)).toEqual(["suspendida"]);
   });
 });
+
+describe("A2: resold internet link billed from the signed snapshot", () => {
+  it("a full month bills the link as a conecta-source line (code enlace_reventa) outside the combo; the total equals the signed total", async () => {
+    const start = new Date("2026-12-01T05:00:00Z"); // 00:00 Panamá, a full December
+    const links = [{ site: "TEST Sede principal", monthlyPrice: "65.00", speedMbps: 200, carrier: "TEST Operador" }];
+    const s = await seedSubscription(b.app, b.db, { start, pt: { internetLinks: links }, template: "2026-11-A2" });
+    accounts.push(s.accountId);
+    const dec = await issue(s.accountId, DEC);
+    expect(dec).not.toBeNull();
+    const lines = await linesOf(b.db, dec!.id);
+    const link = lines.find((l) => l.code === "enlace_reventa");
+    expect(link).toMatchObject({ source: "conecta", amount: "65.00", description: "Enlace de internet (reventa) — TEST Sede principal — 200 Mbps, TEST Operador — diciembre de 2026" });
+    expect(amounts(lines)).toEqual(["combo -41.50", "conecta 65.00", "conecta 79.00", "plan 375.00", "usuarios_contratados 40.00"].sort());
+    // 375 + 40 − 41.50 + 79 + 65 = 517.50 taxable, ITBMS 36.23 → 553.73 (fullMonth, the signed total)
+    expect(dec).toMatchObject({ taxable: "517.50", itbms: "36.23", total: "553.73" });
+    const [sub] = await b.db.select().from(schema.subscriptions).where(eq(schema.subscriptions.id, s.subscriptionId));
+    expect(sub!.signedMonthlyTotal).toBe("553.73");
+    expect(sub!.templateVersion).toBe("2026-11-A2");
+  });
+});
