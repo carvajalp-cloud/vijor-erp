@@ -24,6 +24,12 @@ body {
 .prose-guide ul {
   @apply list-disc pl-6;
 }
+.prose-guide ol {
+  @apply list-decimal pl-6;
+}
+.prose-guide strong {
+  @apply font-semibold text-ink;
+}
 .prose-guide a {
   @apply text-brand underline;
 }

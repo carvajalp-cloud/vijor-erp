@@ -18,6 +18,8 @@ export const CONTENT_UPDATED: Record<string, string> = {
   "/terminos": "2026-11-20",
   "/privacidad": "2026-11-20",
   "/cookies": "2026-11-20",
+  "/guias": "2026-11-20",
+  "/problemas": "2026-11-20",
 };
 
 /** Products moved under "Equipos y licencias" on this date; their data lives in catalogo. */

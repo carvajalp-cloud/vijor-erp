@@ -28,6 +28,8 @@ export interface GuideMeta {
   section: GuideSection;
   slug: string;
   title: string;
+  /** The page's h1 (the old page headline); `title` is the <title>. */
+  heading: string;
   description: string;
   updated: string;
 }
@@ -46,6 +48,7 @@ function meta(section: GuideSection, slug: string, data: Record<string, unknown>
     section,
     slug,
     title: str(data["title"], slug),
+    heading: str(data["heading"], str(data["title"], slug)),
     description: str(data["description"], ""),
     updated: str(data["updated"], "2026-11-20"),
   };

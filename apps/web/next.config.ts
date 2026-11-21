@@ -36,6 +36,9 @@ const LEGACY_REDIRECTS: [string, string][] = [
   ["/equipos", `${EQ}/computadoras`],
   ["/soluciones-de-impresion", `${EQ}/impresoras`],
   ["/agentes-de-ia", "/"],
+  ["/soluciones", "/guias"],
+  // the monitoring service moved out of the ERP (2026-11-10); its guide points to the support plans
+  ["/redes/monitoreo-de-red-y-network-guardian", "/soporte-ti"],
 ];
 
 const nextConfig: NextConfig = {

@@ -20,6 +20,7 @@ export function Footer() {
             <li><Link href="/internet" className="hover:text-brand">{t.nav.internet}</Link></li>
             <li><Link href="/soporte-ti" className="hover:text-brand">{t.nav.support}</Link></li>
             <li><Link href="/equipos-y-licencias" className="hover:text-brand">{t.nav.other}</Link></li>
+            <li><Link href="/guias" className="hover:text-brand">Guías</Link></li>
           </ul>
         </div>
         <div>
