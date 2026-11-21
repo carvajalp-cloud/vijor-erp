@@ -18,6 +18,7 @@ import {
   SUBSCRIPTION_STATUS,
   SUBSCRIPTION_WARNING,
   TERMINATION_REASON,
+  contractKindLabel,
   date,
   dateTime,
   money,
@@ -76,8 +77,8 @@ function Subscription({ s, accountId, isAdmin }: { s: SubscriptionView; accountI
         <tbody>
           {s.components.map((c) => (
             <tr key={c.id}>
-              <td>{c.kind === "soporte" ? "Soporte" : "Conecta"} · {c.planName}</td>
-              <td>{c.kind === "soporte" ? `${c.contractUsers} usuarios` : c.sites.join(", ") || "—"}</td>
+              <td>{contractKindLabel(c.kind)} · {c.planName}</td>
+              <td>{c.kind === "soporte" ? `${c.contractUsers} usuarios` : c.kind === "productos" ? "—" : c.sites.join(", ") || "—"}</td>
               <td>{COMPONENT_STATUS[c.status] ?? c.status}{c.exit ? ` · ${CONTRACT_EXIT[c.exit] ?? c.exit}` : ""}</td>
               <td>{c.effectiveEndAt ? dateTime(c.effectiveEndAt) : "—"}</td>
             </tr>
@@ -89,7 +90,7 @@ function Subscription({ s, accountId, isAdmin }: { s: SubscriptionView; accountI
             .filter((c) => c.status === "activo" && !c.exit)
             .map((c) => (
               <details key={c.id} className="mt-2" data-testid="component-cancel">
-                <summary className="flex min-h-12 cursor-pointer items-center font-medium text-brand">Calcular terminación anticipada · {c.kind === "soporte" ? "Soporte" : "Conecta"}</summary>
+                <summary className="flex min-h-12 cursor-pointer items-center font-medium text-brand">Calcular terminación anticipada · {contractKindLabel(c.kind)}</summary>
                 <ContractCancelForm contractId={c.contractId} accountId={accountId} isAdmin={isAdmin} />
               </details>
             ))

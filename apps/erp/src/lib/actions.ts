@@ -144,6 +144,8 @@ export interface QuoteDraft {
   internetSites?: string[] | undefined;
   /** A2: resold link (concession ASEP No. 500) of a Conecta site; price entered by sales, pre-ITBMS, monthly. ventas validates and prices it. */
   internetLinks?: { site: string; monthlyPrice: string; speedMbps: number; carrier: string }[] | undefined;
+  /** A3: other products and services; the unit price is typed by sales (pre-ITBMS). ventas validates and prices them. */
+  items?: { kind: string; description: string; qty: number; unitPrice: string; billing: "unico" | "mensual" }[] | undefined;
   includeInstallation: boolean;
   validDays?: number | undefined;
 }
@@ -167,6 +169,14 @@ export interface QuoteTotals {
   monthlyTotal: string;
   oneTime: string;
   promoApplied?: string;
+  /** A3: one-time and monthly apart, each with ITBMS (ventas `quoteSplit`) */
+  split?: { oneTime: QuoteSplitPart; monthly: QuoteSplitPart } | undefined;
+}
+
+export interface QuoteSplitPart {
+  subtotal: string;
+  itbms: string;
+  total: string;
 }
 
 export async function createAndSendQuoteAction(leadId: string, draft: QuoteDraft, send: boolean): Promise<ActionResult & { quoteId?: string }> {

@@ -12,7 +12,7 @@ import { AccountBillingTab } from "@/components/billing-account";
 import { ContractCancelForm } from "@/components/contract-cancel-form";
 import { PageHeader, Panel, Pill, ServiceProblem } from "@/components/ui";
 import { ApiError, type ApiResult, api, apiResult, isNextControlFlow } from "@/lib/api";
-import { BREACH_KIND, CONTRACT_STATUS, dateTime, money, panamaPeriod, panamaPeriodStart, periodLabel } from "@/lib/format";
+import { BREACH_KIND, CONTRACT_STATUS, contractKindLabel, dateTime, money, panamaPeriod, panamaPeriodStart, periodLabel } from "@/lib/format";
 import { type SearchParams, isUuid, one, qs } from "@/lib/params";
 import { R1, hasRole } from "@/lib/roles";
 import type { EquipmentView, QuotaView, SlaBreachView, TicketListItem, UserCountView, VisitView } from "@/lib/types";
@@ -64,7 +64,7 @@ function Summary({ a, isAdmin, counts }: { a: Account; isAdmin: boolean; counts:
       <div className="space-y-4">
         {a.contracts.map((c) => (
           <div key={c.id} className="rounded-xl border border-line bg-white p-5 text-sm">
-            <div className="flex items-center justify-between"><h2 className="font-bold">{c.kind === "soporte" ? "Soporte" : "Internet"} · {c.planName}</h2><Pill value={c.status} label={CONTRACT_STATUS[c.status]} /></div>
+            <div className="flex items-center justify-between"><h2 className="font-bold">{c.kind === "internet" ? "Internet" : contractKindLabel(c.kind)} · {c.planName}</h2><Pill value={c.status} label={CONTRACT_STATUS[c.status]} /></div>
             <dl className="mt-2 grid gap-1 sm:grid-cols-2">
               <div><dt className="text-muted">Contrato</dt><dd>{c.number}</dd></div>
               {c.users ? <div><dt className="text-muted">Usuarios</dt><dd>{c.users} · {c.visitsIncluded} visita(s)/mes</dd></div> : null}

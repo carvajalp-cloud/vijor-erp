@@ -28,6 +28,11 @@ export const STAGES: Record<string, string> = { nuevo: "Nuevo", visita: "Visita"
 export const QUOTE_STATUS: Record<string, string> = { borrador: "Borrador", enviada: "Enviada", aceptada: "Aceptada", vencida: "Vencida", rechazada: "Rechazada", anulada: "Anulada" };
 /** A1 (§3.4): plan quotes and the automatic one-time quotes of billable extra visits. */
 export const QUOTE_KIND: Record<string, string> = { plan: "Plan", visita_extra: "Visita adicional" };
+/** Kind of a clientes contract row; A3: "productos" = the "Otros productos y servicios" lines. */
+export function contractKindLabel(kind: string): string {
+  return kind === "soporte" ? "Soporte" : kind === "productos" ? "Otros productos y servicios" : "Conecta";
+}
+
 export const CONTRACT_STATUS: Record<string, string> = { borrador: "Borrador", enviado: "Enviado para firma", firmado: "Firmado", anulado: "Anulado", activo: "Activo", por_vencer: "Por vencer", renovado: "Renovado", cancelado: "Cancelado" };
 export const MSG_STATUS: Record<string, string> = { queued: "En cola", sent: "Enviado", delivered: "Entregado", read: "Leído", failed: "Falló", received: "Recibido" };
 

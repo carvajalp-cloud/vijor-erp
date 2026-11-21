@@ -9,7 +9,7 @@ import { ContractCancelForm } from "@/components/contract-cancel-form";
 import { PageHeader, Pill } from "@/components/ui";
 import { allowEmailOtpAction, resendContractAction } from "@/lib/actions";
 import { ApiError, api, apiResult } from "@/lib/api";
-import { CONTRACT_STATUS, SIGNER_ID_TYPE, dateTime, money } from "@/lib/format";
+import { CONTRACT_STATUS, SIGNER_ID_TYPE, contractKindLabel, dateTime, money } from "@/lib/format";
 
 interface Declaration { key: string; text: string }
 interface EmailFallback { allowedBy?: string | undefined; allowedAt?: string | undefined; reason?: string | undefined; byConfig?: boolean | undefined }
@@ -204,7 +204,7 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
                 mine.map((s) => (
                   <div key={s.id} className="mt-3">
                     <p>
-                      {s.kind === "soporte" ? "Soporte" : "Conecta"} · {s.planName} · {s.number}{" "}
+                      {contractKindLabel(s.kind)} · {s.planName} · {s.number}{" "}
                       <Pill value={s.status} label={CONTRACT_STATUS[s.status] ?? s.status} />
                     </p>
                     {s.status === "cancelado" ? (

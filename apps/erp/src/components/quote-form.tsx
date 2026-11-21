@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 
 import { type QuoteDraft, type QuoteTotals, createAndSendQuoteAction, previewQuoteAction } from "@/lib/actions";
 import { money } from "@/lib/format";
+import { ITEM_DESCRIPTION_MAX, ITEM_KIND_LABEL, ITEM_KINDS, type ItemBilling, type ItemDraft, type ItemKind, MAX_ITEMS, itemLines, itemMissing, newItem } from "@/lib/quote-items";
 
 interface Props {
   leadId: string;
@@ -46,7 +47,7 @@ function missingOf(s: SiteDraft): string[] {
 }
 
 /**
- * The quoter: pick plan, users and Conecta sites; per site, the link is the customer's own (managed by Vijor) or one Vijor
+ * The quoter: pick plan, users, Conecta sites and (A3) other products and services; per site, the link is the customer's own (managed by Vijor) or one Vijor
  * resells under concession No. 500, with its monthly price, speed and carrier. Totals come from ventas (never computed here).
  * Phone first: big buttons for every choice, no drop-down lists, fields 48 px tall.
  */
@@ -59,6 +60,7 @@ export function QuoteForm({ leadId, plans, promo, combo, addons, defaultUsers, d
   const [plan, setPlan] = useState(defaultPlan && support.some((p) => p.code === defaultPlan) ? defaultPlan : (support.find((p) => p.code === "negocio")?.code ?? support[0]?.code ?? ""));
   const [users, setUsers] = useState(defaultUsers ?? support.find((p) => p.code === plan)?.maxUsers ?? 10);
   const [sites, setSites] = useState<SiteDraft[]>([]);
+  const [items, setItems] = useState<ItemDraft[]>([]);
   const nextKey = useRef(1);
   const [installation, setInstallation] = useState(true);
   const [totals, setTotals] = useState<QuoteTotals | null>(null);
@@ -66,7 +68,8 @@ export function QuoteForm({ leadId, plans, promo, combo, addons, defaultUsers, d
   const [pending, start] = useTransition();
 
   const named = sites.map((s) => ({ ...s, name: s.name.trim() })).filter((s) => s.name.length > 0);
-  const incomplete = named.some((s) => missingOf(s).length > 0);
+  const incomplete = named.some((s) => missingOf(s).length > 0) || items.some((i) => itemMissing(i).length > 0);
+  const lines = itemLines(items);
   const draft: QuoteDraft = {
     supportPlanCode: plan || undefined,
     users: plan ? users : undefined,
@@ -74,12 +77,13 @@ export function QuoteForm({ leadId, plans, promo, combo, addons, defaultUsers, d
     internetLinks: named
       .filter((s) => s.mode === "reventa" && missingOf(s).length === 0)
       .map((s) => ({ site: s.name, monthlyPrice: s.price.trim(), speedMbps: Number(s.speed), carrier: s.carrier.trim() })),
+    ...(lines.length > 0 ? { items: lines } : {}),
     includeInstallation: installation,
   };
   const draftKey = JSON.stringify(draft);
 
   useEffect(() => {
-    if (!draft.supportPlanCode && (draft.internetSites?.length ?? 0) === 0) {
+    if (!draft.supportPlanCode && (draft.internetSites?.length ?? 0) === 0 && (draft.items?.length ?? 0) === 0) {
       setTotals(null);
       return;
     }
@@ -103,6 +107,8 @@ export function QuoteForm({ leadId, plans, promo, combo, addons, defaultUsers, d
   }
 
   const update = (key: number, patch: Partial<SiteDraft>) => setSites((list) => list.map((s) => (s.key === key ? { ...s, ...patch } : s)));
+  const updateItem = (key: number, patch: Partial<ItemDraft>) => setItems((list) => list.map((i) => (i.key === key ? { ...i, ...patch } : i)));
+  const addItem = (kind: ItemKind) => setItems((list) => (list.length >= MAX_ITEMS ? list : [...list, newItem(nextKey.current++, kind)]));
   const addSite = () => {
     const key = nextKey.current++;
     setSites((list) => [...list, { key, name: list.length === 0 ? "Sede principal" : "", mode: "propio", price: "", speed: "", carrier: "" }]);
@@ -112,8 +118,9 @@ export function QuoteForm({ leadId, plans, promo, combo, addons, defaultUsers, d
     <div className="mt-3 grid gap-5 md:grid-cols-2" data-testid="quote-form">
       <div className="space-y-4">
         <Field label="Plan de soporte" htmlFor="plan">
-          <Select id="plan" value={plan} onChange={(e) => { setPlan(e.target.value); const p = support.find((x) => x.code === e.target.value); if (p) setUsers((u) => Math.max(u, 1) || p.maxUsers); }}>
-            <option value="">Sin soporte (solo Conecta)</option>
+          {/* A3: a button group, never a drop-down list (phone first) */}
+          <Select id="plan" name="plan" buttons="always" value={plan} onChange={(e) => { setPlan(e.target.value); const p = support.find((x) => x.code === e.target.value); if (p) setUsers((u) => Math.max(u, 1) || p.maxUsers); }}>
+            <option value="">Sin soporte</option>
             {support.map((p) => (
               <option key={p.code} value={p.code}>{p.name} · hasta {p.maxUsers} usuarios · {money(p.price)}/mes</option>
             ))}
@@ -164,6 +171,50 @@ export function QuoteForm({ leadId, plans, promo, combo, addons, defaultUsers, d
             <Button variant="secondary" className="w-full" onClick={addSite} data-testid="add-conecta-site">Agregar sede con Conecta</Button>
           </section>
         ) : null}
+        <section className="space-y-3" data-testid="quote-items" aria-labelledby="quote-items-title">
+          <div>
+            <h3 id="quote-items-title" className="text-sm font-medium text-ink">Otros productos y servicios</h3>
+            <p className="text-sm text-muted">Escribe el precio unitario sin ITBMS. No lleva descuento combo ni garantía del primer mes.</p>
+          </div>
+          {items.map((it, i) => {
+            const missing = itemMissing(it);
+            return (
+              <div key={it.key} className="space-y-3 rounded-xl border border-line p-3" data-testid={`quote-item-${i}`}>
+                <p className="text-sm font-semibold text-ink">{ITEM_KIND_LABEL[it.kind]}</p>
+                <Field label="Descripción" htmlFor={`item-${it.key}-desc`}>
+                  <Input id={`item-${it.key}-desc`} value={it.description} maxLength={ITEM_DESCRIPTION_MAX} placeholder={it.kind === "licencias" ? "Microsoft 365 Empresa Estándar" : "Qué incluye"} onChange={(e) => updateItem(it.key, { description: e.target.value })} />
+                </Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Cantidad" htmlFor={`item-${it.key}-qty`}>
+                    <Input id={`item-${it.key}-qty`} type="number" inputMode="numeric" min={1} max={10000} value={it.qty} onChange={(e) => updateItem(it.key, { qty: e.target.value })} />
+                  </Field>
+                  <Field label="Precio unitario (sin ITBMS)" htmlFor={`item-${it.key}-price`}>
+                    <Input id={`item-${it.key}-price`} inputMode="decimal" placeholder="0.00" value={it.price} onChange={(e) => updateItem(it.key, { price: e.target.value.replace(",", ".") })} />
+                  </Field>
+                </div>
+                <Field label="Cobro" htmlFor={`item-${it.key}-billing`}>
+                  <Select id={`item-${it.key}-billing`} name={`item-${it.key}-billing`} buttons="always" value={it.billing} onChange={(e) => updateItem(it.key, { billing: e.target.value as ItemBilling })}>
+                    <option value="unico">Pago único</option>
+                    <option value="mensual">Mensual</option>
+                  </Select>
+                </Field>
+                {missing.length > 0 ? <p className="text-sm text-amber-700" role="status">Falta: {missing.join(", ")}.</p> : null}
+                <Button variant="ghost" onClick={() => setItems((list) => list.filter((x) => x.key !== it.key))}>Quitar línea</Button>
+              </div>
+            );
+          })}
+          {items.length < MAX_ITEMS ? (
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Agregar una línea">
+              {ITEM_KINDS.map((k) => (
+                <Button key={k} variant="secondary" className="min-h-12 w-full whitespace-normal" onClick={() => addItem(k)} data-testid={`add-item-${k}`}>
+                  + {ITEM_KIND_LABEL[k]}
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted">Llegaste al máximo de {MAX_ITEMS} líneas.</p>
+          )}
+        </section>
         {plan ? (
           <label className="flex min-h-12 items-center gap-2 text-sm">
             <Checkbox checked={installation} onChange={(e) => setInstallation(e.target.checked)} />
@@ -182,16 +233,35 @@ export function QuoteForm({ leadId, plans, promo, combo, addons, defaultUsers, d
             </ul>
             <dl className="mt-3 space-y-1 border-t border-line pt-3">
               {Number(totals.discount) > 0 ? <div className="flex justify-between"><dt>Descuento combo</dt><dd>−{money(totals.discount)}</dd></div> : null}
-              <div className="flex justify-between"><dt>ITBMS</dt><dd>{money(totals.itbms)}</dd></div>
-              <div className="flex justify-between font-bold text-brand-dark"><dt>Mensualidad</dt><dd data-testid="quote-monthly">{money(totals.monthlyTotal)}</dd></div>
-              <div className="flex justify-between"><dt>Primer pago</dt><dd>{money(totals.total)}</dd></div>
+              {totals.split && Number(totals.split.oneTime.total) > 0 ? (
+                <div className="space-y-1 rounded-lg bg-white p-2" data-testid="quote-one-time">
+                  <div className="flex justify-between"><dt>Pago único sin ITBMS</dt><dd>{money(totals.split.oneTime.subtotal)}</dd></div>
+                  <div className="flex justify-between"><dt>ITBMS</dt><dd>{money(totals.split.oneTime.itbms)}</dd></div>
+                  <div className="flex justify-between font-semibold"><dt>Pago único</dt><dd>{money(totals.split.oneTime.total)}</dd></div>
+                </div>
+              ) : null}
+              {totals.split ? (
+                Number(totals.split.monthly.total) > 0 ? (
+                  <div className="space-y-1 rounded-lg bg-white p-2">
+                    <div className="flex justify-between"><dt>Mensualidad sin ITBMS</dt><dd>{money(totals.split.monthly.subtotal)}</dd></div>
+                    <div className="flex justify-between"><dt>ITBMS</dt><dd>{money(totals.split.monthly.itbms)}</dd></div>
+                    <div className="flex justify-between font-bold text-brand-dark"><dt>Mensualidad</dt><dd data-testid="quote-monthly">{money(totals.monthlyTotal)}</dd></div>
+                  </div>
+                ) : null
+              ) : (
+                <>
+                  <div className="flex justify-between"><dt>ITBMS</dt><dd>{money(totals.itbms)}</dd></div>
+                  <div className="flex justify-between font-bold text-brand-dark"><dt>Mensualidad</dt><dd data-testid="quote-monthly">{money(totals.monthlyTotal)}</dd></div>
+                </>
+              )}
+              <div className="flex justify-between font-semibold"><dt>{Number(totals.monthlyTotal) > 0 ? "Primer pago" : "Total"}</dt><dd data-testid="quote-total">{money(totals.total)}</dd></div>
             </dl>
             {draft.internetLinks && draft.internetLinks.length > 0 ? <p className="mt-2 text-xs text-muted">{linkName}: precio por sede que escribiste, sin descuento combo.</p> : null}
           </>
         ) : (
-          <p className="text-muted">Elige un plan o agrega sedes de Conecta para ver el total.</p>
+          <p className="text-muted">Elige un plan, agrega sedes de Conecta u otros productos y servicios para ver el total.</p>
         )}
-        {incomplete ? <p className="mt-3 text-amber-700">Completa los datos del enlace de reventa antes de crear la cotización.</p> : null}
+        {incomplete ? <p className="mt-3 text-amber-700">Completa los datos que faltan antes de crear la cotización.</p> : null}
         <div className="mt-4 flex flex-col gap-2 sm:flex-row">
           <Button variant="secondary" disabled={pending || !totals || incomplete} onClick={() => submit(false)}>Guardar borrador</Button>
           <Button disabled={pending || !totals || incomplete} onClick={() => submit(true)} data-testid="send-quote">{pending ? "…" : "Crear y enviar"}</Button>
