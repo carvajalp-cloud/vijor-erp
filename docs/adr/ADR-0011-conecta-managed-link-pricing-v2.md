@@ -83,3 +83,20 @@ asked for everything else as a short amendment after Phase 3.
   until their controls exist; `visita_adicional_cotizada` and `aviso_incidentes_seguridad` go ON only when the A1
   demo proves their chains.
 - Any later price change follows the same versioning; a dated change first needs a version-aware `plan_rm` in ventas.
+
+## Addendum A2 (2026-11-21): resold link under concession No. 500
+
+Status: accepted by the owner ("según lo recomendado"); contract text pending lawyer review.
+
+Vijor Networks, S.A. holds the ANSP/ASEP concession No. 500 for the "Servicio de Reventa de Servicios de
+Telecomunicaciones" (Resolución AN No. 20172-Telco, 21 April 2025). The decision above that Conecta is only the
+management of the customer's own link is **superseded in part**: Conecta is "internet gestionado por sede" and each site's
+link is either (a) resold by Vijor under the concession or (b) the customer's own link, managed by Vijor.
+
+- Catalogue: `conecta` keeps code, price and versions; new add-on `enlace_reventa` (monthly, `pricing cotizado`, no list
+  price) — the price is quoted per site because speed, zone and carrier vary.
+- Quote: per Conecta site an optional resold-link line with a sales-entered monthly price, speed and carrier; the combo
+  stays on the support plan only; totals and ITBMS include the link; `priceTerms.internetLinks` is the snapshot.
+- Contract template 2026-11-A2: both modalities; for (a) the concession and resolution are named, the link's service
+  levels are those of the underlying carrier and Vijor manages claims with that carrier.
+- Billing: monthly line from the signed snapshot; no event enum changes.

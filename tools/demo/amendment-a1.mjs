@@ -206,7 +206,7 @@ const NETOPS_FLAGS = [
   "confidencialidad_bitacora",
   "usuario_adicional_automatico",
 ];
-const CONECTA_NAME = "Conecta: gestión de enlace por sede";
+const CONECTA_NAME = "Conecta: internet gestionado por sede"; // A2 (2026-11-21)
 const SIGNER = {
   signerName: "Ana Pérez",
   signerIdType: "cedula",
@@ -522,7 +522,7 @@ await runStep(
     const c = await get(`${VENTAS}/api/v1/contracts/${S.contractId}`);
     S.contractNumber = c.number;
     const sig = (c.signatures ?? []).at(-1) ?? {};
-    check(c.templateVersion === "2026-11-A1", `plantilla 2026-11-A1 (es ${c.templateVersion})`, 4);
+    check(c.templateVersion === "2026-11-A2", `plantilla 2026-11-A2 (es ${c.templateVersion})`, 4);
     check(
       sig.signerIdType === "cedula" && sig.signerIdNumber === "8-123-4567",
       "documento del firmante guardado",
