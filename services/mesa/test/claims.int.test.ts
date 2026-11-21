@@ -88,8 +88,9 @@ describe("customer claims (A2)", () => {
     await http().post(`/api/v1/tickets/${id}/claim`).send({ category: "calidad", receivedAt: RECEIVED }).expect(201);
     await http().post(`/api/v1/tickets/${id}/claim/close`).send({}).expect(409); // not answered yet
     await http().post(`/api/v1/tickets/${id}/claim/response`).send({}).expect(400);
-    const ans = await http().post(`/api/v1/tickets/${id}/claim/response`).send({ text: "TEST Revisamos el enlace con el operador y te acreditamos el día.", respondedAt: "2026-11-25T15:00:00.000Z" }).expect(200);
-    expect(ans.body).toMatchObject({ status: "respondido", display: "respondido", answeredOnTime: true, respondedAt: "2026-11-25T15:00:00.000Z" });
+    // an answer sent earlier (after the receipt, never in the future) is registered with its own instant
+    const ans = await http().post(`/api/v1/tickets/${id}/claim/response`).send({ text: "TEST Revisamos el enlace con el operador y te acreditamos el día.", respondedAt: "2026-11-20T20:00:00.000Z" }).expect(200);
+    expect(ans.body).toMatchObject({ status: "respondido", display: "respondido", answeredOnTime: true, respondedAt: "2026-11-20T20:00:00.000Z" });
     expect((await evaluate(id, "2026-12-07T15:00:00.000Z")).body.emitted).toEqual([]);
     expect(await avisos(id)).toHaveLength(0);
     await http().post(`/api/v1/tickets/${id}/claim/response`).send({ text: "TEST otra" }).expect(409);
