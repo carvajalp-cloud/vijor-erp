@@ -1,8 +1,8 @@
-import type { PriceTerms } from "@vijor/events";
+import { ITEM_KIND_LABEL, type PriceTerms } from "@vijor/events";
 
 import { CONTRACT_TEMPLATE_VERSION } from "../../domain/contract.js";
 import { SUBPROCESSORS, SUBPROCESSORS_VERSION, SUBPROCESSOR_COUNTRY_PENDING, SUBPROCESSOR_PROVIDER_PENDING } from "../../domain/legal.js";
-import type { QuoteLine } from "../../domain/quote.js";
+import { type QuoteLine, itemsOf } from "../../domain/quote.js";
 
 import { dateLong, esc, money, page, pctOf } from "./layout.js";
 
@@ -43,13 +43,15 @@ export interface ContractView {
   lines: QuoteLine[];
   monthlyTotal: string;
   oneTime: string;
+  /** A3: the one-time part of the first payment, ITBMS included (quote total − monthly total) */
+  oneTimeTotal: string;
   promoCode: string | null;
   internetSites: string[];
   account: AccountDraftView;
   /** A1 */
   priceTerms: PriceTerms | null;
   templateVersion: string | null;
-  /** planCode !== "conecta" */
+  /** planCode is neither "conecta" nor "productos" (A3) */
   hasSupport: boolean;
   /** The contact with role SECURITY_CONTACT_ROLE, if the customer gave one (D29). */
   securityEmail: string | null;
@@ -125,7 +127,78 @@ function resoldLinkClauses(c: ContractView, S: boolean): Clause[] {
   ];
 }
 
-/** The clauses of template 2026-11-A2, in order, skipping the conditional ones (contract A1 §3.6). Cross-references use headings, never numbers. */
+/** A3: business days EL CLIENTE has to report a defect or a missing item after a delivery. */
+export const DELIVERY_REVIEW_BUSINESS_DAYS = 5;
+/** A3: workmanship warranty of installation work, in calendar days from its acceptance. */
+export const WORKMANSHIP_WARRANTY_DAYS = 30;
+
+/**
+ * A3 (owner 2026-11-21: "cláusulas estándares del mercado" for a sale): printed only when the contract has product and
+ * service lines. All pending the lawyer's review.
+ */
+function itemClauses(c: ContractView, t: PriceTerms | null): Clause[] {
+  const { all, oneTime, monthly } = itemsOf(t);
+  const detail = all
+    .map((i) => `${esc(ITEM_KIND_LABEL[i.kind])}: ${esc(i.description)} (${i.qty} × ${esc(money(i.unitPrice))} más ITBMS, ${i.billing === "mensual" ? "cada mes" : "pago único"})`)
+    .join("; ");
+  const billing = [
+    oneTime.length > 0 ? "Los de pago único se facturan una sola vez, con la primera factura después de la firma, junto con la instalación si la hay." : "",
+    monthly.length > 0 ? "Los mensuales se facturan cada mes por adelantado junto con la mensualidad, en proporción a los días del primer mes, y siguen la vigencia y la renovación de este contrato." : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const out: Clause[] = [
+    clause(
+      "productos",
+      "Otros productos y servicios",
+      `EL PROVEEDOR vende o presta a EL CLIENTE los siguientes productos y servicios, al precio unitario indicado: ${detail}. Estos precios son los de la cotización ${esc(c.quoteNumber)}, no llevan el descuento combo y la garantía del primer mes no los comprende. ${billing}`,
+    ),
+    clause(
+      "entrega",
+      "Entrega y aceptación",
+      `EL PROVEEDOR entrega los equipos y materiales en la sede de EL CLIENTE que acuerden las partes y hace los trabajos en las fechas que coordinen. En cada entrega o al terminar cada trabajo, EL CLIENTE recibe un detalle de lo entregado o realizado. EL CLIENTE tiene ${DELIVERY_REVIEW_BUSINESS_DAYS} días hábiles desde la entrega para revisar y avisar por WhatsApp o por correo cualquier faltante, daño visible o defecto; si no avisa en ese plazo, la entrega o el trabajo se tiene por aceptado, sin perjuicio de las garantías de las cláusulas siguientes. Un faltante o un defecto avisado a tiempo se repone o se corrige sin costo para EL CLIENTE.`,
+    ),
+    clause(
+      "propiedad_riesgo",
+      "Propiedad y riesgo",
+      "La propiedad de los equipos y materiales vendidos y el riesgo de su pérdida o daño pasan a EL CLIENTE con su entrega en la sede acordada; hasta la entrega, el riesgo es de EL PROVEEDOR. Los equipos que EL PROVEEDOR entrega en comodato para Conecta no se venden y siguen siendo de su propiedad.",
+    ),
+    clause(
+      "garantia_fabricante",
+      "Garantía de los equipos",
+      "Los equipos y materiales vendidos tienen la garantía de su fabricante, en sus términos y por su plazo, que EL PROVEEDOR traslada a EL CLIENTE. Durante ese plazo, EL PROVEEDOR recibe los reportes de falla de EL CLIENTE, presenta y da seguimiento al reclamo ante el fabricante o su distribuidor y coordina la reparación o el reemplazo. EL PROVEEDOR no da sobre los equipos una garantía propia distinta de la del fabricante. La garantía no cubre daños por mal uso, golpes, líquidos o variaciones eléctricas, ni los causados por reparaciones o modificaciones hechas por terceros.",
+    ),
+    clause(
+      "garantia_trabajos",
+      "Garantía de los trabajos de instalación",
+      `Los trabajos de instalación, configuración y cableado que haga EL PROVEEDOR tienen una garantía de ${WORKMANSHIP_WARRANTY_DAYS} días calendario desde su aceptación: si en ese plazo aparece una falla causada por la forma en que se hizo el trabajo, EL PROVEEDOR la corrige sin costo. Esta garantía no cubre las fallas de los equipos, que se rigen por la cláusula «Garantía de los equipos», ni las causadas por cambios, traslados o intervenciones de EL CLIENTE o de terceros.`,
+    ),
+    clause(
+      "devoluciones",
+      "Devoluciones",
+      "Los productos solo se devuelven por un defecto o un faltante avisado conforme a la cláusula «Entrega y aceptación», o por una falla cubierta por la garantía del fabricante; en esos casos EL PROVEEDOR los repone o, si no puede reponerlos, acredita lo pagado por ellos mediante una nota de crédito. No se aceptan devoluciones por cambio de opinión. Las licencias ya activadas y los trabajos ya realizados no se devuelven.",
+    ),
+    clause(
+      "pago_productos",
+      "Pago de los productos y servicios",
+      `${oneTime.length > 0 ? "Los productos y servicios de pago único se pagan con la primera factura después de la firma del contrato. " : ""}${
+        monthly.length > 0 ? "Los productos y servicios mensuales se pagan con cada mensualidad. " : ""
+      }Se pagan por el medio de pago que EL CLIENTE acuerde con EL PROVEEDOR (tarjeta, ACH o Yappy), con factura electrónica. Si EL CLIENTE termina el contrato, se le acredita la parte no usada de lo que pagó por adelantado por un producto o servicio mensual; lo de pago único no se reembolsa, salvo lo previsto en la cláusula «Devoluciones».`,
+    ),
+  ];
+  if (all.some((i) => i.kind === "licencias")) {
+    out.push(
+      clause(
+        "licencias",
+        "Licencias de software",
+        "Las licencias de software, como las de Microsoft 365, se rigen además por los términos de uso de su fabricante, que EL CLIENTE acepta al activarlas. El precio, la cantidad y las condiciones de renovación o de cancelación de cada licencia pueden estar sujetos a las reglas del fabricante; EL PROVEEDOR avisará a EL CLIENTE cualquier cambio que el fabricante aplique antes de que tenga efecto en su factura. EL CLIENTE usa las licencias solo para su propia actividad y no las cede a terceros.",
+      ),
+    );
+  }
+  return out;
+}
+
+/** The clauses of template 2026-11-A3 (A2 + «Otros productos y servicios»), in order, skipping the conditional ones (contract A1 §3.6). Cross-references use headings, never numbers. */
 export function clauses(c: ContractView): Clause[] {
   const t = c.priceTerms;
   const S = c.hasSupport;
@@ -133,6 +206,11 @@ export function clauses(c: ContractView): Clause[] {
   const { resold, own } = linkModalities(c.internetSites, t);
   const R = C && resold.length > 0;
   const O = C && own.length > 0;
+  // A3: product and service lines; the clauses about a service (renewal, SLA, suspension, monitoring agent) print only
+  // when the contract has a service: support, Conecta or a monthly line
+  const items = itemsOf(t);
+  const P = items.all.length > 0;
+  const SVC = S || C || items.monthly.length > 0;
   const out: Clause[] = [];
 
   const servicios = [
@@ -140,10 +218,11 @@ export function clauses(c: ContractView): Clause[] {
     C
       ? `el servicio Conecta de internet gestionado en ${c.internetSites.length} sede(s): ${esc(c.internetSites.join("; "))}${R ? `, con el enlace de internet provisto por EL PROVEEDOR en ${esc(resold.map((l) => l.site).join("; "))}` : ""}`
       : "",
+    P ? "los productos y servicios de la cláusula «Otros productos y servicios»" : "",
   ]
     .filter(Boolean)
     .join(", y ");
-  out.push(clause("objeto", "Objeto", `EL PROVEEDOR prestará a EL CLIENTE ${servicios}, conforme a la cotización ${esc(c.quoteNumber)}, que forma parte de este contrato.`));
+  out.push(clause("objeto", "Objeto", `EL PROVEEDOR ${S || C ? "prestará" : "venderá o prestará"} a EL CLIENTE ${servicios}, conforme a la cotización ${esc(c.quoteNumber)}, que forma parte de este contrato.`));
 
   if (S) {
     const tail = t?.extraVisitPrice
@@ -157,7 +236,7 @@ export function clauses(c: ContractView): Clause[] {
       clause(
         "alcance_soporte",
         "Alcance del soporte",
-        `Atención remota en horario hábil (lunes a viernes de 8:00 a. m. a 6:00 p. m. y sábados de 8:00 a. m. a 12:00 m., solo remoto) para las computadoras, el correo, la red y los respaldos de EL CLIENTE. ${visits} No incluye la compra de equipos, licencias ni cableado.`,
+        `Atención remota en horario hábil (lunes a viernes de 8:00 a. m. a 6:00 p. m. y sábados de 8:00 a. m. a 12:00 m., solo remoto) para las computadoras, el correo, la red y los respaldos de EL CLIENTE. ${visits} No incluye la compra de equipos, licencias ni cableado${P ? ", salvo los de la cláusula «Otros productos y servicios»" : ""}.`,
       ),
     );
   }
@@ -194,24 +273,39 @@ export function clauses(c: ContractView): Clause[] {
     out.push(...resoldLinkClauses(c, S));
   }
 
+  if (P) out.push(...itemClauses(c, t));
+
   /** Set only when the installation was waived and its value is in the snapshot (the waived variants need both). */
   const waivedValue = t?.installationWaived ? t.installationValue : undefined;
+  // A3: the one-time product lines are priced in their own clause; the services' one-time part keeps the A2 text
+  const once = c.lines.filter((l) => !l.recurring);
+  const itemsOnce = Number(once.filter((l) => l.code.startsWith("producto_")).reduce((acc, l) => acc + Number(l.lineTotal), 0).toFixed(2));
+  const servicesOnce = Math.max(0, Number((Number(c.oneTime) - itemsOnce).toFixed(2)));
   const install =
-    Number(c.oneTime) > 0
-      ? ` más un pago único de instalación de ${esc(money(c.oneTime))} más ITBMS`
+    servicesOnce > 0
+      ? ` más un pago único de instalación de ${esc(money(servicesOnce))} más ITBMS`
       : waivedValue
         ? `, con instalación sin costo por la promoción de primeros clientes (valor de la instalación: ${esc(money(waivedValue))} más ITBMS, que solo se usa para la cláusula «Terminación anticipada»)`
         : "";
   const extraUsers = S && t?.extraUserPrice ? ` Los usuarios por encima del plan se facturan a ${esc(money(t.extraUserPrice))} mensuales más ITBMS cada uno, según el conteo de equipos del sistema de monitoreo.` : "";
-  out.push(
+  const itemsPaid = itemsOnce > 0 ? `, y un pago único de ${esc(money(itemsOnce))} más ITBMS por los productos y servicios de pago único de la cláusula «Otros productos y servicios», con la primera factura` : "";
+  if (!SVC) {
+    out.push(
+      clause(
+        "precio",
+        "Precio y forma de pago",
+        `EL CLIENTE pagará ${esc(money(c.oneTimeTotal))} (ITBMS incluido) en un pago único, con la primera factura después de la firma, conforme a la cláusula «Pago de los productos y servicios». Los precios de este contrato no cambian después de la firma.`,
+      ),
+    );
+  } else out.push(
     clause(
       "precio",
       "Precio y forma de pago",
-      `EL CLIENTE pagará una mensualidad de ${esc(money(c.monthlyTotal))} (ITBMS incluido)${install}. La mensualidad se paga cada mes por el medio de pago que EL CLIENTE acuerde con EL PROVEEDOR (tarjeta, ACH o Yappy), con factura electrónica.${extraUsers} Los precios de este contrato, incluidos los precios unitarios que en él se indican, se mantienen sin cambios durante los ${c.termMonths} meses de vigencia. EL PROVEEDOR solo podrá ajustarlos para un período de renovación, avisando por escrito a EL CLIENTE con al menos 60 días de anticipación al vencimiento; si EL CLIENTE no acepta el ajuste, podrá no renovar sin cargo alguno.`,
+      `EL CLIENTE pagará una mensualidad de ${esc(money(c.monthlyTotal))} (ITBMS incluido)${install}${itemsPaid}. La mensualidad se paga cada mes por el medio de pago que EL CLIENTE acuerde con EL PROVEEDOR (tarjeta, ACH o Yappy), con factura electrónica.${extraUsers} Los precios de este contrato, incluidos los precios unitarios que en él se indican, se mantienen sin cambios durante los ${c.termMonths} meses de vigencia. EL PROVEEDOR solo podrá ajustarlos para un período de renovación, avisando por escrito a EL CLIENTE con al menos 60 días de anticipación al vencimiento; si EL CLIENTE no acepta el ajuste, podrá no renovar sin cargo alguno.`,
     ),
   );
 
-  out.push(
+  if (SVC) out.push(
     clause(
       "vigencia",
       "Vigencia y renovación",
@@ -219,13 +313,18 @@ export function clauses(c: ContractView): Clause[] {
     ),
   );
 
-  out.push(
-    clause(
-      "garantia",
-      "Garantía del primer mes",
-      "Si durante el primer mes de servicio EL CLIENTE no está satisfecho, podrá cancelar el contrato sin penalidad y la mensualidad de ese primer mes no se cobrará (o será acreditada si ya fue cobrada).",
-    ),
-  );
+  // A3 (owner 2026-11-21): the guarantee covers the support and Conecta fee only, never the product and service lines
+  if (S || C) {
+    out.push(
+      clause(
+        "garantia",
+        "Garantía del primer mes",
+        `Si durante el primer mes de servicio EL CLIENTE no está satisfecho, podrá cancelar el contrato sin penalidad y la mensualidad de ese primer mes no se cobrará (o será acreditada si ya fue cobrada).${
+          P ? " Esta garantía no comprende los productos y servicios de la cláusula «Otros productos y servicios», que se rigen por sus propias cláusulas." : ""
+        }`,
+      ),
+    );
+  }
 
   const cases = S
     ? "de los casos previstos en las cláusulas «Vigencia y renovación» y «Salida por incumplimiento reiterado de los niveles de servicio»"
@@ -235,11 +334,11 @@ export function clauses(c: ContractView): Clause[] {
   const charge = waivedValue
     ? `En ese caso EL CLIENTE paga los servicios prestados hasta esa fecha y un único cargo por terminación anticipada igual al valor de la instalación que recibió sin costo (${esc(money(waivedValue))}), dividido entre ${c.termMonths} y multiplicado por los meses completos que falten para el vencimiento del período inicial de ${c.termMonths} meses. Ese cargo nunca es una suma fija ni incluye mensualidades de servicios no prestados${linkException}, y no se cobra cuando la terminación se debe a un incumplimiento de EL PROVEEDOR.`
     : `En ese caso EL CLIENTE paga solo los servicios prestados hasta esa fecha, sin cargo por terminación anticipada${linkException}.`;
-  out.push(
+  if (SVC) out.push(
     clause(
       "terminacion",
       "Terminación anticipada",
-      `Fuera de la garantía del primer mes y ${cases}, EL CLIENTE puede terminar el contrato antes de su vencimiento en cualquier momento, avisando a EL PROVEEDOR por WhatsApp o por correo; el servicio termina en la fecha que EL CLIENTE indique, que no puede ser anterior al aviso. ${charge}${C ? " Al terminar, EL CLIENTE devolverá los equipos entregados en comodato." : ""}`,
+      `${S || C ? "Fuera de la garantía del primer mes y " : "Fuera "}${cases}, EL CLIENTE puede terminar el contrato antes de su vencimiento en cualquier momento, avisando a EL PROVEEDOR por WhatsApp o por correo; el servicio termina en la fecha que EL CLIENTE indique, que no puede ser anterior al aviso. ${charge}${P ? " La terminación no afecta lo ya entregado ni lo de pago único, que se rigen por la cláusula «Pago de los productos y servicios»." : ""}${C ? " Al terminar, EL CLIENTE devolverá los equipos entregados en comodato." : ""}`,
     ),
   );
 
@@ -260,7 +359,7 @@ export function clauses(c: ContractView): Clause[] {
       `Para Conecta, EL PROVEEDOR abre un ticket y avisa a EL CLIENTE en cuanto su monitoreo detecta una caída del enlace, y gestiona el reclamo ante ${R && O ? "el proveedor del enlace (el operador del enlace provisto por EL PROVEEDOR o el proveedor de internet de EL CLIENTE, según la sede)" : R ? "el operador del enlace provisto por EL PROVEEDOR" : "el proveedor de internet de EL CLIENTE"}; la reparación del enlace corresponde a ese ${R && !O ? "operador" : "proveedor"}.`,
     );
   }
-  out.push(clause("niveles", "Niveles de servicio", sla.join(" ")));
+  if (sla.length > 0) out.push(clause("niveles", "Niveles de servicio", sla.join(" ")));
 
   if (S) {
     out.push(
@@ -276,10 +375,12 @@ export function clauses(c: ContractView): Clause[] {
     clause(
       "obligaciones",
       "Obligaciones de EL CLIENTE",
-      `Permitir la instalación del agente de monitoreo en los equipos cubiertos, designar un contacto responsable, facilitar el acceso a sus instalaciones para las visitas programadas y mantener al día los pagos${O ? `; y, en las sedes con Conecta y enlace propio, mantener vigente con su proveedor el servicio de internet` : ""}.`,
+      S || C
+        ? `Permitir la instalación del agente de monitoreo en los equipos cubiertos, designar un contacto responsable, facilitar el acceso a sus instalaciones para las visitas programadas${P ? ", las entregas y los trabajos" : ""} y mantener al día los pagos${O ? `; y, en las sedes con Conecta y enlace propio, mantener vigente con su proveedor el servicio de internet` : ""}.`
+        : "Designar un contacto responsable, facilitar el acceso a sus instalaciones para las entregas y los trabajos y mantener al día los pagos.",
     ),
   );
-  out.push(
+  if (SVC) out.push(
     clause(
       "suspension",
       "Suspensión",
@@ -302,7 +403,11 @@ export function clauses(c: ContractView): Clause[] {
     clause(
       "acceso_remoto",
       "Acceso remoto y custodia de credenciales",
-      "EL CLIENTE autoriza expresamente a EL PROVEEDOR para que su personal técnico, identificado con una cuenta individual, acceda de forma remota y en sitio a los equipos, sistemas, cuentas y respaldos cubiertos por este contrato con el único fin de prestar el servicio: instalar y operar el agente de monitoreo, abrir sesiones remotas, ejecutar tareas de mantenimiento, actualizaciones y respaldos, y atender los tickets de EL CLIENTE. EL PROVEEDOR no accederá a información de EL CLIENTE más allá de lo necesario para cada tarea y no la copiará, modificará ni eliminará salvo que la tarea lo requiera o EL CLIENTE lo pida. Las contraseñas y demás credenciales que EL CLIENTE entregue se guardan cifradas en una herramienta de gestión de contraseñas, solo las usa el personal autorizado de EL PROVEEDOR, no se envían por mensajes sin cifrar y se eliminan al terminar el contrato o cuando EL CLIENTE las cambie o revoque. Cada sesión remota queda registrada en la herramienta de administración remota de EL PROVEEDOR con la fecha, la hora, el técnico y el equipo, y EL PROVEEDOR entregará ese registro a EL CLIENTE cuando lo solicite. EL CLIENTE puede limitar o revocar esta autorización en cualquier momento por escrito, entendiendo que ello puede impedir la prestación de parte del servicio. Esta autorización se otorga a los efectos de los artículos 289-A a 292-A del Código Penal, en su texto según la Ley 478 de 2025.",
+      `EL CLIENTE autoriza expresamente a EL PROVEEDOR para que su personal técnico, identificado con una cuenta individual, acceda de forma remota y en sitio a los equipos, sistemas, cuentas y respaldos cubiertos por este contrato con el único fin de prestar el servicio: ${
+        S || C
+          ? `instalar y operar el agente de monitoreo, abrir sesiones remotas, ejecutar tareas de mantenimiento, actualizaciones y respaldos, ${P ? "instalar y configurar los productos de la cláusula «Otros productos y servicios» " : ""}y atender los tickets de EL CLIENTE`
+          : "instalar, configurar y dar soporte a los productos y servicios de la cláusula «Otros productos y servicios», abrir sesiones remotas y atender los reportes de EL CLIENTE"
+      }. EL PROVEEDOR no accederá a información de EL CLIENTE más allá de lo necesario para cada tarea y no la copiará, modificará ni eliminará salvo que la tarea lo requiera o EL CLIENTE lo pida. Las contraseñas y demás credenciales que EL CLIENTE entregue se guardan cifradas en una herramienta de gestión de contraseñas, solo las usa el personal autorizado de EL PROVEEDOR, no se envían por mensajes sin cifrar y se eliminan al terminar el contrato o cuando EL CLIENTE las cambie o revoque. Cada sesión remota queda registrada en la herramienta de administración remota de EL PROVEEDOR con la fecha, la hora, el técnico y el equipo, y EL PROVEEDOR entregará ese registro a EL CLIENTE cuando lo solicite. EL CLIENTE puede limitar o revocar esta autorización en cualquier momento por escrito, entendiendo que ello puede impedir la prestación de parte del servicio. Esta autorización se otorga a los efectos de los artículos 289-A a 292-A del Código Penal, en su texto según la Ley 478 de 2025.`,
     ),
   );
   out.push(
@@ -399,7 +504,7 @@ export function anyPending(list: readonly { review: Review }[]): boolean {
   return list.some((x) => x.review === PENDING);
 }
 
-/** The unsigned contract of template 2026-11-A2 (A1 + the Conecta link modalities). The evidence page is a separate document merged at signing (§3.10). */
+/** The unsigned contract of template 2026-11-A3 (A1 + the Conecta link modalities + other products and services). The evidence page is a separate document merged at signing (§3.10). */
 export function contractHtml(c: ContractView): string {
   const a = c.account;
   const list = clauses(c);
@@ -414,7 +519,7 @@ export function contractHtml(c: ContractView): string {
 <h2>Sedes</h2><ul>${sites}</ul>
 <h2>Servicios contratados</h2>
 <table><thead><tr><th>Concepto</th><th class="num">Cant.</th><th class="num">Total</th><th>Cobro</th></tr></thead><tbody>${lines}</tbody></table>
-<p><strong>Mensualidad: ${money(c.monthlyTotal)}</strong> (ITBMS incluido).</p>
+${Number(c.monthlyTotal) > 0 ? `<p><strong>Mensualidad: ${money(c.monthlyTotal)}</strong> (ITBMS incluido).</p>` : ""}${Number(c.oneTimeTotal) > 0 ? `<p><strong>Pago único: ${money(c.oneTimeTotal)}</strong> (ITBMS incluido), con la primera factura.</p>` : ""}
 <h2>Cláusulas</h2>
 <ol>${list.map((k) => `<li><strong>${esc(k.heading)}.</strong> ${k.text}</li>`).join("")}</ol>
 <div class="sig"><div>EL PROVEEDOR<br>Vijor Networks, S.A.</div><div>EL CLIENTE — firma electrónica: ver la constancia de firma<br>${esc(a.legalRepresentative)}<br>${esc(a.company)}</div></div>

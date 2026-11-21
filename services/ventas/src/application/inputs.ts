@@ -1,3 +1,4 @@
+import { ITEM_DESCRIPTION_MAX, ITEM_KINDS, MAX_ITEMS } from "@vijor/events";
 import { z } from "zod";
 
 /** Phase 6 (D28, §5.3): click ids arrive as their kind only, never their value. */
@@ -125,12 +126,34 @@ export const quoteRequestBody = z
       .max(50)
       .optional(),
     addons: z.array(z.object({ code: z.string().trim().min(1).max(40), qty: z.number().int().min(1).max(500) })).max(20).optional(),
+    /** A3 (ADR-0017): other products and services; the unit price is typed by sales (pre-ITBMS, no list price). */
+    items: z
+      .array(
+        z
+          .object({
+            kind: z.enum(ITEM_KINDS),
+            description: z.string().trim().min(1, "escribe la descripción").max(ITEM_DESCRIPTION_MAX),
+            qty: z.number().int().min(1).max(10_000),
+            unitPrice: z
+              .string()
+              .trim()
+              .regex(/^\d{1,6}(\.\d{1,2})?$/, "precio unitario en dólares, hasta 2 decimales")
+              .refine((v) => Number(v) > 0, "el precio debe ser mayor que 0"),
+            billing: z.enum(["unico", "mensual"]),
+          })
+          .strict(),
+      )
+      .max(MAX_ITEMS)
+      .optional(),
     includeInstallation: z.boolean().default(true),
     validDays: z.number().int().min(1).max(90).optional(),
     notes: z.string().trim().max(1000).optional(),
   })
   .strict()
-  .refine((b) => !!b.supportPlanCode || (b.internetSites?.length ?? 0) > 0, { message: "a support plan or at least one internet site is required", path: ["supportPlanCode"] });
+  .refine((b) => !!b.supportPlanCode || (b.internetSites?.length ?? 0) > 0 || (b.items?.length ?? 0) > 0, {
+    message: "a support plan, an internet site or at least one product line is required",
+    path: ["supportPlanCode"],
+  });
 export type QuoteRequestBody = z.infer<typeof quoteRequestBody>;
 
 export const acceptQuoteBody = z

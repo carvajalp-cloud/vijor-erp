@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type AddonSnapshot, EXTRA_VISIT_MIN_ANSWER_MIN, type QuoteRequest, buildQuote, extraVisitAcceptBy, priceTermsOf } from "./quote.js";
+import { type AddonSnapshot, EXTRA_VISIT_MIN_ANSWER_MIN, type ItemRequest, type QuoteRequest, buildQuote, extraVisitAcceptBy, itemsOf, priceTermsOf, quoteSplit } from "./quote.js";
 
 const negocio = { code: "negocio", name: "Negocio", type: "soporte" as const, price: "375.00", maxUsers: 15, visitsIncluded: 1, itbmsRate: "0.07" };
 const conecta = { code: "conecta", name: "Conecta: internet gestionado por sede", type: "internet" as const, price: "79.00", maxUsers: 0, visitsIncluded: 0, itbmsRate: "0.07" };
@@ -88,7 +88,7 @@ describe("buildQuote", () => {
 
   it("Q10 rejects impossible requests", () => {
     expect(() => buildQuote({})).toThrow();
-    expect(() => buildQuote({ addons: [{ addon: extraVisit, qty: 0 }] })).toThrow("a quote needs a support plan, an internet plan or an add-on");
+    expect(() => buildQuote({ addons: [{ addon: extraVisit, qty: 0 }] })).toThrow("a quote needs a support plan, an internet plan, an add-on or a product line");
     expect(() => buildQuote({ supportPlan: negocio, users: 20 })).toThrow(/usuario_adicional/);
     expect(() => buildQuote({ internetPlan: conecta, internetSites: [] })).toThrow(/site/);
     expect(() => buildQuote({ supportPlan: negocio, users: 0 })).toThrow(/users/);
@@ -209,5 +209,77 @@ describe("A2: resold internet link per Conecta site", () => {
     expect(t.internetLinks).toEqual([{ site: "Sede principal", monthlyPrice: "65.00", speedMbps: 200, carrier: "Operador Uno" }]);
     expect(t.comboPercent).toBe("10.00");
     expect(priceTermsOf(base, { pricedAt }).internetLinks).toBeUndefined();
+  });
+});
+
+describe("A3: other products and services", () => {
+  const laptop: ItemRequest = { kind: "computadoras", description: " Laptop de 14 pulgadas ", qty: 2, unitPrice: "449.99", billing: "unico" };
+  const m365: ItemRequest = { kind: "licencias", description: "Microsoft 365 Empresa Estándar", qty: 10, unitPrice: "12.5", billing: "mensual" };
+
+  it("I1 a quote may contain only product lines: one-time and monthly apart, ITBMS from the given rate, no combo", () => {
+    const q = buildQuote({ items: [laptop, m365], itbmsRate: "0.07", comboRule: combo });
+    expect(q.lines).toEqual([
+      { code: "producto_computadoras", description: "Computadoras: Laptop de 14 pulgadas", qty: 2, unitPrice: "449.99", lineTotal: "899.98", recurring: false },
+      { code: "producto_licencias", description: "Microsoft 365 y licencias: Microsoft 365 Empresa Estándar", qty: 10, unitPrice: "12.50", lineTotal: "125.00", recurring: true },
+    ]);
+    expect(q.discount).toBe("0.00");
+    expect(q.oneTime).toBe("899.98");
+    expect(q.monthlyRecurring).toBe("125.00");
+    expect(q.monthlyTotal).toBe("133.75");
+    expect(q.itbms).toBe("71.75"); // (899.98 + 125) × 0.07 = 71.7486
+    expect(q.total).toBe("1096.73");
+  });
+
+  it("I2 the combo stays on the support plan only, never on the product lines", () => {
+    const q = buildQuote({ supportPlan: negocio, internetPlan: conecta, internetSites: ["Sede principal"], comboRule: combo, items: [m365] });
+    expect(q.discount).toBe("37.50");
+    expect(q.monthlyRecurring).toBe("541.50"); // 375 + 79 + 125 − 37.50
+    expect(q.lines.map((l) => l.code)).toEqual(["negocio", "conecta", "producto_licencias"]);
+  });
+
+  it("I3 product lines go after the add-ons and before the installation", () => {
+    const q = buildQuote({ supportPlan: negocio, addons: [{ addon: extraVisit, qty: 1 }], installationPromo: promoGone, items: [laptop] });
+    expect(q.lines.map((l) => l.code)).toEqual(["negocio", "visita_adicional", "producto_computadoras", "instalacion"]);
+    expect(q.oneTime).toBe("1139.98"); // 40 + 899.98 + 200
+  });
+
+  it("I4 refuses an empty description, a zero or fractional quantity, a zero or malformed price, an unknown kind and more than 50 lines", () => {
+    const bad = (x: Partial<ItemRequest>) => () => buildQuote({ items: [{ ...laptop, ...x }], itbmsRate: "0.07" });
+    expect(bad({ description: "   " })).toThrow("every product line needs a description");
+    expect(bad({ qty: 0 })).toThrow("whole number above 0");
+    expect(bad({ qty: 1.5 })).toThrow("whole number above 0");
+    expect(bad({ unitPrice: "0.00" })).toThrow("unit price above 0");
+    expect(bad({ unitPrice: "12.345" })).toThrow("unit price above 0");
+    expect(bad({ kind: "telefonos" as ItemRequest["kind"] })).toThrow("unknown product kind");
+    expect(bad({ billing: "anual" as ItemRequest["billing"] })).toThrow("billed once or monthly");
+    expect(() => buildQuote({ items: Array.from({ length: 51 }, () => laptop), itbmsRate: "0.07" })).toThrow("at most 50");
+  });
+
+  it("I5 priceTermsOf keeps the lines (trimmed, 2 dp) and the items-only rate", () => {
+    const t = priceTermsOf({ items: [laptop, m365], itbmsRate: "0.07" }, { pricedAt });
+    expect(t.itbmsRate).toBe("0.07");
+    expect(t.supportPlan).toBeUndefined();
+    expect(t.internetPlan).toBeUndefined();
+    expect(t.comboPercent).toBeUndefined();
+    expect(t.items).toEqual([
+      { kind: "computadoras", description: "Laptop de 14 pulgadas", qty: 2, unitPrice: "449.99", billing: "unico" },
+      { kind: "licencias", description: "Microsoft 365 Empresa Estándar", qty: 10, unitPrice: "12.50", billing: "mensual" },
+    ]);
+    expect(priceTermsOf({ supportPlan: negocio }, { pricedAt }).items).toBeUndefined();
+    expect(itemsOf(t).oneTime).toHaveLength(1);
+    expect(itemsOf(t).monthly).toHaveLength(1);
+    expect(itemsOf(null).all).toEqual([]);
+  });
+
+  it("I6 quoteSplit: one-time and monthly with their ITBMS add up to the stored totals, also for a quote stored before A3", () => {
+    const q = buildQuote({ supportPlan: negocio, internetPlan: conecta, internetSites: ["Sede principal"], comboRule: combo, installationPromo: promoGone, items: [laptop, m365] });
+    const s = quoteSplit(q);
+    expect(s.monthly).toEqual({ subtotal: "541.50", itbms: "37.91", total: "579.41" });
+    expect(s.oneTime.subtotal).toBe("1099.98");
+    expect((Number(s.oneTime.total) + Number(s.monthly.total)).toFixed(2)).toBe(q.total);
+    expect((Number(s.oneTime.itbms) + Number(s.monthly.itbms)).toFixed(2)).toBe(q.itbms);
+    // pre-A3 stored row (Negocio + paid installation): the same numbers as the Phase-2 quote Q4
+    const old = quoteSplit({ lines: [{ lineTotal: "375.00", recurring: true }, { lineTotal: "200.00", recurring: false }], discount: "0.00", total: "615.25", monthlyTotal: "401.25" });
+    expect(old).toEqual({ oneTime: { subtotal: "200.00", itbms: "14.00", total: "214.00" }, monthly: { subtotal: "375.00", itbms: "26.25", total: "401.25" } });
   });
 });

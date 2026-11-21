@@ -1,9 +1,9 @@
 import type { PriceTerms } from "@vijor/events";
 
 import { CONTRACT_TEMPLATE_VERSION } from "../../domain/contract.js";
-import type { QuoteLine } from "../../domain/quote.js";
+import { type QuoteLine, type QuoteSplit, itemsOf } from "../../domain/quote.js";
 
-import { CONCESSION_TEXT, LINK_CLAIM_RESPONSE_BUSINESS_DAYS, linkModalities } from "./contract.html.js";
+import { CONCESSION_TEXT, DELIVERY_REVIEW_BUSINESS_DAYS, LINK_CLAIM_RESPONSE_BUSINESS_DAYS, WORKMANSHIP_WARRANTY_DAYS, linkModalities } from "./contract.html.js";
 import { dateLong, dateTimeLong, dateWithWeekday, esc, money, page, pct } from "./layout.js";
 
 /** D12: printed in the quote footer while the template's conditions are pending the lawyer's review. */
@@ -25,6 +25,8 @@ export interface QuoteView {
   total: string;
   monthlyTotal: string;
   oneTime: string;
+  /** A3: one-time and monthly apart, each with ITBMS (quoteSplit of the stored values) */
+  split: QuoteSplit;
   promoApplied: string | null;
   /** A1 */
   kind: "plan" | "visita_extra";
@@ -41,6 +43,9 @@ function planConditions(q: QuoteView, rate: string): string[] {
   // the support-plan conditions need the snapshot; a pre-A1 quote (no snapshot) prints only the general ones
   const hasSupport = !!t?.supportPlan;
   const hasConecta = q.lines.some((l) => l.code === (t?.internetPlan?.code ?? "conecta"));
+  const items = itemsOf(t);
+  // A3: a service = support, Conecta or a monthly line; without one the quote is a one-time sale
+  const service = hasSupport || hasConecta || items.monthly.length > 0;
   const out: string[] = [`Precios en dólares (USD). ITBMS del ${esc(rate)} % incluido donde se indica.`];
   if (hasSupport && t?.extraUserPrice) {
     out.push(`El plan de soporte cubre hasta la cantidad de usuarios indicada; cada usuario adicional se factura a ${esc(money(t.extraUserPrice))} mensuales más ITBMS.`);
@@ -78,10 +83,29 @@ function planConditions(q: QuoteView, rate: string): string[] {
       );
     }
   }
+  if (items.all.length > 0) {
+    const billing = [
+      items.oneTime.length > 0 ? "los de pago único se facturan una sola vez, con la primera factura" : "",
+      items.monthly.length > 0 ? "los mensuales, cada mes con tu mensualidad" : "",
+    ]
+      .filter(Boolean)
+      .join("; ");
+    out.push(`Otros productos y servicios: el precio es el del detalle, más ITBMS, y no llevan el descuento combo; ${billing}.`);
+    out.push(
+      `Entregamos en la sede que acordemos; tienes ${DELIVERY_REVIEW_BUSINESS_DAYS} días hábiles para avisarnos un faltante o un defecto. Los equipos pasan a ser tuyos al entregarlos y tienen la garantía de su fabricante, que gestionamos por ti; los trabajos de instalación tienen ${WORKMANSHIP_WARRANTY_DAYS} días de garantía. Solo aceptamos devoluciones por defectos.`,
+    );
+    if (hasSupport || hasConecta) out.push("La garantía del primer mes no cubre los otros productos y servicios.");
+    if (items.all.some((i) => i.kind === "licencias")) out.push("Las licencias se rigen además por los términos de su fabricante (por ejemplo, Microsoft).");
+  }
   out.push("No incluye la compra de equipos, licencias ni cableado, salvo que figuren en el detalle.");
-  out.push("Contrato de 12 meses con firma electrónica: los precios de esta cotización se mantienen durante los 12 meses del contrato, te avisamos 60 días antes del vencimiento y no renovar no tiene cargo.");
-  out.push("Pago mensual por tarjeta, ACH o Yappy, con factura electrónica.");
-  out.push("Esta cotización no constituye contrato; el servicio inicia con la firma del contrato y la instalación.");
+  if (service) {
+    out.push("Contrato de 12 meses con firma electrónica: los precios de esta cotización se mantienen durante los 12 meses del contrato, te avisamos 60 días antes del vencimiento y no renovar no tiene cargo.");
+    out.push("Pago mensual por tarjeta, ACH o Yappy, con factura electrónica.");
+    out.push("Esta cotización no constituye contrato; el servicio inicia con la firma del contrato y la instalación.");
+  } else {
+    out.push("Contrato con firma electrónica. Pagas con la primera factura, por tarjeta, ACH o Yappy, con factura electrónica.");
+    out.push("Esta cotización no constituye contrato; la entrega se coordina después de la firma del contrato.");
+  }
   return out;
 }
 
@@ -92,6 +116,18 @@ function rowsOf(lines: QuoteLine[]): string {
         `<tr><td>${esc(l.description)}<br><span class="muted small">${l.recurring ? "Mensual" : "Pago único"}</span></td><td class="num">${l.qty}</td><td class="num">${money(l.unitPrice)}</td><td class="num">${money(l.lineTotal)}</td></tr>`,
     )
     .join("");
+}
+
+/** A3: the one-time and the monthly parts apart, each with its ITBMS (only the parts that are not zero). */
+function splitHtml(q: QuoteView): string {
+  const rows = [
+    Number(q.split.oneTime.total) > 0 ? ["Pago único (con la primera factura)", q.split.oneTime] : null,
+    Number(q.split.monthly.total) > 0 ? ["Mensualidad", q.split.monthly] : null,
+  ].filter((r): r is [string, QuoteSplit["monthly"]] => r !== null);
+  if (rows.length === 0) return "";
+  const body = rows.map(([label, x]) => `<tr><td>${esc(label)}</td><td class="num">${money(x.subtotal)}</td><td class="num">${money(x.itbms)}</td><td class="num">${money(x.total)}</td></tr>`).join("");
+  return `<h2>Resumen de pagos</h2>
+<table><thead><tr><th>Pago</th><th class="num">Antes de ITBMS</th><th class="num">ITBMS</th><th class="num">Total</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 
 function recipient(q: QuoteView): string {
@@ -141,9 +177,10 @@ ${recipient(q)}
   <tr><td></td><td class="num">Subtotal</td><td class="num">${money(q.subtotal)}</td></tr>
   ${Number(q.discount) > 0 ? `<tr><td></td><td class="num">Descuento combo (${esc(q.discountPercent)} % sobre el plan de soporte)</td><td class="num">−${money(q.discount)}</td></tr>` : ""}
   <tr><td></td><td class="num">ITBMS (${esc(rate)} %)</td><td class="num">${money(q.itbms)}</td></tr>
-  <tr class="grand"><td></td><td class="num">Primer pago</td><td class="num">${money(q.total)}</td></tr>
-  <tr><td></td><td class="num">Mensualidad (ITBMS incluido)</td><td class="num"><strong>${money(q.monthlyTotal)}</strong></td></tr>
+  <tr class="grand"><td></td><td class="num">${Number(q.monthlyTotal) > 0 ? "Primer pago" : "Total (pago único)"}</td><td class="num">${money(q.total)}</td></tr>
+  ${Number(q.monthlyTotal) > 0 ? `<tr><td></td><td class="num">Mensualidad (ITBMS incluido)</td><td class="num"><strong>${money(q.monthlyTotal)}</strong></td></tr>` : ""}
 </tbody></table>
+${splitHtml(q)}
 ${q.promoApplied ? `<p class="small">Instalación sin costo por la promoción de primeros clientes, sujeta a contrato de 12 meses.</p>` : ""}
 <h2>Condiciones</h2>
 <ul class="small">

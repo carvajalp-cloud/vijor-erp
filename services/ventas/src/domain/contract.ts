@@ -58,12 +58,15 @@ export function normalizeRuc(ruc: string): string {
 // ── A1: contract template, signer identity and the signing declarations (D12, D19, D23) ──
 
 /**
- * A2 (2026-11-21): Conecta with a resold link (concession ASEP No. 500) or the customer's own link. Contracts keep the
- * version they were issued with (`contracts.template_version`); their stored PDF is never re-rendered.
+ * A3 (2026-11-21, ADR-0017): A2 + "Otros productos y servicios" (sale clauses: delivery and acceptance, title and risk,
+ * manufacturer's warranty, 30-day workmanship warranty, returns for defects, one-time items with the first invoice,
+ * vendor licence terms). A2 (2026-11-21): Conecta with a resold link (concession ASEP No. 500) or the customer's own
+ * link. Contracts keep the version they were issued with (`contracts.template_version`); their stored PDF is never
+ * re-rendered.
  */
-export const CONTRACT_TEMPLATE_VERSION = "2026-11-A2";
+export const CONTRACT_TEMPLATE_VERSION = "2026-11-A3";
 /** Templates whose signing declarations are the A1 set (annexes A and B, remote-access clause), oldest first. */
-export const A1_DECLARATION_TEMPLATES: readonly string[] = ["2026-11-A1", "2026-11-A2"];
+export const A1_DECLARATION_TEMPLATES: readonly string[] = ["2026-11-A1", "2026-11-A2", "2026-11-A3"];
 export const LEGACY_DECLARATIONS_VERSION = "2026-11-A1-anterior";
 export const SIGNER_ID_TYPES = ["cedula", "pasaporte", "ruc"] as const;
 export type SignerIdType = (typeof SIGNER_ID_TYPES)[number];

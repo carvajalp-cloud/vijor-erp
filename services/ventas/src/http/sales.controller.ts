@@ -7,6 +7,7 @@ import { ContractsService } from "../application/contracts.service.js";
 import { LeadsService } from "../application/leads.service.js";
 import { PipelineService } from "../application/pipeline.service.js";
 import { QuotesService } from "../application/quotes.service.js";
+import { quoteSplit } from "../domain/quote.js";
 
 import {
   type AllowEmailOtpBody,
@@ -84,7 +85,8 @@ export class SalesController {
   @ApiOperation({ summary: "Price a request without saving it" })
   async preview(@Body(new ZodValidationPipe(quoteRequestBody)) body: QuoteRequestBody) {
     const { totals } = await this.quotes.price(body);
-    return totals;
+    // A3: the ERP shows the one-time and the monthly subtotals apart
+    return { ...totals, split: quoteSplit(totals) };
   }
 
   @Roles("admin", "ventas")

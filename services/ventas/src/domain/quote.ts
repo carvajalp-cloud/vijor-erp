@@ -1,4 +1,4 @@
-import type { PriceTerms } from "@vijor/events";
+import { type ItemBilling, type ItemKind, type PriceTerms, ITEM_DESCRIPTION_MAX, ITEM_KINDS, MAX_ITEMS, itemLineCode, itemLineDescription } from "@vijor/events";
 import { Decimal } from "decimal.js";
 
 /**
@@ -56,6 +56,33 @@ export interface QuoteRequest {
   internetLinks?: InternetLinkRequest[] | undefined;
   /** The catalogue's `enlace_reventa` add-on (code and name of the line); required when there are links. */
   linkAddon?: Pick<AddonSnapshot, "code" | "name"> | undefined;
+  /**
+   * A3 (ADR-0017): "Otros productos y servicios" — goods, licences and one-off work, priced by sales per line (pre-ITBMS,
+   * no list price). `unico` = once with the first invoice; `mensual` = every month. Never part of the combo.
+   */
+  items?: ItemRequest[] | undefined;
+}
+
+export interface ItemRequest {
+  kind: ItemKind;
+  description: string;
+  qty: number;
+  /** pre-ITBMS unit price, decimal string */
+  unitPrice: string;
+  billing: ItemBilling;
+}
+
+/** A3: validates the lines (Throws QuoteError). Prices are typed by sales: a positive amount, at most 2 decimals. */
+function checkItems(items: readonly ItemRequest[]): void {
+  if (items.length > MAX_ITEMS) throw new QuoteError(`at most ${MAX_ITEMS} product and service lines`);
+  for (const i of items) {
+    if (!(ITEM_KINDS as readonly string[]).includes(i.kind)) throw new QuoteError(`unknown product kind: ${i.kind}`);
+    const text = i.description.trim();
+    if (text.length === 0 || text.length > ITEM_DESCRIPTION_MAX) throw new QuoteError("every product line needs a description");
+    if (!Number.isInteger(i.qty) || i.qty <= 0 || i.qty > 10_000) throw new QuoteError("the product line quantity must be a whole number above 0");
+    if (!/^\d+(\.\d{1,2})?$/.test(i.unitPrice) || !d(i.unitPrice).gt(0)) throw new QuoteError("the product line needs a unit price above 0");
+    if (i.billing !== "unico" && i.billing !== "mensual") throw new QuoteError("the product line is billed once or monthly");
+  }
 }
 
 export interface InternetLinkRequest {
@@ -125,7 +152,9 @@ export class QuoteError extends Error {}
 export function buildQuote(req: QuoteRequest): QuoteTotals {
   const lines: QuoteLine[] = [];
   const hasAddon = (req.addons ?? []).some((a) => a.qty > 0);
-  if (!req.supportPlan && !req.internetPlan && !hasAddon) throw new QuoteError("a quote needs a support plan, an internet plan or an add-on");
+  const items = req.items ?? [];
+  if (!req.supportPlan && !req.internetPlan && !hasAddon && items.length === 0) throw new QuoteError("a quote needs a support plan, an internet plan, an add-on or a product line");
+  checkItems(items);
 
   let supportBase = d(0);
   if (req.supportPlan) {
@@ -168,6 +197,15 @@ export function buildQuote(req: QuoteRequest): QuoteTotals {
     const lineTotal = unit.mul(qty);
     lines.push({ code: addon.code, description: note ? `${addon.name} — ${note}` : addon.name, qty, unitPrice: money(unit), lineTotal: money(lineTotal), recurring });
     if (!recurring) oneTime = oneTime.add(d(money(lineTotal)));
+  }
+
+  // A3: other products and services, after the services and their add-ons; never in the combo (supportBase)
+  for (const i of items) {
+    const unit = d(i.unitPrice);
+    const lineTotal = money(unit.mul(i.qty));
+    const recurring = i.billing === "mensual";
+    lines.push({ code: itemLineCode(i.kind), description: itemLineDescription(i), qty: i.qty, unitPrice: money(unit), lineTotal, recurring });
+    if (!recurring) oneTime = oneTime.add(d(lineTotal));
   }
 
   let promoApplied: string | undefined;
@@ -242,7 +280,46 @@ export function priceTermsOf(req: QuoteRequest, x: PriceTermsExtras): PriceTerms
           internetLinks: (req.internetLinks ?? []).map((l) => ({ site: l.site, monthlyPrice: money(d(l.monthlyPrice)), speedMbps: l.speedMbps, carrier: l.carrier.trim() })),
         }
       : {}),
+    ...((req.items?.length ?? 0) > 0
+      ? { items: (req.items ?? []).map((i) => ({ kind: i.kind, description: i.description.trim(), qty: i.qty, unitPrice: money(d(i.unitPrice)), billing: i.billing })) }
+      : {}),
   };
+}
+
+/** A3: one half of the totals (one-time or monthly): before ITBMS, ITBMS, with ITBMS. */
+export interface SplitPart {
+  subtotal: string;
+  itbms: string;
+  total: string;
+}
+export interface QuoteSplit {
+  /** installation, one-time add-ons and one-time product lines (paid with the first invoice) */
+  oneTime: SplitPart;
+  /** what repeats every month, after the combo discount */
+  monthly: SplitPart;
+}
+
+/**
+ * A3 (ADR-0017): the one-time and the monthly subtotals apart, each with its ITBMS — for the preview, the PDFs and the
+ * public pages. Computed only from the stored values (lines, discount, total, monthlyTotal), so a quote or contract
+ * stored before A3 splits the same way: monthly total = `monthlyTotal`, one-time total = `total − monthlyTotal`.
+ */
+export function quoteSplit(q: { lines: readonly Pick<QuoteLine, "lineTotal" | "recurring">[]; discount: string; total: string; monthlyTotal: string }): QuoteSplit {
+  const recurring = q.lines.filter((l) => l.recurring).reduce((acc, l) => acc.add(l.lineTotal), d(0));
+  const once = q.lines.filter((l) => !l.recurring).reduce((acc, l) => acc.add(l.lineTotal), d(0));
+  const monthlySub = recurring.sub(q.discount);
+  const monthlyTotal = d(q.monthlyTotal);
+  const oneTimeTotal = d(q.total).sub(monthlyTotal);
+  return {
+    oneTime: { subtotal: money(once), itbms: money(oneTimeTotal.sub(once)), total: money(oneTimeTotal) },
+    monthly: { subtotal: money(monthlySub), itbms: money(monthlyTotal.sub(monthlySub)), total: money(monthlyTotal) },
+  };
+}
+
+/** A3: the product lines of a snapshot, split by billing (absent = none). */
+export function itemsOf(t: Pick<PriceTerms, "items"> | null | undefined): { all: NonNullable<PriceTerms["items"]>; oneTime: NonNullable<PriceTerms["items"]>; monthly: NonNullable<PriceTerms["items"]> } {
+  const all = t?.items ?? [];
+  return { all, oneTime: all.filter((i) => i.billing === "unico"), monthly: all.filter((i) => i.billing === "mensual") };
 }
 
 /** A1 (D10): minutes the customer always gets to answer an extra-visit quote. */

@@ -8,7 +8,18 @@ import { v7 as uuidv7 } from "uuid";
 
 import { normalizeRuc } from "../domain/contract.js";
 import { normalizePhone, randomToken } from "../domain/lead.js";
-import { type AddonSnapshot, LINK_ADDON_CODE, QUOTE_VALID_DAYS, QuoteError, type QuoteLine, type QuoteRequest, buildQuote, extraVisitAcceptBy, priceTermsOf } from "../domain/quote.js";
+import {
+  type AddonSnapshot,
+  LINK_ADDON_CODE,
+  QUOTE_VALID_DAYS,
+  QuoteError,
+  type QuoteLine,
+  type QuoteRequest,
+  buildQuote,
+  extraVisitAcceptBy,
+  priceTermsOf,
+  quoteSplit,
+} from "../domain/quote.js";
 import * as schema from "../infrastructure/db/index.js";
 import { dateWithWeekday } from "../infrastructure/pdf/layout.js";
 import { type QuoteView, quoteHtml } from "../infrastructure/pdf/quote.html.js";
@@ -119,6 +130,15 @@ export class QuotesService {
         req.addons.push({ addon, qty: a.qty });
       }
     }
+    if (body.items && body.items.length > 0) {
+      // A3: prices typed by sales; with neither support nor Conecta the ITBMS rate comes from the catalogue
+      req.items = body.items;
+      if (!req.supportPlan && !req.internetPlan) {
+        const rate = await this.catalog.itbmsRate();
+        if (!rate) throw new BadRequestException({ message: "validation failed", errors: [{ path: "items", message: "el catálogo no tiene la tasa de ITBMS" }] });
+        req.itbmsRate = rate;
+      }
+    }
     if (body.includeInstallation && body.supportPlanCode) req.installationPromo = await this.catalog.installationPromo(now);
     const slaCredit = await this.catalog.slaCreditRule();
     try {
@@ -214,6 +234,7 @@ export class QuotesService {
       total: q.total,
       monthlyTotal: q.monthlyTotal,
       oneTime: lines.filter((l) => !l.recurring).reduce((a, l) => a + Number(l.lineTotal), 0).toFixed(2),
+      split: quoteSplit({ lines, discount: q.discount, total: q.total, monthlyTotal: q.monthlyTotal }),
       promoApplied: q.promoApplied,
       kind: q.kind,
       priceTerms: q.priceTerms ?? null,
@@ -486,6 +507,7 @@ export class QuotesService {
     if (!q || q.status === "borrador") throw new NotFoundException("quote not found");
     const x = this.extraOf(q);
     const expired = q.status === "enviada" && (q.validUntil < now || (!x && !q.priceTerms));
+    const lines = q.lines as QuoteLine[];
     return {
       id: q.id,
       number: q.number,
@@ -493,12 +515,15 @@ export class QuotesService {
       status: expired ? ("vencida" as const) : q.status,
       company: x ? x.company : q.lead.company,
       contactName: x ? x.contact.name : q.lead.contactName,
-      lines: q.lines as QuoteLine[],
+      lines,
       subtotal: q.subtotal,
       discount: q.discount,
       itbms: q.itbms,
       total: q.total,
       monthlyTotal: q.monthlyTotal,
+      // A3: one-time and monthly apart, each with ITBMS (from the stored values: older quotes split too)
+      split: quoteSplit({ lines, discount: q.discount, total: q.total, monthlyTotal: q.monthlyTotal }),
+      itbmsRate: q.priceTerms?.itbmsRate ?? null,
       promoApplied: q.promoApplied,
       validUntil: q.validUntil.toISOString(),
       hasPdf: !!q.pdfKey,

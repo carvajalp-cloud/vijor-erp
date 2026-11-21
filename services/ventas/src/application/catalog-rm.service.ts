@@ -71,6 +71,16 @@ export class CatalogRmService {
     return rows.map((p) => ({ code: p.code, name: p.name, type: p.type, price: Number(p.price).toFixed(2), maxUsers: p.maxUsers, visitsIncluded: p.visitsIncluded, itbmsRate: Number(p.itbmsRate).toFixed(2) }));
   }
 
+  /**
+   * A3 (ADR-0017): the ITBMS rate of a quote with neither a support plan nor Conecta (only product lines) — the rate the
+   * catalogue publishes with its active plans (support plans first); undefined when the catalogue has no active plan.
+   */
+  async itbmsRate(tx: VentasTx | Db = this.db): Promise<string | undefined> {
+    const plans = await this.plans(tx);
+    const p = plans.find((x) => x.type === "soporte") ?? plans[0];
+    return p?.itbmsRate;
+  }
+
   async addon(code: string, tx: VentasTx | Db = this.db): Promise<AddonSnapshot | undefined> {
     const [a] = await tx.select().from(schema.addonRm).where(eq(schema.addonRm.code, code));
     return a && a.active ? { code: a.code, name: a.name, price: Number(a.price).toFixed(2), billing: a.billing } : undefined;

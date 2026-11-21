@@ -45,11 +45,12 @@ function view(kind: "S" | "C" | "SC", terms: PriceTerms | null = FULL_TERMS, ove
     lines: [{ code: "negocio", description: "Plan Negocio (hasta 15 usuarios)", qty: 1, unitPrice: "375.00", lineTotal: "375.00", recurring: true }],
     monthlyTotal: "445.66",
     oneTime: "0.00",
+    oneTimeTotal: "0.00",
     promoCode: "instalacion_gratis",
     internetSites: C ? ["Sede principal"] : [],
     account,
     priceTerms: terms,
-    templateVersion: "2026-11-A2",
+    templateVersion: "2026-11-A3",
     hasSupport: S,
     securityEmail: null,
     ...over,
@@ -69,7 +70,7 @@ function assertClean(html: string) {
 
 const MINIMAL: PriceTerms = { pricedAt: "2026-11-07T15:00:00.000Z", currency: "USD", itbmsRate: "0.07" };
 
-describe("contract template 2026-11-A2", () => {
+describe("contract template 2026-11-A3 (A2 text when there are no product lines)", () => {
   for (const kind of ["S", "C", "SC"] as const) {
     it(`${kind}: no clause prints an empty variable, with and without the optional snapshot values`, () => {
       for (const terms of [FULL_TERMS, MINIMAL, null]) {
@@ -87,9 +88,9 @@ describe("contract template 2026-11-A2", () => {
   it("every clause and annex item is pending the lawyer's review and the marker is printed", () => {
     for (const c of [...clauses(view("SC")), ...ANNEX_A, ...ANNEX_B]) expect(c.review).toBe("pendiente revisión de abogado");
     const html = contractHtml(view("SC"));
-    expect(html).toContain("Plantilla 2026-11-A2 · Texto pendiente de revisión de abogado");
+    expect(html).toContain("Plantilla 2026-11-A3 · Texto pendiente de revisión de abogado");
     expect(html).toContain(LEGAL_FOOTER);
-    expect(LEGAL_FOOTER).toBe("Texto pendiente de revisión de abogado (plantilla 2026-11-A2)");
+    expect(LEGAL_FOOTER).toBe("Texto pendiente de revisión de abogado (plantilla 2026-11-A3)");
   });
 
   it("S+C: the clause list in order, with the snapshot prices", () => {
@@ -385,5 +386,98 @@ describe("signature evidence page", () => {
     expect(html).not.toContain("Entorno de pruebas");
     expect(html).toContain("plantilla anterior a 2026-11-A1");
     expect(html).toContain("no disponible");
+  });
+});
+
+describe("A3: other products and services (template 2026-11-A3)", () => {
+  const laptop = { kind: "computadoras" as const, description: "Laptop de 14 pulgadas", qty: 2, unitPrice: "450.00", billing: "unico" as const };
+  const m365 = { kind: "licencias" as const, description: "Microsoft 365 Empresa Estándar", qty: 10, unitPrice: "12.50", billing: "mensual" as const };
+  const laptopLine = { code: "producto_computadoras", description: "Computadoras: Laptop de 14 pulgadas", qty: 2, unitPrice: "450.00", lineTotal: "900.00", recurring: false };
+  const m365Line = { code: "producto_licencias", description: "Microsoft 365 y licencias: Microsoft 365 Empresa Estándar", qty: 10, unitPrice: "12.50", lineTotal: "125.00", recurring: true };
+  const only = (items: (typeof laptop | typeof m365)[], over: Partial<ContractView>): ContractView =>
+    view("S", { ...MINIMAL, items }, { planName: "Otros productos y servicios", users: 0, visitsIncluded: 0, promoCode: null, internetSites: [], hasSupport: false, ...over });
+
+  it("one-time only: the sale clauses, no service clause, no monitoring agent, the one-time total", () => {
+    const c = only([laptop], { lines: [laptopLine], monthlyTotal: "0.00", oneTime: "900.00", oneTimeTotal: "963.00" });
+    expect(clauses(c).map((k) => k.heading)).toEqual([
+      "Objeto",
+      "Otros productos y servicios",
+      "Entrega y aceptación",
+      "Propiedad y riesgo",
+      "Garantía de los equipos",
+      "Garantía de los trabajos de instalación",
+      "Devoluciones",
+      "Pago de los productos y servicios",
+      "Precio y forma de pago",
+      "Obligaciones de EL CLIENTE",
+      "Confidencialidad",
+      "Datos personales",
+      "Acceso remoto y custodia de credenciales",
+      "Modificaciones e idioma",
+      "Ley aplicable",
+      "Firma electrónica",
+    ]);
+    for (const k of clauses(c)) expect(k.review).toBe("pendiente revisión de abogado");
+    const html = contractHtml(c);
+    assertClean(html);
+    expect(html).toContain("EL PROVEEDOR venderá o prestará a EL CLIENTE los productos y servicios de la cláusula «Otros productos y servicios»");
+    expect(html).toContain("Computadoras: Laptop de 14 pulgadas (2 × $450.00 más ITBMS, pago único)");
+    expect(html).toContain("la garantía del primer mes no los comprende");
+    expect(html).toContain("pasan a EL CLIENTE con su entrega");
+    expect(html).toContain("tienen la garantía de su fabricante");
+    expect(html).toContain("una garantía de 30 días calendario desde su aceptación");
+    expect(html).toContain("No se aceptan devoluciones por cambio de opinión.");
+    expect(html).toContain("Los productos y servicios de pago único se pagan con la primera factura");
+    expect(html).toContain("EL CLIENTE pagará $963.00 (ITBMS incluido) en un pago único, con la primera factura");
+    expect(html).toContain("<strong>Pago único: $963.00</strong>");
+    expect(html).not.toContain("Mensualidad:");
+    expect(html).not.toContain("agente de monitoreo");
+    expect(html).not.toContain("Licencias de software");
+    expect(html).not.toContain("se renueva automáticamente");
+  });
+
+  it("monthly licences only: renewal, termination, suspension and the vendor terms; no guarantee and no SLA", () => {
+    const c = only([m365], { lines: [m365Line], monthlyTotal: "133.75", oneTime: "0.00", oneTimeTotal: "0.00" });
+    const headings = clauses(c).map((k) => k.heading);
+    for (const h of ["Vigencia y renovación", "Terminación anticipada", "Suspensión", "Licencias de software"]) expect(headings).toContain(h);
+    for (const h of ["Garantía del primer mes", "Niveles de servicio", "Alcance del soporte"]) expect(headings).not.toContain(h);
+    const html = contractHtml(c);
+    assertClean(html);
+    expect(html).toContain("como las de Microsoft 365, se rigen además por los términos de uso de su fabricante");
+    expect(html).toContain("Los mensuales se facturan cada mes por adelantado");
+    expect(html).toContain("EL CLIENTE pagará una mensualidad de $133.75 (ITBMS incluido).");
+    expect(html).toContain("Fuera de los casos previstos en la cláusula «Vigencia y renovación», EL CLIENTE puede terminar");
+    expect(html).not.toContain("Pago único:");
+  });
+
+  it("support + Conecta + products: the guarantee excludes the lines and the price clause prints the one-time products apart", () => {
+    const lines = [...view("SC").lines, laptopLine, m365Line];
+    const c = view("SC", { ...FULL_TERMS, installationWaived: false, items: [laptop, m365] }, { lines, oneTime: "1100.00", oneTimeTotal: "1177.00", promoCode: null });
+    const html = contractHtml(c);
+    assertClean(html);
+    expect(html).toContain("Esta garantía no comprende los productos y servicios de la cláusula «Otros productos y servicios»");
+    expect(html).toContain("más un pago único de instalación de $200.00 más ITBMS, y un pago único de $900.00 más ITBMS por los productos y servicios de pago único");
+    expect(html).toContain("No incluye la compra de equipos, licencias ni cableado, salvo los de la cláusula «Otros productos y servicios».");
+    expect(html).toContain("y los productos y servicios de la cláusula «Otros productos y servicios», conforme a la cotización");
+    expect(html).toContain("instalar y configurar los productos de la cláusula «Otros productos y servicios» y atender los tickets");
+    expect(html).toContain("La terminación no afecta lo ya entregado ni lo de pago único");
+    const headings = clauses(c).map((k) => k.heading);
+    expect(headings.indexOf("Otros productos y servicios")).toBeGreaterThan(headings.indexOf("Conecta: internet gestionado por sede"));
+    expect(headings.indexOf("Otros productos y servicios")).toBeLessThan(headings.indexOf("Precio y forma de pago"));
+  });
+
+  it("without product lines A3 prints exactly the A2 clauses", () => {
+    for (const k of ["S", "C", "SC"] as const) {
+      const text = clauses(view(k)).map((c) => c.text).join("\n");
+      expect(text).not.toContain("Otros productos y servicios");
+      expect(text).not.toContain("Entrega y aceptación");
+    }
+  });
+
+  it("A3 keeps the A1 signing declarations", () => {
+    const d = signingDeclarations({ company: "Fase Dos, S.A.", number: "CON-2026-0009", templateVersion: "2026-11-A3" });
+    expect(d.version).toBe("2026-11-A3");
+    expect(d.items.map((i) => i.key)).toEqual(["aceptacion", "facultades", "acceso_remoto"]);
+    expect(d.items[0]!.text).toContain("anexos A (acuerdo de confidencialidad) y B");
   });
 });

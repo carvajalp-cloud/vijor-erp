@@ -95,13 +95,16 @@ describe("signing declarations (A1, D23)", () => {
       },
     ]);
   });
-  it("A2: new contracts use template 2026-11-A2 with the same declarations; A1 contracts keep their version", () => {
-    expect(CONTRACT_TEMPLATE_VERSION).toBe("2026-11-A2");
+  it("A3: new contracts use template 2026-11-A3 with the same declarations; A1 and A2 contracts keep their version", () => {
+    expect(CONTRACT_TEMPLATE_VERSION).toBe("2026-11-A3");
     const a1 = signingDeclarations({ company: "Fase Dos, S.A.", number: "CON-2026-0001", templateVersion: "2026-11-A1" });
-    const a2 = signingDeclarations({ company: "Fase Dos, S.A.", number: "CON-2026-0001", templateVersion: CONTRACT_TEMPLATE_VERSION });
+    const a2 = signingDeclarations({ company: "Fase Dos, S.A.", number: "CON-2026-0001", templateVersion: "2026-11-A2" });
+    const a3 = signingDeclarations({ company: "Fase Dos, S.A.", number: "CON-2026-0001", templateVersion: CONTRACT_TEMPLATE_VERSION });
+    expect(a3.version).toBe("2026-11-A3");
     expect(a2.version).toBe("2026-11-A2");
     expect(a1.version).toBe("2026-11-A1");
     expect(a2.items).toEqual(a1.items);
+    expect(a3.items).toEqual(a1.items);
     expect(signingDeclarations({ company: "X", number: "CON-1", templateVersion: "2099-01-Z9" }).version).toBe(LEGACY_DECLARATIONS_VERSION);
   });
   it("contracts issued before A1 get the legacy set", () => {

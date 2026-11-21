@@ -33,6 +33,7 @@ const plan: QuoteView = {
   total: "445.66",
   monthlyTotal: "445.66",
   oneTime: "0.00",
+  split: { oneTime: { subtotal: "0.00", itbms: "0.00", total: "0.00" }, monthly: { subtotal: "416.50", itbms: "29.16", total: "445.66" } },
   promoApplied: null,
   kind: "plan",
   priceTerms: terms,
@@ -59,7 +60,7 @@ describe("plan quote PDF", () => {
     expect(html).toContain("ITBMS del 7 % incluido donde se indica.");
     expect(html).toContain("Mensualidad (ITBMS incluido)");
     expect(html).toContain(QUOTE_LEGAL_FOOTER);
-    expect(QUOTE_LEGAL_FOOTER).toBe("Condiciones pendientes de revisión de abogado (plantilla 2026-11-A2)");
+    expect(QUOTE_LEGAL_FOOTER).toBe("Condiciones pendientes de revisión de abogado (plantilla 2026-11-A3)");
     const b = body(html);
     for (const f of ["$15.00", "se cotiza aparte", "automático", "firma digital", "{", "}", "undefined", "null", "NaN"]) expect(b).not.toContain(f);
   });
@@ -142,5 +143,68 @@ describe("extra-visit quote PDF", () => {
 
   it("falls back to «de soporte» without a ticket number", () => {
     expect(quoteHtml({ ...xv, extraVisit: { ...xv.extraVisit!, ticketNumber: null } })).toContain("para el ticket de soporte, agendada");
+  });
+});
+
+describe("A3: other products and services in the quote PDF", () => {
+  const items: NonNullable<PriceTerms["items"]> = [
+    { kind: "computadoras", description: "Laptop de 14 pulgadas", qty: 2, unitPrice: "450.00", billing: "unico" },
+    { kind: "licencias", description: "Microsoft 365 Empresa Estándar", qty: 10, unitPrice: "12.50", billing: "mensual" },
+  ];
+  const laptop = { code: "producto_computadoras", description: "Computadoras: Laptop de 14 pulgadas", qty: 2, unitPrice: "450.00", lineTotal: "900.00", recurring: false };
+  const m365 = { code: "producto_licencias", description: "Microsoft 365 y licencias: Microsoft 365 Empresa Estándar", qty: 10, unitPrice: "12.50", lineTotal: "125.00", recurring: true };
+
+  it("one-time only: «Total (pago único)», the one-time row of the summary, no monthly row, the sale conditions", () => {
+    const q: QuoteView = {
+      ...plan,
+      lines: [laptop],
+      subtotal: "900.00",
+      discount: "0.00",
+      itbms: "63.00",
+      total: "963.00",
+      monthlyTotal: "0.00",
+      oneTime: "900.00",
+      split: { oneTime: { subtotal: "900.00", itbms: "63.00", total: "963.00" }, monthly: { subtotal: "0.00", itbms: "0.00", total: "0.00" } },
+      priceTerms: { pricedAt: terms.pricedAt, currency: "USD", itbmsRate: "0.07", items: [items[0]!] },
+      internetSites: [],
+    };
+    const html = quoteHtml(q);
+    const b = body(html);
+    for (const f of ["{", "}", "undefined", "null", "NaN"]) expect(b).not.toContain(f);
+    expect(html).toContain("Total (pago único)");
+    expect(html).not.toContain("Primer pago");
+    expect(html).not.toContain("Mensualidad");
+    expect(html).toContain("<h2>Resumen de pagos</h2>");
+    expect(html).toContain("<tr><td>Pago único (con la primera factura)</td><td class=\"num\">$900.00</td><td class=\"num\">$63.00</td><td class=\"num\">$963.00</td></tr>");
+    expect(html).toContain("Otros productos y servicios: el precio es el del detalle, más ITBMS, y no llevan el descuento combo; los de pago único se facturan una sola vez, con la primera factura.");
+    expect(html).toContain("tienes 5 días hábiles para avisarnos un faltante o un defecto");
+    expect(html).toContain("los trabajos de instalación tienen 30 días de garantía. Solo aceptamos devoluciones por defectos.");
+    expect(html).toContain("Contrato con firma electrónica. Pagas con la primera factura");
+    expect(html).not.toContain("Contrato de 12 meses");
+    expect(html).not.toContain("La garantía del primer mes no cubre");
+    expect(html).toContain("Pago único");
+  });
+
+  it("support + Conecta + products: both summary rows, the guarantee and licence conditions", () => {
+    const q: QuoteView = {
+      ...plan,
+      lines: [...plan.lines, laptop, m365],
+      subtotal: "1479.00",
+      itbms: "100.66",
+      total: "1542.16",
+      monthlyTotal: "579.41",
+      oneTime: "900.00",
+      split: { oneTime: { subtotal: "900.00", itbms: "62.75", total: "962.75" }, monthly: { subtotal: "541.50", itbms: "37.91", total: "579.41" } },
+      priceTerms: { ...terms, items },
+    };
+    const html = quoteHtml(q);
+    expect(html).toContain("Primer pago");
+    expect(html).toContain("Mensualidad (ITBMS incluido)");
+    expect(html).toContain("<tr><td>Mensualidad</td><td class=\"num\">$541.50</td><td class=\"num\">$37.91</td><td class=\"num\">$579.41</td></tr>");
+    expect(html).toContain("los de pago único se facturan una sola vez, con la primera factura; los mensuales, cada mes con tu mensualidad.");
+    expect(html).toContain("La garantía del primer mes no cubre los otros productos y servicios.");
+    expect(html).toContain("Las licencias se rigen además por los términos de su fabricante (por ejemplo, Microsoft).");
+    expect(html).toContain("Contrato de 12 meses con firma electrónica");
+    expect(html).toContain("Mensual");
   });
 });

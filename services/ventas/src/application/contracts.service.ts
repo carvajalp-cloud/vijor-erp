@@ -1,14 +1,14 @@
 import { randomBytes } from "node:crypto";
 
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
-import { ContratoEnviado, ContratoFirmado, FirmaOtpGenerado, type PriceTerms, PromocionConsumida, SECURITY_CONTACT_ROLE } from "@vijor/events";
+import { ContratoEnviado, ContratoFirmado, FirmaOtpGenerado, ITEMS_PLAN_CODE, ITEMS_PLAN_NAME, type PriceTerms, PromocionConsumida, SECURITY_CONTACT_ROLE } from "@vijor/events";
 import { type AuthUser, type BaseEnv, DB, type Database, ENV, LOGGER, type Logger, OutboxWriter, PdfService, StorageService } from "@vijor/service-kit";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
 import { CONTRACT_TEMPLATE_VERSION, OTP_TTL_MS, generateOtp, hashOtp, normalizeSignerId, sha256, signingDeclarations, verifyOtp } from "../domain/contract.js";
 import { normalizePhone, randomToken } from "../domain/lead.js";
-import type { QuoteLine } from "../domain/quote.js";
+import { type QuoteLine, quoteSplit } from "../domain/quote.js";
 import * as schema from "../infrastructure/db/index.js";
 import { type AccountDraftView, type ContractView, contractHtml } from "../infrastructure/pdf/contract.html.js";
 import { type SignatureEvidenceView, signatureEvidenceHtml } from "../infrastructure/pdf/evidence.html.js";
@@ -33,6 +33,8 @@ interface QuoteForContract {
   leadId: string;
   lines: QuoteLine[];
   monthlyTotal: string;
+  /** A3: the quote's first payment (one-time + first month, with ITBMS): the contract prints the one-time part apart */
+  total: string;
   promoApplied: string | null;
   request: unknown;
   priceTerms: PriceTerms | null;
@@ -59,10 +61,11 @@ export class ContractsService {
     return `${this.env.PUBLIC_SITE_URL}/firma/${id}?token=${token}`;
   }
 
-  private view(c: ContractRow, quoteNumber: string): ContractView {
+  private view(c: ContractRow, quoteNumber: string, quoteTotal: string): ContractView {
     const account = c.accountDraft as AccountDraft;
     const internet = c.internet as { planCode: string; sites: string[] } | null;
     const lines = c.quoteLines as QuoteLine[];
+    const split = quoteSplit({ lines, discount: "0.00", total: quoteTotal, monthlyTotal: c.monthlyTotal });
     return {
       number: c.number,
       quoteNumber,
@@ -74,24 +77,27 @@ export class ContractsService {
       lines,
       monthlyTotal: c.monthlyTotal,
       oneTime: lines.filter((l) => !l.recurring).reduce((a, l) => a + Number(l.lineTotal), 0).toFixed(2),
+      oneTimeTotal: split.oneTime.total,
       promoCode: c.promoCode,
       internetSites: internet?.sites ?? [],
       account,
       priceTerms: c.priceTerms ?? null,
       templateVersion: c.templateVersion,
-      hasSupport: c.planCode !== "conecta",
+      // A3: an items-only contract has planCode "productos" (neither support nor Conecta)
+      hasSupport: c.planCode !== "conecta" && c.planCode !== ITEMS_PLAN_CODE,
       securityEmail: account.contacts.find((x) => x.role === SECURITY_CONTACT_ROLE)?.email ?? null,
     };
   }
 
   /** Inside the acceptance transaction: numbering, snapshots, PDF + its SHA-256, storage, `ventas.contrato.enviado`, lead → `contrato`. */
   async createFromQuote(tx: VentasTx, q: QuoteForContract, account: AccountDraft, now = new Date()) {
-    const request = q.request as { supportPlanCode?: string; users?: number; internetSites?: string[] };
+    const request = q.request as { supportPlanCode?: string; users?: number; internetSites?: string[]; items?: unknown[] };
     const terms = q.priceTerms;
     // A1 (D2): plan name and visits come from the quote's snapshot; the read model is only read for a quote without one (never accepted after A1)
     const planRm = !terms && request.supportPlanCode ? await tx.query.planRm.findFirst({ where: eq(schema.planRm.code, request.supportPlanCode) }) : undefined;
     const supportLine = q.lines.find((l) => l.code === request.supportPlanCode);
     const internetSites = request.internetSites ?? [];
+    const itemsOnly = !request.supportPlanCode && internetSites.length === 0 && (terms?.items?.length ?? 0) > 0;
     const number = await nextNumber(tx, "CON", now);
     const id = uuidv7();
     const token = randomToken(randomBytes(24));
@@ -102,8 +108,9 @@ export class ContractsService {
       number,
       status: "borrador" as const,
       termMonths: 12,
-      planCode: request.supportPlanCode ?? "conecta",
-      planName: terms ? (terms.supportPlan?.name ?? terms.internetPlan?.name ?? "Conecta") : (planRm?.name ?? supportLine?.description ?? "Conecta"),
+      // A3 (ADR-0017): a contract with only product lines has planCode "productos"; clientes creates no support row for it
+      planCode: request.supportPlanCode ?? (itemsOnly ? ITEMS_PLAN_CODE : "conecta"),
+      planName: terms ? (terms.supportPlan?.name ?? terms.internetPlan?.name ?? (itemsOnly ? ITEMS_PLAN_NAME : "Conecta")) : (planRm?.name ?? supportLine?.description ?? "Conecta"),
       users: request.users ?? (terms ? (terms.supportPlan?.maxUsers ?? 0) : (planRm?.maxUsers ?? 0)),
       visitsIncluded: terms ? (terms.supportPlan?.visitsIncluded ?? 0) : (planRm?.visitsIncluded ?? 0),
       monthlyTotal: q.monthlyTotal,
@@ -118,7 +125,7 @@ export class ContractsService {
       updatedBy: "web",
     };
     const [row] = await tx.insert(schema.contracts).values(base).returning();
-    const pdf = await this.pdf.fromHtml(contractHtml(this.view(row!, q.number)));
+    const pdf = await this.pdf.fromHtml(contractHtml(this.view(row!, q.number, q.total)));
     const pdfSha256 = sha256(pdf);
     const key = `contracts/${id}/${number}.pdf`;
     const ndaKey = `contracts/${id}/${number}-anexo-confidencialidad.pdf`;
@@ -210,6 +217,9 @@ export class ContractsService {
       monthlyTotal: c.monthlyTotal,
       termMonths: c.termMonths,
       internetSites: (c.internet as { sites: string[] } | null)?.sites ?? [],
+      // A3: the lines of the contract (the signing page lists the products and services)
+      lines: ((c.quoteLines as QuoteLine[] | null) ?? []).map((l) => ({ description: l.description, qty: l.qty, lineTotal: l.lineTotal, recurring: l.recurring })),
+      planCode: c.planCode,
       quoteNumber: c.quote.number,
       signedAt: c.signedAt?.toISOString() ?? null,
       channels: this.channelsOf(c, account),
