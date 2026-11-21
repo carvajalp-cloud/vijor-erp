@@ -92,6 +92,12 @@ describe("plan quote PDF", () => {
     );
     expect(html).toContain("Enlace de internet (reventa) — Sede principal — 200 Mbps, Operador Uno");
     expect(html).not.toContain("el enlace de internet es tuyo");
+    expect(html).toContain("pagas por él lo menor entre las mensualidades del enlace que falten y la penalidad que el operador nos cobre por esa sede (con su comprobante)");
+    expect(html).toContain("Te trasladamos en la factura siguiente los créditos por fallas que el operador nos reconozca; no damos créditos propios por el enlace.");
+    expect(html).toContain("Los equipos del operador (ONT, módem o antena) son suyos");
+    expect(html).toContain("Respondemos tus reclamos sobre el enlace en un máximo de 10 días hábiles; si no quedas conforme, puedes acudir a la ASEP.");
+    expect(quoteHtml(plan)).not.toContain("días hábiles");
+    expect(quoteHtml(plan)).not.toContain("ONT");
     const b = body(html);
     for (const f of ["{", "}", "undefined", "null", "NaN"]) expect(b).not.toContain(f);
 

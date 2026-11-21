@@ -3,7 +3,7 @@ import type { PriceTerms } from "@vijor/events";
 import { CONTRACT_TEMPLATE_VERSION } from "../../domain/contract.js";
 import type { QuoteLine } from "../../domain/quote.js";
 
-import { CONCESSION_TEXT, linkModalities } from "./contract.html.js";
+import { CONCESSION_TEXT, LINK_CLAIM_RESPONSE_BUSINESS_DAYS, linkModalities } from "./contract.html.js";
 import { dateLong, dateTimeLong, dateWithWeekday, esc, money, page, pct } from "./layout.js";
 
 /** D12: printed in the quote footer while the template's conditions are pending the lawyer's review. */
@@ -61,6 +61,15 @@ function planConditions(q: QuoteView, rate: string): string[] {
     if (resold.length > 0) {
       out.push(
         `${where(resold.map((l) => l.site))}, el enlace de internet te lo provee Vijor Networks como revendedor autorizado (${CONCESSION_TEXT}), con la velocidad y el operador que indica el detalle. Sus niveles de servicio son los que ofrece ese operador y Vijor Networks gestiona por ti los reclamos ante él. El enlace se factura cada mes con tu mensualidad y no lleva el descuento combo.`,
+      );
+      out.push(
+        "El enlace tiene el mismo plazo de 12 meses del contrato. Si lo terminas antes, pagas por él lo menor entre las mensualidades del enlace que falten y la penalidad que el operador nos cobre por esa sede (con su comprobante), más la instalación del enlace que falte por amortizar; no hay cargo si lo terminas por fallas reiteradas del operador o por un incumplimiento nuestro.",
+      );
+      out.push(
+        "Te trasladamos en la factura siguiente los créditos por fallas que el operador nos reconozca; no damos créditos propios por el enlace. Los equipos del operador (ONT, módem o antena) son suyos: los cuidas y se devuelven al terminar.",
+      );
+      out.push(
+        `Respondemos tus reclamos sobre el enlace en un máximo de ${LINK_CLAIM_RESPONSE_BUSINESS_DAYS} días hábiles; si no quedas conforme, puedes acudir a la ASEP. Las condiciones completas están en el contrato.`,
       );
     }
     if (own.length > 0 || q.internetSites.length === 0) {

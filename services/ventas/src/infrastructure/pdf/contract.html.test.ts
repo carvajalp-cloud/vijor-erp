@@ -217,6 +217,90 @@ describe("contract template 2026-11-A2", () => {
       const stray = clauses(view("SC", { ...FULL_TERMS, internetLinks: [{ ...LINK, site: "Otra" }] }));
       expect(stray.map((c) => c.key)).not.toContain("enlace_reventa");
     });
+
+    describe("market-standard resale clauses (owner 2026-11-21)", () => {
+      const LINK_KEYS = ["enlace_reventa", "enlace_plazo", "enlace_creditos", "enlace_equipos", "enlace_uso", "enlace_responsabilidad", "enlace_fuerza_mayor", "enlace_reclamos", "enlace_datos"];
+      const text = (v: ContractView, key: string) => clauses(v).find((c) => c.key === key)?.text ?? "";
+
+      it("appear, in order and pending review, only when a site has a resold link", () => {
+        const list = clauses(view("SC", RESOLD));
+        const keys = list.map((c) => c.key);
+        const start = keys.indexOf("conecta") + 1;
+        expect(keys.slice(start, start + LINK_KEYS.length)).toEqual(LINK_KEYS);
+        for (const c of list.filter((x) => LINK_KEYS.includes(x.key))) expect(c.review).toBe("pendiente revisión de abogado");
+        for (const v of [view("SC"), view("C"), view("S"), view("S", RESOLD)]) {
+          const k = clauses(v).map((c) => c.key);
+          for (const key of LINK_KEYS) expect(k).not.toContain(key);
+        }
+        expect(clauses(view("C", RESOLD)).map((c) => c.key)).toEqual(expect.arrayContaining(LINK_KEYS));
+      });
+
+      it("(a) minimum term: lesser of remaining link fees or documented carrier penalty, plus unamortized installation; no charge for reiterated carrier failures", () => {
+        const t = text(view("SC", RESOLD), "enlace_plazo");
+        expect(t).toContain("El plazo mínimo de cada enlace provisto por EL PROVEEDOR coincide con el período inicial de 12 meses de este contrato.");
+        expect(t).toContain("(i) las mensualidades del enlace de esa sede que falten para cumplir el plazo mínimo; o (ii) la penalidad que el operador efectivamente cobre a EL PROVEEDOR");
+        expect(t).toContain("debidamente documentada");
+        expect(t).toContain("más la parte no amortizada de los costos de instalación del enlace");
+        expect(t).toContain("conforme al principio del artículo 77 de la Ley 45 de 2007");
+        expect(t).toContain("3 o más fallas atribuibles al operador");
+        expect(t).toContain("en los mismos términos y plazos de la cláusula «Salida por incumplimiento reiterado de los niveles de servicio», aplicados a los niveles de servicio que ofrece el operador");
+        expect(text(view("C", RESOLD), "enlace_plazo")).toContain("avisando por WhatsApp o por correo dentro de los 30 días siguientes a la última de esas fallas");
+        expect(text(view("C", RESOLD), "enlace_plazo")).not.toContain("«Salida por incumplimiento");
+        // the general termination clause excepts the link only when there is one
+        expect(text(view("SC", RESOLD), "terminacion")).toContain("salvo lo previsto para el enlace de internet en la cláusula «Plazo mínimo y terminación anticipada del enlace»");
+        expect(text(view("SC", { ...RESOLD, installationWaived: false }), "terminacion")).toContain("sin cargo por terminación anticipada, salvo lo previsto para el enlace");
+        expect(text(view("SC"), "terminacion")).not.toContain("salvo lo previsto para el enlace");
+      });
+
+      it("(b) carrier credits pass through on the next invoice, no own credits; (c) carrier equipment; (d) price kept, 60-day notice", () => {
+        const cr = text(view("SC", RESOLD), "enlace_creditos");
+        expect(cr).toContain("que el operador efectivamente reconozca a EL PROVEEDOR se trasladan a EL CLIENTE en la factura siguiente");
+        expect(cr).toContain("en la proporción que corresponda a la sede afectada");
+        expect(cr).toContain("EL PROVEEDOR no otorga créditos propios por fallas, interrupciones o lentitud del enlace");
+        expect(cr).toContain("«Niveles de servicio»");
+        expect(text(view("C", RESOLD), "enlace_creditos")).not.toContain("soporte");
+        const eq = text(view("SC", RESOLD), "enlace_equipos");
+        expect(eq).toContain("como la ONT, el módem o la antena, son propiedad del operador");
+        expect(eq).toContain("responde por su pérdida o daño, salvo el desgaste normal por el uso");
+        expect(eq).toContain("los devuelve o permite su retiro al terminar el servicio del enlace");
+        const main = text(view("SC", RESOLD), "enlace_reventa");
+        expect(main).toContain("Aunque el operador modifique el precio que cobra a EL PROVEEDOR, el precio del enlace para EL CLIENTE se mantiene sin cambios durante la vigencia");
+        expect(main).toContain("con al menos 60 días de anticipación al vencimiento");
+      });
+
+      it("(e) use and suspension for misuse or authority order; (f) non-payment suspension with notice", () => {
+        const u = text(view("SC", RESOLD), "enlace_uso");
+        expect(u).toContain("no lo revende ni lo cede a terceros");
+        expect(u).toContain("envío masivo de mensajes no solicitados (spam), para ataques o accesos no autorizados");
+        expect(u).toContain("ante un uso indebido comprobado o por orden de autoridad competente, avisando a EL CLIENTE por WhatsApp y por correo");
+        const s = text(view("SC", RESOLD), "suspension");
+        expect(s).toContain("Ante mora superior a 15 días");
+        expect(s).toContain("el aviso se envía con al menos 48 horas de anticipación a la suspensión, indica el monto adeudado");
+        expect(text(view("SC"), "suspension")).toBe("Ante mora superior a 15 días, EL PROVEEDOR podrá suspender el servicio previo aviso por WhatsApp y correo, y reactivarlo al regularizarse el pago.");
+      });
+
+      it("(g) liability cap of 3 link fees, no indirect damages, except wilful misconduct or gross negligence; (h) force majeure incl. third-party plant damage", () => {
+        const r = text(view("SC", RESOLD), "enlace_responsabilidad");
+        expect(r).toContain("no responde por el lucro cesante");
+        expect(r).toContain("daños indirectos o consecuenciales");
+        expect(r).toContain("no excederá un monto igual a 3 mensualidades del enlace de esa sede");
+        expect(r).toContain("no se aplican en caso de dolo o culpa grave de EL PROVEEDOR");
+        const f = text(view("SC", RESOLD), "enlace_fuerza_mayor");
+        expect(f).toContain("caso fortuito o fuerza mayor");
+        expect(f).toContain("daños a la planta o a la red del operador causados por terceros, como cortes de cable, robo o vandalismo");
+      });
+
+      it("(i) claims answered in 10 business days, then ASEP (generic norm, no resolution number); (j) data shared with the carrier under Annex B", () => {
+        const r = text(view("SC", RESOLD), "enlace_reclamos");
+        expect(r).toContain("en un plazo máximo de 10 días hábiles desde su recepción");
+        expect(r).toContain("puede acudir a la Autoridad Nacional de los Servicios Públicos (ASEP) conforme a la normativa vigente de protección de los usuarios de los servicios de telecomunicaciones");
+        expect(r).not.toMatch(/Resolución|No\. \d/);
+        const dt = text(view("SC", RESOLD), "enlace_datos");
+        expect(dt).toContain("a los efectos del literal (d) del Anexo B");
+        expect(dt).toContain("Ley 81 de 2019");
+        assertClean(contractHtml(view("SC", RESOLD)));
+      });
+    });
   });
 
   it("prints the security contact when the customer gave one", () => {
