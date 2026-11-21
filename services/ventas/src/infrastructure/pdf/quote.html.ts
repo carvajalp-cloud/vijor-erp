@@ -1,11 +1,13 @@
 import type { PriceTerms } from "@vijor/events";
 
+import { CONTRACT_TEMPLATE_VERSION } from "../../domain/contract.js";
 import type { QuoteLine } from "../../domain/quote.js";
 
+import { CONCESSION_TEXT, LINK_CLAIM_RESPONSE_BUSINESS_DAYS, linkModalities } from "./contract.html.js";
 import { dateLong, dateTimeLong, dateWithWeekday, esc, money, page, pct } from "./layout.js";
 
 /** D12: printed in the quote footer while the template's conditions are pending the lawyer's review. */
-export const QUOTE_LEGAL_FOOTER = "Condiciones pendientes de revisión de abogado (plantilla 2026-11-A1)";
+export const QUOTE_LEGAL_FOOTER = `Condiciones pendientes de revisión de abogado (plantilla ${CONTRACT_TEMPLATE_VERSION})`;
 
 export interface QuoteView {
   number: string;
@@ -28,6 +30,8 @@ export interface QuoteView {
   kind: "plan" | "visita_extra";
   priceTerms: PriceTerms | null;
   extraVisit: { ticketNumber: string | null; scheduledAt: Date; visitsIncluded: number; acceptBy: Date } | null;
+  /** A2: the Conecta sites of the quote (its request); the ones in priceTerms.internetLinks have a resold link. */
+  internetSites: string[];
 }
 
 const li = (s: string) => `<li>${s}</li>`;
@@ -50,9 +54,29 @@ function planConditions(q: QuoteView, rate: string): string[] {
     );
   }
   if (hasConecta) {
-    out.push(
-      "Conecta es un servicio de gestión del enlace por sede: router o firewall y punto de acceso wifi en comodato, monitoreo del enlace y gestión de los reclamos ante tu proveedor de internet. El servicio de internet lo contratas y lo pagas directamente con tu proveedor; Vijor Networks no vende ni revende internet ni garantiza su velocidad.",
-    );
+    out.push("Conecta es internet gestionado por sede: router o firewall y punto de acceso wifi en comodato, monitoreo del enlace y gestión de los reclamos ante el proveedor del enlace.");
+    // A2: two modalities per site. A quote without its site list (older rows) is read as "own link everywhere".
+    const { resold, own } = linkModalities(q.internetSites, t);
+    const where = (sites: string[]) => (sites.length > 1 && sites.length === q.internetSites.length ? "En todas tus sedes" : `En ${sites.length === 1 ? "la sede" : "las sedes"} ${esc(sites.join("; "))}`);
+    if (resold.length > 0) {
+      out.push(
+        `${where(resold.map((l) => l.site))}, el enlace de internet te lo provee Vijor Networks como revendedor autorizado (${CONCESSION_TEXT}), con la velocidad y el operador que indica el detalle. Sus niveles de servicio son los que ofrece ese operador y Vijor Networks gestiona por ti los reclamos ante él. El enlace se factura cada mes con tu mensualidad y no lleva el descuento combo.`,
+      );
+      out.push(
+        "El enlace tiene el mismo plazo de 12 meses del contrato. Si lo terminas antes, pagas por él lo menor entre las mensualidades del enlace que falten y la penalidad que el operador nos cobre por esa sede (con su comprobante), más la instalación del enlace que falte por amortizar; no hay cargo si lo terminas por fallas reiteradas del operador o por un incumplimiento nuestro.",
+      );
+      out.push(
+        "Te trasladamos en la factura siguiente los créditos por fallas que el operador nos reconozca; no damos créditos propios por el enlace. Los equipos del operador (ONT, módem o antena) son suyos: los cuidas y se devuelven al terminar.",
+      );
+      out.push(
+        `Respondemos tus reclamos sobre el enlace en un máximo de ${LINK_CLAIM_RESPONSE_BUSINESS_DAYS} días hábiles; si no quedas conforme, puedes acudir a la ASEP. Las condiciones completas están en el contrato.`,
+      );
+    }
+    if (own.length > 0 || q.internetSites.length === 0) {
+      out.push(
+        `${own.length > 0 ? where(own) : "En tus sedes"}, el enlace de internet es tuyo: lo contratas y lo pagas directamente con tu proveedor de internet, y Vijor Networks lo gestiona. Ese enlace no lo factura Vijor Networks, que tampoco garantiza su velocidad.`,
+      );
+    }
   }
   out.push("No incluye la compra de equipos, licencias ni cableado, salvo que figuren en el detalle.");
   out.push("Contrato de 12 meses con firma electrónica: los precios de esta cotización se mantienen durante los 12 meses del contrato, te avisamos 60 días antes del vencimiento y no renovar no tiene cargo.");

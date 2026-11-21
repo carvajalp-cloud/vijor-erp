@@ -11,7 +11,7 @@ const FULL_TERMS: PriceTerms = {
   currency: "USD",
   itbmsRate: "0.07",
   supportPlan: { code: "negocio", name: "Negocio", price: "375.00", maxUsers: 15, visitsIncluded: 1 },
-  internetPlan: { code: "conecta", name: "Conecta: gestión de enlace por sede", pricePerSite: "79.00" },
+  internetPlan: { code: "conecta", name: "Conecta: internet gestionado por sede", pricePerSite: "79.00" },
   extraUserPrice: "20.00",
   extraVisitPrice: "40.00",
   installationValue: "200.00",
@@ -39,7 +39,7 @@ function view(kind: "S" | "C" | "SC", terms: PriceTerms | null = FULL_TERMS, ove
     quoteNumber: "COT-2026-0001",
     createdAt: new Date("2026-11-07T15:00:00Z"),
     termMonths: 12,
-    planName: S ? "Negocio" : "Conecta: gestión de enlace por sede",
+    planName: S ? "Negocio" : "Conecta: internet gestionado por sede",
     users: S ? 15 : 0,
     visitsIncluded: S ? 1 : 0,
     lines: [{ code: "negocio", description: "Plan Negocio (hasta 15 usuarios)", qty: 1, unitPrice: "375.00", lineTotal: "375.00", recurring: true }],
@@ -49,7 +49,7 @@ function view(kind: "S" | "C" | "SC", terms: PriceTerms | null = FULL_TERMS, ove
     internetSites: C ? ["Sede principal"] : [],
     account,
     priceTerms: terms,
-    templateVersion: "2026-11-A1",
+    templateVersion: "2026-11-A2",
     hasSupport: S,
     securityEmail: null,
     ...over,
@@ -59,7 +59,7 @@ function view(kind: "S" | "C" | "SC", terms: PriceTerms | null = FULL_TERMS, ove
 /** The document body only: the shared layout's CSS legitimately contains braces. */
 const bodyOf = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/, "");
 
-const FORBIDDEN = ["{", "}", "undefined", "null", "NaN", "$NaN", "$15.00", "política vigente", "plena validez", "internet gestionado", "usted", "Usted", "El cobro es automático", "visitas adicionales se cotizan aparte"];
+const FORBIDDEN = ["{", "}", "undefined", "null", "NaN", "$NaN", "$15.00", "política vigente", "plena validez", "usted", "Usted", "El cobro es automático", "visitas adicionales se cotizan aparte"];
 
 function assertClean(html: string) {
   const body = bodyOf(html);
@@ -69,7 +69,7 @@ function assertClean(html: string) {
 
 const MINIMAL: PriceTerms = { pricedAt: "2026-11-07T15:00:00.000Z", currency: "USD", itbmsRate: "0.07" };
 
-describe("contract template 2026-11-A1", () => {
+describe("contract template 2026-11-A2", () => {
   for (const kind of ["S", "C", "SC"] as const) {
     it(`${kind}: no clause prints an empty variable, with and without the optional snapshot values`, () => {
       for (const terms of [FULL_TERMS, MINIMAL, null]) {
@@ -87,9 +87,9 @@ describe("contract template 2026-11-A1", () => {
   it("every clause and annex item is pending the lawyer's review and the marker is printed", () => {
     for (const c of [...clauses(view("SC")), ...ANNEX_A, ...ANNEX_B]) expect(c.review).toBe("pendiente revisión de abogado");
     const html = contractHtml(view("SC"));
-    expect(html).toContain("Plantilla 2026-11-A1 · Texto pendiente de revisión de abogado");
+    expect(html).toContain("Plantilla 2026-11-A2 · Texto pendiente de revisión de abogado");
     expect(html).toContain(LEGAL_FOOTER);
-    expect(LEGAL_FOOTER).toBe("Texto pendiente de revisión de abogado (plantilla 2026-11-A1)");
+    expect(LEGAL_FOOTER).toBe("Texto pendiente de revisión de abogado (plantilla 2026-11-A2)");
   });
 
   it("S+C: the clause list in order, with the snapshot prices", () => {
@@ -97,7 +97,7 @@ describe("contract template 2026-11-A1", () => {
     expect(list.map((c) => c.heading)).toEqual([
       "Objeto",
       "Alcance del soporte",
-      "Conecta: gestión del enlace",
+      "Conecta: internet gestionado por sede",
       "Precio y forma de pago",
       "Vigencia y renovación",
       "Garantía del primer mes",
@@ -114,14 +114,14 @@ describe("contract template 2026-11-A1", () => {
       "Firma electrónica",
     ]);
     const html = contractHtml(view("SC"));
-    expect(html).toContain("bajo el plan Negocio para hasta 15 usuarios, y el servicio Conecta de gestión del enlace de internet en 1 sede(s): Sede principal");
+    expect(html).toContain("bajo el plan Negocio para hasta 15 usuarios, y el servicio Conecta de internet gestionado en 1 sede(s): Sede principal");
     expect(html).toContain("Incluye 1 visita(s) en sitio al mes");
     expect(html).toContain("la cotiza antes a $40.00 más ITBMS");
     expect(html).toContain("se facturan a $20.00 mensuales más ITBMS");
     expect(html).toContain("valor de la instalación: $200.00 más ITBMS");
     expect(html).toContain("un crédito del 10 % de la mensualidad del plan de soporte de ese mes, hasta un máximo del 100 % de esa mensualidad");
     expect(html).toContain("Al terminar, EL CLIENTE devolverá los equipos entregados en comodato.");
-    expect(html).toContain("mantener vigente con su proveedor el servicio de internet");
+    expect(html).toContain("en las sedes con Conecta y enlace propio, mantener vigente con su proveedor el servicio de internet");
     expect(html).toContain("en su texto según la Ley 478 de 2025");
     expect(html).toContain("sin perjuicio de los derechos que la Ley 45 de 2007 reconoce a EL CLIENTE como consumidor");
     expect(html).toContain("EL CLIENTE — firma electrónica: ver la constancia de firma");
@@ -136,7 +136,7 @@ describe("contract template 2026-11-A1", () => {
     const html = contractHtml(view("C"));
     expect(html).not.toContain("crédito del");
     expect(html).not.toContain("plan Conecta para hasta 0 usuarios");
-    expect(html).toContain("EL PROVEEDOR prestará a EL CLIENTE el servicio Conecta de gestión del enlace de internet en 1 sede(s)");
+    expect(html).toContain("EL PROVEEDOR prestará a EL CLIENTE el servicio Conecta de internet gestionado en 1 sede(s)");
     expect(html).toContain("de los casos previstos en la cláusula «Vigencia y renovación», EL CLIENTE puede");
     expect(list.find((c) => c.key === "niveles")!.text.startsWith("Para Conecta, EL PROVEEDOR abre un ticket")).toBe(true);
   });
@@ -160,6 +160,147 @@ describe("contract template 2026-11-A1", () => {
     expect(paidInstall).toContain("más un pago único de instalación de $200.00 más ITBMS");
     expect(paidInstall).toContain("En ese caso EL CLIENTE paga solo los servicios prestados hasta esa fecha, sin cargo por terminación anticipada.");
     expect(contractHtml(view("S", null))).not.toContain("crédito del");
+  });
+
+  describe("A2: Conecta link modalities", () => {
+    const LINK = { site: "Sede principal", monthlyPrice: "65.00", speedMbps: 200, carrier: "Operador Uno" };
+    const RESOLD: PriceTerms = { ...FULL_TERMS, internetLinks: [LINK] };
+    const two = { internetSites: ["Sede principal", "Sucursal Costa del Este"] };
+
+    it("no clause says Vijor never resells internet, in any modality", () => {
+      for (const v of [view("SC"), view("C"), view("SC", RESOLD), view("C", RESOLD), view("SC", RESOLD, two)]) {
+        const html = contractHtml(v);
+        assertClean(html);
+        expect(html).not.toMatch(/no presta, vende, revende|no vende ni revende|no revende/);
+      }
+    });
+
+    it("(b) own link only: managed link text, claims authorization, no concession clause", () => {
+      const list = clauses(view("SC"));
+      expect(list.map((c) => c.key)).not.toContain("enlace_reventa");
+      const conecta = list.find((c) => c.key === "conecta")!.text;
+      expect(conecta).toContain("En la sede Sede principal, el enlace de internet es propio de EL CLIENTE: EL CLIENTE lo contrata y lo paga directamente a su proveedor de internet, y EL PROVEEDOR lo gestiona");
+      expect(conecta).toContain("EL CLIENTE autoriza expresamente a EL PROVEEDOR a presentar en su nombre y dar seguimiento a los reclamos");
+      expect(contractHtml(view("SC"))).not.toContain("concesión No. 500");
+      expect(list.find((c) => c.key === "niveles")!.text).toContain("gestiona el reclamo ante el proveedor de internet de EL CLIENTE; la reparación del enlace corresponde a ese proveedor.");
+    });
+
+    it("(a) resold link: concession clause after Conecta, carrier service levels, Vijor manages claims, pending review", () => {
+      const list = clauses(view("SC", RESOLD));
+      const keys = list.map((c) => c.key);
+      expect(keys.indexOf("enlace_reventa")).toBe(keys.indexOf("conecta") + 1);
+      const r = list.find((c) => c.key === "enlace_reventa")!;
+      expect(r.heading).toBe("Enlace de internet provisto por EL PROVEEDOR");
+      expect(r.review).toBe("pendiente revisión de abogado");
+      expect(r.text).toContain(
+        "EL PROVEEDOR es titular de la concesión No. 500 para el Servicio de Reventa de Servicios de Telecomunicaciones, otorgada por la Autoridad Nacional de los Servicios Públicos (ASEP) mediante la Resolución AN No. 20172-Telco de 21 de abril de 2025",
+      );
+      expect(r.text).toContain("Sede principal (200 Mbps, operador Operador Uno, $65.00 mensuales más ITBMS)");
+      expect(r.text).toContain("los niveles de servicio del enlace (velocidad, disponibilidad y tiempos de reparación) son los que ese operador ofrece");
+      expect(r.text).toContain("presenta y da seguimiento a los reclamos ante ese operador");
+      expect(r.text).toContain("no lleva el descuento combo");
+      const conecta = list.find((c) => c.key === "conecta")!.text;
+      expect(conecta).toContain("En la sede Sede principal, el enlace de internet lo provee EL PROVEEDOR conforme a la cláusula «Enlace de internet provisto por EL PROVEEDOR».");
+      expect(conecta).not.toContain("propio de EL CLIENTE");
+      expect(list.find((c) => c.key === "niveles")!.text).toContain("gestiona el reclamo ante el operador del enlace provisto por EL PROVEEDOR; la reparación del enlace corresponde a ese operador.");
+      expect(list.find((c) => c.key === "obligaciones")!.text).not.toContain("mantener vigente con su proveedor");
+      expect(list.find((c) => c.key === "objeto")!.text).toContain("con el enlace de internet provisto por EL PROVEEDOR en Sede principal");
+    });
+
+    it("mixed sites: each modality names its sites; a link for an unknown site is ignored", () => {
+      const list = clauses(view("SC", RESOLD, two));
+      const conecta = list.find((c) => c.key === "conecta")!.text;
+      expect(conecta).toContain("En la sede Sede principal, el enlace de internet lo provee EL PROVEEDOR");
+      expect(conecta).toContain("En la sede Sucursal Costa del Este, el enlace de internet es propio de EL CLIENTE");
+      expect(list.find((c) => c.key === "niveles")!.text).toContain("ante el proveedor del enlace (el operador del enlace provisto por EL PROVEEDOR o el proveedor de internet de EL CLIENTE, según la sede)");
+      expect(list.find((c) => c.key === "obligaciones")!.text).toContain("en las sedes con Conecta y enlace propio");
+      const stray = clauses(view("SC", { ...FULL_TERMS, internetLinks: [{ ...LINK, site: "Otra" }] }));
+      expect(stray.map((c) => c.key)).not.toContain("enlace_reventa");
+    });
+
+    describe("market-standard resale clauses (owner 2026-11-21)", () => {
+      const LINK_KEYS = ["enlace_reventa", "enlace_plazo", "enlace_creditos", "enlace_equipos", "enlace_uso", "enlace_responsabilidad", "enlace_fuerza_mayor", "enlace_reclamos", "enlace_datos"];
+      const text = (v: ContractView, key: string) => clauses(v).find((c) => c.key === key)?.text ?? "";
+
+      it("appear, in order and pending review, only when a site has a resold link", () => {
+        const list = clauses(view("SC", RESOLD));
+        const keys = list.map((c) => c.key);
+        const start = keys.indexOf("conecta") + 1;
+        expect(keys.slice(start, start + LINK_KEYS.length)).toEqual(LINK_KEYS);
+        for (const c of list.filter((x) => LINK_KEYS.includes(x.key))) expect(c.review).toBe("pendiente revisión de abogado");
+        for (const v of [view("SC"), view("C"), view("S"), view("S", RESOLD)]) {
+          const k = clauses(v).map((c) => c.key);
+          for (const key of LINK_KEYS) expect(k).not.toContain(key);
+        }
+        expect(clauses(view("C", RESOLD)).map((c) => c.key)).toEqual(expect.arrayContaining(LINK_KEYS));
+      });
+
+      it("(a) minimum term: lesser of remaining link fees or documented carrier penalty, plus unamortized installation; no charge for reiterated carrier failures", () => {
+        const t = text(view("SC", RESOLD), "enlace_plazo");
+        expect(t).toContain("El plazo mínimo de cada enlace provisto por EL PROVEEDOR coincide con el período inicial de 12 meses de este contrato.");
+        expect(t).toContain("(i) las mensualidades del enlace de esa sede que falten para cumplir el plazo mínimo; o (ii) la penalidad que el operador efectivamente cobre a EL PROVEEDOR");
+        expect(t).toContain("debidamente documentada");
+        expect(t).toContain("más la parte no amortizada de los costos de instalación del enlace");
+        expect(t).toContain("conforme al principio del artículo 77 de la Ley 45 de 2007");
+        expect(t).toContain("3 o más fallas atribuibles al operador");
+        expect(t).toContain("en los mismos términos y plazos de la cláusula «Salida por incumplimiento reiterado de los niveles de servicio», aplicados a los niveles de servicio que ofrece el operador");
+        expect(text(view("C", RESOLD), "enlace_plazo")).toContain("avisando por WhatsApp o por correo dentro de los 30 días siguientes a la última de esas fallas");
+        expect(text(view("C", RESOLD), "enlace_plazo")).not.toContain("«Salida por incumplimiento");
+        // the general termination clause excepts the link only when there is one
+        expect(text(view("SC", RESOLD), "terminacion")).toContain("salvo lo previsto para el enlace de internet en la cláusula «Plazo mínimo y terminación anticipada del enlace»");
+        expect(text(view("SC", { ...RESOLD, installationWaived: false }), "terminacion")).toContain("sin cargo por terminación anticipada, salvo lo previsto para el enlace");
+        expect(text(view("SC"), "terminacion")).not.toContain("salvo lo previsto para el enlace");
+      });
+
+      it("(b) carrier credits pass through on the next invoice, no own credits; (c) carrier equipment; (d) price kept, 60-day notice", () => {
+        const cr = text(view("SC", RESOLD), "enlace_creditos");
+        expect(cr).toContain("que el operador efectivamente reconozca a EL PROVEEDOR se trasladan a EL CLIENTE en la factura siguiente");
+        expect(cr).toContain("en la proporción que corresponda a la sede afectada");
+        expect(cr).toContain("EL PROVEEDOR no otorga créditos propios por fallas, interrupciones o lentitud del enlace");
+        expect(cr).toContain("«Niveles de servicio»");
+        expect(text(view("C", RESOLD), "enlace_creditos")).not.toContain("soporte");
+        const eq = text(view("SC", RESOLD), "enlace_equipos");
+        expect(eq).toContain("como la ONT, el módem o la antena, son propiedad del operador");
+        expect(eq).toContain("responde por su pérdida o daño, salvo el desgaste normal por el uso");
+        expect(eq).toContain("los devuelve o permite su retiro al terminar el servicio del enlace");
+        const main = text(view("SC", RESOLD), "enlace_reventa");
+        expect(main).toContain("Aunque el operador modifique el precio que cobra a EL PROVEEDOR, el precio del enlace para EL CLIENTE se mantiene sin cambios durante la vigencia");
+        expect(main).toContain("con al menos 60 días de anticipación al vencimiento");
+      });
+
+      it("(e) use and suspension for misuse or authority order; (f) non-payment suspension with notice", () => {
+        const u = text(view("SC", RESOLD), "enlace_uso");
+        expect(u).toContain("no lo revende ni lo cede a terceros");
+        expect(u).toContain("envío masivo de mensajes no solicitados (spam), para ataques o accesos no autorizados");
+        expect(u).toContain("ante un uso indebido comprobado o por orden de autoridad competente, avisando a EL CLIENTE por WhatsApp y por correo");
+        const s = text(view("SC", RESOLD), "suspension");
+        expect(s).toContain("Ante mora superior a 15 días");
+        expect(s).toContain("el aviso se envía con al menos 48 horas de anticipación a la suspensión, indica el monto adeudado");
+        expect(text(view("SC"), "suspension")).toBe("Ante mora superior a 15 días, EL PROVEEDOR podrá suspender el servicio previo aviso por WhatsApp y correo, y reactivarlo al regularizarse el pago.");
+      });
+
+      it("(g) liability cap of 3 link fees, no indirect damages, except wilful misconduct or gross negligence; (h) force majeure incl. third-party plant damage", () => {
+        const r = text(view("SC", RESOLD), "enlace_responsabilidad");
+        expect(r).toContain("no responde por el lucro cesante");
+        expect(r).toContain("daños indirectos o consecuenciales");
+        expect(r).toContain("no excederá un monto igual a 3 mensualidades del enlace de esa sede");
+        expect(r).toContain("no se aplican en caso de dolo o culpa grave de EL PROVEEDOR");
+        const f = text(view("SC", RESOLD), "enlace_fuerza_mayor");
+        expect(f).toContain("caso fortuito o fuerza mayor");
+        expect(f).toContain("daños a la planta o a la red del operador causados por terceros, como cortes de cable, robo o vandalismo");
+      });
+
+      it("(i) claims answered in 10 business days, then ASEP (generic norm, no resolution number); (j) data shared with the carrier under Annex B", () => {
+        const r = text(view("SC", RESOLD), "enlace_reclamos");
+        expect(r).toContain("en un plazo máximo de 10 días hábiles desde su recepción");
+        expect(r).toContain("puede acudir a la Autoridad Nacional de los Servicios Públicos (ASEP) conforme a la normativa vigente de protección de los usuarios de los servicios de telecomunicaciones");
+        expect(r).not.toMatch(/Resolución|No\. \d/);
+        const dt = text(view("SC", RESOLD), "enlace_datos");
+        expect(dt).toContain("a los efectos del literal (d) del Anexo B");
+        expect(dt).toContain("Ley 81 de 2019");
+        assertClean(contractHtml(view("SC", RESOLD)));
+      });
+    });
   });
 
   it("prints the security contact when the customer gave one", () => {

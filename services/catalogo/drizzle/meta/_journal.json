@@ -22,6 +22,13 @@
       "when": 1794070827992,
       "tag": "0002_dizzy_roxanne_simpson",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795263699779,
+      "tag": "0003_conscious_thunderbolt_ross",
+      "breakpoints": true
     }
   ]
 }

@@ -136,7 +136,7 @@ describe("A1 add-ons and plan description", () => {
       .put(`/api/v1/addons/${addonCode}`)
       .send({ name: "TEST Visita", price: "40.00", billing: "unico" })
       .expect(200);
-    expect(res.body).toEqual({ code: addonCode, name: "TEST Visita", price: "40.00", currency: "USD", billing: "unico", active: true });
+    expect(res.body).toEqual({ code: addonCode, name: "TEST Visita", price: "40.00", currency: "USD", billing: "unico", active: true, pricing: "lista" });
 
     const list = await request(app.getHttpServer()).get("/api/v1/addons").expect(200);
     expect(list.body.find((a: { code: string }) => a.code === addonCode)).toMatchObject({ price: "40.00", billing: "unico" });

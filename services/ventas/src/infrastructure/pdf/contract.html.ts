@@ -57,16 +57,89 @@ export interface ContractView {
 
 const clause = (key: string, heading: string, text: string): Clause => ({ key, heading, text, review: PENDING });
 
-/** The clauses of template 2026-11-A1, in order, skipping the conditional ones (contract A1 §3.6). Cross-references use headings, never numbers. */
+/** A2: the concession under which Vijor resells the link (Resolución AN No. 20172-Telco of 21 April 2025). */
+export const CONCESSION_TEXT =
+  "concesión No. 500 para el Servicio de Reventa de Servicios de Telecomunicaciones, otorgada por la Autoridad Nacional de los Servicios Públicos (ASEP) mediante la Resolución AN No. 20172-Telco de 21 de abril de 2025";
+
+/** A2: the Conecta sites split by link modality: (a) link resold by Vijor, (b) the customer's own link managed by Vijor. */
+export function linkModalities(sites: readonly string[], t: PriceTerms | null): { resold: NonNullable<PriceTerms["internetLinks"]>; own: string[] } {
+  const links = (t?.internetLinks ?? []).filter((l) => sites.includes(l.site));
+  const resoldSites = new Set(links.map((l) => l.site));
+  return { resold: links, own: sites.filter((s) => !resoldSites.has(s)) };
+}
+
+/** A2: response time of Vijor to a customer's claim about the resold link, in business days. */
+export const LINK_CLAIM_RESPONSE_BUSINESS_DAYS = 10;
+/** A2: cap of Vijor's liability for the resold link of one site, in monthly fees of that link. */
+export const LINK_LIABILITY_CAP_MONTHS = 3;
+
+/**
+ * A2: market-standard clauses of a B2B resale of a telecommunications link (owner, 2026-11-21: "cláusulas estándares del
+ * mercado"), printed only when at least one site has a link resold by Vijor. All pending the lawyer's review.
+ */
+function resoldLinkClauses(c: ContractView, S: boolean): Clause[] {
+  const exitBySla = S
+    ? "en los mismos términos y plazos de la cláusula «Salida por incumplimiento reiterado de los niveles de servicio», aplicados a los niveles de servicio que ofrece el operador"
+    : "avisando por WhatsApp o por correo dentro de los 30 días siguientes a la última de esas fallas";
+  return [
+    clause(
+      "enlace_plazo",
+      "Plazo mínimo y terminación anticipada del enlace",
+      `El plazo mínimo de cada enlace provisto por EL PROVEEDOR coincide con el período inicial de ${c.termMonths} meses de este contrato. Si, fuera de la garantía del primer mes y durante ese período inicial, EL CLIENTE termina el contrato o el servicio del enlace de una sede, pagará por ese enlace, como única compensación, la menor de estas dos sumas: (i) las mensualidades del enlace de esa sede que falten para cumplir el plazo mínimo; o (ii) la penalidad que el operador efectivamente cobre a EL PROVEEDOR por la terminación anticipada del enlace de esa sede, debidamente documentada; en ambos casos, más la parte no amortizada de los costos de instalación del enlace que el operador haya cobrado a EL PROVEEDOR por esa sede, calculada en proporción a los meses que falten. Este cargo es proporcional al perjuicio efectivamente sufrido, conforme al principio del artículo 77 de la Ley 45 de 2007, y EL PROVEEDOR entregará a EL CLIENTE el detalle y los documentos que lo sustentan. No hay cargo alguno por la terminación del enlace cuando se debe a un incumplimiento de EL PROVEEDOR, ni cuando el enlace de esa sede presenta 3 o más fallas atribuibles al operador, registradas en tickets de EL CLIENTE, en un período de 90 días; en este último caso EL CLIENTE puede terminar el servicio del enlace ${exitBySla}. Durante un período renovado no aplica cargo por terminación del enlace.`,
+    ),
+    clause(
+      "enlace_creditos",
+      "Créditos del operador",
+      `Los créditos, bonificaciones o compensaciones por fallas del enlace que el operador efectivamente reconozca a EL PROVEEDOR se trasladan a EL CLIENTE en la factura siguiente a la fecha en que el operador los reconozca, en la proporción que corresponda a la sede afectada. EL PROVEEDOR no otorga créditos propios por fallas, interrupciones o lentitud del enlace${S ? "; los créditos por los tiempos de atención del soporte se rigen únicamente por la cláusula «Niveles de servicio»" : ""}.`,
+    ),
+    clause(
+      "enlace_equipos",
+      "Equipos del operador",
+      "Los equipos que el operador instale para prestar el enlace, como la ONT, el módem o la antena, son propiedad del operador. EL CLIENTE los custodia en sus instalaciones, no los manipula, traslada ni conecta a otros servicios sin autorización, permite el acceso del operador o de EL PROVEEDOR para su instalación, revisión y retiro, y los devuelve o permite su retiro al terminar el servicio del enlace. EL CLIENTE responde por su pérdida o daño, salvo el desgaste normal por el uso; si el operador cobra a EL PROVEEDOR esa pérdida o ese daño, EL PROVEEDOR podrá facturar a EL CLIENTE el monto cobrado, debidamente documentado.",
+    ),
+    clause(
+      "enlace_uso",
+      "Uso del enlace",
+      "EL CLIENTE usa el enlace solo para su propia actividad y de forma lícita, y no lo revende ni lo cede a terceros. Está prohibido usarlo para actividades ilícitas, para el envío masivo de mensajes no solicitados (spam), para ataques o accesos no autorizados a redes o sistemas, o de forma que afecte la red del operador o de terceros. EL PROVEEDOR podrá suspender el enlace de la sede afectada ante un uso indebido comprobado o por orden de autoridad competente, avisando a EL CLIENTE por WhatsApp y por correo, con el motivo, antes de la suspensión o, si la urgencia o la orden no lo permiten, en cuanto ocurra; el enlace se restablece cuando cesa la causa. La suspensión por uso indebido no genera créditos a favor de EL CLIENTE ni lo libera del pago del enlace.",
+    ),
+    clause(
+      "enlace_responsabilidad",
+      "Limitación de responsabilidad por el enlace",
+      `EL PROVEEDOR no responde por el lucro cesante, la pérdida de ingresos, de datos o de oportunidades de negocio, ni por otros daños indirectos o consecuenciales que se deriven de fallas, interrupciones o lentitud del enlace atribuibles al operador. La responsabilidad total de EL PROVEEDOR por el enlace de una sede, por cualquier causa, no excederá un monto igual a ${LINK_LIABILITY_CAP_MONTHS} mensualidades del enlace de esa sede. Estas limitaciones no se aplican en caso de dolo o culpa grave de EL PROVEEDOR, ni en los demás casos en que la ley no las permita.`,
+    ),
+    clause(
+      "enlace_fuerza_mayor",
+      "Caso fortuito y fuerza mayor",
+      "Ninguna de las partes responde por el incumplimiento de sus obligaciones respecto del enlace cuando se deba a caso fortuito o fuerza mayor, entre ellos desastres naturales, cortes generales de energía, actos de autoridad y los daños a la planta o a la red del operador causados por terceros, como cortes de cable, robo o vandalismo. La parte afectada avisará a la otra en cuanto pueda y, mientras dure el hecho, EL PROVEEDOR gestionará ante el operador el restablecimiento del enlace. El caso fortuito o la fuerza mayor no libera a EL CLIENTE del pago de los servicios efectivamente prestados.",
+    ),
+    clause(
+      "enlace_reclamos",
+      "Reclamos y derechos del usuario",
+      `EL CLIENTE puede presentar a EL PROVEEDOR reclamos sobre el enlace, su calidad o su facturación por WhatsApp o por correo. EL PROVEEDOR registrará cada reclamo con un número y le dará respuesta por escrito en un plazo máximo de ${LINK_CLAIM_RESPONSE_BUSINESS_DAYS} días hábiles desde su recepción. Si EL CLIENTE no queda conforme con la respuesta, o no la recibe en ese plazo, puede acudir a la Autoridad Nacional de los Servicios Públicos (ASEP) conforme a la normativa vigente de protección de los usuarios de los servicios de telecomunicaciones.`,
+    ),
+    clause(
+      "enlace_datos",
+      "Datos compartidos con el operador",
+      "Para instalar, operar y dar soporte al enlace, EL PROVEEDOR comparte con el operador de cada sede solo los datos necesarios, como la razón social de EL CLIENTE, la dirección de la sede y el nombre y el teléfono del contacto en sitio. EL CLIENTE autoriza ese uso a los efectos del literal (d) del Anexo B; el tratamiento de esos datos se rige por el Anexo B (Tratamiento de datos personales) y por la Ley 81 de 2019 y el Decreto Ejecutivo 285 de 2021.",
+    ),
+  ];
+}
+
+/** The clauses of template 2026-11-A2, in order, skipping the conditional ones (contract A1 §3.6). Cross-references use headings, never numbers. */
 export function clauses(c: ContractView): Clause[] {
   const t = c.priceTerms;
   const S = c.hasSupport;
   const C = c.internetSites.length > 0;
+  const { resold, own } = linkModalities(c.internetSites, t);
+  const R = C && resold.length > 0;
+  const O = C && own.length > 0;
   const out: Clause[] = [];
 
   const servicios = [
     S ? `el servicio de soporte de tecnología administrado bajo el plan ${esc(c.planName)} para hasta ${c.users} usuarios` : "",
-    C ? `el servicio Conecta de gestión del enlace de internet en ${c.internetSites.length} sede(s): ${esc(c.internetSites.join("; "))}` : "",
+    C
+      ? `el servicio Conecta de internet gestionado en ${c.internetSites.length} sede(s): ${esc(c.internetSites.join("; "))}${R ? `, con el enlace de internet provisto por EL PROVEEDOR en ${esc(resold.map((l) => l.site).join("; "))}` : ""}`
+      : "",
   ]
     .filter(Boolean)
     .join(", y ");
@@ -90,13 +163,35 @@ export function clauses(c: ContractView): Clause[] {
   }
 
   if (C) {
+    // A2: the modality of each site's link is stated; the own-link text applies only to the sites without a resold link
+    const where = (sites: string[]) => (sites.length > 1 && sites.length === c.internetSites.length ? "todas las sedes" : `${sites.length === 1 ? "la sede" : "las sedes"} ${esc(sites.join("; "))}`);
+    const modality = [
+      R ? `En ${where(resold.map((l) => l.site))}, el enlace de internet lo provee EL PROVEEDOR conforme a la cláusula «Enlace de internet provisto por EL PROVEEDOR».` : "",
+      O
+        ? `En ${where(own)}, el enlace de internet es propio de EL CLIENTE: EL CLIENTE lo contrata y lo paga directamente a su proveedor de internet, y EL PROVEEDOR lo gestiona; para ese enlace EL PROVEEDOR no factura el servicio de internet y no garantiza su velocidad ni su disponibilidad, que dependen de ese proveedor. EL CLIENTE autoriza expresamente a EL PROVEEDOR a presentar en su nombre y dar seguimiento a los reclamos ante su proveedor de internet, incluida la solicitud de los créditos o compensaciones que la normativa o el contrato de EL CLIENTE con su proveedor reconozcan, y a recibir la información de cada reclamo; para ello EL CLIENTE le entregará los datos de su cuenta con el proveedor y la carta de autorización firmada que el proveedor pida. Los créditos que ese proveedor otorgue corresponden a EL CLIENTE.`
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
     out.push(
       clause(
         "conecta",
-        "Conecta: gestión del enlace",
-        "Por cada sede indicada, el servicio Conecta comprende: (i) la entrega en comodato de un router o firewall y de un punto de acceso wifi, que siguen siendo propiedad de EL PROVEEDOR; (ii) su instalación, configuración y administración; (iii) el monitoreo de la disponibilidad del enlace de internet de la sede; y (iv) la gestión de los reclamos por fallas ante el proveedor de internet de EL CLIENTE. EL CLIENTE contrata y paga directamente a su proveedor el servicio de internet; EL PROVEEDOR no presta, vende, revende ni factura servicios de telecomunicaciones y no garantiza la velocidad ni la disponibilidad del enlace, que dependen de ese proveedor. El servicio no incluye un enlace de respaldo por red móvil. EL CLIENTE autoriza expresamente a EL PROVEEDOR a presentar en su nombre y dar seguimiento a esos reclamos, incluida la solicitud de los créditos o compensaciones que la normativa o el contrato de EL CLIENTE con su proveedor reconozcan, y a recibir la información de cada reclamo; para ello EL CLIENTE le entregará los datos de su cuenta con el proveedor y la carta de autorización firmada que el proveedor pida. Los créditos que el proveedor otorgue corresponden a EL CLIENTE. EL CLIENTE cuidará los equipos en comodato, no los trasladará sin avisar a EL PROVEEDOR y los devolverá al terminar el contrato; responde por su pérdida o daño, salvo el desgaste normal por el uso.",
+        "Conecta: internet gestionado por sede",
+        `Por cada sede indicada, el servicio Conecta comprende: (i) la entrega en comodato de un router o firewall y de un punto de acceso wifi, que siguen siendo propiedad de EL PROVEEDOR; (ii) su instalación, configuración y administración; (iii) el monitoreo de la disponibilidad del enlace de internet de la sede; y (iv) la gestión de los reclamos por fallas ante el proveedor del enlace. ${modality} El servicio no incluye un enlace de respaldo por red móvil. EL CLIENTE cuidará los equipos en comodato, no los trasladará sin avisar a EL PROVEEDOR y los devolverá al terminar el contrato; responde por su pérdida o daño, salvo el desgaste normal por el uso.`,
       ),
     );
+  }
+
+  if (R) {
+    const detail = resold.map((l) => `${esc(l.site)} (${l.speedMbps} Mbps, operador ${esc(l.carrier)}, ${esc(money(l.monthlyPrice))} mensuales más ITBMS)`).join("; ");
+    out.push(
+      clause(
+        "enlace_reventa",
+        "Enlace de internet provisto por EL PROVEEDOR",
+        `EL PROVEEDOR es titular de la ${CONCESSION_TEXT}, y bajo esa concesión revende a EL CLIENTE el enlace de internet de las siguientes sedes: ${detail}. Cada enlace lo presta el operador de telecomunicaciones indicado, del que EL PROVEEDOR lo adquiere; los niveles de servicio del enlace (velocidad, disponibilidad y tiempos de reparación) son los que ese operador ofrece para el servicio contratado, y EL PROVEEDOR no ofrece niveles de servicio propios sobre el enlace. EL PROVEEDOR recibe los reportes de falla del enlace de EL CLIENTE y presenta y da seguimiento a los reclamos ante ese operador. El precio de cada enlace se factura cada mes junto con la mensualidad y no lleva el descuento combo. Aunque el operador modifique el precio que cobra a EL PROVEEDOR, el precio del enlace para EL CLIENTE se mantiene sin cambios durante la vigencia, conforme a la cláusula «Precio y forma de pago»; cualquier ajuste solo puede aplicarse a un período de renovación y se avisa por escrito a EL CLIENTE con al menos 60 días de anticipación al vencimiento.`,
+      ),
+    );
+    out.push(...resoldLinkClauses(c, S));
   }
 
   /** Set only when the installation was waived and its value is in the snapshot (the waived variants need both). */
@@ -135,9 +230,11 @@ export function clauses(c: ContractView): Clause[] {
   const cases = S
     ? "de los casos previstos en las cláusulas «Vigencia y renovación» y «Salida por incumplimiento reiterado de los niveles de servicio»"
     : "de los casos previstos en la cláusula «Vigencia y renovación»";
+  // A2: the resold link has its own minimum-term charge, so the "never unserved fees" promise excepts it explicitly
+  const linkException = R ? ", salvo lo previsto para el enlace de internet en la cláusula «Plazo mínimo y terminación anticipada del enlace»" : "";
   const charge = waivedValue
-    ? `En ese caso EL CLIENTE paga los servicios prestados hasta esa fecha y un único cargo por terminación anticipada igual al valor de la instalación que recibió sin costo (${esc(money(waivedValue))}), dividido entre ${c.termMonths} y multiplicado por los meses completos que falten para el vencimiento del período inicial de ${c.termMonths} meses. Ese cargo nunca es una suma fija ni incluye mensualidades de servicios no prestados, y no se cobra cuando la terminación se debe a un incumplimiento de EL PROVEEDOR.`
-    : "En ese caso EL CLIENTE paga solo los servicios prestados hasta esa fecha, sin cargo por terminación anticipada.";
+    ? `En ese caso EL CLIENTE paga los servicios prestados hasta esa fecha y un único cargo por terminación anticipada igual al valor de la instalación que recibió sin costo (${esc(money(waivedValue))}), dividido entre ${c.termMonths} y multiplicado por los meses completos que falten para el vencimiento del período inicial de ${c.termMonths} meses. Ese cargo nunca es una suma fija ni incluye mensualidades de servicios no prestados${linkException}, y no se cobra cuando la terminación se debe a un incumplimiento de EL PROVEEDOR.`
+    : `En ese caso EL CLIENTE paga solo los servicios prestados hasta esa fecha, sin cargo por terminación anticipada${linkException}.`;
   out.push(
     clause(
       "terminacion",
@@ -160,7 +257,7 @@ export function clauses(c: ContractView): Clause[] {
   }
   if (C) {
     sla.push(
-      "Para Conecta, EL PROVEEDOR abre un ticket y avisa a EL CLIENTE en cuanto su monitoreo detecta una caída del enlace, y gestiona el reclamo ante el proveedor de internet de EL CLIENTE; la reparación del enlace corresponde a ese proveedor.",
+      `Para Conecta, EL PROVEEDOR abre un ticket y avisa a EL CLIENTE en cuanto su monitoreo detecta una caída del enlace, y gestiona el reclamo ante ${R && O ? "el proveedor del enlace (el operador del enlace provisto por EL PROVEEDOR o el proveedor de internet de EL CLIENTE, según la sede)" : R ? "el operador del enlace provisto por EL PROVEEDOR" : "el proveedor de internet de EL CLIENTE"}; la reparación del enlace corresponde a ese ${R && !O ? "operador" : "proveedor"}.`,
     );
   }
   out.push(clause("niveles", "Niveles de servicio", sla.join(" ")));
@@ -179,10 +276,20 @@ export function clauses(c: ContractView): Clause[] {
     clause(
       "obligaciones",
       "Obligaciones de EL CLIENTE",
-      `Permitir la instalación del agente de monitoreo en los equipos cubiertos, designar un contacto responsable, facilitar el acceso a sus instalaciones para las visitas programadas y mantener al día los pagos${C ? "; y, en las sedes con Conecta, mantener vigente con su proveedor el servicio de internet" : ""}.`,
+      `Permitir la instalación del agente de monitoreo en los equipos cubiertos, designar un contacto responsable, facilitar el acceso a sus instalaciones para las visitas programadas y mantener al día los pagos${O ? `; y, en las sedes con Conecta y enlace propio, mantener vigente con su proveedor el servicio de internet` : ""}.`,
     ),
   );
-  out.push(clause("suspension", "Suspensión", "Ante mora superior a 15 días, EL PROVEEDOR podrá suspender el servicio previo aviso por WhatsApp y correo, y reactivarlo al regularizarse el pago."));
+  out.push(
+    clause(
+      "suspension",
+      "Suspensión",
+      `Ante mora superior a 15 días, EL PROVEEDOR podrá suspender el servicio previo aviso por WhatsApp y correo, y reactivarlo al regularizarse el pago.${
+        R
+          ? " Esta regla comprende el enlace de internet provisto por EL PROVEEDOR: el aviso se envía con al menos 48 horas de anticipación a la suspensión, indica el monto adeudado y la fecha a partir de la cual se suspenderá el enlace, y EL CLIENTE puede evitarla pagando dentro de ese plazo; el enlace se reactiva en cuanto el pago se regulariza, sujeto a los tiempos del operador. La suspensión no libera a EL CLIENTE del pago de las sumas vencidas."
+          : ""
+      }`,
+    ),
+  );
   out.push(clause("confidencialidad", "Confidencialidad", "Las partes se obligan a la confidencialidad conforme al Acuerdo de Confidencialidad (Anexo A), que forma parte integral de este contrato."));
   out.push(
     clause(
@@ -292,7 +399,7 @@ export function anyPending(list: readonly { review: Review }[]): boolean {
   return list.some((x) => x.review === PENDING);
 }
 
-/** The unsigned contract of template 2026-11-A1. The evidence page is a separate document merged at signing (§3.10). */
+/** The unsigned contract of template 2026-11-A2 (A1 + the Conecta link modalities). The evidence page is a separate document merged at signing (§3.10). */
 export function contractHtml(c: ContractView): string {
   const a = c.account;
   const list = clauses(c);

@@ -110,6 +110,20 @@ export const quoteRequestBody = z
     supportPlanCode: z.string().trim().max(40).optional(),
     users: z.number().int().min(1).max(500).optional(),
     internetSites: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
+    /** A2: resold link (concession ASEP No. 500) of a Conecta site; the price is entered by sales (pre-ITBMS, monthly). */
+    internetLinks: z
+      .array(
+        z
+          .object({
+            site: z.string().trim().min(1).max(120),
+            monthlyPrice: z.string().trim().regex(/^\d{1,6}(\.\d{1,2})?$/, "precio mensual en dólares, hasta 2 decimales"),
+            speedMbps: z.number().int().min(1).max(100_000),
+            carrier: z.string().trim().min(2).max(80),
+          })
+          .strict(),
+      )
+      .max(50)
+      .optional(),
     addons: z.array(z.object({ code: z.string().trim().min(1).max(40), qty: z.number().int().min(1).max(500) })).max(20).optional(),
     includeInstallation: z.boolean().default(true),
     validDays: z.number().int().min(1).max(90).optional(),

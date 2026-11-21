@@ -136,6 +136,8 @@ export interface QuoteDraft {
   supportPlanCode?: string | undefined;
   users?: number | undefined;
   internetSites?: string[] | undefined;
+  /** A2: resold link (concession ASEP No. 500) of a Conecta site; price entered by sales, pre-ITBMS, monthly. ventas validates and prices it. */
+  internetLinks?: { site: string; monthlyPrice: string; speedMbps: number; carrier: string }[] | undefined;
   includeInstallation: boolean;
   validDays?: number | undefined;
 }

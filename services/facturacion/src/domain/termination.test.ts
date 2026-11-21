@@ -32,7 +32,7 @@ describe("fullMonthsBetween", () => {
 
 describe("terminationCharge (§5.8, template 2026-11-A1)", () => {
   it("the template list", () => {
-    expect(TEMPLATES_WITH_TERMINATION_CLAUSE).toEqual(["2026-11-A1"]);
+    expect(TEMPLATES_WITH_TERMINATION_CLAUSE).toEqual(["2026-11-A1", "2026-11-A2"]);
   });
   it("anticipada on 21 Feb 2027 → 8 months, 133.33", () => {
     expect(terminationCharge(BASE)).toEqual({ amount: "133.33", monthsLeft: 8, reason: "cobrado" });

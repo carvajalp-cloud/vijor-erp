@@ -21,7 +21,7 @@ describe("domain index", () => {
     for (const n of names) expect(typeof (domain as unknown as Record<string, unknown>)[n], n).toBe("function");
     expect(domain.GUARANTEE_DAYS).toBe(30);
     expect(domain.CHARGE_RETRY_DAYS).toEqual([1, 3, 7]);
-    expect(domain.TEMPLATES_WITH_TERMINATION_CLAUSE).toEqual(["2026-11-A1"]);
+    expect(domain.TEMPLATES_WITH_TERMINATION_CLAUSE).toEqual(["2026-11-A1", "2026-11-A2"]);
     expect(domain.GUARANTEE_SOURCES).toHaveLength(4);
   });
 });

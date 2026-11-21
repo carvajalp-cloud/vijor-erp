@@ -56,6 +56,8 @@ export const addons = pgTable(
     price: numeric("price", { precision: 12, scale: 2 }).notNull(),
     /** A1: mensual = recurring line; unico = one-time line (e.g. visita_adicional). */
     billing: text("billing", { enum: ["mensual", "unico"] }).notNull().default("mensual"),
+    /** A2: lista = the versioned price is the price; cotizado = no list price, sales enters it per quote (enlace_reventa). */
+    pricing: text("pricing", { enum: ["lista", "cotizado"] }).notNull().default("lista"),
     currency: text("currency").notNull().default("USD"),
     active: boolean("active").notNull().default(true),
     ...common,

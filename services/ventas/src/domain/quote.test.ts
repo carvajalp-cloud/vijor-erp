@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { type AddonSnapshot, EXTRA_VISIT_MIN_ANSWER_MIN, type QuoteRequest, buildQuote, extraVisitAcceptBy, priceTermsOf } from "./quote.js";
 
 const negocio = { code: "negocio", name: "Negocio", type: "soporte" as const, price: "375.00", maxUsers: 15, visitsIncluded: 1, itbmsRate: "0.07" };
-const conecta = { code: "conecta", name: "Conecta: gestión de enlace por sede", type: "internet" as const, price: "79.00", maxUsers: 0, visitsIncluded: 0, itbmsRate: "0.07" };
+const conecta = { code: "conecta", name: "Conecta: internet gestionado por sede", type: "internet" as const, price: "79.00", maxUsers: 0, visitsIncluded: 0, itbmsRate: "0.07" };
 const extraUser: AddonSnapshot = { code: "usuario_adicional", name: "Usuario adicional", price: "20.00", billing: "mensual" };
 const extraVisit: AddonSnapshot = { code: "visita_adicional", name: "Visita adicional en sitio", price: "40.00", billing: "unico" };
 const promoFree = { code: "instalacion_gratis", kind: "instalacion_gratis" as const, available: true, fallbackPrice: "200.00" };
@@ -36,7 +36,7 @@ describe("buildQuote", () => {
     expect(q.discountPercent).toBe("10.00");
     expect(q.monthlyRecurring).toBe("416.50"); // 375 + 79 − 37.50
     expect(q.monthlyTotal).toBe("445.66");
-    expect(q.lines[1]!.description).toBe("Conecta: gestión de enlace por sede — Sede principal");
+    expect(q.lines[1]!.description).toBe("Conecta: internet gestionado por sede — Sede principal");
   });
 
   it("Q4 installation is free while the promotion is available, the fallback price afterwards, and is a one-time line", () => {
@@ -53,7 +53,7 @@ describe("buildQuote", () => {
 
   it("Q5 quotes Conecta alone, one line per site", () => {
     const q = buildQuote({ internetPlan: conecta, internetSites: ["Sede A", "Sede B"] });
-    expect(q.lines.map((l) => l.description)).toEqual(["Conecta: gestión de enlace por sede — Sede A", "Conecta: gestión de enlace por sede — Sede B"]);
+    expect(q.lines.map((l) => l.description)).toEqual(["Conecta: internet gestionado por sede — Sede A", "Conecta: internet gestionado por sede — Sede B"]);
     expect(q.monthlyRecurring).toBe("158.00");
     expect(q.monthlyTotal).toBe("169.06");
   });
@@ -118,7 +118,7 @@ describe("priceTermsOf", () => {
       currency: "USD",
       itbmsRate: "0.07",
       supportPlan: { code: "negocio", name: "Negocio", price: "375.00", maxUsers: 15, visitsIncluded: 1 },
-      internetPlan: { code: "conecta", name: "Conecta: gestión de enlace por sede", pricePerSite: "79.00" },
+      internetPlan: { code: "conecta", name: "Conecta: internet gestionado por sede", pricePerSite: "79.00" },
       extraUserPrice: "20.00",
       extraVisitPrice: "40.00",
       installationValue: "200.00",
@@ -160,5 +160,54 @@ describe("extraVisitAcceptBy", () => {
   });
   it("AB4 a zero lead time means the start", () => {
     expect(extraVisitAcceptBy(new Date("2026-11-13T13:00:00Z"), new Date("2026-11-12T20:00:00Z"), 0).toISOString()).toBe("2026-11-13T13:00:00.000Z");
+  });
+});
+
+describe("A2: resold internet link per Conecta site", () => {
+  const linkAddon = { code: "enlace_reventa", name: "Enlace de internet (reventa)" };
+  const link = { site: "Sede principal", monthlyPrice: "65", speedMbps: 200, carrier: "Operador Uno" };
+  const base: QuoteRequest = { supportPlan: negocio, users: 15, comboRule: combo, internetPlan: conecta, internetSites: ["Sede principal"], linkAddon };
+
+  it("L1 adds a monthly line right after its site's Conecta line, with the sales price, speed and carrier", () => {
+    const q = buildQuote({ ...base, internetLinks: [link] });
+    expect(q.lines.map((l) => l.code)).toEqual(["negocio", "conecta", "enlace_reventa"]);
+    expect(q.lines[2]).toEqual({ code: "enlace_reventa", description: "Enlace de internet (reventa) — Sede principal — 200 Mbps, Operador Uno", qty: 1, unitPrice: "65.00", lineTotal: "65.00", recurring: true });
+  });
+
+  it("L2 the combo stays 10 % of the support plan only (the link gets no discount); totals and ITBMS include the link", () => {
+    const without = buildQuote(base);
+    const q = buildQuote({ ...base, internetLinks: [link] });
+    expect(q.discount).toBe(without.discount);
+    expect(q.discount).toBe("37.50");
+    expect(q.subtotal).toBe("519.00"); // 375 + 79 + 65
+    expect(q.monthlyRecurring).toBe("481.50");
+    expect(q.itbms).toBe("33.71"); // 481.50 × 7 % = 33.705
+    expect(q.monthlyTotal).toBe("515.21");
+    expect(q.total).toBe("515.21");
+  });
+
+  it("L3 Conecta-only with links on some sites: own-link sites get no link line", () => {
+    const q = buildQuote({ internetPlan: conecta, internetSites: ["Sede A", "Sede B"], linkAddon, internetLinks: [{ ...link, site: "Sede B", monthlyPrice: "120.50" }] });
+    expect(q.lines.map((l) => `${l.code}:${l.lineTotal}`)).toEqual(["conecta:79.00", "conecta:79.00", "enlace_reventa:120.50"]);
+    expect(q.discount).toBe("0.00");
+    expect(q.monthlyRecurring).toBe("278.50");
+  });
+
+  it("L4 refuses a link without a Conecta site, for an unknown or repeated site, without price, speed, carrier or catalogue add-on", () => {
+    expect(() => buildQuote({ supportPlan: negocio, linkAddon, internetLinks: [link] })).toThrow(/Conecta site/);
+    expect(() => buildQuote({ ...base, internetLinks: [{ ...link, site: "Otra" }] })).toThrow(/not a Conecta site/);
+    expect(() => buildQuote({ ...base, internetLinks: [link, link] })).toThrow(/one resold link per site/);
+    expect(() => buildQuote({ ...base, internetLinks: [{ ...link, monthlyPrice: "0.00" }] })).toThrow(/price/);
+    expect(() => buildQuote({ ...base, internetLinks: [{ ...link, monthlyPrice: "abc" }] })).toThrow(/price/);
+    expect(() => buildQuote({ ...base, internetLinks: [{ ...link, speedMbps: 0 }] })).toThrow(/speed/);
+    expect(() => buildQuote({ ...base, internetLinks: [{ ...link, carrier: "  " }] })).toThrow(/carrier/);
+    expect(() => buildQuote({ ...base, linkAddon: undefined, internetLinks: [link] })).toThrow(/enlace_reventa/);
+  });
+
+  it("L5 priceTermsOf keeps the links (2 dp, trimmed carrier) and the combo percent; none without links", () => {
+    const t = priceTermsOf({ ...base, internetLinks: [{ ...link, carrier: " Operador Uno " }] }, { pricedAt });
+    expect(t.internetLinks).toEqual([{ site: "Sede principal", monthlyPrice: "65.00", speedMbps: 200, carrier: "Operador Uno" }]);
+    expect(t.comboPercent).toBe("10.00");
+    expect(priceTermsOf(base, { pricedAt }).internetLinks).toBeUndefined();
   });
 });

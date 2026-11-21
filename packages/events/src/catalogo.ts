@@ -23,11 +23,14 @@ export const PlanActualizado = defineEvent({
 });
 
 export const addonBillingSchema = z.enum(["mensual", "unico"]);
+/** A2: `cotizado` = no list price, sales enters it per quote (enlace_reventa); its event price is 0.00 and means nothing. */
+export const addonPricingSchema = z.enum(["lista", "cotizado"]);
 
 export const AddonActualizado = defineEvent({
   type: "catalogo.addon.actualizado",
   version: 1,
-  description: "An add-on (usuario_adicional, visita_adicional, …) or its price was saved. A1: billing and effectiveFrom are optional.",
+  description:
+    "An add-on (usuario_adicional, visita_adicional, …) or its price was saved. A1: billing and effectiveFrom are optional. A2: pricing is optional (absent = lista).",
   payload: z.object({
     addonCode: z.string().min(1),
     name: z.string().min(1),
@@ -36,6 +39,8 @@ export const AddonActualizado = defineEvent({
     // A1, optional (v1 kept); absent billing = "mensual"
     billing: addonBillingSchema.optional(),
     effectiveFrom: z.string().datetime({ offset: true }).optional(),
+    // A2, optional (v1 kept)
+    pricing: addonPricingSchema.optional(),
   }),
 });
 

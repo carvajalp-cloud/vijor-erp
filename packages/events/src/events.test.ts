@@ -501,6 +501,31 @@ describe("A1 catalogue", () => {
   });
 });
 
+describe("A2: resold internet link (concession ASEP 500)", () => {
+  const link = { site: "Sede principal", monthlyPrice: "65.00", speedMbps: 200, carrier: "Proveedor X" };
+
+  it("priceTerms.internetLinks is optional and survives ContratoFirmado and ContratoActivado", () => {
+    const terms = { ...PRICE_TERMS, internetLinks: [link] };
+    const parsed = priceTermsSchema.parse(terms);
+    expect(parsed.internetLinks).toEqual([link]);
+    expect(parses(ContratoFirmado.subject, { ...a1(ContratoFirmado.subject), priceTerms: terms })).toBe(true);
+    expect(priceTermsSchema.parse(PRICE_TERMS).internetLinks).toBeUndefined();
+  });
+
+  it("refuses a link price without 2 dp, a zero speed or an empty carrier", () => {
+    expect(priceTermsSchema.safeParse({ ...PRICE_TERMS, internetLinks: [{ ...link, monthlyPrice: "65" }] }).success).toBe(false);
+    expect(priceTermsSchema.safeParse({ ...PRICE_TERMS, internetLinks: [{ ...link, speedMbps: 0 }] }).success).toBe(false);
+    expect(priceTermsSchema.safeParse({ ...PRICE_TERMS, internetLinks: [{ ...link, carrier: "" }] }).success).toBe(false);
+  });
+
+  it("AddonActualizado accepts pricing cotizado and refuses an unknown pricing", () => {
+    const p = { addonCode: "enlace_reventa", name: "Enlace de internet (reventa)", price: usd("0.00"), active: true, billing: "mensual" };
+    expect(AddonActualizado.payload.safeParse({ ...p, pricing: "cotizado" }).success).toBe(true);
+    expect(AddonActualizado.payload.safeParse(p).success).toBe(true);
+    expect(AddonActualizado.payload.safeParse({ ...p, pricing: "gratis" }).success).toBe(false);
+  });
+});
+
 describe("A1 negatives", () => {
   it("IncidenteSeguridadAviso refuses stage recordatorio_12h", () => {
     expect(parses(IncidenteSeguridadAviso.subject, { ...a1(IncidenteSeguridadAviso.subject), stage: "recordatorio_12h" })).toBe(false);

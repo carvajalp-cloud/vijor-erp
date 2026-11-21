@@ -6,6 +6,7 @@ import { OutboxWriter, createDatabase, createLogger, loadEnv, runMigrations } fr
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { republishAll } from "./application/republish.js";
+import { ADDONS, PLANS, planUpgrade } from "./domain/catalog-data.js";
 import * as schema from "./infrastructure/db/index.js";
 
 /**
@@ -20,32 +21,9 @@ await runMigrations(handle, fileURLToPath(new URL("../drizzle", import.meta.url)
 const db = handle.db;
 const now = new Date();
 
-// Amendment A1 (2026-11-07): prices v2 as new versions from the moment this seed runs (D1); Conecta = management of the
-// customer's own link, never internet resale (D6, D7).
-const LEGACY_CONECTA_NAME = "Conecta — internet gestionado (por sede, enlace aparte)";
-const CONECTA_DESCRIPTION =
-  "Gestión del enlace de internet del cliente, por sede: router o firewall y punto de acceso wifi en comodato, monitoreo del enlace y gestión de reclamos ante el proveedor de internet. El servicio de internet lo contrata y lo paga el cliente directamente a su proveedor; Vijor Networks no lo vende ni lo factura.";
-
-const PLANS: readonly {
-  code: string;
-  type: "soporte" | "internet";
-  name: string;
-  description?: string;
-  price: string;
-  maxUsers: number;
-  visitsIncluded: number;
-  recommended: boolean;
-}[] = [
-  { code: "basico", type: "soporte", name: "Básico", price: "150.00", maxUsers: 5, visitsIncluded: 1, recommended: false },
-  { code: "negocio", type: "soporte", name: "Negocio", price: "375.00", maxUsers: 15, visitsIncluded: 1, recommended: true },
-  { code: "empresa", type: "soporte", name: "Empresa", price: "550.00", maxUsers: 25, visitsIncluded: 2, recommended: false },
-  { code: "conecta", type: "internet", name: "Conecta: gestión de enlace por sede", description: CONECTA_DESCRIPTION, price: "79.00", maxUsers: 0, visitsIncluded: 0, recommended: false },
-];
-
-const ADDONS = [
-  { code: "usuario_adicional", name: "Usuario adicional", price: "20.00", billing: "mensual" },
-  { code: "visita_adicional", name: "Visita adicional en sitio", price: "40.00", billing: "unico" },
-] as const;
+// Amendment A1 (2026-11-07): prices v2 as new versions from the moment this seed runs (D1). Amendment A2 (2026-11-21):
+// Conecta = internet gestionado por sede, with the customer's own link or a link resold under concession ASEP No. 500
+// (`enlace_reventa`, quoted per site). Data and rules in src/domain/catalog-data.ts.
 
 for (const p of PLANS) {
   const existing = await db.query.plans.findFirst({ where: eq(schema.plans.code, p.code), with: { prices: true } });
@@ -66,12 +44,10 @@ for (const p of PLANS) {
       })
       .returning({ id: schema.plans.id });
     planId = row!.id;
-  } else if (p.code === "conecta" && existing?.name === LEGACY_CONECTA_NAME) {
-    // A1: one-time upgrade guarded by the legacy name, so a later owner edit is never overwritten
-    await db
-      .update(schema.plans)
-      .set({ name: p.name, description: p.description ?? null, updatedAt: now, updatedBy: "seed" })
-      .where(eq(schema.plans.id, planId));
+  } else if (existing) {
+    // A1/A2: one-time upgrade guarded by the legacy names, so a later owner edit is never overwritten (price untouched)
+    const upgrade = planUpgrade(p, existing.name);
+    if (upgrade) await db.update(schema.plans).set({ ...upgrade, updatedAt: now, updatedBy: "seed" }).where(eq(schema.plans.id, planId));
   }
   const current = existing?.prices.find((v) => v.effectiveTo === null);
   if (!current || Number(current.price).toFixed(2) !== p.price) {
@@ -85,7 +61,7 @@ for (const p of PLANS) {
 for (const a of ADDONS) {
   await db
     .insert(schema.addons)
-    .values({ code: a.code, name: a.name, price: a.price, billing: a.billing, createdBy: "seed", updatedBy: "seed" })
+    .values({ code: a.code, name: a.name, price: a.price, billing: a.billing, pricing: a.pricing, createdBy: "seed", updatedBy: "seed" })
     .onConflictDoNothing();
   const row = await db.query.addons.findFirst({ where: eq(schema.addons.code, a.code), with: { prices: true } });
   if (!row) continue;

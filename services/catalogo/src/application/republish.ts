@@ -50,6 +50,7 @@ export async function republishAll(tx: CatalogoTx, outbox: OutboxWriter, at = ne
       active: a.active,
       billing: a.billing,
       effectiveFrom: at.toISOString(),
+      pricing: a.pricing,
     });
     counts["addons"]!++;
   }

@@ -27,6 +27,8 @@ export const upsertAddonBody = z
     price: z.string().regex(/^\d+\.\d{2}$/, "price must be a decimal string with 2 dp"),
     billing: z.enum(["mensual", "unico"]),
     active: z.boolean().default(true),
+    /** A2: cotizado = no list price (the stored price is the 0.00 placeholder). Omitted = keep the add-on's pricing. */
+    pricing: z.enum(["lista", "cotizado"]).optional(),
   })
   .strict();
 export type UpsertAddonBody = z.infer<typeof upsertAddonBody>;

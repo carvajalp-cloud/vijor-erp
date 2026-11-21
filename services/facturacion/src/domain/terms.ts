@@ -11,6 +11,8 @@ export interface BillingTerms {
   itbmsRate: string;
   support?: { code: string; name: string; price: string; maxUsers: number; visitsIncluded: number } | undefined;
   internet?: { code: string; name: string; pricePerSite: string } | undefined;
+  /** A2: links resold by Vijor (concession ASEP No. 500), one per Conecta site, at the signed price; [] = own links only. */
+  links?: { site: string; price: string; speedMbps: number; carrier: string }[] | undefined;
   extraUserPrice?: string | undefined;
   extraVisitPrice?: string | undefined;
   installationValue?: string | undefined;
@@ -35,6 +37,7 @@ export function termsOf(pt: PriceTerms): BillingTerms {
     itbmsRate: pt.itbmsRate,
     support: sp ? { code: sp.code, name: sp.name, price: money(d(sp.price)), maxUsers: sp.maxUsers, visitsIncluded: sp.visitsIncluded } : undefined,
     internet: ip ? { code: ip.code, name: ip.name, pricePerSite: money(d(ip.pricePerSite)) } : undefined,
+    links: ip ? (pt.internetLinks ?? []).map((l) => ({ site: l.site, price: money(d(l.monthlyPrice)), speedMbps: l.speedMbps, carrier: l.carrier })) : [],
     extraUserPrice: amt(pt.extraUserPrice),
     extraVisitPrice: amt(pt.extraVisitPrice),
     installationValue: amt(pt.installationValue),
