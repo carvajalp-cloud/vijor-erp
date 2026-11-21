@@ -7,6 +7,7 @@ import { ExtraVisitAnswer } from "@/components/extra-visit-answer";
 import { PageIntro } from "@/components/page-intro";
 import { QuoteAccept } from "@/components/quote-accept";
 import { formatDateTime, formatDay, money } from "@/lib/format";
+import { oneTimeOnly, splitRows } from "@/lib/quote-split";
 import { t } from "@/lib/t";
 import { type QuotePublic, ventas } from "@/lib/ventas";
 
@@ -37,6 +38,30 @@ function Lines({ quote }: { quote: QuotePublic }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** A3: «Resumen de pagos» — the one-time and the monthly parts apart, each with its ITBMS (amounts from ventas). */
+function Split({ quote }: { quote: QuotePublic }) {
+  const q = t.quote;
+  const rows = splitRows(quote);
+  if (rows.length === 0) return null;
+  return (
+    <div className="mt-8" data-testid="quote-split">
+      <h2 className="text-lg font-bold text-ink">{q.splitTitle}</h2>
+      <div className="mt-3 space-y-3">
+        {rows.map((r) => (
+          <dl key={r.key} className="rounded-xl border border-line p-4 text-sm" data-testid={`quote-split-${r.key}`}>
+            <dt className="text-base font-semibold text-ink">{r.key === "unico" ? q.splitOneTime : q.splitMonthly}</dt>
+            <dd className="mt-2 space-y-1">
+              <div className="flex justify-between"><span className="text-muted">{q.beforeTax}</span><span>{money(r.subtotal)}</span></div>
+              <div className="flex justify-between"><span className="text-muted">{q.taxShort}</span><span>{money(r.itbms)}</span></div>
+              <div className="flex justify-between font-bold text-brand-dark"><span>{q.withTax}</span><span>{money(r.total)}</span></div>
+            </dd>
+          </dl>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -134,9 +159,10 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
             <div className="flex justify-between"><dt className="text-muted">{q.subtotal}</dt><dd>{money(quote.subtotal)}</dd></div>
             {Number(quote.discount) > 0 ? <div className="flex justify-between"><dt className="text-muted">{q.discount}</dt><dd>−{money(quote.discount)}</dd></div> : null}
             <div className="flex justify-between"><dt className="text-muted">{q.itbms}</dt><dd>{money(quote.itbms)}</dd></div>
-            <div className="flex justify-between border-t border-line pt-2 text-base font-bold text-brand-dark"><dt>{q.firstPayment}</dt><dd>{money(quote.total)}</dd></div>
-            <div className="flex justify-between text-base font-semibold"><dt>{q.monthlyTotal}</dt><dd data-testid="quote-monthly">{money(quote.monthlyTotal)}</dd></div>
+            <div className="flex justify-between border-t border-line pt-2 text-base font-bold text-brand-dark"><dt>{oneTimeOnly(quote) ? q.totalOnce : q.firstPayment}</dt><dd data-testid="quote-total">{money(quote.total)}</dd></div>
+            {oneTimeOnly(quote) ? null : <div className="flex justify-between text-base font-semibold"><dt>{q.monthlyTotal}</dt><dd data-testid="quote-monthly">{money(quote.monthlyTotal)}</dd></div>}
           </dl>
+          <Split quote={quote} />
           {quote.promoApplied ? <p className="mt-4 text-sm text-muted">{q.promo}</p> : null}
           {quote.hasPdf ? (
             <a href={pdfHref} target="_blank" rel="noopener" className={buttonClasses("secondary", "md", "mt-6")}>

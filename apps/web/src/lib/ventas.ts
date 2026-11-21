@@ -95,6 +95,14 @@ export const quotePublicSchema = z.object({
   itbms: z.string(),
   total: z.string(),
   monthlyTotal: z.string(),
+  /** A3: one-time and monthly apart, each with ITBMS (ventas quoteSplit); null from a ventas before A3. */
+  split: z
+    .object({
+      oneTime: z.object({ subtotal: z.string(), itbms: z.string(), total: z.string() }),
+      monthly: z.object({ subtotal: z.string(), itbms: z.string(), total: z.string() }),
+    })
+    .nullable()
+    .default(null),
   promoApplied: z.string().nullable(),
   validUntil: z.string(),
   hasPdf: z.boolean(),

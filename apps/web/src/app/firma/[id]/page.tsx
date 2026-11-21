@@ -38,8 +38,13 @@ export default async function SigningPage({ params, searchParams }: { params: Pr
             <div><dt className="text-xs uppercase tracking-wide text-muted">{s.plan}</dt><dd className="font-medium">{c.planName}</dd></div>
             {c.users > 0 ? <div><dt className="text-xs uppercase tracking-wide text-muted">{s.users}</dt><dd className="font-medium">{c.users}</dd></div> : null}
             {c.internetSites.length > 0 ? <div><dt className="text-xs uppercase tracking-wide text-muted">{s.internet}</dt><dd className="font-medium">{c.internetSites.join(", ")}</dd></div> : null}
-            <div><dt className="text-xs uppercase tracking-wide text-muted">{s.monthly}</dt><dd className="font-medium">{money(c.monthlyTotal)}</dd></div>
-            <div><dt className="text-xs uppercase tracking-wide text-muted">{s.term}</dt><dd className="font-medium">{s.termMonths.replace("{{n}}", String(c.termMonths))}</dd></div>
+            {/* A3: a one-time sale (only product lines, no monthly part) has no monthly fee and no term to show */}
+            {Number(c.monthlyTotal) > 0 ? (
+              <>
+                <div><dt className="text-xs uppercase tracking-wide text-muted">{s.monthly}</dt><dd className="font-medium">{money(c.monthlyTotal)}</dd></div>
+                <div><dt className="text-xs uppercase tracking-wide text-muted">{s.term}</dt><dd className="font-medium">{s.termMonths.replace("{{n}}", String(c.termMonths))}</dd></div>
+              </>
+            ) : null}
           </dl>
           <a href={pdfHref} target="_blank" rel="noopener" className={buttonClasses("secondary", "md", "mt-6")} data-testid="contract-pdf">
             {c.status === "firmado" ? s.signedPdf : s.pdf}
