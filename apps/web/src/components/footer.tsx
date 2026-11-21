@@ -19,8 +19,7 @@ export function Footer() {
           <ul className="mt-3 space-y-2 text-sm text-muted">
             <li><Link href="/internet" className="hover:text-brand">{t.nav.internet}</Link></li>
             <li><Link href="/soporte-ti" className="hover:text-brand">{t.nav.support}</Link></li>
-            <li><Link href="/otros-servicios" className="hover:text-brand">{t.nav.other}</Link></li>
-            <li><Link href="/catalogo" className="hover:text-brand">{t.footer.catalog}</Link></li>
+            <li><Link href="/equipos-y-licencias" className="hover:text-brand">{t.nav.other}</Link></li>
           </ul>
         </div>
         <div>

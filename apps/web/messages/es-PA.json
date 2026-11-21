@@ -13,9 +13,9 @@
   },
   "nav": {
     "home": "Inicio",
-    "internet": "Conecta",
+    "internet": "Internet",
     "support": "Soporte TI",
-    "other": "Otros servicios",
+    "other": "Equipos y licencias",
     "about": "Nosotros",
     "contact": "Contacto",
     "cta": "Cotizar",
@@ -222,51 +222,102 @@
     },
     "bookingCta": { "title": "Agenda tu visita sin costo", "text": "Dos horas en tu oficina para conocer tu red y tus equipos. Sin compromiso.", "button": "Elegir fecha y hora" }
   },
-  "other": {
-    "metaTitle": "Microsoft 365, equipos, cámaras e impresión para empresas",
-    "metaDescription": "Servicios adicionales para tu empresa en Panamá: Microsoft 365, equipos de cómputo y red, cámaras de seguridad e impresión. Todo con cotización a tu medida.",
-    "title": "Otros servicios",
-    "intro": "Complementos para tu empresa, sin protagonismo: los cotizamos cuando los necesitas.",
-    "items": {
+  "equipment": {
+    "metaTitle": "Equipos y licencias para empresas en Panamá",
+    "metaDescription": "Licencias Microsoft 365, computadoras, impresoras, redes y cámaras para tu oficina en Panamá, con un solo proveedor. Cotización a tu medida.",
+    "title": "Equipos y licencias",
+    "intro": "Todo lo que tu oficina necesita, con un solo proveedor.",
+    "productsTitle": "Equipos de esta línea",
+    "brandsLabel": "Trabajamos con",
+    "addToPlan": "Agrégalo a tu plan de soporte",
+    "quoteCta": "Solicitar cotización",
+    "homeBand": "También te equipamos:",
+    "lines": {
       "microsoft-365": {
-        "title": "Microsoft 365",
-        "summary": "Correo profesional, Office y Teams con licencias a tu medida.",
-        "metaDescription": "Microsoft 365 para empresas en Panamá: correo profesional con tu dominio, Office, Teams y OneDrive, con licencias y configuración a tu medida.",
+        "title": "Licencias Microsoft 365",
+        "short": "licencias Microsoft 365",
+        "summary": "Correo con el dominio de tu empresa, Office, Teams y OneDrive, con la licencia que de verdad necesitas.",
+        "hook": "Te ayudamos a elegir el plan correcto y dejamos el correo, Teams y OneDrive configurados.",
+        "metaTitle": "Microsoft 365 para empresas en Panamá: Business Basic, Standard y Premium",
+        "metaDescription": "Licencias Microsoft 365 para empresas en Panamá: Business Basic, Standard y Premium, Exchange, Teams y migración de correo. Te ayudamos a elegir el plan.",
+        "brands": ["Microsoft"],
+        "addToPlan": true,
         "body": [
-          "Configuramos el correo con el dominio de tu empresa, instalamos Office en cada equipo y dejamos Teams y OneDrive listos para trabajar en equipo.",
-          "Las licencias se cotizan según la cantidad de usuarios y el tipo de plan de Microsoft que te convenga."
-        ]
+          "Vendemos y configuramos las licencias de Microsoft 365 Business Basic, Business Standard y Business Premium, y Exchange Online cuando solo necesitas correo.",
+          "Configuramos el correo con el dominio de tu empresa, Teams y OneDrive, y migramos tu correo actual a Microsoft 365."
+        ],
+        "compare": {
+          "title": "Business Basic, Standard o Premium",
+          "columns": ["Basic", "Standard", "Premium"],
+          "rows": [
+            { "label": "Correo con tu dominio (Exchange, buzón de 50 GB)", "values": ["Sí", "Sí", "Sí"] },
+            { "label": "Teams, OneDrive (1 TB) y SharePoint", "values": ["Sí", "Sí", "Sí"] },
+            { "label": "Word, Excel y PowerPoint en web y celular", "values": ["Sí", "Sí", "Sí"] },
+            { "label": "Word, Excel y PowerPoint instalados en la computadora", "values": ["No", "Sí", "Sí"] },
+            { "label": "Administración de equipos (Intune)", "values": ["No", "No", "Sí"] },
+            { "label": "Protección avanzada (Defender for Business y Entra ID P1)", "values": ["No", "No", "Sí"] }
+          ],
+          "note": "Las características son las que publica Microsoft para cada plan y pueden cambiar. El precio de cada licencia se cotiza según la cantidad de usuarios."
+        }
       },
-      "equipos": {
-        "title": "Equipos",
-        "summary": "Computadoras, laptops, routers, switches y accesorios para la oficina.",
-        "metaDescription": "Equipos de cómputo y red para empresas en Panamá: computadoras, laptops, routers, switches y accesorios, con cotización a tu medida.",
+      "computadoras": {
+        "title": "Computadoras y laptops",
+        "short": "computadoras",
+        "summary": "Equipos Dell para oficina: computadoras de escritorio, laptops y monitores.",
+        "hook": "Te la entregamos configurada y lista para trabajar.",
+        "metaTitle": "Computadoras y laptops Dell para empresas en Panamá",
+        "metaDescription": "Computadoras de escritorio, laptops y monitores Dell para oficinas en Panamá, configurados y listos para trabajar. Cotización a tu medida.",
+        "brands": ["Dell"],
+        "addToPlan": true,
         "body": [
-          "Te ayudamos a elegir equipos que duren y que se puedan administrar: computadoras, laptops, routers, switches, puntos de acceso y respaldo de energía.",
+          "Te ayudamos a elegir el equipo según el trabajo de cada persona: computadoras de escritorio, laptops para quien se mueve y monitores para el puesto de trabajo.",
           "Sin precios públicos: cada cotización se arma según lo que tu empresa necesita."
         ]
       },
+      "impresoras": {
+        "title": "Impresoras",
+        "short": "impresoras",
+        "summary": "Multifuncionales de oficina e impresoras Zebra para etiquetas, carnés e impresión móvil.",
+        "hook": "La instalamos y la dejamos compartida en la red de tu oficina.",
+        "metaTitle": "Impresoras multifuncionales y Zebra para empresas en Panamá",
+        "metaDescription": "Impresoras multifuncionales de oficina e impresoras Zebra para etiquetas, carnés e impresión móvil, instaladas en la red de tu empresa en Panamá.",
+        "brands": ["Zebra"],
+        "addToPlan": true,
+        "body": [
+          "Multifuncionales láser para imprimir, copiar y escanear en la oficina, instaladas y compartidas en la red para que todos impriman sin complicaciones.",
+          "Impresoras Zebra para etiquetas, carnés e impresión móvil en bodegas, mostradores y operaciones en campo.",
+          "Cotizamos el equipo según el volumen de impresión de tu empresa."
+        ]
+      },
+      "redes": {
+        "title": "Redes y wifi",
+        "short": "redes",
+        "summary": "Firewalls, switches y puntos de acceso Fortinet, Aruba y Ubiquiti.",
+        "hook": "Con Conecta, el router y el firewall van en comodato: no tienes que comprarlos.",
+        "metaTitle": "Firewalls, switches y wifi Fortinet, Aruba y Ubiquiti en Panamá",
+        "metaDescription": "Firewalls, switches y puntos de acceso Fortinet, Aruba y Ubiquiti para oficinas en Panamá: diseño, instalación y administración de tu red.",
+        "brands": ["Fortinet", "Aruba", "Ubiquiti"],
+        "addToPlan": false,
+        "body": [
+          "Diseñamos, instalamos y administramos la red de tu oficina: firewall, switches, puntos de acceso wifi y respaldo de energía.",
+          "Sin precios públicos: cada cotización se arma según el tamaño de tu oficina y la cantidad de sedes."
+        ]
+      },
       "camaras": {
-        "title": "Cámaras",
-        "summary": "Cámaras IP y grabación en red con acceso desde tu celular.",
-        "metaDescription": "Cámaras de seguridad IP para empresas en Panamá, con grabador en red y acceso desde el celular. Cotización a tu medida.",
+        "title": "Cámaras de seguridad",
+        "short": "cámaras",
+        "summary": "Cámaras IP para interior y exterior y grabadores en red, con acceso desde tu celular.",
+        "hook": "Diseñamos la cobertura según tu local e instalamos cámaras y grabador.",
+        "metaTitle": "Cámaras de seguridad IP para empresas en Panamá",
+        "metaDescription": "Cámaras IP para interior y exterior y grabadores en red para empresas en Panamá, con acceso desde el celular. Cotización a tu medida.",
+        "brands": [],
+        "addToPlan": false,
         "body": [
           "Cámaras para interior y exterior, un grabador en red para guardar las grabaciones y acceso desde el celular para ver tu local donde estés.",
           "Diseñamos la cobertura según el tamaño del local y cotizamos equipos e instalación."
         ]
-      },
-      "impresion": {
-        "title": "Impresión",
-        "summary": "Impresoras multifuncionales y de etiquetas para el equipo de trabajo.",
-        "metaDescription": "Impresoras multifuncionales y de etiquetas para empresas en Panamá, instaladas y compartidas en la red de la oficina.",
-        "body": [
-          "Impresoras multifuncionales láser y de etiquetas, instaladas y compartidas en la red para que todos impriman sin complicaciones.",
-          "Cotizamos el equipo según el volumen de impresión de tu empresa."
-        ]
       }
-    },
-    "catalogCta": "Ver catálogo de equipos",
-    "quoteCta": "Solicitar cotización"
+    }
   },
   "catalog": {
     "metaTitle": "Catálogo de equipos para empresas",
@@ -503,7 +554,7 @@
       "title": "Términos del servicio",
       "updated": "Última actualización: noviembre de 2026",
       "sections": [
-        { "h": "1. Quiénes somos", "p": "Vijor Networks, S.A. (RUC 155586305-2-2014 DV26), con sede en San Francisco, Ciudad de Panamá, presta servicios de soporte de tecnología administrado y de gestión de la conexión a internet (Conecta) a empresas en la República de Panamá. No vendemos ni revendemos el servicio de internet: cada cliente lo contrata directamente con su proveedor." },
+        { "h": "1. Quiénes somos", "p": "Vijor Networks, S.A. (RUC 155586305-2-2014 DV26), con sede en San Francisco, Ciudad de Panamá, presta servicios de soporte de tecnología administrado y de gestión de la conexión a internet (Conecta) a empresas en la República de Panamá. Para el servicio de internet, Vijor Networks es concesionaria del Servicio de Reventa de Servicios de Telecomunicaciones (concesión No. 500, Resolución AN No. 20172-Telco del 21 de abril de 2025, de la Autoridad Nacional de los Servicios Públicos); el enlace de internet se cotiza y se contrata por separado." },
         { "h": "2. Servicios por suscripción", "p": "Los planes de soporte y el servicio Conecta se contratan por mensualidad. El detalle del plan, la cantidad de usuarios o sedes y el precio se indican en el contrato que firmas electrónicamente antes de iniciar el servicio." },
         { "h": "3. Cobro recurrente", "p": "La mensualidad se cobra de forma automática por el medio de pago que elijas (tarjeta o ACH; también puedes pagar cada factura con Yappy). Recibirás la factura electrónica correspondiente en cada cobro. Si un cobro falla, te avisaremos para regularizarlo antes de suspender el servicio." },
         { "h": "4. Alcance del soporte", "p": "El soporte se presta en horario hábil: lunes a viernes de 8:00 a. m. a 6:00 p. m. y sábados de 8:00 a. m. a 12:00 m. (solo remoto). No incluye equipos, licencias ni cableado, que se cotizan aparte." },

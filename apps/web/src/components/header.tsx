@@ -7,7 +7,7 @@ import { t } from "@/lib/t";
 const links = [
   { href: "/internet", label: t.nav.internet },
   { href: "/soporte-ti", label: t.nav.support },
-  { href: "/otros-servicios", label: t.nav.other },
+  { href: "/equipos-y-licencias", label: t.nav.other },
   { href: "/nosotros", label: t.nav.about },
   { href: "/contacto", label: t.nav.contact },
 ];

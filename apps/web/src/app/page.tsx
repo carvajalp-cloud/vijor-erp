@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Faq } from "@/components/faq";
 import { flagOn } from "@/components/promise";
 import { getFlags } from "@/lib/catalogo";
+import { LINES, lineCopy, linePath } from "@/lib/equipment";
 import { securityItems } from "@/lib/security";
 import { pageMetadata } from "@/lib/seo";
 import { t } from "@/lib/t";
@@ -125,12 +126,6 @@ export default async function HomePage() {
               </li>
             ))}
           </ol>
-          <p className="mt-8 text-sm text-muted">
-            {h.also.title}: {h.also.items.join(" · ")}.{" "}
-            <Link href="/otros-servicios" className="text-brand underline">
-              {t.common.learnMore}
-            </Link>
-          </p>
         </Container>
       </Section>
 
@@ -147,6 +142,22 @@ export default async function HomePage() {
           <Link href={visit ? "/agenda" : "/contacto"} className={buttonClasses("primary", "lg", "mt-8 bg-white text-brand-dark hover:bg-brand-soft")} data-testid="home-cta">
             {visit ? h.cta.button : h.cta.buttonFallback}
           </Link>
+        </Container>
+      </Section>
+
+      <Section className="pt-0">
+        <Container>
+          <p className="text-center text-sm text-muted" data-testid="home-equipment-band">
+            {t.equipment.homeBand}{" "}
+            {LINES.map((slug, i) => (
+              <span key={slug}>
+                <Link href={linePath(slug)} className="text-brand underline">
+                  {lineCopy(slug).short}
+                </Link>
+                {i < LINES.length - 2 ? ", " : i === LINES.length - 2 ? " y " : "."}
+              </span>
+            ))}
+          </p>
         </Container>
       </Section>
     </>

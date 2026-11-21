@@ -1,10 +1,12 @@
-import { Badge, Container, Section } from "@vijor/ui";
+import { Container, Section, buttonClasses } from "@vijor/ui";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { LeadForm } from "@/components/lead-form";
 import { PageIntro } from "@/components/page-intro";
 import { getProduct, getProducts } from "@/lib/catalogo";
+import { isLine, lineCopy, lineOf, linePath, productPath } from "@/lib/equipment";
 import { pageMetadata } from "@/lib/seo";
 import { t } from "@/lib/t";
 
@@ -12,24 +14,28 @@ export const revalidate = 300;
 export const dynamicParams = true;
 
 export async function generateStaticParams() {
-  return (await getProducts()).map((p) => ({ slug: p.slug }));
+  return (await getProducts()).map((p) => ({ linea: lineOf(p), producto: p.slug }));
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const { slug } = await params;
-  const p = await getProduct(slug);
-  return p ? pageMetadata(`/catalogo/${slug}`, `${p.name} | ${t.catalog.title}`, p.summary) : {};
+export async function generateMetadata({ params }: { params: Promise<{ linea: string; producto: string }> }): Promise<Metadata> {
+  const { linea, producto } = await params;
+  const p = await getProduct(producto);
+  if (!p || !isLine(linea) || lineOf(p) !== linea) return {};
+  return pageMetadata(productPath(p), `${p.name} | ${lineCopy(linea).title}`, p.summary);
 }
 
-export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  const p = await getProduct(slug);
-  if (!p || !p.active) notFound();
+export default async function ProductPage({ params }: { params: Promise<{ linea: string; producto: string }> }) {
+  const { linea, producto } = await params;
+  const p = await getProduct(producto);
+  if (!p || !p.active || !isLine(linea) || lineOf(p) !== linea) notFound();
+  const line = lineCopy(linea);
   const specs = Object.entries(p.specs ?? {});
   return (
     <>
       <PageIntro title={p.name} text={p.summary}>
-        <Badge className="mt-4">{t.catalog.categories[p.category]}</Badge>
+        <Link href={linePath(linea)} className="mt-4 inline-block text-sm font-semibold text-brand hover:underline">
+          ← {line.title}
+        </Link>
       </PageIntro>
       <Section>
         <Container className="max-w-3xl">
@@ -46,6 +52,11 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                 ))}
               </dl>
             </>
+          ) : null}
+          {line.addToPlan ? (
+            <Link href="/soporte-ti" className={buttonClasses("secondary", "md", "mt-8")}>
+              {t.equipment.addToPlan}
+            </Link>
           ) : null}
         </Container>
       </Section>
