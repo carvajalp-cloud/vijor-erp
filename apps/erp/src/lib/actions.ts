@@ -388,6 +388,19 @@ export async function sendQuoteAction(_prev: ActionResult | null, fd: FormData):
   }
 }
 
+export async function voidQuoteAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return BAD_ID;
+  try {
+    await api("ventas", `/quotes/${id}/void`, { method: "POST" });
+    revalidatePath(`/cotizaciones/${id}`);
+    revalidatePath("/cotizaciones");
+    return { ok: true, message: "Cotización anulada" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
 // ── contracts / customers ───────────────────────────────────────────────────
 /** A1 (D19): an admin allows the e-mail code for one contract whose signer has no usable WhatsApp (audited by ventas). */
 export async function allowEmailOtpAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {

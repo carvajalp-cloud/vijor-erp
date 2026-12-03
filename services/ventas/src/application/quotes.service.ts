@@ -261,6 +261,25 @@ export class QuotesService {
     return this.db.transaction((tx) => this.sendWithin(tx, q, q.lead, key, actor, x ? { correlationId: x.correlationId } : undefined));
   }
 
+  /** ERP «Anular»: a draft or sent quote made by mistake is voided (its number stays, its link stops accepting). */
+  async voidQuote(id: string, actor: AuthUser | undefined) {
+    const q = await this.db.query.quotes.findFirst({ where: eq(schema.quotes.id, id) });
+    if (!q) throw new NotFoundException(`quote ${id} not found`);
+    if (q.status === "anulada") return q;
+    if (q.status !== "borrador" && q.status !== "enviada") throw new ConflictException({ message: `La cotización está ${q.status}: no se puede anular.` });
+    const now = new Date();
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(schema.quotes)
+        .set({ status: "anulada", voidedAt: now, voidReason: "Anulada en el ERP", updatedAt: now, updatedBy: actor?.sub ?? "system" })
+        .where(and(eq(schema.quotes.id, id), eq(schema.quotes.status, q.status)))
+        .returning();
+      if (!row) throw new ConflictException({ message: "La cotización cambió mientras tanto; recarga la página." });
+      await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: q.leadId, kind: "cotizacion_anulada", data: { quoteId: q.id, number: q.number } });
+      return row;
+    });
+  }
+
   /** The body of `send()` inside a given transaction (the extra-visit consumer runs it in its own). */
   async sendWithin(tx: VentasTx, q: QuoteRow, lead: LeadRow, pdfKey: string, actor: AuthUser | undefined, meta: EventMeta | undefined) {
     const now = new Date();

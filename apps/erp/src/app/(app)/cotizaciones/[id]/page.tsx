@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { QuoteShare } from "@/components/quote-share";
 import { PageHeader, Pill } from "@/components/ui";
-import { sendQuoteAction } from "@/lib/actions";
+import { sendQuoteAction, voidQuoteAction } from "@/lib/actions";
 import { ApiError, api } from "@/lib/api";
 import { QUOTE_KIND, QUOTE_STATUS, dateTime, money } from "@/lib/format";
 
@@ -60,7 +60,10 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
             <div className="rounded-xl border border-line bg-white p-5">
               <ActionForm action={sendQuoteAction} submitLabel={q.status === "borrador" ? "Enviar al cliente" : "Reenviar"}>
                 <input type="hidden" name="id" value={q.id} />
-                <p className="text-sm text-muted">Genera el PDF y la deja lista para el cliente; después compártela con «Mandar por WhatsApp».</p>
+                <p className="text-xs text-muted">Genera el PDF; después compártela por WhatsApp.</p>
+              </ActionForm>
+              <ActionForm action={voidQuoteAction} submitLabel="Anular cotización" variant="ghost" confirm="¿Anular esta cotización? No se puede deshacer." className="mt-3">
+                <input type="hidden" name="id" value={q.id} />
               </ActionForm>
             </div>
           ) : null}
