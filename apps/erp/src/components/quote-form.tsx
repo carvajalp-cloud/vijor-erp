@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 
 import { type QuoteDraft, type QuoteTotals, createAndSendQuoteAction, deletePresetAction, markPresetsUsedAction, previewQuoteAction, savePresetAction } from "@/lib/actions";
 import { money } from "@/lib/format";
-import { ITEM_DESCRIPTION_MAX, ITEM_KIND_LABEL, ITEM_KINDS, type ItemDraft, type ItemKind, MAX_ITEMS, type Preset, type QuoteInitial, DEFAULT_BILLING, guessKind, initialItems, itemLines, itemMissing, newItem } from "@/lib/quote-items";
+import { ITEM_DESCRIPTION_MAX, ITEM_KIND_LABEL, ITEM_KINDS, type ItemDraft, MAX_ITEMS, type Preset, type QuoteInitial, DEFAULT_BILLING, guessKind, initialItems, itemLines, itemMissing } from "@/lib/quote-items";
 
 interface Props {
   leadId?: string | undefined;
