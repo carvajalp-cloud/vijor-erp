@@ -105,6 +105,14 @@ export type BillingStatusResult =
 const errorPath = (code: CancellationError): string => (code === "motivo_requerido" ? "reason" : "effectiveDate");
 
 /** `POST /accounts` (ERP "Nuevo cliente"): an existing customer registered by hand. */
+/** A customer created from «Nuevo lead» has no fiscal data yet: these placeholders mark it until it is completed. */
+export const PENDING_RUC_PREFIX = "PEND-";
+export const PENDING_EMAIL = "pendiente@vijornetworks.com";
+export const PENDING_WHATSAPP = "pendiente";
+const foldName = (s: string): string => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+export interface FiscalInput { company: string; ruc: string; dv: string; legalRepresentative?: string | undefined; billingEmail: string; whatsapp: string }
+
 export interface ManualAccountInput {
   company: string;
   ruc: string;
@@ -417,6 +425,56 @@ export class AccountsService {
       });
       this.log.info({ accountId, portalAccess }, "customer registered by hand");
       return { id: accountId, portalAccess };
+    });
+  }
+
+  /**
+   * «Nuevo lead»: the company typed there becomes a customer when no customer has that name (accents, case and
+   * punctuation ignored). Fiscal data stays pending (RUC `PEND-…`) until it is completed on the customer page.
+   */
+  async ensureQuick(input: { company: string; contact: { name: string; phone?: string | undefined; email?: string | undefined } }, actor: AuthUser | undefined): Promise<{ id: string; created: boolean }> {
+    const key = foldName(input.company);
+    const known = await this.db.select({ id: schema.accounts.id, company: schema.accounts.company }).from(schema.accounts);
+    const same = known.find((a) => foldName(a.company) === key);
+    if (same) return { id: same.id, created: false };
+    const email = input.contact.email?.trim() || undefined;
+    const phone = input.contact.phone?.trim() || undefined;
+    const r = await this.createManual(
+      {
+        company: input.company,
+        ruc: `${PENDING_RUC_PREFIX}${uuidv7().slice(-8).toUpperCase()}`,
+        dv: "0",
+        billingEmail: email ?? PENDING_EMAIL,
+        whatsapp: phone && phone.replace(/\D+/g, "").length >= 6 ? phone : PENDING_WHATSAPP,
+        contact: { name: input.contact.name, phone, email },
+        portalAccess: false,
+        welcome: false,
+      },
+      actor,
+    );
+    return { id: r.id, created: true };
+  }
+
+  /** Company and fiscal data of a customer (completing a «Nuevo lead» one, or a correction); consumers get the new snapshot. */
+  async updateFiscal(id: string, input: FiscalInput, actor: AuthUser | undefined): Promise<{ id: string }> {
+    const by = actor?.email ?? actor?.name ?? actor?.sub ?? "erp";
+    const ruc = input.ruc.trim().toUpperCase();
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx.select({ id: schema.accounts.id }).from(schema.accounts).where(eq(schema.accounts.id, id));
+      if (!row) throw new NotFoundException({ message: "Cliente no encontrado." });
+      const [other] = await tx.select({ company: schema.accounts.company }).from(schema.accounts).where(and(eq(schema.accounts.ruc, ruc), ne(schema.accounts.id, id)));
+      if (other) {
+        const message = `Ya existe un cliente con ese RUC: ${other.company}.`;
+        throw new ConflictException({ message, errors: [{ path: "ruc", code: "cliente_ruc_existe", message }] });
+      }
+      const now = new Date();
+      await tx
+        .update(schema.accounts)
+        .set({ company: input.company.trim(), ruc, dv: input.dv.trim(), legalRepresentative: input.legalRepresentative?.trim() || null, billingEmail: input.billingEmail.trim().toLowerCase(), whatsapp: input.whatsapp.trim(), updatedAt: now, updatedBy: by })
+        .where(eq(schema.accounts.id, id));
+      await this.publishSnapshot(tx, id, "republish", { occurredAt: now, actor: { kind: "system" } });
+      this.log.info({ accountId: id }, "customer fiscal data updated");
+      return { id };
     });
   }
 

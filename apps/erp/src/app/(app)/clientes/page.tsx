@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { Empty, PageHeader, Pill } from "@/components/ui";
 import { tryApi } from "@/lib/api";
+import { fiscalPending } from "@/lib/format";
 import { CONTRACT_STATUS, dateTime, money } from "@/lib/format";
 
 interface Account { id: string; company: string; ruc: string; dv: string; status: string; billingEmail: string; whatsapp: string; createdAt: string; contracts: { id: string; kind: string; planName: string; users: number; status: string; endAt: string; monthlyTotal: string }[] }
@@ -23,7 +24,7 @@ export default async function AccountsPage() {
             {accounts.map((a) => (
               <tr key={a.id}>
                 <td><Link href={`/clientes/${a.id}`} className="font-medium text-brand hover:underline">{a.company}</Link><span className="block text-xs text-muted">{a.whatsapp} · {a.billingEmail}</span></td>
-                <td>{a.ruc} DV {a.dv}</td>
+                <td>{fiscalPending(a.ruc) ? <span className="text-amber-700">RUC pendiente</span> : `${a.ruc} DV ${a.dv}`}</td>
                 <td>{a.contracts.map((c) => (<span key={c.id} className="mr-2 inline-block">{c.planName}{c.users ? ` (${c.users})` : ""} <Pill value={c.status} label={CONTRACT_STATUS[c.status]} /></span>))}</td>
                 <td>{money(a.contracts.filter((c) => c.status !== "cancelado").reduce((s, c) => s + Number(c.monthlyTotal), 0).toFixed(2))}</td>
                 <td><Pill value={a.status} label={CONTRACT_STATUS[a.status] ?? a.status} /></td>

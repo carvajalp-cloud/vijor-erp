@@ -1,3 +1,4 @@
+import { Field, Input } from "@vijor/ui";
 import { buttonClasses } from "@vijor/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -11,8 +12,10 @@ import { type AccountTab, AccountTabs, AccountTicketsTable, AccountVisitsTable, 
 import { AccountBillingTab } from "@/components/billing-account";
 import { ContractCancelForm } from "@/components/contract-cancel-form";
 import { PageHeader, Panel, Pill, ServiceProblem } from "@/components/ui";
+import { updateFiscalAction } from "@/lib/actions";
 import { quoteForAccountAction } from "@/lib/actions";
 import { ApiError, type ApiResult, api, apiResult, isNextControlFlow } from "@/lib/api";
+import { PENDING_EMAIL, PENDING_WHATSAPP, fiscalPending } from "@/lib/format";
 import { BREACH_KIND, CONTRACT_STATUS, contractKindLabel, dateTime, money, panamaPeriod, panamaPeriodStart, periodLabel } from "@/lib/format";
 import { type SearchParams, isUuid, one, qs } from "@/lib/params";
 import { R1, hasRole } from "@/lib/roles";
@@ -216,6 +219,27 @@ function TabContent({ tab, a, roles, counts, sp }: { tab: AccountTab; a: Account
   }
 }
 
+/** Company and fiscal data: open and highlighted while a «Nuevo lead» customer still has none. */
+function FiscalPanel({ a, msg }: { a: Account; msg: string | undefined }) {
+  const pending = fiscalPending(a.ruc);
+  return (
+    <details open={pending || Boolean(msg)} className={`rounded-xl border p-4 ${pending ? "border-amber-200 bg-amber-50" : "border-line bg-white"}`} data-testid="fiscal-panel">
+      <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-ink">{pending ? "Faltan los datos fiscales: complétalos para poder facturar" : "Editar datos de la empresa"}</summary>
+      {msg ? <p className={`mt-2 text-sm ${msg === "ok" ? "text-green-700" : "text-red-600"}`} role="status">{msg === "ok" ? "Datos guardados." : msg}</p> : null}
+      <form action={updateFiscalAction} className="mt-3 grid gap-4 sm:grid-cols-2">
+        <input type="hidden" name="id" value={a.id} />
+        <Field label="Empresa" htmlFor="f-company" required><Input id="f-company" name="company" defaultValue={a.company} required /></Field>
+        <Field label="RUC o cédula" htmlFor="f-ruc" required><Input id="f-ruc" name="ruc" defaultValue={pending ? "" : a.ruc} required /></Field>
+        <Field label="DV" htmlFor="f-dv" required><Input id="f-dv" name="dv" inputMode="numeric" defaultValue={pending ? "" : a.dv} required /></Field>
+        <Field label="Representante legal" htmlFor="f-rep"><Input id="f-rep" name="legalRepresentative" defaultValue={a.legalRepresentative ?? ""} /></Field>
+        <Field label="Correo de facturación" htmlFor="f-mail" required><Input id="f-mail" name="billingEmail" type="email" defaultValue={a.billingEmail === PENDING_EMAIL ? "" : a.billingEmail} required /></Field>
+        <Field label="WhatsApp" htmlFor="f-wa" required><Input id="f-wa" name="whatsapp" inputMode="tel" defaultValue={a.whatsapp === PENDING_WHATSAPP ? "" : a.whatsapp} required /></Field>
+        <div className="sm:col-span-2"><button type="submit" className={`${buttonClasses("primary", "sm")} min-h-11`} data-testid="fiscal-save">Guardar datos</button></div>
+      </form>
+    </details>
+  );
+}
+
 export default async function AccountPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!isUuid(id)) notFound();
@@ -247,7 +271,8 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   const counts = tab === "resumen" ? await apiResult<UserCountView[]>("clientes", `/accounts/${id}/user-counts`) : null;
   return (
     <div className="space-y-6">
-      <PageHeader title={a.company} subtitle={`RUC ${a.ruc} DV ${a.dv} · ${a.legalRepresentative ?? ""}`} actions={<><Pill value={a.status === "suspendido" ? "vencida" : a.status} label={a.status === "suspendido" ? "Suspendido por mora" : (CONTRACT_STATUS[a.status] ?? a.status)} /><form action={quoteForAccountAction}><input type="hidden" name="accountId" value={a.id} /><button type="submit" className={buttonClasses("primary", "sm")} data-testid="account-quote">Cotizar</button></form></>} />
+      <PageHeader title={a.company} subtitle={fiscalPending(a.ruc) ? "RUC pendiente" : `RUC ${a.ruc} DV ${a.dv} · ${a.legalRepresentative ?? ""}`} actions={<><Pill value={a.status === "suspendido" ? "vencida" : a.status} label={a.status === "suspendido" ? "Suspendido por mora" : (CONTRACT_STATUS[a.status] ?? a.status)} /><form action={quoteForAccountAction}><input type="hidden" name="accountId" value={a.id} /><button type="submit" className={buttonClasses("primary", "sm")} data-testid="account-quote">Cotizar</button></form></>} />
+      <FiscalPanel a={a} msg={one(sp["fiscal"])} />
       <AccountTabs accountId={a.id} active={tab} />
       <TabContent tab={tab} a={a} roles={session?.roles ?? []} counts={counts} sp={sp} />
     </div>

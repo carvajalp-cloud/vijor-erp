@@ -26,7 +26,9 @@ const txt = (v: unknown): string => (typeof v === "string" ? v : typeof v === "n
 
 const KIND: Record<string, string> = { creado: "Lead creado", etapa: "Cambio de etapa", asignado: "Asignado", nota: "Nota", visita_solicitada: "Visita solicitada", visita_confirmada: "Visita confirmada", visita_rechazada: "Visita sin cupo", visita_cancelada: "Visita cancelada", cotizacion_creada: "Cotización creada", cotizacion_enviada: "Cotización enviada", cotizacion_aceptada: "Cotización aceptada", contrato_enviado: "Contrato enviado a firma", contrato_reenviado: "Enlace reenviado", contrato_firmado: "Contrato firmado", ganado: "Cliente creado", whatsapp_recibido: "WhatsApp recibido", firma_correo_habilitada: "Código por correo habilitado" };
 
-export default async function LeadPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function LeadPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const createdAccount = (await searchParams)["cliente"];
+  const newAccount = typeof createdAccount === "string" && /^[0-9a-f-]{36}$/i.test(createdAccount) ? createdAccount : null;
   const { id } = await params;
   let raw: LeadResponse;
   try {
@@ -44,6 +46,12 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   return (
     <div className="space-y-8">
       <PageHeader title={lead.contactName} subtitle={[lead.company, lead.phone, lead.email].filter(Boolean).join(" · ")} actions={<Pill value={lead.stage} label={STAGES[lead.stage]} />} />
+      {newAccount ? (
+        <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm" role="status" data-testid="lead-new-account">
+          También se creó el cliente <strong>{lead.company}</strong> con {lead.contactName} como contacto.{" "}
+          <a href={`/clientes/${newAccount}`} className="font-semibold text-brand hover:underline">Completar su RUC</a> cuando lo tengas.
+        </div>
+      ) : null}
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="space-y-6 lg:col-span-2">
           <div className="rounded-xl border border-line bg-white p-5">

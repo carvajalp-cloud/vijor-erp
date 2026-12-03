@@ -49,6 +49,21 @@ const manualAccountBody = z
     leadId: z.string().uuid().optional(),
   })
   .strict();
+const optEmail = z.string().trim().email().max(200).optional().or(z.literal("").transform(() => undefined));
+/** «Nuevo lead»: company + contact; the customer is created only when none has that name. */
+const quickAccountBody = z
+  .object({ company: z.string().trim().min(2).max(200), contact: z.object({ name: z.string().trim().min(2).max(200), phone: optText(40), email: optEmail }).strict() })
+  .strict();
+const fiscalBody = z
+  .object({
+    company: z.string().trim().min(2).max(200),
+    ruc: z.string().trim().min(3).max(40).refine((v) => !/^PEND-/i.test(v)),
+    dv: z.string().trim().min(1).max(4),
+    legalRepresentative: optText(200),
+    billingEmail: z.string().trim().email().max(200),
+    whatsapp: z.string().trim().min(6).max(40),
+  })
+  .strict();
 /** A1 (§5.7): the dev lifecycle run for one contract at a chosen instant. */
 const devLifecycleBody = z.object({ at: z.coerce.date(), contractId: z.string().uuid() }).strict();
 /**
@@ -93,6 +108,22 @@ export class AccountsController {
   @ApiOperation({ summary: "Register an existing customer by hand (ERP \"Nuevo cliente\"): account + main contact + optional portal user; publishes cuenta.creada {origin manual}" })
   create(@Body(new ZodValidationPipe(manualAccountBody)) body: z.infer<typeof manualAccountBody>, @CurrentUser() user: AuthUser | undefined) {
     return this.accounts.createManual(body, user);
+  }
+
+  @Roles("admin", "ventas")
+  @Post("accounts/quick")
+  @HttpCode(200)
+  @ApiOperation({ summary: "«Nuevo lead»: the customer for a company that none has yet (fiscal data pending); returns the existing one otherwise" })
+  quick(@Body(new ZodValidationPipe(quickAccountBody)) body: z.infer<typeof quickAccountBody>, @CurrentUser() user: AuthUser | undefined) {
+    return this.accounts.ensureQuick(body, user);
+  }
+
+  @Roles("admin", "ventas", "contador")
+  @Post("accounts/:id/fiscal")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Company and fiscal data of a customer; publishes the new cuenta.actualizada snapshot" })
+  fiscal(@Param("id", new ZodValidationPipe(uuid)) id: string, @Body(new ZodValidationPipe(fiscalBody)) body: z.infer<typeof fiscalBody>, @CurrentUser() user: AuthUser | undefined) {
+    return this.accounts.updateFiscal(id, body, user);
   }
 
   @Roles("admin", "ventas", "coordinador", "contador", "tecnico")

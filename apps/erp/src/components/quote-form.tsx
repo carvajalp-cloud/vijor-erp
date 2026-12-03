@@ -9,7 +9,9 @@ import { money } from "@/lib/format";
 import { ITEM_DESCRIPTION_MAX, ITEM_KIND_LABEL, ITEM_KINDS, type ItemBilling, type ItemDraft, type ItemKind, MAX_ITEMS, type Preset, type QuoteInitial, initialItems, itemLines, itemMissing, newItem } from "@/lib/quote-items";
 
 interface Props {
-  leadId: string;
+  leadId?: string | undefined;
+  /** «Nuevo lead» with the quote on the same page: the lead is saved only when the quote is created. */
+  getLeadId?: (() => Promise<{ ok: true; leadId: string } | { ok: false; message: string }>) | undefined;
   /** "Duplicar": what another quote asked (its `request`), to start from it. */
   initial?: QuoteInitial | undefined;
   /** "Mis productos" (ventas item presets), most used first. */
@@ -68,7 +70,7 @@ function missingOf(s: SiteDraft): string[] {
  * resells under concession No. 500, with its monthly price, speed and carrier. Totals come from ventas (never computed here).
  * Phone first: big buttons for every choice, no drop-down lists, fields 48 px tall.
  */
-export function QuoteForm({ leadId, plans, promo, combo, addons, defaultUsers, defaultPlan, initial, presets: presetsIn = [], openAfterCreate = false }: Props) {
+export function QuoteForm({ leadId, getLeadId, plans, promo, combo, addons, defaultUsers, defaultPlan, initial, presets: presetsIn = [], openAfterCreate = false }: Props) {
   const extraUser = addons.find((a) => a.code === EXTRA_USER_ADDON);
   const linkName = addons.find((a) => a.code === LINK_ADDON)?.name ?? "Enlace de internet (reventa)";
   const router = useRouter();
@@ -124,7 +126,18 @@ export function QuoteForm({ leadId, plans, promo, combo, addons, defaultUsers, d
 
   function submit(send: boolean) {
     start(async () => {
-      const r = await createAndSendQuoteAction(leadId, draft, send);
+      for (const it of items) autoSave(it);
+      let id = leadId;
+      if (!id && getLeadId) {
+        const l = await getLeadId();
+        if (!l.ok) {
+          setError(l.message);
+          return;
+        }
+        id = l.leadId;
+      }
+      if (!id) return;
+      const r = await createAndSendQuoteAction(id, draft, send);
       if (!r.ok) {
         setError(r.message);
         return;
@@ -147,6 +160,11 @@ export function QuoteForm({ leadId, plans, promo, combo, addons, defaultUsers, d
       setPresets((list) => [r.preset, ...list.filter((p) => p.id !== r.preset.id)]);
       setPresetMsg(`«${r.preset.description}» quedó en Mis productos.`);
     });
+  };
+  // a complete line whose product is not in «Mis productos» yet is saved there as soon as it is left
+  const fold = (t: string): string => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  const autoSave = (it: ItemDraft) => {
+    if (itemMissing(it).length === 0 && !presets.some((p) => fold(p.description) === fold(it.description))) savePreset(it);
   };
   const removePreset = (p: Preset) => {
     void deletePresetAction(p.id).then((r) => {
@@ -250,7 +268,14 @@ export function QuoteForm({ leadId, plans, promo, combo, addons, defaultUsers, d
           {items.map((it, i) => {
             const missing = itemMissing(it);
             return (
-              <div key={it.key} className="space-y-3 rounded-xl border border-line p-3" data-testid={`quote-item-${i}`}>
+              <div
+                key={it.key}
+                className="space-y-3 rounded-xl border border-line p-3"
+                data-testid={`quote-item-${i}`}
+                onBlur={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget)) autoSave(it);
+                }}
+              >
                 <p className="text-sm font-semibold text-ink">{ITEM_KIND_LABEL[it.kind]}</p>
                 <Field label="Descripción" htmlFor={`item-${it.key}-desc`}>
                   <Input id={`item-${it.key}-desc`} value={it.description} maxLength={ITEM_DESCRIPTION_MAX} placeholder={it.kind === "licencias" ? "Microsoft 365 Empresa Estándar" : "Qué incluye"} onChange={(e) => updateItem(it.key, { description: e.target.value })} />

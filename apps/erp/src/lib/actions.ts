@@ -138,19 +138,78 @@ export async function createCustomerAction(_prev: ActionResult | null, fd: FormD
   }
 }
 
+/** Company and fiscal data of a customer (completes one created from «Nuevo lead»); answers on the customer page. */
+export async function updateFiscalAction(fd: FormData): Promise<void> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return;
+  const company = str(fd, "company");
+  const ruc = str(fd, "ruc");
+  const dv = str(fd, "dv");
+  const billingEmail = str(fd, "billingEmail");
+  const whatsapp = str(fd, "whatsapp");
+  let msg = "";
+  if (company.length < 2) msg = "Escribe el nombre de la empresa.";
+  else if (ruc.length < 3 || /^PEND-/i.test(ruc)) msg = "Escribe el RUC (o la cédula si es persona natural).";
+  else if (!dv) msg = "Escribe el DV del RUC.";
+  else if (!EMAIL_RE.test(billingEmail)) msg = "El correo de facturación no es válido.";
+  else if (whatsapp.replace(/\D+/g, "").length < 7) msg = "Escribe el WhatsApp de la empresa.";
+  if (!msg) {
+    try {
+      await api("clientes", `/accounts/${id}/fiscal`, { method: "POST", body: { company, ruc, dv, legalRepresentative: opt(str(fd, "legalRepresentative")), billingEmail, whatsapp } });
+      revalidatePath("/clientes");
+      msg = "ok";
+    } catch (err) {
+      msg = fail(err).message ?? "No se pudo guardar.";
+    }
+  }
+  revalidatePath(`/clientes/${id}`);
+  redirect(`/clientes/${id}?fiscal=${encodeURIComponent(msg)}`);
+}
+
 // ── leads ───────────────────────────────────────────────────────────────────
+/** Saves a «Nuevo lead»; the company typed there becomes a customer when none has that name (its RUC is completed later). */
+async function saveLead(fd: FormData): Promise<{ leadId: string; newAccount: string | null }> {
+  const users = Number(str(fd, "users"));
+  const r = await api<{ id: string }>("ventas", "/leads/manual", {
+    method: "POST",
+    body: { name: str(fd, "name"), company: opt(str(fd, "company")), phone: opt(str(fd, "phone")), email: opt(str(fd, "email")), need: str(fd, "need") || "otros", source: str(fd, "source") || "manual", message: opt(str(fd, "message")), users: users > 0 ? users : undefined },
+  });
+  const company = str(fd, "company");
+  let newAccount: string | null = null;
+  if (company.length >= 2 && str(fd, "pickedKind") !== "cliente") {
+    try {
+      const acc = await api<{ id: string; created: boolean }>("clientes", "/accounts/quick", {
+        method: "POST",
+        body: { company, contact: { name: str(fd, "name"), phone: opt(str(fd, "phone")), email: opt(str(fd, "email")) } },
+      });
+      if (acc.created) newAccount = acc.id;
+      revalidatePath("/clientes");
+    } catch (err) {
+      console.error("[erp] cliente desde el lead:", err instanceof Error ? err.message : err);
+    }
+  }
+  revalidatePath("/leads");
+  return { leadId: r.id, newAccount };
+}
+
 export async function createLeadAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
   try {
-    const users = Number(str(fd, "users"));
-    const r = await api<{ id: string }>("ventas", "/leads/manual", {
-      method: "POST",
-      body: { name: str(fd, "name"), company: opt(str(fd, "company")), phone: opt(str(fd, "phone")), email: opt(str(fd, "email")), need: str(fd, "need") || "otros", source: str(fd, "source") || "manual", message: opt(str(fd, "message")), users: users > 0 ? users : undefined },
-    });
-    revalidatePath("/leads");
-    redirect(`/leads/${r.id}`);
+    const { leadId, newAccount } = await saveLead(fd);
+    redirect(newAccount ? `/leads/${leadId}?cliente=${newAccount}` : `/leads/${leadId}`);
   } catch (err) {
     if (isRedirect(err)) throw err;
     return fail(err);
+  }
+}
+
+/** «Nuevo lead» with the quote built on the same page: the lead (and customer) are saved when the quote is created. */
+export async function leadForQuoteAction(fd: FormData): Promise<{ ok: true; leadId: string } | { ok: false; message: string }> {
+  if (str(fd, "name").length < 2) return { ok: false, message: "Escribe arriba el nombre del contacto." };
+  try {
+    const { leadId } = await saveLead(fd);
+    return { ok: true, leadId };
+  } catch (err) {
+    return { ok: false, message: fail(err).message ?? "No se pudo guardar el lead." };
   }
 }
 

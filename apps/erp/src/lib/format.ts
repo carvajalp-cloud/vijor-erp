@@ -291,3 +291,8 @@ export function invoiceStatusLabel(x: { status: string; overdueDays?: number | n
   if (x.status === "emitida" && days > 0 && Number(x.balance ?? "0") > 0) return { tone: "vencida", label: `Vencida (${days} ${days === 1 ? "día" : "días"})` };
   return { tone: INVOICE_TONE[x.status] ?? x.status, label: INVOICE_STATUS[x.status] ?? x.status };
 }
+
+/** A customer created from «Nuevo lead» keeps placeholders until its fiscal data is completed. */
+export const fiscalPending = (ruc: string): boolean => ruc.startsWith("PEND-");
+export const PENDING_EMAIL = "pendiente@vijornetworks.com";
+export const PENDING_WHATSAPP = "pendiente";
