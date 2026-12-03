@@ -49,6 +49,8 @@ export interface QuoteRequest {
   comboRule?: DiscountRuleSnapshot | undefined;
   /** A1: ITBMS rate of a quote without a plan (extra visit); a plan's rate always wins. */
   itbmsRate?: string | undefined;
+  /** Sales chose «Sin ITBMS»: rate 0 for the quote, its contract and its invoices. */
+  withoutItbms?: boolean | undefined;
   /**
    * A2 (concession ASEP No. 500): at most one resold internet link per Conecta site, priced by sales (no list price).
    * A site without a link uses the customer's own link. The combo never applies to these lines.
@@ -230,7 +232,7 @@ export function buildQuote(req: QuoteRequest): QuoteTotals {
   const subtotal = recurringGross.add(oneTime);
   const monthlyRecurring = recurringGross.sub(discount);
   const taxable = monthlyRecurring.add(oneTime);
-  const rate = d(req.supportPlan?.itbmsRate ?? req.internetPlan?.itbmsRate ?? req.itbmsRate ?? "0.07");
+  const rate = d(rateOf(req));
   const itbms = taxable.mul(rate);
   const monthlyItbms = monthlyRecurring.mul(rate);
 
@@ -249,6 +251,12 @@ export function buildQuote(req: QuoteRequest): QuoteTotals {
   };
 }
 
+/** The ITBMS rate of a quote: 0 when sales chose «Sin ITBMS», else the plan's, else the catalogue's. */
+export function rateOf(req: Pick<QuoteRequest, "supportPlan" | "internetPlan" | "itbmsRate" | "withoutItbms">): string {
+  if (req.withoutItbms) return "0.00";
+  return req.supportPlan?.itbmsRate ?? req.internetPlan?.itbmsRate ?? req.itbmsRate ?? "0.07";
+}
+
 /** Quotes are valid 15 days (brief: no figure given; the ERP can override per quote). */
 export const QUOTE_VALID_DAYS = 15;
 
@@ -265,7 +273,7 @@ export function priceTermsOf(req: QuoteRequest, x: PriceTermsExtras): PriceTerms
   return {
     pricedAt: x.pricedAt.toISOString(),
     currency: "USD",
-    itbmsRate: req.supportPlan?.itbmsRate ?? req.internetPlan?.itbmsRate ?? req.itbmsRate ?? "0.07",
+    itbmsRate: rateOf(req),
     ...(req.supportPlan
       ? { supportPlan: { code: req.supportPlan.code, name: req.supportPlan.name, price: money(d(req.supportPlan.price)), maxUsers: req.supportPlan.maxUsers, visitsIncluded: req.supportPlan.visitsIncluded } }
       : {}),

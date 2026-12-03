@@ -85,6 +85,7 @@ export function QuoteForm({ leadId, getLeadId, plans, promo, combo, addons, defa
   const [sites, setSites] = useState<SiteDraft[]>(() => initialSites(initial, () => nextKey.current++));
   const [items, setItems] = useState<ItemDraft[]>(() => initialItems(initial, () => nextKey.current++));
   const [installation, setInstallation] = useState(initial?.includeInstallation ?? true);
+  const [noItbms, setNoItbms] = useState(initial?.withoutItbms ?? false);
   const [presets, setPresets] = useState<Preset[]>(presetsIn);
   const [productQuery, setProductQuery] = useState("");
   const [usedPresets, setUsedPresets] = useState<string[]>([]);
@@ -105,6 +106,7 @@ export function QuoteForm({ leadId, getLeadId, plans, promo, combo, addons, defa
       .map((s) => ({ site: s.name, monthlyPrice: s.price.trim(), speedMbps: Number(s.speed), carrier: s.carrier.trim() })),
     ...(lines.length > 0 ? { items: lines } : {}),
     includeInstallation: installation,
+    ...(noItbms ? { withoutItbms: true } : {}),
   };
   const draftKey = JSON.stringify(draft);
 
@@ -331,6 +333,13 @@ export function QuoteForm({ leadId, getLeadId, plans, promo, combo, addons, defa
         ) : null}
       </div>
       <div className="rounded-xl bg-slate-50 p-4 text-sm">
+        <div className="mb-3 flex gap-1.5" role="group" aria-label="ITBMS">
+          {[false, true].map((v) => (
+            <button key={String(v)} type="button" aria-pressed={noItbms === v} className={`rounded-full border px-3 py-1.5 text-xs ${noItbms === v ? "border-brand bg-brand/10 text-brand-dark" : "border-line bg-white text-muted"}`} onClick={() => setNoItbms(v)} data-testid={v ? "quote-no-itbms" : "quote-with-itbms"}>
+              {v ? "Sin ITBMS" : "Con ITBMS"}
+            </button>
+          ))}
+        </div>
         {error ? <p className="text-red-600">{error}</p> : null}
         {totals ? (
           <>

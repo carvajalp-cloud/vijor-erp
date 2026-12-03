@@ -283,3 +283,15 @@ describe("A3: other products and services", () => {
     expect(old).toEqual({ oneTime: { subtotal: "200.00", itbms: "14.00", total: "214.00" }, monthly: { subtotal: "375.00", itbms: "26.25", total: "401.25" } });
   });
 });
+
+describe("Sin ITBMS", () => {
+  it("rate 0 even with a plan; totals equal the taxable base", async () => {
+    const { buildQuote, rateOf } = await import("./quote.js");
+    const req = { items: [{ kind: "proyecto" as const, description: "Cableado", qty: 2, unitPrice: "50.00", billing: "unico" as const }], itbmsRate: "0.07", withoutItbms: true };
+    const t = buildQuote(req);
+    expect(t.itbms).toBe("0.00");
+    expect(t.total).toBe("100.00");
+    expect(rateOf(req)).toBe("0.00");
+    expect(rateOf({ ...req, withoutItbms: false })).toBe("0.07");
+  });
+});

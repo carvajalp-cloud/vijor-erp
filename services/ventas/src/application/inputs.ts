@@ -146,6 +146,8 @@ export const quoteRequestBody = z
       .max(MAX_ITEMS)
       .optional(),
     includeInstallation: z.boolean().default(true),
+    /** quote (and its contract and invoices) without ITBMS: rate 0 */
+    withoutItbms: z.boolean().optional(),
     validDays: z.number().int().min(1).max(90).optional(),
     notes: z.string().trim().max(1000).optional(),
   })

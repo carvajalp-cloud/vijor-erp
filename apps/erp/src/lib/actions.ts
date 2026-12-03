@@ -252,6 +252,7 @@ export interface QuoteDraft {
   /** A3: other products and services; the unit price is typed by sales (pre-ITBMS). ventas validates and prices them. */
   items?: { kind: string; description: string; qty: number; unitPrice: string; billing: "unico" | "mensual" }[] | undefined;
   includeInstallation: boolean;
+  withoutItbms?: boolean | undefined;
   validDays?: number | undefined;
 }
 

@@ -88,6 +88,7 @@ export interface QuoteInitial {
   internetLinks?: { site: string; monthlyPrice: string; speedMbps: number; carrier: string }[] | undefined;
   items?: { kind: string; description: string; qty: number; unitPrice: string; billing: string }[] | undefined;
   includeInstallation?: boolean | undefined;
+  withoutItbms?: boolean | undefined;
 }
 
 const isKind = (k: string): k is ItemKind => (ITEM_KINDS as readonly string[]).includes(k);
@@ -112,6 +113,7 @@ export function toQuoteInitial(request: unknown): QuoteInitial | undefined {
     internetLinks: arr(r["internetLinks"]).filter((l): l is NonNullable<QuoteInitial["internetLinks"]>[number] => !!l && typeof l === "object" && typeof (l as { site?: unknown }).site === "string"),
     items: arr(r["items"]).filter((i): i is NonNullable<QuoteInitial["items"]>[number] => !!i && typeof i === "object" && typeof (i as { description?: unknown }).description === "string"),
     includeInstallation: typeof r["includeInstallation"] === "boolean" ? r["includeInstallation"] : undefined,
+    withoutItbms: r["withoutItbms"] === true ? true : undefined,
   };
 }
 

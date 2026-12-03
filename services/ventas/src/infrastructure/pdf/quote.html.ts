@@ -46,7 +46,7 @@ function planConditions(q: QuoteView, rate: string): string[] {
   const items = itemsOf(t);
   // A3: a service = support, Conecta or a monthly line; without one the quote is a one-time sale
   const service = hasSupport || hasConecta || items.monthly.length > 0;
-  const out: string[] = [`Precios en dólares (USD). ITBMS del ${esc(rate)} % incluido donde se indica.`];
+  const out: string[] = [Number(rate) === 0 ? "Precios en dólares (USD), sin ITBMS." : `Precios en dólares (USD). ITBMS del ${esc(rate)} % incluido donde se indica.`];
   if (hasSupport && t?.extraUserPrice) {
     out.push(`El plan de soporte cubre hasta la cantidad de usuarios indicada; cada usuario adicional se factura a ${esc(money(t.extraUserPrice))} mensuales más ITBMS.`);
   }
