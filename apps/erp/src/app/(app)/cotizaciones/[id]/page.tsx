@@ -1,7 +1,9 @@
+import { buttonClasses } from "@vijor/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ActionForm } from "@/components/action-form";
+import { QuoteShare } from "@/components/quote-share";
 import { PageHeader, Pill } from "@/components/ui";
 import { sendQuoteAction } from "@/lib/actions";
 import { ApiError, api } from "@/lib/api";
@@ -58,14 +60,24 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
             <div className="rounded-xl border border-line bg-white p-5">
               <ActionForm action={sendQuoteAction} submitLabel={q.status === "borrador" ? "Enviar al cliente" : "Reenviar"}>
                 <input type="hidden" name="id" value={q.id} />
-                <p className="text-sm text-muted">Genera el PDF y manda el enlace por WhatsApp y correo.</p>
+                <p className="text-sm text-muted">Genera el PDF y la deja lista para el cliente; después compártela con «Mandar por WhatsApp».</p>
               </ActionForm>
             </div>
           ) : null}
           {q.status !== "borrador" ? (
-            <div className="rounded-xl border border-line bg-white p-5 text-sm">
-              <p className="font-semibold">Enlace público</p>
-              <a href={link} target="_blank" rel="noopener" className="break-all text-brand hover:underline" data-testid="quote-link">{link}</a>
+            <>
+              <QuoteShare link={link} phone={q.lead.phone} name={q.lead.contactName} number={q.number} total={q.total} monthly={q.monthlyTotal} />
+              <div className="rounded-xl border border-line bg-white p-5 text-sm">
+                <p className="font-semibold">Enlace público</p>
+                <a href={link} target="_blank" rel="noopener" className="break-all text-brand hover:underline" data-testid="quote-link">{link}</a>
+              </div>
+            </>
+          ) : null}
+          {(q.kind ?? "plan") === "plan" ? (
+            <div className="space-y-2 rounded-xl border border-line bg-white p-5" data-testid="quote-duplicate">
+              <p className="font-semibold">Duplicar</p>
+              <Link href={`/cotizaciones/nueva?lead=${q.lead.id}&from=${q.id}`} className={`${buttonClasses("secondary", "md")} w-full justify-center`}>Otra cotización para este cliente</Link>
+              <Link href={`/cotizaciones/nueva?from=${q.id}`} className={`${buttonClasses("ghost", "md")} w-full justify-center`}>Copiar para otro cliente</Link>
             </div>
           ) : null}
         </aside>

@@ -7,6 +7,7 @@ import { ApiError, api, apiResult } from "@/lib/api";
 import { type ControlsView, NETOPS_CONTROL_LABEL, flagOnRefusal, lockSources } from "@/lib/flags";
 import { CONTRACT_EXIT, DELIVERY_STATUS, dateTime, dayLabel, dueDateOf, extraQuoteLabel, periodLabel } from "@/lib/format";
 import { isUuid, qs } from "@/lib/params";
+import type { Preset } from "@/lib/quote-items";
 import type {
   ClientesStatus,
   EquipmentView,
@@ -233,6 +234,85 @@ export async function createAndSendQuoteAction(leadId: string, draft: QuoteDraft
     return { ok: true, message: send ? "Cotización enviada" : "Cotización creada", quoteId: q.id };
   } catch (err) {
     return fail(err);
+  }
+}
+
+// ── «Cotizar» (quick quote) and «Mis productos» ─────────────────────────────
+interface LeadLite { id: string; stage: string; contactName: string; company: string | null; phone: string | null; email: string | null; need: string; details?: Record<string, unknown> | null }
+interface AccountLite { id: string; company: string; legalRepresentative: string | null; billingEmail: string; whatsapp: string; contacts?: { name: string; phone: string | null; email: string | null }[] }
+
+async function newManualLead(body: { name: string; company?: string | undefined; phone?: string | undefined; email?: string | undefined; need?: string | undefined; message?: string | undefined; users?: number | undefined }): Promise<string> {
+  const r = await api<{ id: string }>("ventas", "/leads/manual", { method: "POST", body: { need: "otros", source: "manual", ...body } });
+  return r.id;
+}
+
+/**
+ * The lead a quick quote hangs on (ventas quotes always belong to a lead): an open lead as is; a closed lead or an
+ * existing customer get a new lead with the same data (their contract still lands on the customer: clientes finds it by RUC).
+ */
+export async function quoteLeadAction(input: { kind: "lead" | "cliente"; id: string } | { kind: "nuevo"; name: string; company?: string; phone?: string; email?: string }): Promise<{ ok: true; leadId: string } | { ok: false; message: string }> {
+  try {
+    if (input.kind === "nuevo") {
+      if (input.name.trim().length < 2) return { ok: false, message: "Escribe el nombre del cliente." };
+      const leadId = await newManualLead({ name: input.name.trim(), company: opt(input.company?.trim() ?? ""), phone: opt(input.phone?.trim() ?? ""), email: opt(input.email?.trim() ?? "") });
+      revalidatePath("/leads");
+      return { ok: true, leadId };
+    }
+    if (!isUuid(input.id)) return { ok: false, message: "Referencia inválida: recarga la página e intenta de nuevo." };
+    if (input.kind === "lead") {
+      const l = await api<LeadLite>("ventas", `/leads/${input.id}`);
+      if (!["ganado", "perdido"].includes(l.stage)) return { ok: true, leadId: l.id };
+      const users = Number(l.details?.["users"]);
+      const leadId = await newManualLead({ name: l.contactName, company: l.company ?? undefined, phone: l.phone ?? undefined, email: l.email ?? undefined, need: l.need, users: users > 0 ? users : undefined, message: "Nueva cotización (lead anterior cerrado)." });
+      return { ok: true, leadId };
+    }
+    const a = await api<AccountLite>("clientes", `/accounts/${input.id}`);
+    const c = a.contacts?.[0];
+    const leadId = await newManualLead({ name: c?.name || a.legalRepresentative || a.company, company: a.company, phone: c?.phone || a.whatsapp, email: c?.email || a.billingEmail, message: "Cotización para cliente existente." });
+    revalidatePath("/leads");
+    return { ok: true, leadId };
+  } catch (err) {
+    const f = fail(err);
+    return { ok: false, message: f.ok ? "No se pudo preparar la cotización." : f.message };
+  }
+}
+
+/** «Cotizar» on a customer's page: a lead with its data, then the quick quote. */
+export async function quoteForAccountAction(fd: FormData): Promise<void> {
+  const r = await quoteLeadAction({ kind: "cliente", id: str(fd, "accountId") });
+  if (!r.ok) redirect(`/cotizaciones/nueva?error=${encodeURIComponent(r.message)}`);
+  redirect(`/cotizaciones/nueva?lead=${r.leadId}`);
+}
+
+export type PresetResult = { ok: true; preset: Preset } | { ok: false; message: string };
+export async function savePresetAction(input: { kind: string; description: string; unitPrice: string; billing: string }): Promise<PresetResult> {
+  if (!input.description || input.description.length > 200) return { ok: false, message: "La descripción debe tener entre 1 y 200 caracteres." };
+  try {
+    const preset = await api<Preset>("ventas", "/item-presets", { method: "POST", body: input });
+    return { ok: true, preset };
+  } catch (err) {
+    const f = fail(err);
+    return { ok: false, message: f.ok ? "No se pudo guardar." : f.message };
+  }
+}
+
+export async function deletePresetAction(id: string): Promise<ActionResult> {
+  if (!isUuid(id)) return BAD_ID;
+  try {
+    await api("ventas", `/item-presets/${id}`, { method: "DELETE" });
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function markPresetsUsedAction(ids: string[]): Promise<void> {
+  const valid = ids.filter(isUuid).slice(0, 50);
+  if (valid.length === 0) return;
+  try {
+    await api("ventas", "/item-presets/used", { method: "POST", body: { ids: valid } });
+  } catch {
+    // only the order of «Mis productos» depends on it
   }
 }
 

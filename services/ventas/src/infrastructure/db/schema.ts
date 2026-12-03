@@ -276,4 +276,22 @@ export const otpCodes = pgTable(
   (t) => [index("otp_codes_contract_idx").on(t.contractId, t.createdAt)],
 );
 
-export const ventasSchema = { leads, leadEvents, visitRequests, slotRm, planRm, addonRm, promoRm, discountRm, counters, quotes, contracts, signatureEvents, otpCodes };
+/**
+ * "Mis productos": the lines the salesperson quotes often (description, kind, unit price, billing), offered as one tap
+ * in the quote form. Only a starting point: every line is still priced and validated by the quote (A3 rules).
+ */
+export const itemPresets = pgTable(
+  "item_presets",
+  {
+    id: uuid("id").primaryKey(),
+    kind: text("kind", { enum: ["computadoras", "impresoras", "redes", "camaras", "licencias", "proyecto"] }).notNull(),
+    description: text("description").notNull(),
+    unitPrice: numeric("unit_price", { precision: 12, scale: 2 }).notNull(),
+    billing: text("billing", { enum: ["unico", "mensual"] }).notNull(),
+    usedCount: integer("used_count").notNull().default(0),
+    ...common,
+  },
+  (t) => [uniqueIndex("item_presets_description_uq").on(t.tenantId, t.description)],
+);
+
+export const ventasSchema = { leads, leadEvents, visitRequests, slotRm, planRm, addonRm, promoRm, discountRm, counters, quotes, contracts, signatureEvents, otpCodes, itemPresets };

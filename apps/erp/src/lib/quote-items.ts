@@ -69,3 +69,48 @@ export function itemLines(items: readonly ItemDraft[]): ItemLine[] {
 export function newItem(key: number, kind: ItemKind): ItemDraft {
   return { key, kind, description: "", qty: "1", price: "", billing: DEFAULT_BILLING[kind] };
 }
+
+/** "Mis productos": a saved line of ventas (`GET /item-presets`). */
+export interface Preset {
+  id: string;
+  kind: ItemKind;
+  description: string;
+  unitPrice: string;
+  billing: ItemBilling;
+  usedCount: number;
+}
+
+/** What a quote asked (ventas `quotes.request`), to start a new quote from it ("Duplicar"). */
+export interface QuoteInitial {
+  supportPlanCode?: string | undefined;
+  users?: number | undefined;
+  internetSites?: string[] | undefined;
+  internetLinks?: { site: string; monthlyPrice: string; speedMbps: number; carrier: string }[] | undefined;
+  items?: { kind: string; description: string; qty: number; unitPrice: string; billing: string }[] | undefined;
+  includeInstallation?: boolean | undefined;
+}
+
+const isKind = (k: string): k is ItemKind => (ITEM_KINDS as readonly string[]).includes(k);
+
+/** The product lines of another quote as editable lines (unknown kinds are dropped, ventas would refuse them). */
+export function initialItems(initial: QuoteInitial | undefined, key: () => number): ItemDraft[] {
+  return (initial?.items ?? [])
+    .filter((i) => isKind(i.kind))
+    .slice(0, MAX_ITEMS)
+    .map((i) => ({ key: key(), kind: i.kind as ItemKind, description: i.description, qty: String(i.qty), price: i.unitPrice, billing: i.billing === "mensual" ? "mensual" : "unico" }));
+}
+
+/** A quote's stored `request` → QuoteInitial; anything unexpected is ignored rather than trusted. */
+export function toQuoteInitial(request: unknown): QuoteInitial | undefined {
+  if (!request || typeof request !== "object") return undefined;
+  const r = request as Record<string, unknown>;
+  const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+  return {
+    supportPlanCode: typeof r["supportPlanCode"] === "string" ? r["supportPlanCode"] : undefined,
+    users: typeof r["users"] === "number" ? r["users"] : undefined,
+    internetSites: arr(r["internetSites"]).filter((s): s is string => typeof s === "string"),
+    internetLinks: arr(r["internetLinks"]).filter((l): l is NonNullable<QuoteInitial["internetLinks"]>[number] => !!l && typeof l === "object" && typeof (l as { site?: unknown }).site === "string"),
+    items: arr(r["items"]).filter((i): i is NonNullable<QuoteInitial["items"]>[number] => !!i && typeof i === "object" && typeof (i as { description?: unknown }).description === "string"),
+    includeInstallation: typeof r["includeInstallation"] === "boolean" ? r["includeInstallation"] : undefined,
+  };
+}

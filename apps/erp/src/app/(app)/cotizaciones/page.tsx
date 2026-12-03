@@ -25,7 +25,7 @@ export default async function QuotesPage({ searchParams }: { searchParams: Promi
   const quotes = await tryApi<Quote[]>("ventas", `/quotes${qs({ kind: kind || undefined })}`, []);
   return (
     <div>
-      <PageHeader title="Cotizaciones" subtitle="Se crean desde el lead; el cliente las acepta en el sitio y el contrato se genera solo. Las visitas adicionales se cotizan solas." />
+      <PageHeader title="Cotizaciones" subtitle="El cliente las acepta en el sitio y el contrato se genera solo. Las visitas adicionales se cotizan solas." actions={<Link href="/cotizaciones/nueva" className={buttonClasses("primary", "sm")} data-testid="new-quote">Cotizar</Link>} />
       <nav className="mb-4 flex flex-wrap gap-2" aria-label="Tipo de cotización" data-testid="quotes-kind-filter">
         {FILTERS.map((f) => (
           <Link key={f.key} href={f.key ? `/cotizaciones?kind=${f.key}` : "/cotizaciones"} className={buttonClasses(f.key === kind ? "primary" : "ghost", "sm")}>

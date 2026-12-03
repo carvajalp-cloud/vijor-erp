@@ -89,7 +89,19 @@ export const MODULES: readonly ModuleDef[] = [
   },
 ];
 
+/**
+ * Modules switched off for now (owner, 2026-12-03: "hide what I don't use"): mercadeo (MARKETING_ENABLED=false) and
+ * integraciones (Vijor NetOps still simulated). `ERP_HIDDEN_MODULES` overrides the list ("" = show everything).
+ * Hidden = out of the menu and the home page; their pages still open by address.
+ */
+const DEFAULT_HIDDEN = "mercadeo,integraciones";
+function hiddenModules(): Set<string> {
+  const raw = process.env["ERP_HIDDEN_MODULES"] ?? DEFAULT_HIDDEN;
+  return new Set(raw.split(",").map((s) => s.trim()).filter(Boolean));
+}
+
 /** The modules a user with these realm roles can see, in display order. */
 export function visibleModules(roles: readonly string[]): ModuleDef[] {
-  return MODULES.filter((m) => !m.roles || m.roles.some((r) => roles.includes(r)));
+  const hidden = hiddenModules();
+  return MODULES.filter((m) => !hidden.has(m.key) && (!m.roles || m.roles.some((r) => roles.includes(r))));
 }

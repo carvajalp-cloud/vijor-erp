@@ -12,6 +12,12 @@ interface Lead { id: string; stage: string; contactName: string; company: string
 interface Contract { id: string; number: string; status: string; monthlyTotal: string; account: { company: string } }
 interface Message { id: string; direction: string; channel: string; toAddr: string; fromAddr: string | null; templateCode: string | null; status: string; at: string; body: string }
 interface Flag { key: string; implemented: boolean }
+interface QuoteRow { id: string; leadId: string; number: string; status: string; kind?: string; sentAt: string | null; validUntil: string; monthlyTotal: string; total: string; createdAt: string; lead?: { contactName: string; company: string | null } | null }
+interface Todo { href: string; title: string; detail: string; tone: "red" | "amber" | "blue" }
+
+const DAY = 86_400_000;
+const daysAgo = (iso: string | null, now: number): number => (iso ? Math.floor((now - new Date(iso).getTime()) / DAY) : 0);
+const who = (q: QuoteRow): string => q.lead?.company || q.lead?.contactName || q.number;
 
 const NOT_ASKED: ApiResult<never> = { ok: false, status: null, message: "not fetched" };
 const OVERDUE_LIMIT = 50;
@@ -28,7 +34,7 @@ export default async function Dashboard() {
 
   const [leads, quotes, contracts, accounts, messages, helpdesk, integraciones, facturacion, overdue, contabilidad, mercadeo, flags, plans, claims] = await Promise.all([
     tryApi<Lead[]>("ventas", "/leads?limit=200", []),
-    tryApi<{ id: string; status: string }[]>("ventas", "/quotes", []),
+    tryApi<QuoteRow[]>("ventas", "/quotes", []),
     tryApi<Contract[]>("clientes", "/contracts", []),
     tryApi<{ id: string }[]>("clientes", "/accounts?status=activo", []),
     tryApi<Message[]>("notificaciones", "/messages?limit=8", []),
@@ -50,12 +56,59 @@ export default async function Dashboard() {
   const failedMessages = messages.filter((m) => m.status === "failed").length;
   const byKey = new Map(modules.map((m) => [m.key, m]));
 
+  // «Hoy»: what needs Pablo today, most urgent first (he runs the company alone)
+  const now = Date.now();
+  const todo: Todo[] = [];
+  if (overdue && overdue.length > 0) todo.push({ href: "/facturacion", title: `${overdue.length}${overdue.length >= OVERDUE_LIMIT ? "+" : ""} facturas vencidas`, detail: "Cobrar", tone: "red" });
+  if (helpdesk.ok && helpdesk.data.atRisk > 0) todo.push({ href: "/tickets", title: `${helpdesk.data.atRisk} tickets con el SLA en riesgo`, detail: "Atender primero", tone: "red" });
+  for (const q of quotes.filter((x) => x.status === "enviada" && new Date(x.validUntil).getTime() - now < 3 * DAY && new Date(x.validUntil).getTime() > now)) {
+    todo.push({ href: `/cotizaciones/${q.id}`, title: `Cotización ${q.number} vence pronto`, detail: `${who(q)} · vence en ${Math.max(0, Math.ceil((new Date(q.validUntil).getTime() - now) / DAY))} días`, tone: "amber" });
+  }
+  for (const q of quotes.filter((x) => x.status === "enviada" && daysAgo(x.sentAt, now) >= 3)) {
+    todo.push({ href: `/cotizaciones/${q.id}`, title: `Seguimiento: ${who(q)}`, detail: `Cotización ${q.number} enviada hace ${daysAgo(q.sentAt, now)} días sin respuesta`, tone: "amber" });
+  }
+  for (const q of quotes.filter((x) => x.status === "borrador" && (x.kind ?? "plan") === "plan")) {
+    todo.push({ href: `/cotizaciones/${q.id}`, title: `Borrador sin enviar: ${who(q)}`, detail: `Cotización ${q.number}`, tone: "blue" });
+  }
+  const quotedLeads = new Set(quotes.map((q) => q.leadId));
+  for (const l of leads.filter((x) => x.stage === "nuevo" && !quotedLeads.has(x.id))) {
+    const d = daysAgo(l.createdAt, now);
+    todo.push({ href: `/cotizaciones/nueva?lead=${l.id}`, title: `Cotizar a ${l.company || l.contactName}`, detail: d === 0 ? "Lead nuevo de hoy" : `Lead nuevo hace ${d} día${d === 1 ? "" : "s"}`, tone: d >= 1 ? "amber" : "blue" });
+  }
+  if (helpdesk.ok && helpdesk.data.unassigned > 0) todo.push({ href: "/tickets", title: `${helpdesk.data.unassigned} tickets sin asignar`, detail: "Mesa de ayuda", tone: "blue" });
+  const TONE = { red: "border-red-200 bg-red-50", amber: "border-amber-200 bg-amber-50", blue: "border-line bg-white" } as const;
+
   return (
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight text-ink">Inicio</h1>
-        <p className="mt-1 text-sm text-muted">Un vistazo a cada módulo. Entra al módulo desde su título o desde sus páginas.</p>
+        <p className="mt-1 text-sm text-muted">Lo de hoy primero; abajo, un vistazo a cada módulo.</p>
       </div>
+
+      <section className="space-y-3 rounded-2xl border border-brand/30 bg-brand/5 p-4" aria-labelledby="hoy-title" data-testid="today">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="hoy-title" className="text-lg font-extrabold text-ink">Hoy</h2>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/cotizaciones/nueva" className="inline-flex min-h-12 items-center rounded-full bg-brand px-6 text-base font-bold text-white hover:bg-brand-dark" data-testid="today-quote">Cotizar</Link>
+            <Link href="/clientes/nuevo" className="inline-flex min-h-12 items-center rounded-full border border-line bg-white px-5 text-base font-semibold text-ink hover:border-brand">Nuevo cliente</Link>
+          </div>
+        </div>
+        {todo.length === 0 ? (
+          <p className="text-sm text-muted">Nada pendiente. Todo al día.</p>
+        ) : (
+          <ul className="space-y-2">
+            {todo.slice(0, 12).map((t, i) => (
+              <li key={i}>
+                <Link href={t.href} className={`flex min-h-12 flex-col justify-center rounded-xl border px-4 py-2 hover:border-brand ${TONE[t.tone]}`}>
+                  <span className="font-semibold text-ink">{t.title}</span>
+                  <span className="text-xs text-muted">{t.detail}</span>
+                </Link>
+              </li>
+            ))}
+            {todo.length > 12 ? <li className="text-xs text-muted">y {todo.length - 12} más…</li> : null}
+          </ul>
+        )}
+      </section>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {byKey.has("ventas") ? (

@@ -4,12 +4,18 @@ import { Button, Checkbox, Field, Input, Select } from "@vijor/ui";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
-import { type QuoteDraft, type QuoteTotals, createAndSendQuoteAction, previewQuoteAction } from "@/lib/actions";
+import { type QuoteDraft, type QuoteTotals, createAndSendQuoteAction, deletePresetAction, markPresetsUsedAction, previewQuoteAction, savePresetAction } from "@/lib/actions";
 import { money } from "@/lib/format";
-import { ITEM_DESCRIPTION_MAX, ITEM_KIND_LABEL, ITEM_KINDS, type ItemBilling, type ItemDraft, type ItemKind, MAX_ITEMS, itemLines, itemMissing, newItem } from "@/lib/quote-items";
+import { ITEM_DESCRIPTION_MAX, ITEM_KIND_LABEL, ITEM_KINDS, type ItemBilling, type ItemDraft, type ItemKind, MAX_ITEMS, type Preset, type QuoteInitial, initialItems, itemLines, itemMissing, newItem } from "@/lib/quote-items";
 
 interface Props {
   leadId: string;
+  /** "Duplicar": what another quote asked (its `request`), to start from it. */
+  initial?: QuoteInitial | undefined;
+  /** "Mis productos" (ventas item presets), most used first. */
+  presets?: Preset[] | undefined;
+  /** The quick quote page opens the new quote; the lead page just refreshes its list. */
+  openAfterCreate?: boolean | undefined;
   plans: { code: string; name: string; type: string; price: string; maxUsers: number }[];
   promo: { available: boolean; fallbackPrice: string } | null;
   combo: { percent: string; active: boolean } | null;
@@ -36,6 +42,17 @@ interface SiteDraft {
 
 const PRICE_RE = /^\d{1,6}(\.\d{1,2})?$/;
 
+/** "Duplicar": the Conecta sites of another quote, resold links with their price, speed and carrier. */
+function initialSites(initial: QuoteInitial | undefined, key: () => number): SiteDraft[] {
+  const links = initial?.internetLinks ?? [];
+  return (initial?.internetSites ?? []).map((name) => {
+    const l = links.find((x) => x.site === name);
+    return l
+      ? { key: key(), name, mode: "reventa", price: l.monthlyPrice, speed: String(l.speedMbps), carrier: l.carrier }
+      : { key: key(), name, mode: "propio", price: "", speed: "", carrier: "" };
+  });
+}
+
 /** What a resold-link site still lacks, in the salesperson's words; [] = complete. */
 function missingOf(s: SiteDraft): string[] {
   if (s.mode !== "reventa") return [];
@@ -51,18 +68,25 @@ function missingOf(s: SiteDraft): string[] {
  * resells under concession No. 500, with its monthly price, speed and carrier. Totals come from ventas (never computed here).
  * Phone first: big buttons for every choice, no drop-down lists, fields 48 px tall.
  */
-export function QuoteForm({ leadId, plans, promo, combo, addons, defaultUsers, defaultPlan }: Props) {
+export function QuoteForm({ leadId, plans, promo, combo, addons, defaultUsers, defaultPlan, initial, presets: presetsIn = [], openAfterCreate = false }: Props) {
   const extraUser = addons.find((a) => a.code === EXTRA_USER_ADDON);
   const linkName = addons.find((a) => a.code === LINK_ADDON)?.name ?? "Enlace de internet (reventa)";
   const router = useRouter();
   const support = plans.filter((p) => p.type === "soporte");
   const hasInternet = plans.some((p) => p.type === "internet");
-  const [plan, setPlan] = useState(defaultPlan && support.some((p) => p.code === defaultPlan) ? defaultPlan : (support.find((p) => p.code === "negocio")?.code ?? support[0]?.code ?? ""));
-  const [users, setUsers] = useState(defaultUsers ?? support.find((p) => p.code === plan)?.maxUsers ?? 10);
-  const [sites, setSites] = useState<SiteDraft[]>([]);
-  const [items, setItems] = useState<ItemDraft[]>([]);
+  const [plan, setPlan] = useState(() => {
+    if (initial) return initial.supportPlanCode && support.some((p) => p.code === initial.supportPlanCode) ? initial.supportPlanCode : "";
+    return defaultPlan && support.some((p) => p.code === defaultPlan) ? defaultPlan : (support.find((p) => p.code === "negocio")?.code ?? support[0]?.code ?? "");
+  });
+  const [users, setUsers] = useState(initial?.users ?? defaultUsers ?? support.find((p) => p.code === plan)?.maxUsers ?? 10);
   const nextKey = useRef(1);
-  const [installation, setInstallation] = useState(true);
+  const [sites, setSites] = useState<SiteDraft[]>(() => initialSites(initial, () => nextKey.current++));
+  const [items, setItems] = useState<ItemDraft[]>(() => initialItems(initial, () => nextKey.current++));
+  const [installation, setInstallation] = useState(initial?.includeInstallation ?? true);
+  const [presets, setPresets] = useState<Preset[]>(presetsIn);
+  const [presetFilter, setPresetFilter] = useState("");
+  const [usedPresets, setUsedPresets] = useState<string[]>([]);
+  const [presetMsg, setPresetMsg] = useState<string | null>(null);
   const [totals, setTotals] = useState<QuoteTotals | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -101,10 +125,36 @@ export function QuoteForm({ leadId, plans, promo, combo, addons, defaultUsers, d
   function submit(send: boolean) {
     start(async () => {
       const r = await createAndSendQuoteAction(leadId, draft, send);
-      if (r.ok) router.refresh();
-      else setError(r.message);
+      if (!r.ok) {
+        setError(r.message);
+        return;
+      }
+      if (usedPresets.length > 0) void markPresetsUsedAction(usedPresets);
+      if (openAfterCreate && r.quoteId) router.push(`/cotizaciones/${r.quoteId}`);
+      else router.refresh();
     });
   }
+
+  const addPreset = (p: Preset) => {
+    if (items.length >= MAX_ITEMS) return;
+    setItems((list) => [...list, { key: nextKey.current++, kind: p.kind, description: p.description, qty: "1", price: p.unitPrice, billing: p.billing }]);
+    setUsedPresets((u) => (u.includes(p.id) ? u : [...u, p.id]));
+  };
+  const savePreset = (it: ItemDraft) => {
+    setPresetMsg(null);
+    void savePresetAction({ kind: it.kind, description: it.description.trim(), unitPrice: it.price.trim(), billing: it.billing }).then((r) => {
+      if (!r.ok) return setPresetMsg(r.message);
+      setPresets((list) => [r.preset, ...list.filter((p) => p.id !== r.preset.id)]);
+      setPresetMsg(`«${r.preset.description}» quedó en Mis productos.`);
+    });
+  };
+  const removePreset = (p: Preset) => {
+    void deletePresetAction(p.id).then((r) => {
+      if (r.ok) setPresets((list) => list.filter((x) => x.id !== p.id));
+      else setPresetMsg(r.message);
+    });
+  };
+  const shownPresets = presetFilter.trim() ? presets.filter((p) => p.description.toLowerCase().includes(presetFilter.trim().toLowerCase())) : presets;
 
   const update = (key: number, patch: Partial<SiteDraft>) => setSites((list) => list.map((s) => (s.key === key ? { ...s, ...patch } : s)));
   const updateItem = (key: number, patch: Partial<ItemDraft>) => setItems((list) => list.map((i) => (i.key === key ? { ...i, ...patch } : i)));
@@ -176,6 +226,27 @@ export function QuoteForm({ leadId, plans, promo, combo, addons, defaultUsers, d
             <h3 id="quote-items-title" className="text-sm font-medium text-ink">Otros productos y servicios</h3>
             <p className="text-sm text-muted">Escribe el precio unitario sin ITBMS. No lleva descuento combo ni garantía del primer mes.</p>
           </div>
+          <div className="space-y-2 rounded-xl border border-brand/30 bg-brand/5 p-3" data-testid="presets">
+            <p className="text-sm font-semibold text-ink">Mis productos</p>
+            {presets.length === 0 ? (
+              <p className="text-xs text-muted">Todavía no tienes productos guardados. Agrega una línea abajo y toca «Guardar en Mis productos»: la próxima vez sale aquí con su precio.</p>
+            ) : (
+              <>
+                {presets.length > 8 ? <Input aria-label="Buscar en Mis productos" placeholder="Buscar producto…" value={presetFilter} onChange={(e) => setPresetFilter(e.target.value)} /> : null}
+                <div className="flex max-h-56 flex-wrap gap-2 overflow-auto">
+                  {shownPresets.map((p) => (
+                    <span key={p.id} className="inline-flex items-stretch overflow-hidden rounded-full border border-line bg-white">
+                      <button type="button" className="min-h-11 px-3 text-left text-sm hover:bg-brand/10" onClick={() => addPreset(p)} data-testid="preset-add">
+                        + {p.description} <span className="text-muted">· {money(p.unitPrice)}{p.billing === "mensual" ? "/mes" : ""}</span>
+                      </button>
+                      <button type="button" aria-label={`Quitar ${p.description} de Mis productos`} className="min-h-11 border-l border-line px-3 text-muted hover:bg-red-50 hover:text-red-700" onClick={() => removePreset(p)}>×</button>
+                    </span>
+                  ))}
+                </div>
+              </>
+            )}
+            {presetMsg ? <p className="text-xs text-brand-dark" role="status">{presetMsg}</p> : null}
+          </div>
           {items.map((it, i) => {
             const missing = itemMissing(it);
             return (
@@ -199,7 +270,12 @@ export function QuoteForm({ leadId, plans, promo, combo, addons, defaultUsers, d
                   </Select>
                 </Field>
                 {missing.length > 0 ? <p className="text-sm text-amber-700" role="status">Falta: {missing.join(", ")}.</p> : null}
-                <Button variant="ghost" onClick={() => setItems((list) => list.filter((x) => x.key !== it.key))}>Quitar línea</Button>
+                <div className="flex flex-wrap gap-2">
+                  {missing.length === 0 && !presets.some((p) => p.description === it.description.trim() && p.unitPrice === it.price.trim() && p.billing === it.billing) ? (
+                    <Button variant="secondary" onClick={() => savePreset(it)} data-testid="preset-save">Guardar en Mis productos</Button>
+                  ) : null}
+                  <Button variant="ghost" onClick={() => setItems((list) => list.filter((x) => x.key !== it.key))}>Quitar línea</Button>
+                </div>
               </div>
             );
           })}

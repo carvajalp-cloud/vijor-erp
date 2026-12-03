@@ -8,6 +8,7 @@ import { QuoteForm } from "@/components/quote-form";
 import { PageHeader, Pill } from "@/components/ui";
 import { ApiError, api, tryApi } from "@/lib/api";
 import { CONTRACT_STATUS, QUOTE_STATUS, STAGES, dateTime, money } from "@/lib/format";
+import type { Preset } from "@/lib/quote-items";
 
 interface Lead {
   id: string; stage: string; contactName: string; company: string | null; phone: string | null; email: string | null; need: string; channel: string; source: string; message: string | null;
@@ -37,6 +38,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   // a lead without activity may come without the collections — never blank the page for that
   const lead: Lead = { events: [], visitRequests: [], quotes: [], contracts: [], ...raw };
   const catalog = await tryApi<Catalog>("ventas", "/catalog", { plans: [], addons: [], installationPromo: null, comboRule: null });
+  const presets = await tryApi<Preset[]>("ventas", "/item-presets", []);
   const open = !["ganado", "perdido"].includes(lead.stage);
 
   return (
@@ -84,7 +86,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             {open ? (
               <div className="mt-5 border-t border-line pt-5">
                 <h3 className="font-semibold">Nueva cotización</h3>
-                <QuoteForm leadId={lead.id} plans={catalog.plans} promo={catalog.installationPromo} combo={catalog.comboRule} addons={catalog.addons ?? []} defaultUsers={Number(txt(lead.details["users"])) || undefined} defaultPlan={txt(lead.details["planCode"]) || undefined} />
+                <QuoteForm presets={presets} leadId={lead.id} plans={catalog.plans} promo={catalog.installationPromo} combo={catalog.comboRule} addons={catalog.addons ?? []} defaultUsers={Number(txt(lead.details["users"])) || undefined} defaultPlan={txt(lead.details["planCode"]) || undefined} />
               </div>
             ) : null}
           </div>

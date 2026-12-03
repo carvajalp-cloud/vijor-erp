@@ -11,6 +11,7 @@ import { type AccountTab, AccountTabs, AccountTicketsTable, AccountVisitsTable, 
 import { AccountBillingTab } from "@/components/billing-account";
 import { ContractCancelForm } from "@/components/contract-cancel-form";
 import { PageHeader, Panel, Pill, ServiceProblem } from "@/components/ui";
+import { quoteForAccountAction } from "@/lib/actions";
 import { ApiError, type ApiResult, api, apiResult, isNextControlFlow } from "@/lib/api";
 import { BREACH_KIND, CONTRACT_STATUS, contractKindLabel, dateTime, money, panamaPeriod, panamaPeriodStart, periodLabel } from "@/lib/format";
 import { type SearchParams, isUuid, one, qs } from "@/lib/params";
@@ -246,7 +247,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   const counts = tab === "resumen" ? await apiResult<UserCountView[]>("clientes", `/accounts/${id}/user-counts`) : null;
   return (
     <div className="space-y-6">
-      <PageHeader title={a.company} subtitle={`RUC ${a.ruc} DV ${a.dv} · ${a.legalRepresentative ?? ""}`} actions={<Pill value={a.status === "suspendido" ? "vencida" : a.status} label={a.status === "suspendido" ? "Suspendido por mora" : (CONTRACT_STATUS[a.status] ?? a.status)} />} />
+      <PageHeader title={a.company} subtitle={`RUC ${a.ruc} DV ${a.dv} · ${a.legalRepresentative ?? ""}`} actions={<><Pill value={a.status === "suspendido" ? "vencida" : a.status} label={a.status === "suspendido" ? "Suspendido por mora" : (CONTRACT_STATUS[a.status] ?? a.status)} /><form action={quoteForAccountAction}><input type="hidden" name="accountId" value={a.id} /><button type="submit" className={buttonClasses("primary", "sm")} data-testid="account-quote">Cotizar</button></form></>} />
       <AccountTabs accountId={a.id} active={tab} />
       <TabContent tab={tab} a={a} roles={session?.roles ?? []} counts={counts} sp={sp} />
     </div>
