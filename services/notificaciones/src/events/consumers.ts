@@ -130,8 +130,11 @@ export class Consumers implements OnModuleInit {
       const t = tx as unknown as NotifTx;
       await this.notify.upsertAccountRm(t, { accountId: p.accountId, company: p.company, whatsapp: p.whatsapp, billingEmail: p.billingEmail, contacts: p.contacts.map((c) => ({ name: c.name, role: c.role, phone: c.phone, email: c.email })) });
       const correlation = { accountId: p.accountId, ...(p.leadId ? { leadId: p.leadId } : {}) };
-      await this.notify.queue(t, { channel: "whatsapp", to: p.whatsapp, templateCode: "bienvenida_cliente", variables: { company: p.company }, correlation });
-      await this.notify.queue(t, { channel: "email", to: p.billingEmail, templateCode: "bienvenida_cliente", variables: { company: p.company }, correlation });
+      // a customer registered by hand may already be one for years: the ERP user chooses whether to welcome them
+      if (p.welcome !== false) {
+        await this.notify.queue(t, { channel: "whatsapp", to: p.whatsapp, templateCode: "bienvenida_cliente", variables: { company: p.company }, correlation });
+        await this.notify.queue(t, { channel: "email", to: p.billingEmail, templateCode: "bienvenida_cliente", variables: { company: p.company }, correlation });
+      }
       for (const c of p.contacts) {
         if (!c.temporaryPassword || !c.email) continue;
         const vars = { name: c.name, email: c.email, password: c.temporaryPassword, portalUrl: this.env.PORTAL_URL };

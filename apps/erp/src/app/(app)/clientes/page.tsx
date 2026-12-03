@@ -1,3 +1,4 @@
+import { buttonClasses } from "@vijor/ui";
 import Link from "next/link";
 
 import { Empty, PageHeader, Pill } from "@/components/ui";
@@ -10,8 +11,12 @@ export default async function AccountsPage() {
   const accounts = await tryApi<Account[]>("clientes", "/accounts", []);
   return (
     <div>
-      <PageHeader title="Clientes" subtitle="Se crean solos al firmar el contrato (módulo clientes)" />
-      {accounts.length === 0 ? <Empty text="Todavía no hay clientes. El primero aparece cuando alguien firma un contrato." /> : (
+      <PageHeader
+        title="Clientes"
+        subtitle="Se crean solos al firmar un contrato, o a mano con «Nuevo cliente»"
+        actions={<Link href="/clientes/nuevo" className={buttonClasses("primary", "sm")} data-testid="new-account">Nuevo cliente</Link>}
+      />
+      {accounts.length === 0 ? <Empty text="Todavía no hay clientes. Aparecen al firmar un contrato, o regístralos con «Nuevo cliente»." /> : (
         <table className="data" data-testid="accounts-table">
           <thead><tr><th>Empresa</th><th>RUC</th><th>Contratos</th><th>Mensualidad</th><th>Estado</th><th>Desde</th></tr></thead>
           <tbody>

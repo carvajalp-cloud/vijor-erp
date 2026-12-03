@@ -50,6 +50,8 @@ const DOMAIN_CODES: ReadonlySet<string> = new Set([
   // A2: early termination, carrier credits (facturacion) and customer claims (mesa)
   "falta_penalidad", "sede_sin_enlace", "contrato_no_internet", "credito_duplicado",
   "claim_unknown", "claim_not_open", "claim_channel", "claim_answer_required", "received_at_invalid",
+  // "Nuevo cliente" (clientes POST /accounts)
+  "cliente_ruc_existe",
 ]);
 
 /**
@@ -90,6 +92,49 @@ function panamaInputToIso(v: string): string | undefined {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(v)) return undefined;
   const at = new Date(`${v.length === 16 ? `${v}:00` : v}-05:00`);
   return Number.isNaN(at.getTime()) ? undefined : at.toISOString();
+}
+
+// ── clientes: «Nuevo cliente» (an existing customer registered by hand) ─────
+export async function createCustomerAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const company = str(fd, "company");
+  const ruc = str(fd, "ruc");
+  const dv = str(fd, "dv");
+  const billingEmail = str(fd, "billingEmail");
+  const whatsapp = str(fd, "whatsapp");
+  const contactName = str(fd, "contactName");
+  const contactEmail = str(fd, "contactEmail");
+  const portalAccess = fd.get("portalAccess") === "on";
+  if (company.length < 2) return { ok: false, message: "Escribe el nombre de la empresa." };
+  if (ruc.length < 3) return { ok: false, message: "Escribe el RUC (o la cédula si es persona natural)." };
+  if (!dv) return { ok: false, message: "Escribe el DV del RUC." };
+  if (!EMAIL_RE.test(billingEmail)) return { ok: false, message: "El correo de facturación no es válido." };
+  if (whatsapp.replace(/\D+/g, "").length < 7) return { ok: false, message: "Escribe el WhatsApp de la empresa." };
+  if (contactName.length < 2) return { ok: false, message: "Escribe el nombre del contacto principal." };
+  if (contactEmail && !EMAIL_RE.test(contactEmail)) return { ok: false, message: "El correo del contacto no es válido." };
+  if (portalAccess && !contactEmail) return { ok: false, message: "Para darle acceso al portal, el contacto necesita correo." };
+  const leadId = str(fd, "leadId");
+  try {
+    const r = await api<{ id: string }>("clientes", "/accounts", {
+      method: "POST",
+      body: {
+        company,
+        ruc,
+        dv,
+        legalRepresentative: opt(str(fd, "legalRepresentative")),
+        billingEmail,
+        whatsapp,
+        contact: { name: contactName, role: opt(str(fd, "contactRole")), phone: opt(str(fd, "contactPhone")), email: opt(contactEmail) },
+        portalAccess,
+        welcome: fd.get("welcome") === "on",
+        ...(isUuid(leadId) ? { leadId } : {}),
+      },
+    });
+    revalidatePath("/clientes");
+    redirect(`/clientes/${r.id}`);
+  } catch (err) {
+    if (isRedirect(err)) throw err;
+    return fail(err);
+  }
 }
 
 // ── leads ───────────────────────────────────────────────────────────────────

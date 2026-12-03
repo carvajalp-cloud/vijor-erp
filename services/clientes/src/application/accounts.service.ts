@@ -104,6 +104,20 @@ export type BillingStatusResult =
 
 const errorPath = (code: CancellationError): string => (code === "motivo_requerido" ? "reason" : "effectiveDate");
 
+/** `POST /accounts` (ERP "Nuevo cliente"): an existing customer registered by hand. */
+export interface ManualAccountInput {
+  company: string;
+  ruc: string;
+  dv: string;
+  legalRepresentative?: string | undefined;
+  billingEmail: string;
+  whatsapp: string;
+  contact: { name: string; role?: string | undefined; phone?: string | undefined; email?: string | undefined };
+  portalAccess: boolean;
+  welcome: boolean;
+  leadId?: string | undefined;
+}
+
 /** `GET /dev/outbox` row (CONTRACT §4.1 `DevOutboxRow`). */
 export interface DevOutboxRow {
   id: string;
@@ -333,6 +347,77 @@ export class AccountsService {
     }
     this.log.info({ accountId, created, contracts: kinds.length, salesContractId: p.contractId }, "customer onboarded");
     return { accountId, created };
+  }
+
+  /**
+   * "Nuevo cliente" in the ERP: an existing customer registered by hand, without a signed contract (its contracts
+   * arrive later through ventas, onboard() finds the account by RUC). Same account, contact and portal user rules
+   * as onboard(); `cuenta.creada` carries `origin "manual"` and the welcome choice.
+   */
+  async createManual(input: ManualAccountInput, actor: AuthUser | undefined): Promise<{ id: string; portalAccess: boolean }> {
+    const by = actor?.email ?? actor?.name ?? actor?.sub ?? "erp";
+    const ruc = input.ruc.trim().toUpperCase();
+    return this.db.transaction(async (tx) => {
+      const [known] = await tx.select({ id: schema.accounts.id, company: schema.accounts.company }).from(schema.accounts).where(eq(schema.accounts.ruc, ruc));
+      if (known) {
+        const message = `Ya existe un cliente con ese RUC: ${known.company}.`;
+        throw new ConflictException({ message, errors: [{ path: "ruc", code: "cliente_ruc_existe", message }] });
+      }
+      const accountId = uuidv7();
+      await tx.insert(schema.accounts).values({
+        id: accountId,
+        company: input.company.trim(),
+        ruc,
+        dv: input.dv.trim(),
+        legalRepresentative: input.legalRepresentative?.trim() || null,
+        billingEmail: input.billingEmail.trim().toLowerCase(),
+        whatsapp: input.whatsapp.trim(),
+        leadId: input.leadId ?? null,
+        createdBy: by,
+        updatedBy: by,
+      });
+
+      const c = input.contact;
+      const contactId = uuidv7();
+      const email = c.email?.trim().toLowerCase() || undefined;
+      const phone = c.phone?.trim() || undefined;
+      let keycloakUserId: string | undefined;
+      let temporaryPassword: string | undefined;
+      let portalAccess = false;
+      if (input.portalAccess && email) {
+        temporaryPassword = KeycloakAdminClient.temporaryPassword();
+        const [firstName, ...rest] = c.name.trim().split(" ");
+        const user = await this.keycloak.ensureCustomerUser({ email, firstName: firstName ?? c.name, lastName: rest.join(" ") || undefined, roles: ["cliente"], accountId, temporaryPassword });
+        if (user.refused) {
+          this.log.warn({ contactId, reason: user.refused }, "portal access refused");
+          temporaryPassword = undefined;
+        } else {
+          keycloakUserId = user.id;
+          portalAccess = true;
+          if (!user.created) temporaryPassword = undefined;
+        }
+      }
+      await tx.insert(schema.contacts).values({ id: contactId, accountId, name: c.name.trim(), role: c.role?.trim() || null, phone: phone ?? null, email: email ?? null, portalAccess, keycloakUserId: keycloakUserId ?? null, createdBy: by, updatedBy: by });
+      const keycloakUserIds = keycloakUserId ? [keycloakUserId] : [];
+      if (keycloakUserId) await tx.update(schema.accounts).set({ keycloakUserIds }).where(eq(schema.accounts.id, accountId));
+
+      await this.outbox.enqueue(tx, CuentaCreada, {
+        accountId,
+        company: input.company.trim(),
+        ruc,
+        dv: input.dv.trim(),
+        ...(input.leadId ? { leadId: input.leadId } : {}),
+        billingEmail: input.billingEmail.trim().toLowerCase(),
+        whatsapp: input.whatsapp.trim(),
+        contacts: [{ contactId, name: c.name.trim(), ...(c.role?.trim() ? { role: c.role.trim() } : {}), ...(phone ? { phone } : {}), ...(email ? { email } : {}), portalAccess, ...(keycloakUserId ? { keycloakUserId } : {}), ...(temporaryPassword ? { temporaryPassword } : {}) }],
+        sites: [],
+        keycloakUserIds,
+        origin: "manual",
+        welcome: input.welcome,
+      });
+      this.log.info({ accountId, portalAccess }, "customer registered by hand");
+      return { id: accountId, portalAccess };
+    });
   }
 
   /**

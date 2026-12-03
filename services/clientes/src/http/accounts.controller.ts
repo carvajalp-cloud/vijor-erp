@@ -33,6 +33,22 @@ const devPortalFixtureBody = z
     m365: z.boolean().optional(),
   })
   .strict();
+/** ERP "Nuevo cliente": an existing customer registered by hand (the ERP checks the fields first, in Spanish). */
+const optText = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
+const manualAccountBody = z
+  .object({
+    company: z.string().trim().min(2).max(200),
+    ruc: z.string().trim().min(3).max(40),
+    dv: z.string().trim().min(1).max(4),
+    legalRepresentative: optText(200),
+    billingEmail: z.string().trim().email().max(200),
+    whatsapp: z.string().trim().min(6).max(40),
+    contact: z.object({ name: z.string().trim().min(2).max(200), role: optText(100), phone: optText(40), email: z.string().trim().email().max(200).optional().or(z.literal("").transform(() => undefined)) }).strict(),
+    portalAccess: z.boolean().default(false),
+    welcome: z.boolean().default(false),
+    leadId: z.string().uuid().optional(),
+  })
+  .strict();
 /** A1 (§5.7): the dev lifecycle run for one contract at a chosen instant. */
 const devLifecycleBody = z.object({ at: z.coerce.date(), contractId: z.string().uuid() }).strict();
 /**
@@ -70,6 +86,13 @@ export class AccountsController {
   @Get("accounts")
   list(@Query("status", new ZodValidationPipe(accountStatus)) status: string | undefined) {
     return this.accounts.list(status);
+  }
+
+  @Roles("admin", "ventas")
+  @Post("accounts")
+  @ApiOperation({ summary: "Register an existing customer by hand (ERP \"Nuevo cliente\"): account + main contact + optional portal user; publishes cuenta.creada {origin manual}" })
+  create(@Body(new ZodValidationPipe(manualAccountBody)) body: z.infer<typeof manualAccountBody>, @CurrentUser() user: AuthUser | undefined) {
+    return this.accounts.createManual(body, user);
   }
 
   @Roles("admin", "ventas", "coordinador", "contador", "tecnico")

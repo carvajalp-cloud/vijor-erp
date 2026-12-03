@@ -49,6 +49,12 @@ export const CuentaCreada = defineEvent({
     ),
     sites: z.array(z.object({ siteId: z.string().uuid(), name: z.string().min(1), address: z.string().min(1), onsiteCoverage: z.boolean() })),
     keycloakUserIds: z.array(z.string()),
+    /**
+     * An existing customer registered by hand in the ERP (no signed contract yet). `welcome: false` = notificaciones
+     * skips the "bienvenida_cliente" message (the portal access message still goes). Absent = signed contract.
+     */
+    origin: z.enum(["contrato", "manual"]).optional(),
+    welcome: z.boolean().optional(),
   }),
 });
 
