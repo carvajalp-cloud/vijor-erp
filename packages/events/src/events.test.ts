@@ -1640,7 +1640,7 @@ describe("A3: other products and services (ADR-0017)", () => {
     expect(ITEM_KIND_LABEL.licencias).toBe("Microsoft 365 y licencias");
     for (const k of ITEM_KINDS) expect(itemLineCode(k).length).toBeLessThanOrEqual(40);
     expect(itemLineCode("camaras")).toBe("producto_camaras");
-    expect(itemLineDescription({ kind: "proyecto", description: "  Cableado de 12 puntos  " })).toBe("Trabajo o proyecto: Cableado de 12 puntos");
+    expect(itemLineDescription({ kind: "proyecto", description: "  Cableado de 12 puntos  " })).toBe("Otros: Cableado de 12 puntos");
     // the longest description still fits an invoice line (300)
     const longest = Math.max(...ITEM_KINDS.map((k) => itemLineDescription({ kind: k, description: "x".repeat(200) }).length));
     expect(longest).toBeLessThanOrEqual(300 - " — diciembre de 2026 (prorrateo: 30 de 31 días)".length);

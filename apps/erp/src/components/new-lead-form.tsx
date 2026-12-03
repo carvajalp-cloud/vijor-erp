@@ -62,7 +62,7 @@ export function NewLeadForm({ catalog, presets }: { catalog: QuoteCatalog; prese
     <div className="space-y-4">
       {/* a refused lead keeps what was typed; a created one redirects to its page */}
       <form ref={formRef} action={action} onSubmit={(e) => submitKeepingFields(e, action)} className="space-y-4 rounded-xl border border-line bg-white p-5" data-testid="new-lead-form">
-        <p className="text-sm text-muted">Escribe el nombre, la empresa o el teléfono: si ya es cliente o lead, tócalo en la lista y se llenan los datos. Si la empresa no existe, se crea sola como cliente nuevo con este contacto.</p>
+        <p className="text-xs text-muted">Busca por nombre, empresa o teléfono. Empresa nueva = cliente nuevo.</p>
         {picked ? (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand/30 bg-brand/5 px-3 py-2 text-sm" data-testid="picked-contact">
             <span>
@@ -115,8 +115,7 @@ export function NewLeadForm({ catalog, presets }: { catalog: QuoteCatalog; prese
       {quoting ? (
         <section className="space-y-2 rounded-xl border border-brand/30 bg-white p-5" data-testid="lead-quote">
           <h2 className="text-lg font-bold">Cotización</h2>
-          <p className="text-sm text-muted">Al crearla se guardan también el lead y, si la empresa es nueva, el cliente. Lo que escribas en una línea nueva queda en «Mis productos» apenas sales de ella.</p>
-          <QuoteForm
+                    <QuoteForm
             getLeadId={getLeadId}
             plans={catalog.plans}
             promo={catalog.installationPromo}

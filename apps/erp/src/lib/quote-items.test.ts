@@ -5,7 +5,7 @@ import { DEFAULT_BILLING, ITEM_KIND_LABEL, ITEM_KINDS, itemLines, itemMissing, n
 describe("quote items (A3)", () => {
   it("six kinds with the labels of @vijor/events", () => {
     expect([...ITEM_KINDS]).toEqual(["computadoras", "impresoras", "redes", "camaras", "licencias", "proyecto"]);
-    expect(ITEM_KINDS.map((k) => ITEM_KIND_LABEL[k])).toEqual(["Computadoras", "Impresoras", "Redes y wifi", "Cámaras", "Microsoft 365 y licencias", "Trabajo o proyecto"]);
+    expect(ITEM_KINDS.map((k) => ITEM_KIND_LABEL[k])).toEqual(["Computadoras", "Impresoras", "Redes y wifi", "Cámaras", "Microsoft 365 y licencias", "Otros"]);
     expect(DEFAULT_BILLING.licencias).toBe("mensual");
     expect(DEFAULT_BILLING.computadoras).toBe("unico");
   });

@@ -13,7 +13,7 @@ export const ITEM_KIND_LABEL: Readonly<Record<ItemKind, string>> = {
   redes: "Redes y wifi",
   camaras: "Cámaras",
   licencias: "Microsoft 365 y licencias",
-  proyecto: "Trabajo o proyecto",
+  proyecto: "Otros",
 };
 
 /** Licences are usually a monthly subscription; everything else is usually a one-time sale. The salesperson can change it. */
@@ -113,4 +113,18 @@ export function toQuoteInitial(request: unknown): QuoteInitial | undefined {
     items: arr(r["items"]).filter((i): i is NonNullable<QuoteInitial["items"]>[number] => !!i && typeof i === "object" && typeof (i as { description?: unknown }).description === "string"),
     includeInstallation: typeof r["includeInstallation"] === "boolean" ? r["includeInstallation"] : undefined,
   };
+}
+
+const KIND_WORDS: [ItemKind, RegExp][] = [
+  ["licencias", /licen|365|office|windows|antivirus|software|suscrip|google work/],
+  ["impresoras", /impres|toner|tinta|cartucho|escaner|scanner|plotter/],
+  ["camaras", /camar|cctv|dvr|nvr|vigilan/],
+  ["redes", /red\b|redes|wifi|wi-fi|router|switch|cable|rack|access point|\bap\b|firewall|fortigate|ubiquiti|unifi|patch|fibra|ups/],
+  ["computadoras", /comput|laptop|portatil|pc\b|desktop|monitor|teclado|mouse|disco|memoria|ram|ssd|servidor|tablet|imac|macbook/],
+];
+
+/** The likely kind of a typed product (the salesperson can change it); anything else is a job or project. */
+export function guessKind(description: string): ItemKind {
+  const t = description.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return KIND_WORDS.find(([, re]) => re.test(t))?.[0] ?? "proyecto";
 }

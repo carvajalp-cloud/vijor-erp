@@ -126,7 +126,7 @@ export const ITEM_KIND_LABEL: Readonly<Record<ItemKind, string>> = {
   redes: "Redes y wifi",
   camaras: "Cámaras",
   licencias: "Microsoft 365 y licencias",
-  proyecto: "Trabajo o proyecto",
+  proyecto: "Otros",
 };
 export const itemBillingSchema = z.enum(["unico", "mensual"]);
 export type ItemBilling = z.infer<typeof itemBillingSchema>;

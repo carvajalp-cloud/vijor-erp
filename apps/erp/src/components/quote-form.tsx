@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 
 import { type QuoteDraft, type QuoteTotals, createAndSendQuoteAction, deletePresetAction, markPresetsUsedAction, previewQuoteAction, savePresetAction } from "@/lib/actions";
 import { money } from "@/lib/format";
-import { ITEM_DESCRIPTION_MAX, ITEM_KIND_LABEL, ITEM_KINDS, type ItemBilling, type ItemDraft, type ItemKind, MAX_ITEMS, type Preset, type QuoteInitial, initialItems, itemLines, itemMissing, newItem } from "@/lib/quote-items";
+import { ITEM_DESCRIPTION_MAX, ITEM_KIND_LABEL, ITEM_KINDS, type ItemDraft, type ItemKind, MAX_ITEMS, type Preset, type QuoteInitial, DEFAULT_BILLING, guessKind, initialItems, itemLines, itemMissing, newItem } from "@/lib/quote-items";
 
 interface Props {
   leadId?: string | undefined;
@@ -86,7 +86,7 @@ export function QuoteForm({ leadId, getLeadId, plans, promo, combo, addons, defa
   const [items, setItems] = useState<ItemDraft[]>(() => initialItems(initial, () => nextKey.current++));
   const [installation, setInstallation] = useState(initial?.includeInstallation ?? true);
   const [presets, setPresets] = useState<Preset[]>(presetsIn);
-  const [presetFilter, setPresetFilter] = useState("");
+  const [productQuery, setProductQuery] = useState("");
   const [usedPresets, setUsedPresets] = useState<string[]>([]);
   const [presetMsg, setPresetMsg] = useState<string | null>(null);
   const [totals, setTotals] = useState<QuoteTotals | null>(null);
@@ -172,11 +172,22 @@ export function QuoteForm({ leadId, getLeadId, plans, promo, combo, addons, defa
       else setPresetMsg(r.message);
     });
   };
-  const shownPresets = presetFilter.trim() ? presets.filter((p) => p.description.toLowerCase().includes(presetFilter.trim().toLowerCase())) : presets;
+  const shownPresets = productQuery.trim() ? presets.filter((p) => fold(p.description).includes(fold(productQuery))) : presets.slice(0, 8);
+  // «Agregar»: a saved product comes with its price; a new one becomes a line and the cursor goes to its price
+  const addTyped = () => {
+    const d = productQuery.trim();
+    if (!d || items.length >= MAX_ITEMS) return;
+    const known = presets.find((p) => fold(p.description) === fold(d));
+    setProductQuery("");
+    if (known) return addPreset(known);
+    const key = nextKey.current++;
+    const kind = guessKind(d);
+    setItems((list) => [...list, { key, kind, description: d.slice(0, ITEM_DESCRIPTION_MAX), qty: "1", price: "", billing: DEFAULT_BILLING[kind] }]);
+    setTimeout(() => document.getElementById(`item-${key}-price`)?.focus(), 50);
+  };
 
   const update = (key: number, patch: Partial<SiteDraft>) => setSites((list) => list.map((s) => (s.key === key ? { ...s, ...patch } : s)));
   const updateItem = (key: number, patch: Partial<ItemDraft>) => setItems((list) => list.map((i) => (i.key === key ? { ...i, ...patch } : i)));
-  const addItem = (kind: ItemKind) => setItems((list) => (list.length >= MAX_ITEMS ? list : [...list, newItem(nextKey.current++, kind)]));
   const addSite = () => {
     const key = nextKey.current++;
     setSites((list) => [...list, { key, name: list.length === 0 ? "Sede principal" : "", mode: "propio", price: "", speed: "", carrier: "" }]);
@@ -203,7 +214,7 @@ export function QuoteForm({ leadId, getLeadId, plans, promo, combo, addons, defa
           <section className="space-y-3" data-testid="conecta-sites" aria-labelledby="conecta-sites-title">
             <div>
               <h3 id="conecta-sites-title" className="text-sm font-medium text-ink">Conecta: internet gestionado por sede</h3>
-              {combo?.active ? <p className="text-sm text-muted">Con Conecta, el plan de soporte lleva {combo.percent} % de descuento (el enlace no).</p> : null}
+              {combo?.active ? <p className="text-xs text-muted">Con Conecta, el plan de soporte lleva {combo.percent} % de descuento (el enlace no).</p> : null}
             </div>
             {sites.map((s, i) => {
               const missing = s.name.trim() ? missingOf(s) : [];
@@ -239,82 +250,78 @@ export function QuoteForm({ leadId, getLeadId, plans, promo, combo, addons, defa
             <Button variant="secondary" className="w-full" onClick={addSite} data-testid="add-conecta-site">Agregar sede con Conecta</Button>
           </section>
         ) : null}
-        <section className="space-y-3" data-testid="quote-items" aria-labelledby="quote-items-title">
-          <div>
-            <h3 id="quote-items-title" className="text-sm font-medium text-ink">Otros productos y servicios</h3>
-            <p className="text-sm text-muted">Escribe el precio unitario sin ITBMS. No lleva descuento combo ni garantía del primer mes.</p>
-          </div>
-          <div className="space-y-2 rounded-xl border border-brand/30 bg-brand/5 p-3" data-testid="presets">
-            <p className="text-sm font-semibold text-ink">Mis productos</p>
-            {presets.length === 0 ? (
-              <p className="text-xs text-muted">Todavía no tienes productos guardados. Agrega una línea abajo y toca «Guardar en Mis productos»: la próxima vez sale aquí con su precio.</p>
-            ) : (
-              <>
-                {presets.length > 8 ? <Input aria-label="Buscar en Mis productos" placeholder="Buscar producto…" value={presetFilter} onChange={(e) => setPresetFilter(e.target.value)} /> : null}
-                <div className="flex max-h-56 flex-wrap gap-2 overflow-auto">
-                  {shownPresets.map((p) => (
-                    <span key={p.id} className="inline-flex items-stretch overflow-hidden rounded-full border border-line bg-white">
-                      <button type="button" className="min-h-11 px-3 text-left text-sm hover:bg-brand/10" onClick={() => addPreset(p)} data-testid="preset-add">
-                        + {p.description} <span className="text-muted">· {money(p.unitPrice)}{p.billing === "mensual" ? "/mes" : ""}</span>
-                      </button>
-                      <button type="button" aria-label={`Quitar ${p.description} de Mis productos`} className="min-h-11 border-l border-line px-3 text-muted hover:bg-red-50 hover:text-red-700" onClick={() => removePreset(p)}>×</button>
-                    </span>
-                  ))}
-                </div>
-              </>
-            )}
-            {presetMsg ? <p className="text-xs text-brand-dark" role="status">{presetMsg}</p> : null}
-          </div>
+        <section className="space-y-2" data-testid="quote-items" aria-labelledby="quote-items-title">
+          <h3 id="quote-items-title" className="text-sm font-semibold text-ink">Productos <span className="text-xs font-normal text-muted">· precios sin ITBMS</span></h3>
+          {items.length < MAX_ITEMS ? (
+            <div className="flex gap-2">
+              <Input
+                aria-label="Producto"
+                placeholder="Escribe un producto…"
+                maxLength={ITEM_DESCRIPTION_MAX}
+                value={productQuery}
+                onChange={(e) => setProductQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addTyped();
+                  }
+                }}
+                data-testid="product-input"
+              />
+              <Button className="min-h-12 shrink-0" disabled={!productQuery.trim()} onClick={addTyped} data-testid="product-add">Agregar</Button>
+            </div>
+          ) : (
+            <p className="text-xs text-muted">Máximo {MAX_ITEMS} líneas.</p>
+          )}
+          {shownPresets.length > 0 ? (
+            <div className="flex max-h-40 flex-wrap gap-1.5 overflow-auto" data-testid="presets">
+              {shownPresets.map((p) => (
+                <span key={p.id} className="inline-flex items-stretch overflow-hidden rounded-full border border-line bg-white text-xs">
+                  <button type="button" className="min-h-9 px-2.5 text-left hover:bg-brand/10" onClick={() => { addPreset(p); setProductQuery(""); }} data-testid="preset-add">
+                    + {p.description} <span className="text-muted">· {money(p.unitPrice)}{p.billing === "mensual" ? "/mes" : ""}</span>
+                  </button>
+                  <button type="button" aria-label={`Quitar ${p.description} de Mis productos`} className="min-h-9 border-l border-line px-2 text-muted hover:bg-red-50 hover:text-red-700" onClick={() => removePreset(p)}>×</button>
+                </span>
+              ))}
+            </div>
+          ) : null}
+          {presetMsg ? <p className="text-xs text-brand-dark" role="status">{presetMsg}</p> : null}
           {items.map((it, i) => {
             const missing = itemMissing(it);
             return (
               <div
                 key={it.key}
-                className="space-y-3 rounded-xl border border-line p-3"
+                className="space-y-2 rounded-xl border border-line p-3"
                 data-testid={`quote-item-${i}`}
                 onBlur={(e) => {
                   if (!e.currentTarget.contains(e.relatedTarget)) autoSave(it);
                 }}
               >
-                <p className="text-sm font-semibold text-ink">{ITEM_KIND_LABEL[it.kind]}</p>
-                <Field label="Descripción" htmlFor={`item-${it.key}-desc`}>
-                  <Input id={`item-${it.key}-desc`} value={it.description} maxLength={ITEM_DESCRIPTION_MAX} placeholder={it.kind === "licencias" ? "Microsoft 365 Empresa Estándar" : "Qué incluye"} onChange={(e) => updateItem(it.key, { description: e.target.value })} />
-                </Field>
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="Cantidad" htmlFor={`item-${it.key}-qty`}>
-                    <Input id={`item-${it.key}-qty`} type="number" inputMode="numeric" min={1} max={10000} value={it.qty} onChange={(e) => updateItem(it.key, { qty: e.target.value })} />
-                  </Field>
-                  <Field label="Precio unitario (sin ITBMS)" htmlFor={`item-${it.key}-price`}>
-                    <Input id={`item-${it.key}-price`} inputMode="decimal" placeholder="0.00" value={it.price} onChange={(e) => updateItem(it.key, { price: e.target.value.replace(",", ".") })} />
-                  </Field>
+                <div className="flex items-start gap-2">
+                  <Input id={`item-${it.key}-desc`} aria-label="Producto" className="flex-1" value={it.description} maxLength={ITEM_DESCRIPTION_MAX} onChange={(e) => updateItem(it.key, { description: e.target.value })} />
+                  <button type="button" aria-label="Quitar línea" className="min-h-12 px-2 text-lg text-muted hover:text-red-700" onClick={() => setItems((list) => list.filter((x) => x.key !== it.key))}>×</button>
                 </div>
-                <Field label="Cobro" htmlFor={`item-${it.key}-billing`}>
-                  <Select id={`item-${it.key}-billing`} name={`item-${it.key}-billing`} buttons="always" value={it.billing} onChange={(e) => updateItem(it.key, { billing: e.target.value as ItemBilling })}>
-                    <option value="unico">Pago único</option>
-                    <option value="mensual">Mensual</option>
-                  </Select>
-                </Field>
-                {missing.length > 0 ? <p className="text-sm text-amber-700" role="status">Falta: {missing.join(", ")}.</p> : null}
-                <div className="flex flex-wrap gap-2">
-                  {missing.length === 0 && !presets.some((p) => p.description === it.description.trim() && p.unitPrice === it.price.trim() && p.billing === it.billing) ? (
-                    <Button variant="secondary" onClick={() => savePreset(it)} data-testid="preset-save">Guardar en Mis productos</Button>
-                  ) : null}
-                  <Button variant="ghost" onClick={() => setItems((list) => list.filter((x) => x.key !== it.key))}>Quitar línea</Button>
+                <div className="grid grid-cols-2 gap-2">
+                  <Input id={`item-${it.key}-qty`} aria-label="Cantidad" type="number" inputMode="numeric" min={1} max={10000} value={it.qty} onChange={(e) => updateItem(it.key, { qty: e.target.value })} />
+                  <Input id={`item-${it.key}-price`} aria-label="Precio unitario" inputMode="decimal" placeholder="Precio c/u" value={it.price} onChange={(e) => updateItem(it.key, { price: e.target.value.replace(",", ".") })} />
                 </div>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Tipo y cobro">
+                  {ITEM_KINDS.map((k) => (
+                    <button key={k} type="button" aria-pressed={it.kind === k} className={`rounded-full border px-2.5 py-1 text-xs ${it.kind === k ? "border-brand bg-brand/10 text-brand-dark" : "border-line text-muted"}`} onClick={() => updateItem(it.key, { kind: k })}>
+                      {ITEM_KIND_LABEL[k]}
+                    </button>
+                  ))}
+                  <span className="mx-1 self-center text-line">|</span>
+                  {(["unico", "mensual"] as const).map((b) => (
+                    <button key={b} type="button" aria-pressed={it.billing === b} className={`rounded-full border px-2.5 py-1 text-xs ${it.billing === b ? "border-brand bg-brand/10 text-brand-dark" : "border-line text-muted"}`} onClick={() => updateItem(it.key, { billing: b })}>
+                      {b === "unico" ? "Pago único" : "Mensual"}
+                    </button>
+                  ))}
+                </div>
+                {missing.length > 0 ? <p className="text-xs text-amber-700" role="status">Falta: {missing.join(", ")}.</p> : null}
               </div>
             );
           })}
-          {items.length < MAX_ITEMS ? (
-            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Agregar una línea">
-              {ITEM_KINDS.map((k) => (
-                <Button key={k} variant="secondary" className="min-h-12 w-full whitespace-normal" onClick={() => addItem(k)} data-testid={`add-item-${k}`}>
-                  + {ITEM_KIND_LABEL[k]}
-                </Button>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-muted">Llegaste al máximo de {MAX_ITEMS} líneas.</p>
-          )}
         </section>
         {plan ? (
           <label className="flex min-h-12 items-center gap-2 text-sm">
