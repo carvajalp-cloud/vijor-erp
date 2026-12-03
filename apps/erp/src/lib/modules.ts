@@ -65,7 +65,10 @@ export const MODULES: readonly ModuleDef[] = [
     key: "contabilidad",
     label: "Contabilidad",
     description: "Asientos automáticos, cierre de mes y exportación al contador.",
-    pages: [{ href: "/contabilidad", label: "Contabilidad" }],
+    pages: [
+      { href: "/contabilidad", label: "Contabilidad" },
+      { href: "/contabilidad/gastos", label: "Gastos" },
+    ],
     roles: ["admin", "contador"],
   },
   {

@@ -32,7 +32,22 @@ export const ROLES = [
   "cxp_operadores",
   // A3 (2026-11-21, ADR-0017): revenue of "Otros productos y servicios" (invoice line source productos)
   "ingreso_productos",
-] as const; // 25 roles
+  // Gastos (owner 2026-12-03): purchases Pablo records from the ERP, with the photo of the supplier's invoice
+  "gasto_costo_equipos",
+  "gasto_costo_licencias",
+  "gasto_alquiler",
+  "gasto_servicios",
+  "gasto_transporte",
+  "gasto_software",
+  "gasto_publicidad",
+  "gasto_honorarios",
+  "gasto_bancarios",
+  "gasto_otros",
+  "itbms_compras",
+  "caja_efectivo",
+  "tarjeta_por_pagar",
+  "cxp_proveedores",
+] as const; // 39 roles
 
 export type Role = (typeof ROLES)[number];
 
@@ -63,6 +78,54 @@ export const ROLE_LABELS: Record<Role, string> = {
   gasto_penalidad_operador: "Penalidades de operadores absorbidas (garantía del primer mes)",
   cxp_operadores: "Cuentas por pagar a operadores de telecomunicaciones",
   ingreso_productos: "Ingresos por venta de equipos, licencias y proyectos",
+  gasto_costo_equipos: "Costo de equipos vendidos a clientes",
+  gasto_costo_licencias: "Costo de licencias y suscripciones revendidas",
+  gasto_alquiler: "Alquiler de oficina o local",
+  gasto_servicios: "Luz, agua, internet y teléfono",
+  gasto_transporte: "Transporte, combustible y viáticos",
+  gasto_software: "Software, herramientas y suscripciones propias",
+  gasto_publicidad: "Publicidad y mercadeo",
+  gasto_honorarios: "Honorarios profesionales (contador, abogado)",
+  gasto_bancarios: "Cargos bancarios",
+  gasto_otros: "Otros gastos",
+  itbms_compras: "ITBMS pagado en compras (crédito fiscal)",
+  caja_efectivo: "Efectivo (caja)",
+  tarjeta_por_pagar: "Tarjeta de crédito de la empresa",
+  cxp_proveedores: "Cuentas por pagar a proveedores",
+};
+
+/** The expense categories and the ways to pay a gasto (the ERP shows them as buttons, in this order). */
+export const EXPENSE_CATEGORIES = [
+  "gasto_costo_equipos",
+  "gasto_costo_licencias",
+  "gasto_servicios",
+  "gasto_transporte",
+  "gasto_software",
+  "gasto_alquiler",
+  "gasto_publicidad",
+  "gasto_honorarios",
+  "gasto_bancarios",
+  "gasto_otros",
+] as const satisfies readonly Role[];
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+export const EXPENSE_PAID_WITH = ["banco_principal", "tarjeta_por_pagar", "caja_efectivo", "cxp_proveedores"] as const satisfies readonly Role[];
+export type ExpensePaidWith = (typeof EXPENSE_PAID_WITH)[number];
+/** Short button labels in the ERP (ROLE_LABELS are the accountant's). */
+export const EXPENSE_LABELS: Record<ExpenseCategory | ExpensePaidWith, string> = {
+  gasto_costo_equipos: "Equipos para clientes",
+  gasto_costo_licencias: "Licencias para clientes",
+  gasto_servicios: "Luz, agua, internet",
+  gasto_transporte: "Transporte y combustible",
+  gasto_software: "Software y herramientas",
+  gasto_alquiler: "Alquiler",
+  gasto_publicidad: "Publicidad",
+  gasto_honorarios: "Contador o abogado",
+  gasto_bancarios: "Cargos del banco",
+  gasto_otros: "Otro",
+  banco_principal: "Banco (transferencia o débito)",
+  tarjeta_por_pagar: "Tarjeta de crédito",
+  caja_efectivo: "Efectivo",
+  cxp_proveedores: "Lo pago después",
 };
 
 const ROLE_INDEX: ReadonlyMap<string, number> = new Map(ROLES.map((r, i) => [r, i]));
@@ -148,6 +211,25 @@ export type SourceDoc =
       simulated: boolean;
       amount: string;
       reference?: string | undefined;
+    }
+  | {
+      /** Gastos (owner 2026-12-03): a purchase recorded by hand in the ERP; the third party is the supplier, not a customer. */
+      kind: "gasto";
+      key: string;
+      sourceId: string;
+      number: string /* the supplier's invoice number, or "S/N" */;
+      accountId?: undefined;
+      supplierName: string;
+      supplierRuc?: string | undefined;
+      supplierDv?: string | undefined;
+      at: Date;
+      simulated: boolean;
+      category: ExpenseCategory;
+      paidWith: ExpensePaidWith;
+      description: string;
+      subtotal: string;
+      itbms: string;
+      total: string;
     };
 
 export type SourceKind = SourceDoc["kind"];

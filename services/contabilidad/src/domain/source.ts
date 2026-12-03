@@ -25,6 +25,7 @@ export const businessKey = {
   nota_credito: (creditNoteId: string): string => `nota_credito:${creditNoteId}`,
   reembolso: (refundId: string): string => `reembolso:${refundId}`,
   costo_operador: (contractId: string, siteIdx: number): string => `costo_operador:${contractId}:${siteIdx}`,
+  gasto: (expenseId: string): string => `gasto:${expenseId}`,
 } as const;
 
 export function normalizeInvoice(p: PayloadOf<typeof FacturaEmitida>, opts: NormalizeOptions): InvoiceDoc {

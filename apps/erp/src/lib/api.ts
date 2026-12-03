@@ -91,6 +91,21 @@ export async function apiResult<T>(service: Service, path: string): Promise<ApiR
  * A binary document (an invoice or credit-note PDF) proxied to the browser with the user's token (route handlers of
  * /facturacion): the browser never talks to a service. 404 stays 404; any other failure is a short Spanish text.
  */
+/** A raw upload (Gastos: the invoice photo) with the user's token; throws ApiError like `api`. */
+export async function apiUpload(service: Service, path: string, body: Blob, contentType: string): Promise<void> {
+  const session = await auth();
+  const res = await fetch(`${urls[service]}/api/v1${path}`, {
+    method: "POST",
+    headers: { "content-type": contentType, ...(session?.accessToken ? { authorization: `Bearer ${session.accessToken}` } : {}) },
+    body,
+    cache: "no-store",
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (res.ok) return;
+  const p = ((await res.json().catch(() => null)) ?? {}) as { detail?: string; errors?: ApiErrorItem[] };
+  throw new ApiError(res.status, p.detail ?? `${service} ${res.status}`, Array.isArray(p.errors) ? p.errors : []);
+}
+
 export async function proxyDocument(service: Service, path: string, filename: string): Promise<Response> {
   const session = await auth();
   try {

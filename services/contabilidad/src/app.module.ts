@@ -7,6 +7,7 @@ import { ChartSeed } from "./application/chart.seed.js";
 import { ChartService } from "./application/chart.service.js";
 import { CustomersService } from "./application/customers.service.js";
 import { EntriesService } from "./application/entries.service.js";
+import { ExpensesService } from "./application/expenses.service.js";
 import { ExportsService } from "./application/exports.service.js";
 import { LagService } from "./application/lag.service.js";
 import { PeriodsService } from "./application/periods.service.js";
@@ -19,6 +20,7 @@ import { FacturacionConsumer } from "./events/facturacion.consumer.js";
 import { AccountsController } from "./http/accounts.controller.js";
 import { DevController } from "./http/dev.controller.js";
 import { EntriesController } from "./http/entries.controller.js";
+import { ExpensesController } from "./http/expenses.controller.js";
 import { ExportsController } from "./http/exports.controller.js";
 import { PeriodsController } from "./http/periods.controller.js";
 import { PingController } from "./http/ping.controller.js";
@@ -32,8 +34,9 @@ export const env: ContabilidadEnv = loadEnv({ ...contabilidadEnvShape });
 
 @Module({
   imports: [ServiceKitModule.forRoot({ env, schema, migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) })],
-  controllers: [StatusController, AccountsController, EntriesController, PeriodsController, ReportsController, ExportsController, DevController, PingController],
+  controllers: [StatusController, AccountsController, EntriesController, PeriodsController, ReportsController, ExportsController, ExpensesController, DevController, PingController],
   providers: [
+    ExpensesService,
     ChartSeed,
     ChartService,
     CustomersService,

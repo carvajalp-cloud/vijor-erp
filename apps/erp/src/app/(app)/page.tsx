@@ -91,6 +91,7 @@ export default async function Dashboard() {
           <div className="flex flex-wrap gap-2">
             <Link href="/cotizaciones/nueva" className="inline-flex min-h-12 items-center rounded-full bg-brand px-6 text-base font-bold text-white hover:bg-brand-dark" data-testid="today-quote">Cotizar</Link>
             <Link href="/clientes/nuevo" className="inline-flex min-h-12 items-center rounded-full border border-line bg-white px-5 text-base font-semibold text-ink hover:border-brand">Nuevo cliente</Link>
+            <Link href="/contabilidad/gastos/nuevo" className="inline-flex min-h-12 items-center rounded-full border border-line bg-white px-5 text-base font-semibold text-ink hover:border-brand">Gasto</Link>
           </div>
         </div>
         {todo.length === 0 ? (

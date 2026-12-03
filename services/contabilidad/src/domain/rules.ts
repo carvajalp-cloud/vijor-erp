@@ -208,6 +208,23 @@ function draftAbsorbedCost(doc: Extract<SourceDoc, { kind: "costo_operador" }>):
   ]);
 }
 
+/**
+ * Gastos: the expense (pre-ITBMS) and the ITBMS paid (crédito fiscal) against how it was paid (bank, card, cash or
+ * payable to the supplier). subtotal + itbms must equal total.
+ */
+export function draftExpense(doc: Extract<SourceDoc, { kind: "gasto" }>): DraftResult {
+  const amounts = { subtotal: doc.subtotal, itbms: doc.itbms, total: doc.total };
+  const bad = badAmounts(amounts) ?? negatives(amounts);
+  if (bad) return invalid(bad);
+  if (!d(doc.subtotal).add(doc.itbms).eq(d(doc.total))) return invalid("subtotal + ITBMS no da el total");
+  const description = `Gasto · ${doc.supplierName} · ${doc.description}`.slice(0, 300);
+  return build([
+    { role: doc.category, side: "debit", amount: doc.subtotal, description },
+    { role: "itbms_compras", side: "debit", amount: doc.itbms, description },
+    { role: doc.paidWith, side: "credit", amount: doc.total, description },
+  ]);
+}
+
 export function draftFor(doc: SourceDoc): DraftResult {
   switch (doc.kind) {
     case "factura":
@@ -220,6 +237,8 @@ export function draftFor(doc: SourceDoc): DraftResult {
       return draftRefund(doc);
     case "costo_operador":
       return draftAbsorbedCost(doc);
+    case "gasto":
+      return draftExpense(doc);
   }
 }
 

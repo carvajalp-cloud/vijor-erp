@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 // Kit tables (outbox, inbox, webhook_inbox, audit_log) migrate with this module's tables.
 export * from "@vijor/service-kit/schema";
@@ -18,7 +18,7 @@ const by = { createdBy: text("created_by"), updatedBy: text("updated_by") };
 const money = (name: string) => numeric(name, { precision: 12, scale: 2 });
 
 export const ACCOUNT_KINDS = ["activo", "pasivo", "patrimonio", "ingreso", "gasto"] as const;
-export const SOURCE_KINDS = ["factura", "pago", "nota_credito", "reembolso", "costo_operador"] as const;
+export const SOURCE_KINDS = ["factura", "pago", "nota_credito", "reembolso", "costo_operador", "gasto"] as const;
 export const SOURCE_STATUSES = ["pendiente", "contabilizado", "ignorado"] as const;
 export const EXPORT_KINDS = ["diario", "balance", "mayor", "itbms", "itbms_detalle", "cxc"] as const;
 export type AccountKind = (typeof ACCOUNT_KINDS)[number];
@@ -215,3 +215,20 @@ export const exportLog = pgTable(
   },
   (t) => [index("export_log_created_idx").on(t.tenantId, t.createdAt), index("export_log_kind_idx").on(t.tenantId, t.kind, t.sha256)],
 );
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+/**
+ * Gastos: the photo of the supplier's invoice (one per gasto, JPEG/PNG/WebP, resized by the ERP). Kept in the
+ * database on purpose: it travels with every database backup and needs no storage credentials.
+ */
+export const expenseReceipts = pgTable("expense_receipts", {
+  sourceDocumentId: uuid("source_document_id")
+    .primaryKey()
+    .references(() => sourceDocuments.id),
+  contentType: text("content_type").notNull(),
+  size: integer("size").notNull(),
+  bytes: bytea("bytes").notNull(),
+  ...stamps,
+  ...by,
+});

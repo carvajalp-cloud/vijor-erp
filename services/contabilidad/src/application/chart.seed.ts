@@ -52,6 +52,21 @@ export const DEFAULT_CHART: readonly SeedAccount[] = [
   { code: "4914", name: "Notas de crédito — créditos por SLA", kind: "ingreso", normalSide: "debito", role: "nc_credito_sla" },
   { code: "6101", name: "Comisiones de cobro (estimadas)", kind: "gasto", normalSide: "debito", role: "comisiones_cobro" },
   { code: "6201", name: "Penalidades de operadores absorbidas (garantía del primer mes)", kind: "gasto", normalSide: "debito", role: "gasto_penalidad_operador" },
+  // Gastos (owner 2026-12-03): next free codes of each range; "pendiente revisión del contador" like the rest
+  { code: "1102", name: "Caja (efectivo)", kind: "activo", normalSide: "debito", role: "caja_efectivo" },
+  { code: "1303", name: "ITBMS pagado en compras (crédito fiscal)", kind: "activo", normalSide: "debito", role: "itbms_compras" },
+  { code: "2104", name: "Tarjeta de crédito de la empresa por pagar", kind: "pasivo", normalSide: "credito", role: "tarjeta_por_pagar" },
+  { code: "2105", name: "Cuentas por pagar — proveedores", kind: "pasivo", normalSide: "credito", role: "cxp_proveedores" },
+  { code: "5101", name: "Costo de equipos vendidos", kind: "gasto", normalSide: "debito", role: "gasto_costo_equipos" },
+  { code: "5102", name: "Costo de licencias y suscripciones revendidas", kind: "gasto", normalSide: "debito", role: "gasto_costo_licencias" },
+  { code: "6301", name: "Alquiler", kind: "gasto", normalSide: "debito", role: "gasto_alquiler" },
+  { code: "6302", name: "Servicios básicos (luz, agua, internet, teléfono)", kind: "gasto", normalSide: "debito", role: "gasto_servicios" },
+  { code: "6303", name: "Transporte, combustible y viáticos", kind: "gasto", normalSide: "debito", role: "gasto_transporte" },
+  { code: "6304", name: "Software y herramientas", kind: "gasto", normalSide: "debito", role: "gasto_software" },
+  { code: "6305", name: "Publicidad y mercadeo", kind: "gasto", normalSide: "debito", role: "gasto_publicidad" },
+  { code: "6306", name: "Honorarios profesionales", kind: "gasto", normalSide: "debito", role: "gasto_honorarios" },
+  { code: "6307", name: "Cargos bancarios", kind: "gasto", normalSide: "debito", role: "gasto_bancarios" },
+  { code: "6399", name: "Otros gastos", kind: "gasto", normalSide: "debito", role: "gasto_otros" },
 ];
 
 /**

@@ -147,6 +147,15 @@ export class PostingService {
     await this.store(tx, doc, { meta, customerName: p.company ?? null, fiscalNumber: null, cufe: null, parentKeys: [] });
   }
 
+  /**
+   * Gastos: a purchase recorded by hand in the ERP (no event). Same path as the money events: source document →
+   * draft → roles → entry. The supplier is the entry's third party. Returns the stored row (status contabilizado or
+   * pendiente with the reason, e.g. a closed period).
+   */
+  async recordExpense(tx: ContaTx, doc: Extract<SourceDoc, { kind: "gasto" }>): Promise<SourceRow | null> {
+    return this.store(tx, doc, { meta: { eventId: uuidv7() } as EventMeta, customerName: doc.supplierName, fiscalNumber: null, cufe: null, parentKeys: [] });
+  }
+
   // ------------------------------------------------------------------ source document
 
   private async store(
@@ -155,7 +164,9 @@ export class PostingService {
     o: { meta: EventMeta; customerName: string | null; fiscalNumber: string | null; cufe: string | null; parentKeys: string[] },
   ): Promise<SourceRow | null> {
     const now = new Date();
-    const tp = await this.customers.find(tx, doc.accountId);
+    // Gastos: the third party is the supplier the ERP sent (name, RUC, DV), never a customer of customer_rm
+    const supplier = doc.kind === "gasto" ? { ruc: doc.supplierRuc ?? null, dv: doc.supplierDv ?? null } : null;
+    const tp = doc.accountId ? await this.customers.find(tx, doc.accountId) : supplier;
     const [row] = await tx
       .insert(schema.sourceDocuments)
       .values({
@@ -164,11 +175,11 @@ export class PostingService {
         businessKey: doc.key,
         kind: doc.kind,
         sourceId: doc.sourceId,
-        customerAccountId: doc.accountId,
+        customerAccountId: doc.accountId ?? null,
         customerName: o.customerName,
         customerRuc: tp?.ruc ?? null,
         customerDv: tp?.dv ?? null,
-        thirdPartyPending: !tp?.ruc,
+        thirdPartyPending: doc.kind === "gasto" ? false : !tp?.ruc,
         documentNumber: doc.number,
         fiscalNumber: o.fiscalNumber,
         cufe: o.cufe,
@@ -214,7 +225,7 @@ export class PostingService {
     }
 
     // RUC/DV snapshot refreshed from customer_rm before posting (§11, M9)
-    const tp = await this.customers.find(tx, doc.accountId);
+    const tp = doc.accountId ? await this.customers.find(tx, doc.accountId) : null;
     if (tp?.ruc) {
       patch.customerRuc = tp.ruc;
       patch.customerDv = tp.dv;
@@ -307,8 +318,9 @@ export class PostingService {
     const text = clip(detail);
     const firstAttempt = row.firstAttemptAt ?? now;
     const due = code !== "factura_desconocida" || now.getTime() - firstAttempt.getTime() >= this.env.ACCOUNTING_ALERT_DELAY_MS;
+    // Gastos are recorded by a person in the ERP, who sees the refusal right away: no alert for them
     const alert = code !== "importe_cero" && row.alertedAt === null && due;
-    if (alert) {
+    if (alert && row.kind !== "gasto") {
       await this.outbox.enqueue(
         tx,
         AsientoPendiente,
