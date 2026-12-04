@@ -6,6 +6,8 @@ declare module "next-auth" {
   interface Session {
     accessToken?: string | undefined;
     roles: string[];
+    /** The Keycloak session ended (idle 8 h / max 10 h): the middleware sends the user to /login instead of showing an empty ERP. */
+    error?: "RefreshFailed" | undefined;
     user: DefaultSession["user"];
   }
 }
@@ -65,6 +67,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.refreshToken = account.refresh_token;
         token.expiresAt = account.expires_at;
         token.roles = (profile as { roles?: string[] } | undefined)?.roles ?? decodeRoles(account.access_token);
+        token.error = undefined;
         return token;
       }
       if (token.expiresAt && Date.now() / 1000 < token.expiresAt - 30) return token;
@@ -73,6 +76,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     session: ({ session, token }) => {
       session.accessToken = token.accessToken;
       session.roles = token.roles ?? [];
+      session.error = token.error;
       return session;
     },
   },
