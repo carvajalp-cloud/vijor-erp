@@ -1,5 +1,6 @@
 import { boolean, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
+import { RENEWAL_KINDS, RENEWAL_STATUSES } from "../../domain/renewals.js";
 import { m365SimDirectory } from "../graph/sim-directory.schema.js";
 
 // Kit tables (outbox, inbox, webhook_inbox, audit_log) migrate with this module's tables (ADR-0004).
@@ -214,3 +215,35 @@ export const m365Changes = pgTable(
 export { m365SimDirectory };
 
 export const clientesSchema = { accounts, contacts, sites, contracts, contractUserCounts, m365Tenants, m365Users, m365Changes, m365SimDirectory };
+
+/**
+ * Phase 8: renewals per account (licences, warranties, domains, certificates, manufacturer support). Internal to
+ * clientes, no events. Renewing closes the row (`renovado`) and opens the next term pointing back at it.
+ */
+export const renewals = pgTable(
+  "renewals",
+  {
+    id: uuid("id").primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: RENEWAL_KINDS }).notNull(),
+    description: text("description").notNull(),
+    vendor: text("vendor"),
+    reference: text("reference"),
+    quantity: integer("quantity"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    noticeDays: integer("notice_days").notNull().default(60),
+    costAmount: numeric("cost_amount", { precision: 12, scale: 2 }),
+    priceAmount: numeric("price_amount", { precision: 12, scale: 2 }),
+    currency: text("currency").notNull().default("USD"),
+    status: text("status", { enum: RENEWAL_STATUSES }).notNull().default("vigente"),
+    previousId: uuid("previous_id"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedNote: text("closed_note"),
+    lastContactAt: timestamp("last_contact_at", { withTimezone: true }),
+    notes: text("notes"),
+    ...common,
+  },
+  (t) => [index("renewals_status_expires_idx").on(t.status, t.expiresAt), index("renewals_account_idx").on(t.accountId)],
+);

@@ -9,12 +9,14 @@ import { FixturesService } from "./application/fixtures.service.js";
 import { GRAPH_DIRECTORY, M365Service } from "./application/m365.service.js";
 import { M365Sweep } from "./application/m365.sweep.js";
 import { PortalService } from "./application/portal.service.js";
+import { RenewalsService } from "./application/renewals.service.js";
 import { FacturacionConsumer } from "./events/facturacion.consumer.js";
 import { IntegracionesConsumer } from "./events/integraciones.consumer.js";
 import { VentasConsumer } from "./events/ventas.consumer.js";
 import { AccountsController } from "./http/accounts.controller.js";
 import { M365Controller } from "./http/m365.controller.js";
 import { PortalController } from "./http/portal.controller.js";
+import { RenewalsController } from "./http/renewals.controller.js";
 import { StatusController } from "./http/status.controller.js";
 import * as schema from "./infrastructure/db/index.js";
 import { buildGraph, graphEnvSchema, validateGraphEnv } from "./infrastructure/graph/index.js";
@@ -41,8 +43,9 @@ validateGraphEnv(env);
     ServiceKitModule.forRoot({ env, schema, migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) }),
     ServiceExtrasModule.with({ jobs: true, keycloakAdmin: true }),
   ],
-  controllers: [AccountsController, PortalController, M365Controller, StatusController],
+  controllers: [AccountsController, PortalController, M365Controller, StatusController, RenewalsController],
   providers: [
+    RenewalsService,
     AccountsService,
     VentasConsumer,
     IntegracionesConsumer,
