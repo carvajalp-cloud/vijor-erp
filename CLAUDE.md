@@ -152,6 +152,13 @@ Read `docs/phase-0-proposal.md` and the ADRs in `docs/adr/` first; they are the 
 - **Retirement and release**: `infra/deploy/retire-monitoreo.sh` (`--plan`, `--dev`, `--env … --confirm …`, `--export-only`, `--copied`; stops with `COPY_TO_ONEDRIVE` until the dump and hand-over CSVs are copied); the staging/prod order is only in `docs/runbooks/deploy.md` "Phase 8 release note" (consumers first: clientes, notificaciones → mesa → facturacion → reportes → integraciones with `--republish-clientes` → apps → edge → `GET /flags` check → destructive half). The Conecta clause (outage notice, carrier claim) is delivered by nothing until NetOps `link.*` + `customer.notices` are real: do not sell new Conecta on it before then (ADR-0016).
 - Demo and gate: `pnpm demo:phase8` (14 steps); gate scripts `tools/e2e/gates/run-p8-gate-a.sh` (no Docker) and `run-p8-gate-b.sh` (Docker; exit 4 `WAIT_DOCKER`, exit 6 at the OneDrive copy of the retirement). erp e2e default 29 tests + 2 `@integraciones-down` (`E2E_INTEGRACIONES_DOWN=1`, `run-e2e.sh` refuses while integraciones answers). Coverage gate list: mesa, integraciones, facturacion, reportes, clientes, contabilidad, mercadeo, ops.
 
+## Phase 8 specifics (sales operation; `docs/prospeccion-plan.md`)
+- Prospecting, activities, the weekly scorecard and project proposals live in ventas (`src/domain/prospecting.ts`, `src/domain/proposal.ts`, coverage gate like the other domains); renewals in clientes (`src/domain/renewals.ts`). No event contract changed: `funnel_step` sits inside the open stages, never a new `stage` value.
+- Staff-typed prospects (any card field) and every CSV import carry `consent = false` in the row and in `LeadCreado`, so mercadeo never enrols them.
+- Every project proposal is approved by an admin before it is sent; the PDF prints prices only (never cost or margin). Proposals are not billed by facturacion.
+- Automatic tasks are idempotent by `lead_activities.auto_key` (`seguimiento_30d:<lead>`, `reintento_90d:<lead>:<date>`).
+- `test/prospecting.int.test.ts` stubs Gotenberg and Garage in memory; it only needs Postgres and NATS.
+
 ## Testing
 - `pnpm test` (Vitest unit + Supertest API) must be green before any commit on a phase branch; the Playwright suites (`pnpm e2e`, `pnpm e2e:erp`, `pnpm e2e:tecnico`, `pnpm e2e:portal`, in the official container) before a phase is declared done.
 - Business rules (SLA, prices, discounts, proration, guarantee, visits) live in `domain/` with ≥ 90 % line coverage.
