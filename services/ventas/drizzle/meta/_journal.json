@@ -29,6 +29,13 @@
       "when": 1796309227917,
       "tag": "0003_item_presets",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796427861261,
+      "tag": "0004_high_fixer",
+      "breakpoints": true
     }
   ]
 }
