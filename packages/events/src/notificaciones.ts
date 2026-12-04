@@ -93,6 +93,23 @@ export const PreferenciaCambiada = defineEvent({
   }),
 });
 
+export const CorreoRecibido = defineEvent({
+  type: "notificaciones.correo.recibido",
+  version: 1,
+  description:
+    "An inbound e-mail of the Microsoft 365 mailbox (read by notificaciones, idempotent by Internet message id; own, automatic and list mail excluded). Known open lead → timeline; unknown sender → ventas lead.",
+  payload: z.object({
+    messageId: z.string().min(1),
+    from: z.string().min(3).max(320),
+    fromName: z.string().max(200).optional(),
+    subject: z.string().max(500).optional(),
+    text: z.string().max(4000).optional(),
+    receivedAt: z.string().datetime({ offset: true }),
+    matchedAccountId: z.string().uuid().optional(),
+    matchedLeadId: z.string().uuid().optional(),
+  }),
+});
+
 export const notificacionesEvents = {
   MensajeEnviado,
   MensajeFallido,
@@ -101,4 +118,6 @@ export const notificacionesEvents = {
   NotificacionesConsultaRegistrada,
   // Phase 6 (4 → 5)
   PreferenciaCambiada,
+  // inbound e-mail (info@)
+  CorreoRecibido,
 } as const;

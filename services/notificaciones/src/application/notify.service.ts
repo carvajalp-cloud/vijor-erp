@@ -1,15 +1,17 @@
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import { type CuentaActualizada, MensajeEnviado, MensajeFallido, type PayloadOf, PreferenciaCambiada, WhatsappRecibido, correlationRefsSchema } from "@vijor/events";
+import { CorreoRecibido, type CuentaActualizada, MensajeEnviado, MensajeFallido, type PayloadOf, PreferenciaCambiada, WhatsappRecibido, correlationRefsSchema } from "@vijor/events";
 import { DB, type Database, ENV, LOGGER, type Logger, OutboxWriter, type Tx } from "@vijor/service-kit";
 import { type SQL, and, count, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
 import { marketingEmailHeaders, optOutKeyword, suppressionAddress, waTemplateOf } from "../domain/optout.js";
 import { MARKETING_TEMPLATE_CODE, RETIRED_TEMPLATES, TEMPLATES, invoiceLink, render, ticketLink, waId } from "../domain/templates.js";
+import { inboundText } from "../domain/email-inbound.js";
 import { type InboundMessage, type StatusUpdate, samePhone } from "../domain/webhook.js";
 import { type TemplateVars, WINDOW_24H_MS, type WhatsappDelivery, whatsappDelivery } from "../domain/whatsapp.js";
 import { EmailAdapter, type NotificacionesEnv, type SendResult, WhatsappAdapter } from "../infrastructure/adapters.js";
 import * as schema from "../infrastructure/db/index.js";
+import type { InboxMessage } from "../infrastructure/graph-mail.js";
 
 import type { EventMeta } from "./event-meta.js";
 
@@ -515,6 +517,66 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ── inbound ─────────────────────────────────────────────────────────────────
+
+  /**
+   * One message of the Microsoft 365 mailbox (EmailInbox loop). Idempotent by Internet message id (webhook_inbox
+   * `email`). `skip` (ours, automatic, list) records only the claim; otherwise the message is stored as an inbound
+   * e-mail row and `notificaciones.correo.recibido` goes out with the customer or open lead whose address matches.
+   */
+  async inboundEmail(tx: NotifTx, m: InboxMessage, skip: string | undefined): Promise<{ duplicate: boolean; published: boolean }> {
+    const externalId = m.internetMessageId ?? m.id;
+    const claimed = await tx
+      .insert(schema.webhookInbox)
+      .values({ source: "email", externalId, payload: { from: m.fromAddress, receivedAt: m.receivedAt, skip: skip ?? null } })
+      .onConflictDoNothing()
+      .returning({ externalId: schema.webhookInbox.externalId });
+    if (claimed.length === 0) return { duplicate: true, published: false };
+    const processed = () =>
+      tx.update(schema.webhookInbox).set({ processedAt: new Date() }).where(and(eq(schema.webhookInbox.source, "email"), eq(schema.webhookInbox.externalId, externalId)));
+    if (skip) {
+      await processed();
+      this.log.info({ skip }, "inbound e-mail ignored");
+      return { duplicate: false, published: false };
+    }
+    const from = m.fromAddress.toLowerCase();
+    const account = await this.matchAccountByEmail(tx, from);
+    const leads = account ? [] : await tx.select().from(schema.leadRm).where(inArray(schema.leadRm.stage, ["nuevo", "visita", "cotizado", "contrato"])).orderBy(desc(schema.leadRm.updatedAt));
+    const lead = leads.find((l) => l.email?.toLowerCase() === from);
+    const correlation: Record<string, string> = { ...(account ? { accountId: account.accountId } : {}), ...(lead ? { leadId: lead.leadId } : {}) };
+    const text = inboundText(m.text);
+    const receivedAt = new Date(m.receivedAt);
+    await tx.insert(schema.messages).values({
+      id: uuidv7(),
+      direction: "in",
+      channel: "email",
+      toAddr: this.env.MAIL_GRAPH_MAILBOX ?? "vijor",
+      fromAddr: from,
+      subject: m.subject ?? null,
+      body: text || "(sin texto)",
+      status: "received",
+      providerId: `in:${externalId}`,
+      correlation,
+      at: receivedAt,
+    });
+    await processed();
+    await this.outbox.enqueue(tx, CorreoRecibido, {
+      messageId: externalId,
+      from,
+      ...(m.fromName ? { fromName: m.fromName.slice(0, 200) } : {}),
+      ...(m.subject ? { subject: m.subject.slice(0, 500) } : {}),
+      ...(text ? { text } : {}),
+      receivedAt: receivedAt.toISOString(),
+      ...(account ? { matchedAccountId: account.accountId } : {}),
+      ...(lead ? { matchedLeadId: lead.leadId } : {}),
+    });
+    return { duplicate: false, published: true };
+  }
+
+  /** Customer of an inbound e-mail address: billing e-mail first, then any contact (active or suspended accounts). */
+  async matchAccountByEmail(tx: NotifTx, from: string): Promise<AccountRmRow | undefined> {
+    const accounts = await tx.select().from(schema.accountRm).where(inArray(schema.accountRm.status, ["activo", "suspendido"])).orderBy(desc(schema.accountRm.updatedAt));
+    return accounts.find((a) => a.billingEmail?.toLowerCase() === from) ?? accounts.find((a) => contactsOf(a.contacts).some((c) => c.email?.toLowerCase() === from));
+  }
 
   /** Idempotent by Meta message id (webhook_inbox). Matches customer/lead by phone and publishes `notificaciones.whatsapp.recibido`. */
   async inbound(tx: NotifTx, m: InboundMessage): Promise<{ duplicate: boolean }> {

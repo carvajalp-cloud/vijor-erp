@@ -7,6 +7,8 @@ import { z } from "zod";
 
 import { type TemplateButtonParams, sanitizeTemplateParam } from "../domain/whatsapp.js";
 
+import { GraphMail } from "./graph-mail.js";
+
 export const notificacionesEnvSchema = {
   WHATSAPP_MODE: z.enum(["real", "simulated"]).default("simulated"),
   WHATSAPP_TOKEN: optionalString(),
@@ -16,6 +18,21 @@ export const notificacionesEnvSchema = {
   WHATSAPP_API_VERSION: z.string().default("v21.0"),
   EMAIL_MODE: z.enum(["real", "simulated"]).default("simulated"),
   SMTP_URL: optionalString(),
+  /** `graph`: e-mail leaves through Microsoft Graph from MAIL_GRAPH_MAILBOX (app-only, Mail.Send) instead of SMTP. */
+  EMAIL_TRANSPORT: z.enum(["smtp", "graph"]).default("smtp"),
+  /** Microsoft 365 mailbox of the company (e.g. info@vijornetworks.com) and the Entra app that may use it. */
+  MAIL_GRAPH_TENANT_ID: optionalString(),
+  MAIL_GRAPH_CLIENT_ID: optionalString(),
+  MAIL_GRAPH_CLIENT_SECRET: optionalString(),
+  MAIL_GRAPH_MAILBOX: optionalString(),
+  /** Read the mailbox inbox (Mail.Read) and publish notificaciones.correo.recibido. */
+  MAIL_INBOX_ENABLED: z
+    .string()
+    .default("false")
+    .transform((v) => v.trim().toLowerCase() === "true"),
+  MAIL_INBOX_POLL_MS: z.coerce.number().int().min(15_000).default(60_000),
+  /** Sender domains never turned into contacts (comma list): our own staff. */
+  MAIL_INBOX_IGNORE_DOMAINS: z.string().default("vijornetworks.com"),
   EMAIL_FROM: z.string().min(1).default("Vijor Networks <ventas@vijornetworks.com>"),
   PORTAL_URL: z.string().url().default("http://localhost:3102"),
   /** Staff WhatsApp for internal help-desk alerts (digits; dev 50769990000). Never the public business number. Unset → skipped with a warn. */
@@ -43,6 +60,14 @@ export type NotificacionesEnv = BaseEnv & {
   WHATSAPP_API_VERSION: string;
   EMAIL_MODE: "real" | "simulated";
   SMTP_URL?: string | undefined;
+  EMAIL_TRANSPORT: "smtp" | "graph";
+  MAIL_GRAPH_TENANT_ID?: string | undefined;
+  MAIL_GRAPH_CLIENT_ID?: string | undefined;
+  MAIL_GRAPH_CLIENT_SECRET?: string | undefined;
+  MAIL_GRAPH_MAILBOX?: string | undefined;
+  MAIL_INBOX_ENABLED: boolean;
+  MAIL_INBOX_POLL_MS: number;
+  MAIL_INBOX_IGNORE_DOMAINS: string;
   EMAIL_FROM: string;
   PORTAL_URL: string;
   NOTIF_INTERNAL_WHATSAPP?: string | undefined;
@@ -110,7 +135,7 @@ export class WhatsappAdapter {
   }
 }
 
-/** Transactional email over SMTP (nodemailer). `simulated` logs only. */
+/** Transactional email over SMTP (nodemailer) or Microsoft Graph (EMAIL_TRANSPORT=graph). `simulated` logs only. */
 @Injectable()
 export class EmailAdapter {
   private transporter: Transporter | undefined;
@@ -118,6 +143,7 @@ export class EmailAdapter {
   constructor(
     @Inject(ENV) private readonly env: NotificacionesEnv,
     @Inject(LOGGER) private readonly log: Logger,
+    @Inject(GraphMail) private readonly graph?: GraphMail,
   ) {}
 
   get simulated(): boolean {
@@ -130,6 +156,15 @@ export class EmailAdapter {
    */
   async send(to: string, subject: string, text: string, headers?: Record<string, string>): Promise<SendResult> {
     if (this.simulated) return { providerId: `sim-mail-${randomUUID()}`, simulated: true };
+    if (this.env.EMAIL_TRANSPORT === "graph") {
+      if (!this.graph?.configured) throw new Error("MAIL_GRAPH_* are required with EMAIL_TRANSPORT=graph");
+      // Graph takes no List-Unsubscribe header (only x- ones); Reply-To becomes the message replyTo
+      const replyTo = Object.entries(headers ?? {}).find(([k]) => k.toLowerCase() === "reply-to")?.[1];
+      await this.graph.send({ to, subject, text, replyTo, headers });
+      const providerId = `graph-${randomUUID()}`;
+      this.log.debug({ to, providerId }, "email sent (graph)");
+      return { providerId, simulated: false };
+    }
     if (!this.env.SMTP_URL) throw new Error("SMTP_URL is required in real mode");
     this.transporter ??= nodemailer.createTransport(this.env.SMTP_URL);
     const info = (await this.transporter.sendMail({ from: this.env.EMAIL_FROM, to, subject, text, ...(headers && Object.keys(headers).length > 0 ? { headers } : {}) })) as {

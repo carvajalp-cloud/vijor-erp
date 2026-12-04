@@ -24,7 +24,7 @@ interface Catalog { plans: { code: string; name: string; type: string; price: st
 
 const txt = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 
-const KIND: Record<string, string> = { creado: "Lead creado", etapa: "Cambio de etapa", asignado: "Asignado", nota: "Nota", visita_solicitada: "Visita solicitada", visita_confirmada: "Visita confirmada", visita_rechazada: "Visita sin cupo", visita_cancelada: "Visita cancelada", cotizacion_creada: "Cotización creada", cotizacion_enviada: "Cotización enviada", cotizacion_aceptada: "Cotización aceptada", contrato_enviado: "Contrato enviado a firma", contrato_reenviado: "Enlace reenviado", contrato_firmado: "Contrato firmado", ganado: "Cliente creado", whatsapp_recibido: "WhatsApp recibido", firma_correo_habilitada: "Código por correo habilitado" };
+const KIND: Record<string, string> = { creado: "Lead creado", etapa: "Cambio de etapa", asignado: "Asignado", nota: "Nota", visita_solicitada: "Visita solicitada", visita_confirmada: "Visita confirmada", visita_rechazada: "Visita sin cupo", visita_cancelada: "Visita cancelada", cotizacion_creada: "Cotización creada", cotizacion_enviada: "Cotización enviada", cotizacion_aceptada: "Cotización aceptada", contrato_enviado: "Contrato enviado a firma", contrato_reenviado: "Enlace reenviado", contrato_firmado: "Contrato firmado", ganado: "Cliente creado", whatsapp_recibido: "WhatsApp recibido", correo_recibido: "Correo recibido", firma_correo_habilitada: "Código por correo habilitado" };
 
 export default async function LeadPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const createdAccount = (await searchParams)["cliente"];
@@ -112,7 +112,8 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                   <p className="font-medium">{KIND[e.kind] ?? e.kind}</p>
                   <p className="text-xs text-muted">{dateTime(e.at)}</p>
                   {e.kind === "nota" && txt(e.data?.["text"]) ? <p className="mt-1 whitespace-pre-wrap">{txt(e.data?.["text"])}</p> : null}
-                  {e.kind === "whatsapp_recibido" && txt(e.data?.["text"]) ? <p className="mt-1 italic">“{txt(e.data?.["text"])}”</p> : null}
+                  {e.kind === "correo_recibido" && txt(e.data?.["subject"]) ? <p className="mt-1 font-medium">{txt(e.data?.["subject"])}</p> : null}
+                  {(e.kind === "whatsapp_recibido" || e.kind === "correo_recibido") && txt(e.data?.["text"]) ? <p className="mt-1 italic">“{txt(e.data?.["text"])}”</p> : null}
                   {e.kind === "etapa" && e.data ? <p className="text-xs text-muted">{txt(e.data["from"])} → {txt(e.data["to"])}</p> : null}
                 </li>
               ))}

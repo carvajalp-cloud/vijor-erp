@@ -7,6 +7,7 @@ import { AccountingNotifier } from "./application/accounting.notifier.js";
 import { BillingNotifier } from "./application/billing.notifier.js";
 import { HelpdeskNotifier } from "./application/helpdesk.notifier.js";
 import { MarketingNotifier } from "./application/marketing.notifier.js";
+import { EmailInbox } from "./application/email-inbox.service.js";
 import { NotifyService } from "./application/notify.service.js";
 import { OpsAlertsService } from "./application/ops-alerts.service.js";
 import { ReportNotifier } from "./application/report.notifier.js";
@@ -20,6 +21,7 @@ import { OpsAlertsController } from "./http/ops-alerts.controller.js";
 import { WebhooksController } from "./http/webhooks.controller.js";
 import { EmailAdapter, WhatsappAdapter, notificacionesEnvSchema } from "./infrastructure/adapters.js";
 import * as schema from "./infrastructure/db/index.js";
+import { GraphMail } from "./infrastructure/graph-mail.js";
 import { NotifMetrics } from "./infrastructure/metrics.js";
 
 export const env = loadEnv({ ...notificacionesEnvSchema });
@@ -32,7 +34,9 @@ if ((env.WHATSAPP_MODE === "simulated" || env.EMAIL_MODE === "simulated") && env
   controllers: [WebhooksController, MessagesController, OpsAlertsController],
   providers: [
     WhatsappAdapter,
+    GraphMail,
     EmailAdapter,
+    EmailInbox,
     NotifyService,
     HelpdeskNotifier,
     BillingNotifier,

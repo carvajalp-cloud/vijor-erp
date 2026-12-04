@@ -1,7 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { type CuentaCreada, type EventOf, LeadActualizado, LeadCreado, type WhatsappRecibido } from "@vijor/events";
+import { type CorreoRecibido, type CuentaCreada, type EventOf, LeadActualizado, LeadCreado, type WhatsappRecibido } from "@vijor/events";
 import { type AuthUser, DB, type Database, LOGGER, type Logger, OutboxWriter } from "@vijor/service-kit";
-import { and, desc, eq, inArray, or } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
 import { isValidEmail, normalizePhone } from "../domain/lead.js";
@@ -157,6 +157,48 @@ export class PipelineService {
       { actor: { kind: "system" }, ...(meta ? { correlationId: meta.correlationId, ...(meta.causationId ? { causationId: meta.causationId } : {}) } : {}) },
     );
     this.log.info({ leadId: id, from: phone }, "lead created from WhatsApp");
+  }
+
+  /**
+   * `notificaciones.correo.recibido` (info@): a known open lead gets the e-mail on its timeline; an unknown sender
+   * becomes a lead (source email, channel correo). A customer's e-mail stays in notificaciones (account messages).
+   */
+  async applyEmailInbound(tx: VentasTx, p: EventOf<typeof CorreoRecibido>["payload"]) {
+    if (p.matchedAccountId) return;
+    const email = p.from.toLowerCase();
+    const existing = p.matchedLeadId
+      ? await tx.query.leads.findFirst({ where: eq(schema.leads.id, p.matchedLeadId) })
+      : await tx.query.leads.findFirst({ where: and(sql`lower(${schema.leads.email}) = ${email}`, inArray(schema.leads.stage, [...OPEN_STAGES])), orderBy: [desc(schema.leads.createdAt)] });
+    const data = { messageId: p.messageId, subject: p.subject ?? null, text: p.text ?? null, at: p.receivedAt };
+    if (existing) {
+      await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: existing.id, kind: "correo_recibido", data });
+      return;
+    }
+    const id = uuidv7();
+    const name = p.fromName ?? email;
+    const message = [p.subject, p.text].filter(Boolean).join("\n\n").slice(0, 2000);
+    await tx.insert(schema.leads).values({
+      id,
+      source: "email",
+      channel: "correo",
+      contactName: name,
+      email,
+      need: "otros",
+      message: message || null,
+      details: { messageId: p.messageId },
+      consent: true,
+      createdBy: "notificaciones",
+      updatedBy: "notificaciones",
+    });
+    await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: id, kind: "creado", data: { channel: "correo", messageId: p.messageId } });
+    await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: id, kind: "correo_recibido", data });
+    await this.outbox.enqueue(
+      tx,
+      LeadCreado,
+      { leadId: id, source: "email", channel: "correo", contact: { name, email }, need: "otros", ...(message ? { message } : {}), consent: true },
+      { actor: { kind: "system" } },
+    );
+    this.log.info({ leadId: id }, "lead created from e-mail");
   }
 
   /** Lookups notificaciones and others may need through the API (ERP). */
