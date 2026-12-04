@@ -537,6 +537,7 @@ services:
     environment:
       AUTH_SECRET: ${AUTH_SECRET_ERP:?set AUTH_SECRET_ERP}
       AUTH_URL: https://erp.${APEX:?set APEX}
+      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?set PUBLIC_SITE_URL}
       AUTH_TRUST_HOST: "true"
       AUTH_KEYCLOAK_ISSUER: https://id.${APEX}/realms/vijor
       AUTH_KEYCLOAK_ID: erp
