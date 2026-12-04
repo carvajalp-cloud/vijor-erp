@@ -148,7 +148,7 @@ ${recipient(q)}
   <tr><td></td><td class="num">ITBMS (${esc(rate)} %)</td><td class="num">${money(q.itbms)}</td></tr>
   <tr class="grand"><td></td><td class="num">Total (pago único)</td><td class="num">${money(q.total)}</td></tr>
 </tbody></table>
-<h2>Condiciones</h2>
+<h2 class="page-break">Condiciones</h2>
 <ul class="small">
 ${[
   `Visita en sitio adicional a las ${x.visitsIncluded} visita(s) incluida(s) en tu plan este mes, para el ticket ${esc(ticket)}, agendada para el ${esc(dateWithWeekday(x.scheduledAt))}.`,
@@ -182,7 +182,7 @@ ${recipient(q)}
 </tbody></table>
 ${splitHtml(q)}
 ${q.promoApplied ? `<p class="small">Instalación sin costo por la promoción de primeros clientes, sujeta a contrato de 12 meses.</p>` : ""}
-<h2>Condiciones</h2>
+<h2 class="page-break">Condiciones</h2>
 <ul class="small">
 ${planConditions(q, rate).map(li).join("\n")}
 </ul>
