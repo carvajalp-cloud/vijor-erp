@@ -10,11 +10,14 @@ import { ContractsService } from "./application/contracts.service.js";
 import { LeadsService } from "./application/leads.service.js";
 import { PipelineService } from "./application/pipeline.service.js";
 import { PresetsService } from "./application/presets.service.js";
+import { ProposalsService } from "./application/proposals.service.js";
+import { ProspectingService } from "./application/prospecting.service.js";
 import { QuotesService } from "./application/quotes.service.js";
 import { CatalogoConsumer } from "./events/catalogo.consumer.js";
 import { PipelineConsumer } from "./events/clientes.consumer.js";
 import { MesaConsumer } from "./events/mesa.consumer.js";
 import { PresetsController } from "./http/presets.controller.js";
+import { ProspectingController } from "./http/prospecting.controller.js";
 import { PublicController } from "./http/public.controller.js";
 import { SalesController } from "./http/sales.controller.js";
 import * as schema from "./infrastructure/db/index.js";
@@ -49,7 +52,7 @@ if (!env.TURNSTILE_SECRET && env.ENV_NAME !== "dev" && env.ENV_NAME !== "test") 
     ServiceExtrasModule.with({ storage: true, pdf: true }),
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: env.THROTTLE_LIMIT }] }),
   ],
-  controllers: [PublicController, SalesController, PresetsController],
-  providers: [LeadsService, PipelineService, PresetsService, CatalogRmService, QuotesService, ContractsService, TurnstileService, MesaConsumer, CatalogoConsumer, PipelineConsumer],
+  controllers: [PublicController, SalesController, PresetsController, ProspectingController],
+  providers: [LeadsService, ProspectingService, ProposalsService, PipelineService, PresetsService, CatalogRmService, QuotesService, ContractsService, TurnstileService, MesaConsumer, CatalogoConsumer, PipelineConsumer],
 })
 export class AppModule {}

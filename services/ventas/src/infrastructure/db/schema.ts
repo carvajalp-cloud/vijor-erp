@@ -3,6 +3,8 @@ import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import type { Declaration } from "../../domain/contract.js";
+import { PROPOSAL_STATUSES, type ProposalLine } from "../../domain/proposal.js";
+import { ACTIVITY_KINDS, ACTIVITY_OUTCOMES, FUNNEL_STEPS, PROSPECT_SOURCES } from "../../domain/prospecting.js";
 
 // Kit tables (outbox, inbox, webhook_inbox, audit_log) migrate with this module's tables (ADR-0004).
 export * from "@vijor/service-kit/schema";
@@ -39,10 +41,92 @@ export const leads = pgTable(
     ownerId: text("owner_id"),
     lostReason: text("lost_reason"),
     accountId: uuid("account_id"),
+    // ── Phase 8: outbound prospecting (manual de los 90 días). Internal to ventas: no event carries them. ──
+    ownerName: text("owner_name"),
+    funnelStep: text("funnel_step", { enum: FUNNEL_STEPS }),
+    priority: integer("priority"),
+    prospectSource: text("prospect_source", { enum: PROSPECT_SOURCES }),
+    signal: text("signal"),
+    signalAt: tstz("signal_at"),
+    sector: text("sector"),
+    ruc: text("ruc"),
+    employees: integer("employees"),
+    sites: integer("sites"),
+    province: text("province"),
+    contactRole: text("contact_role"),
+    linkedinUrl: text("linkedin_url"),
+    website: text("website"),
+    estimatedValue: numeric("estimated_value", { precision: 12, scale: 2 }),
+    currency: text("currency").notNull().default("USD"),
+    /** Denormalised from the open activities: the earliest pending due date (the manual's "próximo paso"). */
+    nextActionAt: tstz("next_action_at"),
+    lastTouchAt: tstz("last_touch_at"),
+    wonAt: tstz("won_at"),
+    importBatchId: uuid("import_batch_id"),
     ...common,
   },
-  (t) => [index("leads_stage_created_idx").on(t.stage, t.createdAt), index("leads_phone_idx").on(t.phone), index("leads_email_idx").on(t.email)],
+  (t) => [
+    index("leads_stage_created_idx").on(t.stage, t.createdAt),
+    index("leads_phone_idx").on(t.phone),
+    index("leads_email_idx").on(t.email),
+    index("leads_owner_next_idx").on(t.ownerId, t.nextActionAt),
+    index("leads_ruc_idx").on(t.ruc),
+  ],
 );
+
+/**
+ * Phase 8: every touch (done) and every next step (pending, with `due_at`). A pending row is a task; logging the
+ * touch fills `done_at`. `owner_id` is the Keycloak `sub` of who does it, `owner_name` its display name.
+ */
+export const leadActivities = pgTable(
+  "lead_activities",
+  {
+    id: uuid("id").primaryKey(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ACTIVITY_KINDS }).notNull(),
+    outcome: text("outcome", { enum: ACTIVITY_OUTCOMES }),
+    subject: text("subject"),
+    notes: text("notes"),
+    dueAt: tstz("due_at"),
+    doneAt: tstz("done_at"),
+    ownerId: text("owner_id").notNull(),
+    ownerName: text("owner_name"),
+    /** Automatic tasks: `seguimiento_30d:<leadId>`, `reintento_90d:<leadId>` — unique so a replay never doubles them. */
+    autoKey: text("auto_key"),
+    ...common,
+  },
+  (t) => [
+    index("lead_activities_lead_idx").on(t.leadId, t.createdAt),
+    index("lead_activities_pending_idx").on(t.ownerId, t.dueAt).where(sql`${t.doneAt} is null`),
+    index("lead_activities_done_idx").on(t.doneAt),
+    uniqueIndex("lead_activities_auto_key_uq").on(t.autoKey),
+  ],
+);
+
+/**
+ * Phase 8: the sales team as ventas sees it — filled on each person's first action (Keycloak `sub` + name);
+ * an admin sets the scorecard profile (targets of the manual) from the ERP.
+ */
+export const salesTeam = pgTable("sales_team", {
+  ownerId: text("owner_id").primaryKey(),
+  name: text("name").notNull(),
+  profile: text("profile", { enum: ["vendedora", "supervisora", "direccion"] }),
+  active: boolean("active").notNull().default(true),
+  ...common,
+});
+
+/** Phase 8: one row per CSV import, so a batch can be found (and its prospects listed) later. */
+export const importBatches = pgTable("import_batches", {
+  id: uuid("id").primaryKey(),
+  filename: text("filename"),
+  created: integer("created").notNull(),
+  duplicates: integer("duplicates").notNull(),
+  rejected: integer("rejected").notNull(),
+  issues: jsonb("issues").notNull().default([]),
+  ...common,
+});
 
 export const leadEvents = pgTable(
   "lead_events",
@@ -294,4 +378,46 @@ export const itemPresets = pgTable(
   (t) => [uniqueIndex("item_presets_description_uq").on(t.tenantId, t.description)],
 );
 
-export const ventasSchema = { leads, leadEvents, visitRequests, slotRm, planRm, addonRm, promoRm, discountRm, counters, quotes, contracts, signatureEvents, otpCodes, itemPresets };
+/**
+ * Phase 8: project proposals (equipment, licences, installation work) — a document apart from plan quotes, which
+ * drive the contract and its billing snapshot. Not billed by facturacion. Manual rule: no project price goes out
+ * without Pablo's approval, so every proposal passes `por_aprobar` → `aprobada` (role admin) before it is sent.
+ */
+export const projectProposals = pgTable(
+  "project_proposals",
+  {
+    id: uuid("id").primaryKey(),
+    number: text("number").notNull(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id),
+    title: text("title").notNull(),
+    status: text("status", { enum: PROPOSAL_STATUSES }).notNull().default("borrador"),
+    lines: jsonb("lines").$type<ProposalLine[]>().notNull(),
+    taxRate: numeric("tax_rate", { precision: 5, scale: 4 }).notNull(),
+    subtotal: numeric("subtotal", { precision: 12, scale: 2 }).notNull(),
+    tax: numeric("tax", { precision: 12, scale: 2 }).notNull(),
+    total: numeric("total", { precision: 12, scale: 2 }).notNull(),
+    costTotal: numeric("cost_total", { precision: 12, scale: 2 }).notNull(),
+    marginPercent: numeric("margin_percent", { precision: 7, scale: 2 }),
+    currency: text("currency").notNull().default("USD"),
+    validDays: integer("valid_days").notNull(),
+    validUntil: tstz("valid_until"),
+    paymentTerms: text("payment_terms"),
+    deliveryTerms: text("delivery_terms"),
+    notes: text("notes"),
+    submittedAt: tstz("submitted_at"),
+    approvedBy: text("approved_by"),
+    approvedByName: text("approved_by_name"),
+    approvedAt: tstz("approved_at"),
+    reviewNote: text("review_note"),
+    sentAt: tstz("sent_at"),
+    decidedAt: tstz("decided_at"),
+    decisionNote: text("decision_note"),
+    pdfKey: text("pdf_key"),
+    ...common,
+  },
+  (t) => [uniqueIndex("project_proposals_number_uq").on(t.number), index("project_proposals_lead_idx").on(t.leadId), index("project_proposals_status_idx").on(t.status, t.createdAt)],
+);
+
+export const ventasSchema = { leads, leadEvents, visitRequests, slotRm, planRm, addonRm, promoRm, discountRm, counters, quotes, contracts, signatureEvents, otpCodes, itemPresets, leadActivities, importBatches, projectProposals, salesTeam };

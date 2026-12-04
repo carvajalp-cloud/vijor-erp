@@ -197,6 +197,9 @@ export class LeadsService {
         // the ERP lead page lists them; keep the payload small (no lines, no PDF keys, no tokens)
         quotes: { columns: { id: true, number: true, status: true, monthlyTotal: true, validUntil: true, createdAt: true }, orderBy: [desc(schema.quotes.createdAt)] },
         contracts: { columns: { id: true, number: true, status: true, signedAt: true, createdAt: true }, orderBy: [desc(schema.contracts.createdAt)] },
+        // Phase 8
+        activities: { orderBy: [desc(schema.leadActivities.createdAt)], limit: 200 },
+        proposals: { columns: { id: true, number: true, title: true, status: true, total: true, marginPercent: true, createdAt: true }, orderBy: [desc(schema.projectProposals.createdAt)] },
       },
     });
     if (!lead) throw new NotFoundException(`lead ${id} not found`);

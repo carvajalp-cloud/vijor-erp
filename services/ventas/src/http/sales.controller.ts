@@ -6,6 +6,7 @@ import { CatalogRmService } from "../application/catalog-rm.service.js";
 import { ContractsService } from "../application/contracts.service.js";
 import { LeadsService } from "../application/leads.service.js";
 import { PipelineService } from "../application/pipeline.service.js";
+import { ProspectingService } from "../application/prospecting.service.js";
 import { QuotesService } from "../application/quotes.service.js";
 import { quoteSplit } from "../domain/quote.js";
 
@@ -13,6 +14,7 @@ import {
   type AllowEmailOtpBody,
   allowEmailOtpBody,
   listLeadsQuery,
+  type ListLeadsQuery,
   type ListQuotesQuery,
   listQuotesQuery,
   type ManualLeadBody,
@@ -36,13 +38,14 @@ export class SalesController {
     @Inject(QuotesService) private readonly quotes: QuotesService,
     @Inject(ContractsService) private readonly contracts: ContractsService,
     @Inject(CatalogRmService) private readonly catalog: CatalogRmService,
+    @Inject(ProspectingService) private readonly prospecting: ProspectingService,
   ) {}
 
   // leads
   @Roles("admin", "ventas")
   @Get("leads")
-  list(@Query(new ZodValidationPipe(listLeadsQuery)) q: { stage?: string; limit: number }) {
-    return this.leads.listLeads(q.stage, q.limit);
+  list(@Query(new ZodValidationPipe(listLeadsQuery)) q: ListLeadsQuery, @CurrentUser() user: AuthUser | undefined) {
+    return this.prospecting.listLeads(q, user);
   }
 
   @Roles("admin", "ventas")
