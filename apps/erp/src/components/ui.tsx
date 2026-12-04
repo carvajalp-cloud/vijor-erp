@@ -4,10 +4,10 @@ import type { ApiResult } from "@/lib/api";
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string | undefined; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className="page-head mb-6 flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight text-ink">{title}</h1>
-        {subtitle ? <p className="mt-1 text-sm text-muted">{subtitle}</p> : null}
+        {subtitle ? <p className="mt-0.5 text-xs text-muted">{subtitle}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
     </div>
@@ -102,9 +102,9 @@ export function Empty({ text }: { text: string }) {
 
 export function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string | undefined }) {
   return (
-    <div className="rounded-xl border border-line bg-white p-4">
+    <div className="rounded-xl border border-t-4 border-line bg-white p-4" style={{ borderTopColor: "var(--accent)" }}>
       <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-extrabold text-brand-dark">{value}</p>
+      <p className="accent-text mt-1 text-2xl font-extrabold">{value}</p>
       {hint ? <p className="text-xs text-muted">{hint}</p> : null}
     </div>
   );
@@ -126,7 +126,12 @@ export function ServiceProblem({ what, status }: { what: string; status: number 
 export function Panel({ title, children, className = "", testId }: { title?: string | undefined; children: ReactNode; className?: string; testId?: string | undefined }) {
   return (
     <section className={`rounded-xl border border-line bg-white p-5 ${className}`} {...(testId ? { "data-testid": testId } : {})}>
-      {title ? <h2 className="font-bold">{title}</h2> : null}
+      {title ? (
+        <h2 className="flex items-center gap-2 font-bold">
+          <span aria-hidden="true" className="h-4 w-1 rounded-full" style={{ background: "var(--accent)" }} />
+          {title}
+        </h2>
+      ) : null}
       {children}
     </section>
   );

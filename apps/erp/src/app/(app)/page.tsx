@@ -1,11 +1,11 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { auth } from "@/auth";
 import { Pill, ServiceProblem } from "@/components/ui";
 import { type ApiResult, apiResult, tryApi } from "@/lib/api";
 import { MSG_STATUS, STAGES, dateTime, money } from "@/lib/format";
-import { type ModuleDef, visibleModules } from "@/lib/modules";
+import { type ModuleDef, colorOf, visibleModules } from "@/lib/modules";
 import type { ClaimCounts, ContabilidadStatus, FacturacionStatus, HelpdeskStats, IntegracionesStatus, MercadeoStatus } from "@/lib/types";
 
 interface Lead { id: string; stage: string; contactName: string; company: string | null; createdAt: string }
@@ -80,9 +80,8 @@ export default async function Dashboard() {
 
   return (
     <div className="space-y-8">
-      <div>
+      <div className="page-head rounded-2xl p-4">
         <h1 className="text-2xl font-extrabold tracking-tight text-ink">Inicio</h1>
-        <p className="mt-1 text-sm text-muted">Lo de hoy primero; abajo, un vistazo a cada módulo.</p>
       </div>
 
       <section className="space-y-3 rounded-2xl border border-brand/30 bg-brand/5 p-4" aria-labelledby="hoy-title" data-testid="today">
@@ -297,20 +296,22 @@ function ModuleCard({ m, wide = false, children }: { m: ModuleDef; wide?: boolea
     <section
       data-testid={`module-${m.key}`}
       aria-labelledby={`module-${m.key}-title`}
-      className={`flex flex-col rounded-2xl border border-line bg-white p-5 ${wide ? "md:col-span-2" : ""}`}
+      className={`flex flex-col rounded-2xl border border-t-4 border-line bg-white p-5 ${wide ? "md:col-span-2" : ""}`}
+      style={{ "--accent": colorOf(m.key), borderTopColor: "var(--accent)" } as CSSProperties}
     >
       <div className="mb-4">
         <h2 id={`module-${m.key}-title`} className="text-lg font-extrabold text-ink">
-          <Link href={first.href} className="hover:text-brand">
+          <Link href={first.href} className="accent-text hover:underline">
             {m.label}
           </Link>
         </h2>
-        <p className="mt-0.5 text-sm text-muted">{m.description}</p>
+        <p className="mt-0.5 text-xs text-muted">{m.description}</p>
       </div>
       <div className="flex-1">{children}</div>
       <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
         {m.pages.map((p) => (
-          <Link key={p.href} href={p.href} className="inline-flex min-h-11 items-center rounded-full bg-brand-soft px-4 text-sm font-semibold text-brand-dark hover:bg-brand hover:text-white md:min-h-8 md:text-xs">
+          <Link key={p.href} href={p.href} className="accent-text inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold hover:opacity-80 md:min-h-8 md:text-xs"
+            style={{ background: "color-mix(in srgb, var(--accent) 12%, white)" }}>
             {p.label}
           </Link>
         ))}
@@ -328,7 +329,7 @@ function Figure({ label, value, hint }: { label: string; value: string | number;
   return (
     <div>
       <dt className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</dt>
-      <dd className="mt-0.5 text-2xl font-extrabold text-brand-dark">{value}</dd>
+      <dd className="accent-text mt-0.5 text-2xl font-extrabold">{value}</dd>
       {hint ? <dd className="text-xs text-muted">{hint}</dd> : null}
     </div>
   );

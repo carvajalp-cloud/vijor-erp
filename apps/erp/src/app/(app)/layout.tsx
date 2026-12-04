@@ -1,9 +1,9 @@
-import { buttonClasses } from "@vijor/ui";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { auth, signOut } from "@/auth";
+import { AccentScope } from "@/components/accent";
 import { AutoFilter } from "@/components/auto-filter";
 import { MobileBottomBar, MobileModuleBar } from "@/components/mobile-nav";
 import { ModuleNav } from "@/components/module-nav";
@@ -23,33 +23,33 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   };
   return (
     <div className="flex min-h-screen">
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-line bg-white md:flex">
+      <aside className="erp-side sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-y-auto md:flex">
         <div className="px-5 py-5 text-lg font-extrabold">
-          <span className="text-brand">Vijor</span> <span className="text-brand-dark">ERP</span>
+          Vijor <span className="text-indigo-300">ERP</span>
         </div>
         <ModuleNav modules={modules} />
-        <div className="border-t border-line p-4 text-xs text-muted">
-          <p className="font-medium text-ink">{session.user?.name}</p>
+        <div className="border-t border-white/10 p-4 text-xs text-indigo-200">
+          <p className="font-medium text-white">{session.user?.name}</p>
           <p>{session.roles.join(", ")}</p>
           <form action={signOutAction}>
-            <button type="submit" className="mt-2 text-brand hover:underline">
+            <button type="submit" className="mt-2 font-semibold text-white hover:underline">
               Salir
             </button>
           </form>
         </div>
       </aside>
-      <div className="flex-1">
+      <AccentScope modules={modules}>
         {/* Phone: no drop-down menu (owner QA 2026-11-08) — big "Inicio" button, the module's pages as buttons, a bottom bar. */}
-        <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-line bg-white px-3 py-2 md:hidden">
+        <header className="erp-side sticky top-0 z-10 flex items-center justify-between gap-2 px-3 py-2 md:hidden">
           <Link href="/" className="font-extrabold">
-            <span className="text-brand">Vijor</span> ERP
+            Vijor <span className="text-indigo-300">ERP</span>
           </Link>
           <div className="flex items-center gap-2">
-            <Link href="/" className={buttonClasses("secondary", "sm")}>
+            <Link href="/" className="inline-flex min-h-10 items-center rounded-full bg-white/15 px-4 text-sm font-semibold text-white">
               Inicio
             </Link>
             <form action={signOutAction}>
-              <button type="submit" className={buttonClasses("ghost", "sm")}>
+              <button type="submit" className="min-h-10 px-2 text-sm text-indigo-100">
                 Salir
               </button>
             </form>
@@ -59,7 +59,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         <main className="mx-auto max-w-6xl p-4 pb-24 sm:p-6 md:pb-6">{children}</main>
         <MobileBottomBar modules={modules} />
         <AutoFilter />
-      </div>
+      </AccentScope>
     </div>
   );
 }

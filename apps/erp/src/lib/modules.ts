@@ -108,3 +108,18 @@ export function visibleModules(roles: readonly string[]): ModuleDef[] {
   const hidden = hiddenModules();
   return MODULES.filter((m) => !hidden.has(m.key) && (!m.roles || m.roles.some((r) => roles.includes(r))));
 }
+
+/** Each module's colour: sidebar dot, page header band, tables and cards of that module (functional, not decoration). */
+export const MODULE_COLOR: Readonly<Record<string, string>> = {
+  ventas: "#2e5bff",
+  clientes: "#0d9488",
+  mesa: "#ea580c",
+  integraciones: "#0891b2",
+  facturacion: "#16a34a",
+  contabilidad: "#7c3aed",
+  mercadeo: "#db2777",
+  mensajes: "#0284c7",
+  catalogo: "#d97706",
+};
+export const HOME_COLOR = "#30098b";
+export const colorOf = (key: string): string => MODULE_COLOR[key] ?? "#2e5bff";

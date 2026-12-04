@@ -28,8 +28,9 @@ export function MobileModuleBar({ modules }: { modules: readonly ModuleDef[] }) 
               href={p.href}
               aria-current={active ? "page" : undefined}
               className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm font-semibold ${
-                active ? "border-brand bg-brand text-white" : "border-line bg-white text-ink"
+                active ? "border-transparent text-white" : "border-line bg-white text-ink"
               }`}
+              style={active ? { background: "var(--accent)" } : undefined}
             >
               {p.label}
             </Link>
@@ -67,9 +68,10 @@ export function MobileBottomBar({ modules }: { modules: readonly ModuleDef[] }) 
             key={i.href}
             href={i.href}
             aria-current={active ? "page" : undefined}
-            className={`flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-semibold ${active ? "text-brand" : "text-muted"}`}
+            className={`flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-semibold ${active ? "" : "text-muted"}`}
+            style={active ? { color: "var(--accent)" } : undefined}
           >
-            <span aria-hidden="true" className={`h-1.5 w-8 rounded-full ${active ? "bg-brand" : "bg-slate-200"}`} />
+            <span aria-hidden="true" className={`h-1.5 w-8 rounded-full ${active ? "" : "bg-slate-200"}`} style={active ? { background: "var(--accent)" } : undefined} />
             {i.label}
           </Link>
         );

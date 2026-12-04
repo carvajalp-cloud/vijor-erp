@@ -2,21 +2,51 @@
 @import "@vijor/ui/styles.css";
 @source "../../../../packages/ui/src";
 
+:root {
+  --accent: #2e5bff;
+}
+
 body {
-  @apply bg-slate-50 text-ink antialiased;
+  @apply text-ink antialiased;
+  background: #eef2f7;
+}
+
+/* dark brand sidebar and phone header */
+.erp-side {
+  background: linear-gradient(180deg, #1e1b4b 0%, #30098b 100%);
+  color: #fff;
+}
+
+/* page title band in the module's colour */
+.page-head {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, white) 0%, white 75%);
+  border-left: 5px solid var(--accent);
+}
+.accent-text {
+  color: color-mix(in srgb, var(--accent) 80%, #0f172a);
+}
+
+/* cards float a little over the background instead of a sea of white */
+:where(.bg-white.rounded-xl, .bg-white.rounded-2xl, .bg-white.rounded-lg) {
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05), 0 2px 8px rgb(15 23 42 / 0.04);
 }
 
 table.data {
   @apply w-full text-sm;
 }
 table.data th {
-  @apply border-b border-line bg-white px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted;
+  @apply border-b border-line px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide;
+  background: color-mix(in srgb, var(--accent) 10%, white);
+  color: color-mix(in srgb, var(--accent) 70%, #0f172a);
 }
 table.data td {
   @apply border-b border-line bg-white px-3 py-2 align-top;
 }
+table.data tr:nth-child(even) td {
+  background: #f8fafc;
+}
 table.data tr:hover td {
-  @apply bg-brand-soft/40;
+  background: color-mix(in srgb, var(--accent) 7%, white);
 }
 .pill {
   @apply inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold;
