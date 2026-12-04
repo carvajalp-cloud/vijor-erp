@@ -2,29 +2,34 @@ import { buttonClasses } from "@vijor/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { ActivityForm, TaskActions } from "@/components/activity-forms";
 import { LeadAttributionPanel } from "@/components/lead-attribution";
-import { LeadPanel } from "@/components/lead-panel";
+import { type LeadCard, LeadCardForm } from "@/components/lead-card";
+import { LeadPanel, type TeamMember } from "@/components/lead-panel";
 import { QuoteForm } from "@/components/quote-form";
 import { PageHeader, Pill } from "@/components/ui";
 import { ApiError, api, tryApi } from "@/lib/api";
-import { CONTRACT_STATUS, QUOTE_STATUS, STAGES, dateTime, money } from "@/lib/format";
+import { ACTIVITY_KIND, ACTIVITY_OUTCOME, CONTRACT_STATUS, FUNNEL, PRIORITY_LABEL, PROPOSAL_STATUS, PROSPECT_SOURCE, QUOTE_STATUS, STAGES, dateTime, money } from "@/lib/format";
 import type { Preset } from "@/lib/quote-items";
 
-interface Lead {
-  id: string; stage: string; contactName: string; company: string | null; phone: string | null; email: string | null; need: string; channel: string; source: string; message: string | null;
-  ownerId: string | null; lostReason: string | null; details: Record<string, unknown>; createdAt: string;
+interface Activity { id: string; kind: string; outcome: string | null; subject: string | null; notes: string | null; dueAt: string | null; doneAt: string | null; ownerName: string | null; autoKey: string | null }
+interface Lead extends LeadCard {
+  stage: string; contactName: string; company: string | null; phone: string | null; email: string | null; need: string; channel: string; source: string; message: string | null;
+  ownerId: string | null; ownerName: string | null; funnelStep: string | null; lostReason: string | null; details: Record<string, unknown>; createdAt: string; nextActionAt: string | null; consent: boolean;
   events: { id: string; kind: string; data: Record<string, unknown> | null; at: string }[];
   visitRequests: { id: string; status: string; wantedAt: string | null; address: string; technicianName: string | null }[];
   quotes: { id: string; number: string; status: string; monthlyTotal: string; createdAt: string }[];
   contracts: { id: string; number: string; status: string; signedAt: string | null }[];
+  activities: Activity[];
+  proposals: { id: string; number: string; title: string; status: string; total: string; createdAt: string }[];
 }
-type LeadCollections = Pick<Lead, "events" | "visitRequests" | "quotes" | "contracts">;
+type LeadCollections = Pick<Lead, "events" | "visitRequests" | "quotes" | "contracts" | "activities" | "proposals">;
 type LeadResponse = Omit<Lead, keyof LeadCollections> & Partial<LeadCollections>;
 interface Catalog { plans: { code: string; name: string; type: string; price: string; maxUsers: number }[]; addons?: { code: string; name: string; price: string; billing?: "mensual" | "unico" | undefined }[] | undefined; installationPromo: { available: boolean; fallbackPrice: string } | null; comboRule: { percent: string; active: boolean } | null }
 
 const txt = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 
-const KIND: Record<string, string> = { creado: "Lead creado", etapa: "Cambio de etapa", asignado: "Asignado", nota: "Nota", visita_solicitada: "Visita solicitada", visita_confirmada: "Visita confirmada", visita_rechazada: "Visita sin cupo", visita_cancelada: "Visita cancelada", cotizacion_creada: "Cotización creada", cotizacion_enviada: "Cotización enviada", cotizacion_aceptada: "Cotización aceptada", contrato_enviado: "Contrato enviado a firma", contrato_reenviado: "Enlace reenviado", contrato_firmado: "Contrato firmado", ganado: "Cliente creado", whatsapp_recibido: "WhatsApp recibido", correo_recibido: "Correo recibido", firma_correo_habilitada: "Código por correo habilitado" };
+const KIND: Record<string, string> = { creado: "Lead creado", etapa: "Cambio de etapa", asignado: "Asignado", nota: "Nota", visita_solicitada: "Visita solicitada", visita_confirmada: "Visita confirmada", visita_rechazada: "Visita sin cupo", visita_cancelada: "Visita cancelada", cotizacion_creada: "Cotización creada", cotizacion_enviada: "Cotización enviada", cotizacion_aceptada: "Cotización aceptada", contrato_enviado: "Contrato enviado a firma", contrato_reenviado: "Enlace reenviado", contrato_firmado: "Contrato firmado", ganado: "Cliente creado", whatsapp_recibido: "WhatsApp recibido", correo_recibido: "Correo recibido", firma_correo_habilitada: "Código por correo habilitado", embudo: "Avance en el embudo", propuesta_creada: "Propuesta creada", propuesta_por_aprobar: "Propuesta enviada a aprobación", propuesta_aprobada: "Propuesta aprobada", propuesta_borrador: "Propuesta devuelta", propuesta_enviada: "Propuesta enviada", propuesta_aceptada: "Propuesta aceptada", propuesta_rechazada: "Propuesta rechazada", propuesta_anulada: "Propuesta anulada" };
 
 export default async function LeadPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const createdAccount = (await searchParams)["cliente"];
@@ -38,14 +43,28 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
     throw err;
   }
   // a lead without activity may come without the collections — never blank the page for that
-  const lead: Lead = { events: [], visitRequests: [], quotes: [], contracts: [], ...raw };
-  const catalog = await tryApi<Catalog>("ventas", "/catalog", { plans: [], addons: [], installationPromo: null, comboRule: null });
-  const presets = await tryApi<Preset[]>("ventas", "/item-presets", []);
+  const lead: Lead = { events: [], visitRequests: [], quotes: [], contracts: [], activities: [], proposals: [], ...raw };
+  const [catalog, team, presets] = await Promise.all([
+    tryApi<Catalog>("ventas", "/catalog", { plans: [], addons: [], installationPromo: null, comboRule: null }),
+    tryApi<TeamMember[]>("ventas", "/sales-team", []),
+    tryApi<Preset[]>("ventas", "/item-presets", []),
+  ]);
   const open = !["ganado", "perdido"].includes(lead.stage);
+  const pending = lead.activities.filter((a) => !a.doneAt && a.dueAt).sort((a, b) => a.dueAt!.localeCompare(b.dueAt!));
+  const done = lead.activities.filter((a) => a.doneAt);
 
   return (
     <div className="space-y-8">
-      <PageHeader title={lead.contactName} subtitle={[lead.company, lead.phone, lead.email].filter(Boolean).join(" · ")} actions={<Pill value={lead.stage} label={STAGES[lead.stage]} />} />
+      <PageHeader
+        title={lead.company ? `${lead.company} · ${lead.contactName}` : lead.contactName}
+        subtitle={[lead.contactRole, lead.phone, lead.email].filter(Boolean).join(" · ")}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {lead.funnelStep && open ? <Pill value="enviada" label={FUNNEL[lead.funnelStep]} /> : null}
+            <Pill value={lead.stage} label={STAGES[lead.stage]} />
+          </div>
+        }
+      />
       {newAccount ? (
         <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm" role="status" data-testid="lead-new-account">
           También se creó el cliente <strong>{lead.company}</strong> con {lead.contactName} como contacto.{" "}
@@ -54,17 +73,63 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
       ) : null}
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="space-y-6 lg:col-span-2">
+          <div className="rounded-xl border border-line bg-white p-5" data-testid="lead-next">
+            <h2 className="font-bold">Próximo paso</h2>
+            {pending.length === 0 ? (
+              <p className={`mt-2 text-sm ${open ? "text-red-600" : "text-muted"}`}>{open ? "Sin próximo paso: agéndalo abajo al registrar la actividad (regla 2 del manual)." : "—"}</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-line">
+                {pending.map((a) => (
+                  <li key={a.id} className="grid gap-2 py-2 md:grid-cols-2">
+                    <div className="text-sm">
+                      <p className="font-medium">{ACTIVITY_KIND[a.kind] ?? a.kind}{a.subject ? ` · ${a.subject}` : ""}</p>
+                      <p className="text-xs text-muted">{dateTime(a.dueAt)}{a.ownerName ? ` · ${a.ownerName}` : ""}{a.autoKey ? " · automática" : ""}</p>
+                    </div>
+                    <TaskActions task={{ id: a.id, kind: a.kind, subject: a.subject, dueAt: a.dueAt!, leadId: lead.id }} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="mt-4 border-t border-line pt-4">
+              <h3 className="font-semibold">Registrar actividad</h3>
+              <ActivityForm leadId={lead.id} open={open} />
+            </div>
+          </div>
+
           <div className="rounded-xl border border-line bg-white p-5">
             <h2 className="font-bold">Datos</h2>
             <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
               <div><dt className="text-muted">Necesidad</dt><dd>{lead.need}</dd></div>
-              <div><dt className="text-muted">Origen</dt><dd>{lead.source} · {lead.channel}</dd></div>
-              <div><dt className="text-muted">Responsable</dt><dd>{lead.ownerId ?? "sin asignar"}</dd></div>
+              <div><dt className="text-muted">Origen</dt><dd>{lead.source} · {lead.channel}{lead.prospectSource ? ` · ${PROSPECT_SOURCE[lead.prospectSource]}` : ""}</dd></div>
+              <div><dt className="text-muted">Prioridad</dt><dd>{lead.priority ? PRIORITY_LABEL[String(lead.priority)] : "—"}</dd></div>
+              <div><dt className="text-muted">Valor estimado</dt><dd>{lead.estimatedValue ? money(lead.estimatedValue) : "—"}</dd></div>
               <div><dt className="text-muted">Creado</dt><dd>{dateTime(lead.createdAt)}</dd></div>
+              <div><dt className="text-muted">Mercadeo automático</dt><dd>{lead.consent ? "Puede recibir seguimiento" : "No (prospecto en frío)"}</dd></div>
+              {lead.signal ? <div className="sm:col-span-2"><dt className="text-muted">Señal</dt><dd>{lead.signal}</dd></div> : null}
+              {lead.linkedinUrl ? <div><dt className="text-muted">LinkedIn</dt><dd><a href={lead.linkedinUrl} className="text-brand hover:underline" target="_blank" rel="noreferrer">Abrir perfil</a></dd></div> : null}
               {txt(lead.details["users"]) ? <div><dt className="text-muted">Usuarios</dt><dd>{txt(lead.details["users"])}</dd></div> : null}
               {txt(lead.details["planCode"]) ? <div><dt className="text-muted">Plan de interés</dt><dd>{txt(lead.details["planCode"])}</dd></div> : null}
-              {lead.message ? <div className="sm:col-span-2"><dt className="text-muted">Mensaje</dt><dd className="whitespace-pre-wrap">{lead.message}</dd></div> : null}
+              {lead.lostReason ? <div className="sm:col-span-2"><dt className="text-muted">Motivo de pérdida</dt><dd>{lead.lostReason}</dd></div> : null}
+              {lead.message ? <div className="sm:col-span-2"><dt className="text-muted">Mensaje / notas</dt><dd className="whitespace-pre-wrap">{lead.message}</dd></div> : null}
             </dl>
+            <details className="mt-4">
+              <summary className="cursor-pointer text-sm font-semibold text-brand">Editar ficha (rubro, tamaño, señal, fuente, prioridad…)</summary>
+              <LeadCardForm lead={lead} />
+            </details>
+          </div>
+
+          <div className="rounded-xl border border-line bg-white p-5" data-testid="lead-proposals">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold">Propuestas de proyecto</h2>
+              <Link href={`/leads/${lead.id}/propuesta`} className={buttonClasses("secondary", "sm")}>Nueva propuesta</Link>
+            </div>
+            {lead.proposals.length === 0 ? (
+              <p className="mt-2 text-sm text-muted">Equipos, licencias e instalaciones. Toda propuesta pasa por la aprobación de Pablo.</p>
+            ) : (
+              <table className="data mt-2"><thead><tr><th>Número</th><th>Título</th><th>Estado</th><th>Total</th></tr></thead>
+                <tbody>{lead.proposals.map((p) => (<tr key={p.id}><td><Link href={`/propuestas/${p.id}`} className="text-brand hover:underline">{p.number}</Link></td><td>{p.title}</td><td><Pill value={p.status} label={PROPOSAL_STATUS[p.status]} /></td><td>{money(p.total)}</td></tr>))}</tbody>
+              </table>
+            )}
           </div>
 
           {lead.visitRequests.length > 0 ? (
@@ -79,7 +144,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
           ) : null}
 
           <div className="rounded-xl border border-line bg-white p-5">
-            <h2 className="font-bold">Cotizaciones</h2>
+            <h2 className="font-bold">Cotizaciones de planes</h2>
             {lead.quotes.length === 0 ? <p className="mt-2 text-sm text-muted">Sin cotizaciones.</p> : (
               <table className="data mt-2"><thead><tr><th>Número</th><th>Estado</th><th>Mensualidad</th><th>Creada</th></tr></thead>
                 <tbody>{lead.quotes.map((q) => (<tr key={q.id}><td><Link href={`/cotizaciones/${q.id}`} className="text-brand hover:underline">{q.number}</Link></td><td><Pill value={q.status} label={QUOTE_STATUS[q.status]} /></td><td>{money(q.monthlyTotal)}</td><td>{dateTime(q.createdAt)}</td></tr>))}</tbody>
@@ -93,7 +158,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
             ) : null}
             {open ? (
               <div className="mt-5 border-t border-line pt-5">
-                <h3 className="font-semibold">Nueva cotización</h3>
+                <h3 className="font-semibold">Nueva cotización de plan</h3>
                 <QuoteForm presets={presets} leadId={lead.id} plans={catalog.plans} promo={catalog.installationPromo} combo={catalog.comboRule} addons={catalog.addons ?? []} defaultUsers={Number(txt(lead.details["users"])) || undefined} defaultPlan={txt(lead.details["planCode"]) || undefined} />
               </div>
             ) : null}
@@ -101,9 +166,22 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
         </section>
 
         <aside className="space-y-6">
-          <LeadPanel id={lead.id} stage={lead.stage} ownerId={lead.ownerId} open={open} />
+          <LeadPanel id={lead.id} stage={lead.stage} ownerId={lead.ownerId} ownerName={lead.ownerName} funnelStep={lead.funnelStep} open={open} team={team} />
           {/* Phase 6 (§13.3): origin and funnel from mercadeo; hidden when mercadeo is down */}
           <LeadAttributionPanel leadId={lead.id} />
+          <div className="rounded-xl border border-line bg-white p-5" data-testid="lead-activities">
+            <h2 className="font-bold">Actividades ({done.length})</h2>
+            <ol className="mt-3 space-y-3 text-sm">
+              {done.map((a) => (
+                <li key={a.id} className="border-l-2 border-brand pl-3">
+                  <p className="font-medium">{ACTIVITY_KIND[a.kind] ?? a.kind}{a.outcome ? ` · ${ACTIVITY_OUTCOME[a.outcome] ?? a.outcome}` : ""}</p>
+                  <p className="text-xs text-muted">{dateTime(a.doneAt)}{a.ownerName ? ` · ${a.ownerName}` : ""}</p>
+                  {a.subject ? <p>{a.subject}</p> : null}
+                  {a.notes ? <p className="mt-1 whitespace-pre-wrap">{a.notes}</p> : null}
+                </li>
+              ))}
+            </ol>
+          </div>
           <div className="rounded-xl border border-line bg-white p-5">
             <h2 className="font-bold">Línea de tiempo</h2>
             <ol className="mt-3 space-y-3 text-sm">
@@ -115,6 +193,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                   {e.kind === "correo_recibido" && txt(e.data?.["subject"]) ? <p className="mt-1 font-medium">{txt(e.data?.["subject"])}</p> : null}
                   {(e.kind === "whatsapp_recibido" || e.kind === "correo_recibido") && txt(e.data?.["text"]) ? <p className="mt-1 italic">“{txt(e.data?.["text"])}”</p> : null}
                   {e.kind === "etapa" && e.data ? <p className="text-xs text-muted">{txt(e.data["from"])} → {txt(e.data["to"])}</p> : null}
+                  {e.kind === "embudo" && e.data ? <p className="text-xs text-muted">{FUNNEL[txt(e.data["from"])] ?? "—"} → {FUNNEL[txt(e.data["to"])] ?? "—"}</p> : null}
                 </li>
               ))}
             </ol>

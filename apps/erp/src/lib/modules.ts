@@ -22,18 +22,24 @@ export const MODULES: readonly ModuleDef[] = [
   {
     key: "ventas",
     label: "Ventas",
-    description: "Leads, cotizaciones y contratos firmados.",
+    description: "Pendientes del día, prospectos, propuestas de proyecto, cotizaciones, contratos y el tablero semanal.",
     pages: [
-      { href: "/leads", label: "Leads" },
+      { href: "/pendientes", label: "Mis pendientes" },
+      { href: "/leads", label: "Leads y prospectos" },
+      { href: "/propuestas", label: "Propuestas" },
       { href: "/cotizaciones", label: "Cotizaciones" },
       { href: "/contratos", label: "Contratos" },
+      { href: "/tablero-comercial", label: "Tablero comercial" },
     ],
   },
   {
     key: "clientes",
     label: "Clientes",
     description: "Cuentas, usuarios del portal, Microsoft 365, reportes mensuales y bitácora de accesos.",
-    pages: [{ href: "/clientes", label: "Cuentas" }],
+    pages: [
+      { href: "/clientes", label: "Cuentas" },
+      { href: "/vencimientos", label: "Vencimientos" },
+    ],
   },
   {
     key: "mesa",

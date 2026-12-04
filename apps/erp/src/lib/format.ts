@@ -296,3 +296,76 @@ export function invoiceStatusLabel(x: { status: string; overdueDays?: number | n
 export const fiscalPending = (ruc: string): boolean => ruc.startsWith("PEND-");
 export const PENDING_EMAIL = "pendiente@vijornetworks.com";
 export const PENDING_WHATSAPP = "pendiente";
+
+// ── Phase 8: prospecting (manual de los 90 días), proposals and renewals ──
+export const FUNNEL: Record<string, string> = {
+  por_contactar: "1. Por contactar",
+  en_secuencia: "2. En secuencia",
+  conversacion: "3. Conversación",
+  diagnostico_agendado: "4. Diagnóstico agendado",
+  diagnostico_hecho: "5. Diagnóstico hecho",
+  propuesta_enviada: "6. Propuesta enviada",
+  negociacion: "7. Negociación",
+};
+export const PRIORITY_LABEL: Record<string, string> = { "1": "1 · Alta", "2": "2 · Media", "3": "3 · Baja" };
+export const PROSPECT_SOURCE: Record<string, string> = {
+  linkedin: "LinkedIn",
+  google_alertas: "Alertas de Google",
+  directorio: "Directorio / cámara",
+  referido: "Referido",
+  evento: "Evento",
+  licitacion: "Licitación",
+  base_propia: "Base propia",
+  web: "Sitio web",
+  otro: "Otro",
+};
+export const ACTIVITY_KIND: Record<string, string> = { llamada: "Llamada", whatsapp: "WhatsApp", correo: "Correo", linkedin: "LinkedIn", reunion: "Reunión", visita: "Visita", tarea: "Tarea" };
+export const ACTIVITY_OUTCOME: Record<string, string> = {
+  no_contesto: "No contestó",
+  buzon: "Buzón de voz",
+  numero_errado: "Número equivocado",
+  contesto: "Contestó",
+  interesado: "Mostró interés",
+  no_interesado: "No le interesa",
+  reunion_agendada: "Reunión o diagnóstico agendado",
+  diagnostico_hecho: "Diagnóstico hecho",
+  propuesta_enviada: "Propuesta enviada",
+  negociacion: "Pidió cambios o descuento",
+};
+export const LOST_REASON: Record<string, string> = { precio: "Precio", ya_tiene_proveedor: "Ya tiene proveedor", no_responde: "No responde (se vuelve a llamar en 90 días)", no_es_el_momento: "No es el momento", otro: "Otro" };
+export const BUCKET: Record<string, string> = { vencida: "Atrasadas", hoy: "Hoy", manana: "Mañana", proxima: "Próximos días" };
+export const TEAM_PROFILE: Record<string, string> = { vendedora: "Vendedora", supervisora: "Supervisora", direccion: "Dirección" };
+export const SCORE_LABEL: Record<string, string> = {
+  llamadas: "Llamadas",
+  linkedin: "LinkedIn",
+  correos: "Correos",
+  whatsapp: "WhatsApp",
+  conversaciones: "Conversaciones",
+  diagnosticos: "Diagnósticos",
+  propuestas: "Propuestas",
+  prospectos: "Prospectos nuevos",
+  ganados: "Ganados",
+};
+export const PROPOSAL_STATUS: Record<string, string> = { borrador: "Borrador", por_aprobar: "Por aprobar", aprobada: "Aprobada", enviada: "Enviada", aceptada: "Aceptada", rechazada: "Rechazada", anulada: "Anulada" };
+export const LINE_KIND: Record<string, string> = { equipo: "Equipo", licencia: "Licencia", servicio: "Servicio", mano_obra: "Mano de obra", otro: "Otro" };
+export const RENEWAL_KIND: Record<string, string> = {
+  licencia_microsoft: "Licencia Microsoft",
+  licencia_fortinet: "Licencia Fortinet",
+  licencia_antivirus: "Antivirus",
+  licencia_otra: "Otra licencia",
+  garantia_equipo: "Garantía de equipo",
+  soporte_fabricante: "Soporte del fabricante",
+  dominio: "Dominio",
+  certificado_ssl: "Certificado SSL",
+  enlace_carrier: "Enlace del carrier",
+  otro: "Otro",
+};
+export const RENEWAL_STATE: Record<string, string> = { al_dia: "Al día", por_vencer: "Por vencer", vencido: "Vencido", cerrado: "Cerrado" };
+export const RENEWAL_STATUS: Record<string, string> = { vigente: "Vigente", renovado: "Renovado", no_renovar: "No se renueva", cancelado: "Cancelado" };
+
+/** "2026-12-04" (a Panamá calendar date from the services) → "04/12/2026". */
+export function dayOnly(isoDate: string | null | undefined): string {
+  if (!isoDate) return "—";
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : isoDate;
+}

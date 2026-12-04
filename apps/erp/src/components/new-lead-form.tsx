@@ -9,6 +9,7 @@ import { ContactSearchInput as SearchInput } from "@/components/contact-search-i
 import { QuoteForm } from "@/components/quote-form";
 import { createLeadAction, leadForQuoteAction } from "@/lib/actions";
 import type { ContactMatch } from "@/lib/contact-search";
+import { PROSPECT_SOURCE } from "@/lib/format";
 import type { Preset } from "@/lib/quote-items";
 
 type Fields = { name: string; company: string; phone: string; email: string; need: string; users: string };
@@ -103,6 +104,31 @@ export function NewLeadForm({ catalog, presets }: { catalog: QuoteCatalog; prese
           <Field label="Usuarios (aprox.)" htmlFor="users"><Input id="users" name="users" type="number" min={1} value={f.users} onChange={(e) => set("users")(e.target.value)} /></Field>
         </div>
         <Field label="Notas" htmlFor="message"><Textarea id="message" name="message" /></Field>
+        {/* Phase 8: a prospect found by the team (any field below marks it as cold: never enrolled in automatic follow-up, no automatic customer) */}
+        <details className="rounded-lg border border-dashed border-line p-3">
+          <summary className="cursor-pointer text-sm font-semibold">Es un prospecto que buscamos nosotros (ficha)</summary>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            <Field label="Cargo" htmlFor="contactRole"><Input id="contactRole" name="contactRole" /></Field>
+            <Field label="LinkedIn" htmlFor="linkedinUrl"><Input id="linkedinUrl" name="linkedinUrl" placeholder="linkedin.com/in/…" /></Field>
+            <Field label="Rubro" htmlFor="sector"><Input id="sector" name="sector" /></Field>
+            <Field label="Empleados" htmlFor="employees"><Input id="employees" name="employees" type="number" min={0} /></Field>
+            <Field label="Sedes" htmlFor="sites"><Input id="sites" name="sites" type="number" min={0} /></Field>
+            <Field label="Prioridad" htmlFor="priority">
+              <Select id="priority" name="priority" defaultValue="">
+                <option value="">—</option><option value="1">1 · Alta</option><option value="2">2 · Media</option><option value="3">3 · Baja</option>
+              </Select>
+            </Field>
+            <Field label="Fuente" htmlFor="prospectSource">
+              <Select id="prospectSource" name="prospectSource" buttons="never" defaultValue="">
+                <option value="">—</option>
+                {Object.entries(PROSPECT_SOURCE).map(([k, v]) => (
+                  <option key={k} value={k}>{v}</option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Señal (qué está pasando)" htmlFor="signal"><Input id="signal" name="signal" placeholder="Abrió sucursal, contrata personal…" /></Field>
+          </div>
+        </details>
         {state && !state.ok ? <p className="text-sm text-red-600">{state.message}</p> : null}
         <div className="flex flex-col gap-2 sm:flex-row">
           {quoting ? null : <Button type="submit" variant="secondary" className="min-h-12" disabled={pending}>{pending ? "Guardando…" : "Crear lead sin cotizar"}</Button>}

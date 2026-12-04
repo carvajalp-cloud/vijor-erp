@@ -42,6 +42,8 @@ const DOMAIN_CODES: ReadonlySet<string> = new Set([
   "sin_medio_pago", "factura_sin_saldo", "cobro_en_curso", "monto_invalido", "no_rechazada", "sin_suspension", "pasarela_no_disponible",
   "consentimiento_requerido", "enlace_vencido", "modo_real", "sin_terminos", "retencion_invalida", "sin_aviso", "facturacion_desactivada",
   "fecha_no_aplica", "fecha_requerida", "fecha_invalida", "fecha_pasada", "fecha_posterior_vencimiento", "solo_admin", "motivo_requerido",
+  // Phase 8: proposals (ventas) and renewals (clientes)
+  "lineas_requeridas", "linea_invalida", "renovacion_cerrada", "fecha_no_posterior",
   // Phase 6: contabilidad (§5.1) and mercadeo (§5.2)
   "codigo_existe", "cuenta_usada", "cuenta_asignada", "cuenta_inactiva", "ya_revertido", "es_reverso", "sin_periodo_abierto", "no_pendiente",
   "periodo_en_curso", "documentos_pendientes", "datos_en_camino", "ya_cerrado", "ya_abierto", "solo_desarrollo", "periodo_invalido",
@@ -59,7 +61,7 @@ const DOMAIN_CODES: ReadonlySet<string> = new Set([
  * ventas answers Phase-2 style (`path` + Spanish `message`, no code) for these A1 paths (§3.9): the message is written
  * for the user, so it is shown without the path.
  */
-const SPANISH_PATHS: ReadonlySet<string> = new Set(["channel", "contract", "signerIdNumber"]);
+const SPANISH_PATHS: ReadonlySet<string> = new Set(["channel", "contract", "signerIdNumber", "dueAt", "doneAt", "next"]);
 
 function fail(err: unknown): ActionResult {
   if (err instanceof ApiError) {
@@ -170,13 +172,16 @@ export async function updateFiscalAction(fd: FormData): Promise<void> {
 /** Saves a «Nuevo lead»; the company typed there becomes a customer when none has that name (its RUC is completed later). */
 async function saveLead(fd: FormData): Promise<{ leadId: string; newAccount: string | null }> {
   const users = Number(str(fd, "users"));
+  // Phase 8: the prospect card (only the fields typed reach ventas; any of them marks a cold prospect)
+  const card = cardFields(fd, false);
   const r = await api<{ id: string }>("ventas", "/leads/manual", {
     method: "POST",
-    body: { name: str(fd, "name"), company: opt(str(fd, "company")), phone: opt(str(fd, "phone")), email: opt(str(fd, "email")), need: str(fd, "need") || "otros", source: str(fd, "source") || "manual", message: opt(str(fd, "message")), users: users > 0 ? users : undefined },
+    body: { name: str(fd, "name"), company: opt(str(fd, "company")), phone: opt(str(fd, "phone")), email: opt(str(fd, "email")), need: str(fd, "need") || "otros", source: str(fd, "source") || "manual", message: opt(str(fd, "message")), users: users > 0 ? users : undefined, ...card },
   });
   const company = str(fd, "company");
   let newAccount: string | null = null;
-  if (company.length >= 2 && str(fd, "pickedKind") !== "cliente") {
+  // a prospect the team found (prospect card typed) is not a customer yet: no automatic account for it
+  if (company.length >= 2 && str(fd, "pickedKind") !== "cliente" && Object.keys(card).length === 0) {
     try {
       const acc = await api<{ id: string; created: boolean }>("clientes", "/accounts/quick", {
         method: "POST",
@@ -222,6 +227,15 @@ export async function updateLeadAction(_prev: ActionResult | null, fd: FormData)
     if (fd.has("ownerId")) body["ownerId"] = str(fd, "ownerId") || null;
     const lost = str(fd, "lostReason");
     if (lost) body["lostReason"] = lost;
+    // Phase 8
+    if (str(fd, "assignToMe") === "1") {
+      body["assignToMe"] = true;
+      delete body["ownerId"];
+    }
+    if (fd.has("funnelStep")) body["funnelStep"] = str(fd, "funnelStep") || null;
+    const code = str(fd, "lostReasonCode");
+    if (code && stage === "perdido") body["lostReasonCode"] = code;
+    if (str(fd, "card") === "1") Object.assign(body, cardFields(fd, true));
     await api("ventas", `/leads/${id}`, { method: "PATCH", body });
     revalidatePath(`/leads/${id}`);
     revalidatePath("/leads");
@@ -1789,6 +1803,294 @@ export async function consentAction(_prev: ActionResult | null, fd: FormData): P
     await api("mercadeo", `/contact-points/${id}/${optIn ? "opt-in" : "opt-out"}`, { method: "POST", body: evidence ? { evidence } : {} });
     revalidateMerc();
     return { ok: true, message: optIn ? "Autorización registrada" : "Baja registrada" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+
+// ── Phase 8: prospecting, activities, proposals, renewals (manual de los 90 días) ──────────────────────────────
+const CARD_TEXT = ["contactRole", "ruc", "sector", "province", "linkedinUrl", "website", "signal", "prospectSource"] as const;
+
+/** The prospect card fields of a form. On update (`clear`) an emptied field is sent as null so it is erased. */
+function cardFields(fd: FormData, clear: boolean): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const put = (k: string, v: unknown) => {
+    if (v !== undefined && v !== "") out[k] = v;
+    else if (clear && fd.has(k)) out[k] = null;
+  };
+  for (const k of CARD_TEXT) {
+    let v = str(fd, k);
+    if ((k === "linkedinUrl" || k === "website") && v && !/^https?:\/\//i.test(v)) v = `https://${v}`;
+    put(k, v);
+  }
+  for (const k of ["employees", "sites", "priority"] as const) {
+    const v = str(fd, k);
+    put(k, v === "" ? undefined : Number(v));
+  }
+  const value = str(fd, "estimatedValue").replace(/[$,\s]/g, "");
+  put("estimatedValue", value || undefined);
+  const signalAt = str(fd, "signalAt");
+  put("signalAt", signalAt ? `${signalAt}T12:00:00-05:00` : undefined);
+  return out;
+}
+
+export interface ImportPreview {
+  read: number;
+  toCreate: number;
+  created: number;
+  batchId: string | null;
+  duplicates: { line: number; name: string; existingLeadId: string | null; existingName: string }[];
+  issues: { line: number; message: string }[];
+}
+export type ImportState = { ok: true; result: ImportPreview; dryRun: boolean; filename: string } | { ok: false; message: string } | null;
+
+/** CSV of prospects → ventas `POST /lead-imports`: first a preview (dryRun), then the real import of the same file. */
+export async function importLeadsAction(_prev: ImportState, fd: FormData): Promise<ImportState> {
+  const file = fd.get("file");
+  const csvText = typeof fd.get("csv") === "string" ? str(fd, "csv") : "";
+  let csv = csvText;
+  let filename = str(fd, "filename");
+  if (!csv && file instanceof File && file.size > 0) {
+    if (file.size > 2_000_000) return { ok: false, message: "El archivo pesa más de 2 MB. Divídelo en partes de hasta 1000 filas." };
+    csv = await file.text();
+    filename = file.name;
+  }
+  if (!csv) return { ok: false, message: "Elige el archivo CSV (en Excel: Archivo → Guardar como → CSV UTF-8)." };
+  const dryRun = str(fd, "mode") !== "import";
+  try {
+    const result = await api<ImportPreview>("ventas", "/lead-imports", { method: "POST", body: { csv, dryRun, filename: filename || undefined }, timeoutMs: 60_000 });
+    if (!dryRun) revalidatePath("/leads");
+    return { ok: true, result, dryRun, filename };
+  } catch (err) {
+    return fail(err) as { ok: false; message: string };
+  }
+}
+
+function nextStepOf(fd: FormData): { kind: string; dueAt: string; subject?: string | undefined } | undefined {
+  const due = panamaInputToIso(str(fd, "nextAt"));
+  if (!due) return undefined;
+  return { kind: str(fd, "nextKind") || "llamada", dueAt: due, subject: opt(str(fd, "nextSubject")) };
+}
+
+/** Log a touch (and its next step) or schedule a task on a lead. */
+export async function addActivityAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const leadId = str(fd, "leadId");
+  if (!isUuid(leadId)) return { ok: false, message: "Referencia inválida: recarga la página." };
+  const kind = str(fd, "kind") || "llamada";
+  const body: Record<string, unknown> = { kind, outcome: opt(str(fd, "outcome")), notes: opt(str(fd, "notes")), subject: opt(str(fd, "subject")) };
+  if (kind === "tarea") {
+    const due = panamaInputToIso(str(fd, "nextAt"));
+    if (!due) return { ok: false, message: "Indica la fecha de la tarea." };
+    body["dueAt"] = due;
+    body["subject"] = opt(str(fd, "nextSubject")) ?? body["subject"];
+  } else {
+    const next = nextStepOf(fd);
+    // manual rule 2: no open opportunity without a next step
+    if (!next && str(fd, "requireNext") === "1" && str(fd, "outcome") !== "no_interesado") return { ok: false, message: "Agenda el próximo paso con fecha (regla 2 del manual). Si ya no hay nada que hacer, márcalo como perdido." };
+    if (next) body["next"] = next;
+  }
+  try {
+    await api("ventas", `/leads/${leadId}/activities`, { method: "POST", body });
+    revalidatePath(`/leads/${leadId}`);
+    revalidatePath("/pendientes");
+    return { ok: true, message: kind === "tarea" ? "Tarea agendada" : "Actividad registrada" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function completeActivityAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return { ok: false, message: "Referencia inválida: recarga la página." };
+  const next = nextStepOf(fd);
+  try {
+    await api("ventas", `/activities/${id}/complete`, { method: "POST", body: { outcome: opt(str(fd, "outcome")), notes: opt(str(fd, "notes")), ...(next ? { next } : {}) } });
+    revalidatePath("/pendientes");
+    const leadId = str(fd, "leadId");
+    if (isUuid(leadId)) revalidatePath(`/leads/${leadId}`);
+    return { ok: true, message: "Hecho" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function rescheduleActivityAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  const due = panamaInputToIso(str(fd, "dueAt"));
+  if (!isUuid(id) || !due) return { ok: false, message: "Indica la nueva fecha." };
+  try {
+    await api("ventas", `/activities/${id}`, { method: "PATCH", body: { dueAt: due } });
+    revalidatePath("/pendientes");
+    const leadId = str(fd, "leadId");
+    if (isUuid(leadId)) revalidatePath(`/leads/${leadId}`);
+    return { ok: true, message: "Reprogramada" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function deleteActivityAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return { ok: false, message: "Referencia inválida: recarga la página." };
+  try {
+    await api("ventas", `/activities/${id}`, { method: "DELETE" });
+    revalidatePath("/pendientes");
+    const leadId = str(fd, "leadId");
+    if (isUuid(leadId)) revalidatePath(`/leads/${leadId}`);
+    return { ok: true, message: "Tarea eliminada" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function setTeamProfileAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const ownerId = str(fd, "ownerId");
+  const profile = str(fd, "profile");
+  if (!ownerId) return { ok: false, message: "Referencia inválida: recarga la página." };
+  try {
+    await api("ventas", `/sales-team/${encodeURIComponent(ownerId)}`, { method: "PUT", body: { profile: profile || null } });
+    revalidatePath("/tablero-comercial");
+    return { ok: true, message: "Perfil guardado" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+// proposals
+export interface ProposalLineDraft {
+  kind: string;
+  description: string;
+  sku?: string | undefined;
+  qty: string;
+  unitCost: string;
+  unitPrice: string;
+  taxable: boolean;
+}
+export interface ProposalDraft {
+  title: string;
+  lines: ProposalLineDraft[];
+  validDays?: number | undefined;
+  paymentTerms?: string | undefined;
+  deliveryTerms?: string | undefined;
+  notes?: string | undefined;
+}
+export interface ProposalTotals {
+  subtotal: string;
+  tax: string;
+  total: string;
+  costTotal: string;
+  marginPercent: string | null;
+  lowMargin: boolean;
+}
+
+const cleanLines = (lines: ProposalLineDraft[]) =>
+  lines
+    .filter((l) => l.description.trim() !== "")
+    .map((l) => ({ kind: l.kind, description: l.description.trim(), sku: l.sku?.trim() || undefined, qty: l.qty.trim() || "0", unitCost: l.unitCost.trim() || "0", unitPrice: l.unitPrice.trim() || "0", taxable: l.taxable }));
+
+export async function previewProposalAction(lines: ProposalLineDraft[]): Promise<{ ok: true; totals: ProposalTotals } | { ok: false; message: string }> {
+  const clean = cleanLines(lines);
+  if (clean.length === 0) return { ok: false, message: "Agrega al menos una línea con descripción." };
+  try {
+    return { ok: true, totals: await api<ProposalTotals>("ventas", "/proposals/preview", { method: "POST", body: { lines: clean } }) };
+  } catch (err) {
+    return fail(err) as { ok: false; message: string };
+  }
+}
+
+/** Creates (leadId) or updates (proposalId) a draft and opens it. */
+export async function saveProposalAction(target: { leadId?: string | undefined; proposalId?: string | undefined }, draft: ProposalDraft): Promise<{ ok: false; message: string }> {
+  const body = {
+    title: draft.title.trim(),
+    lines: cleanLines(draft.lines),
+    validDays: draft.validDays,
+    paymentTerms: draft.paymentTerms?.trim() || undefined,
+    deliveryTerms: draft.deliveryTerms?.trim() || undefined,
+    notes: draft.notes?.trim() || undefined,
+  };
+  if (body.title.length < 3) return { ok: false, message: "Escribe un título para la propuesta." };
+  if (body.lines.length === 0) return { ok: false, message: "Agrega al menos una línea con descripción." };
+  let id: string;
+  try {
+    if (target.proposalId && isUuid(target.proposalId)) {
+      await api("ventas", `/proposals/${target.proposalId}`, { method: "PUT", body });
+      id = target.proposalId;
+    } else if (target.leadId && isUuid(target.leadId)) {
+      id = (await api<{ id: string }>("ventas", `/leads/${target.leadId}/proposals`, { method: "POST", body })).id;
+      revalidatePath(`/leads/${target.leadId}`);
+    } else return { ok: false, message: "Referencia inválida: recarga la página." };
+  } catch (err) {
+    return fail(err) as { ok: false; message: string };
+  }
+  revalidatePath("/propuestas");
+  redirect(`/propuestas/${id}`);
+}
+
+const PROPOSAL_DONE: Record<string, string> = {
+  enviar_a_aprobacion: "Enviada a aprobación",
+  aprobar: "Propuesta aprobada",
+  devolver: "Devuelta al borrador",
+  marcar_enviada: "PDF generado: descárgalo y envíalo al cliente",
+  aceptar: "Marcada como aceptada",
+  rechazar: "Marcada como rechazada",
+  anular: "Propuesta anulada",
+};
+
+export async function proposalActAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  const action = str(fd, "action");
+  if (!isUuid(id) || !PROPOSAL_DONE[action]) return { ok: false, message: "Referencia inválida: recarga la página." };
+  try {
+    await api("ventas", `/proposals/${id}/actions`, { method: "POST", body: { action, note: opt(str(fd, "note")) }, timeoutMs: 60_000 });
+    revalidatePath(`/propuestas/${id}`);
+    revalidatePath("/propuestas");
+    return { ok: true, message: PROPOSAL_DONE[action] };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+// renewals (clientes)
+export async function createRenewalAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const accountId = str(fd, "accountId");
+  if (!isUuid(accountId)) return { ok: false, message: "Elige el cliente." };
+  const qty = Number(str(fd, "quantity"));
+  const notice = Number(str(fd, "noticeDays"));
+  try {
+    await api("clientes", `/accounts/${accountId}/renewals`, {
+      method: "POST",
+      body: {
+        kind: str(fd, "kind") || "otro",
+        description: str(fd, "description"),
+        vendor: opt(str(fd, "vendor")),
+        reference: opt(str(fd, "reference")),
+        quantity: qty > 0 ? qty : undefined,
+        expiresOn: str(fd, "expiresOn"),
+        noticeDays: notice > 0 ? notice : undefined,
+        costAmount: opt(str(fd, "costAmount").replace(/[$,\s]/g, "")),
+        priceAmount: opt(str(fd, "priceAmount").replace(/[$,\s]/g, "")),
+        notes: opt(str(fd, "notes")),
+      },
+    });
+    revalidatePath("/vencimientos");
+    return { ok: true, message: "Vencimiento guardado" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function renewalAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  const op = str(fd, "op");
+  if (!isUuid(id)) return { ok: false, message: "Referencia inválida: recarga la página." };
+  try {
+    if (op === "contacted") await api("clientes", `/renewals/${id}`, { method: "PATCH", body: { contacted: true, ...(str(fd, "notes") ? { notes: str(fd, "notes") } : {}) } });
+    else if (op === "renew") await api("clientes", `/renewals/${id}/renew`, { method: "POST", body: { expiresOn: str(fd, "expiresOn"), priceAmount: opt(str(fd, "priceAmount").replace(/[$,\s]/g, "")), note: opt(str(fd, "note")) } });
+    else if (op === "close") await api("clientes", `/renewals/${id}/close`, { method: "POST", body: { status: str(fd, "status") || "no_renovar", note: str(fd, "note") } });
+    else return { ok: false, message: "Acción desconocida." };
+    revalidatePath("/vencimientos");
+    return { ok: true, message: op === "contacted" ? "Llamada registrada" : op === "renew" ? "Renovado: se abrió el nuevo período" : "Cerrado" };
   } catch (err) {
     return fail(err);
   }

@@ -85,6 +85,11 @@ const tones: Record<string, string> = {
   en_plazo: GREEN,
   // por_vencer (AMBER) is already above: contracts and the security clock share it
   vencido: RED,
+  // Phase 8
+  por_aprobar: AMBER,
+  aprobada: GREEN,
+  al_dia: GREEN,
+  hoy: AMBER,
   incidente_seguridad: RED,
   sospecha: AMBER,
   // A2: customer claims (en_plazo / por_vencer / vencido above)

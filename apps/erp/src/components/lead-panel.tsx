@@ -1,33 +1,74 @@
 "use client";
 
 import { Field, Input, Select, Textarea } from "@vijor/ui";
+import { useState } from "react";
 
 import { ActionForm } from "@/components/action-form";
 import { addNoteAction, updateLeadAction } from "@/lib/actions";
-import { STAGES } from "@/lib/format";
+import { FUNNEL, LOST_REASON, STAGES } from "@/lib/format";
 
-/** Stage / owner / lost reason and notes — the salesperson's controls on a lead. */
-export function LeadPanel({ id, stage, ownerId, open }: { id: string; stage: string; ownerId: string | null; open: boolean }) {
+export interface TeamMember {
+  ownerId: string;
+  name: string;
+  active: boolean;
+}
+
+/** Stage, funnel step, owner, lost reason and notes — the salesperson's controls on a lead. */
+export function LeadPanel({ id, stage, ownerId, ownerName, funnelStep, open, team = [] }: { id: string; stage: string; ownerId: string | null; ownerName?: string | null | undefined; funnelStep?: string | null | undefined; open: boolean; team?: TeamMember[] | undefined }) {
+  const [nextStage, setNextStage] = useState(stage);
+  const known = team.filter((t) => t.active);
   return (
     <div className="space-y-6">
       {open ? (
         <div className="rounded-xl border border-line bg-white p-5">
           <h2 className="font-bold">Pipeline</h2>
+          <p className="mt-1 text-sm text-muted">Responsable: {ownerName ?? ownerId ?? "sin asignar"}</p>
+          <ActionForm action={updateLeadAction} submitLabel="Asignármelo" variant="ghost" className="mt-2">
+            <input type="hidden" name="id" value={id} />
+            <input type="hidden" name="assignToMe" value="1" />
+          </ActionForm>
           <ActionForm action={updateLeadAction} submitLabel="Guardar" className="mt-3 space-y-3" resetOnSuccess={false}>
             <input type="hidden" name="id" value={id} />
+            <Field label="Paso del embudo" htmlFor="funnelStep">
+              <Select id="funnelStep" name="funnelStep" buttons="never" defaultValue={funnelStep ?? ""}>
+                <option value="">—</option>
+                {Object.entries(FUNNEL).map(([k, v]) => (
+                  <option key={k} value={k}>{v}</option>
+                ))}
+              </Select>
+            </Field>
             <Field label="Etapa" htmlFor="stage">
-              <Select id="stage" name="stage" defaultValue={stage} data-testid="stage-select">
+              <Select id="stage" name="stage" value={nextStage} onChange={(e) => setNextStage(e.target.value)} data-testid="stage-select">
                 {Object.entries(STAGES).map(([k, v]) => (
                   <option key={k} value={k}>{v}</option>
                 ))}
               </Select>
             </Field>
-            <Field label="Responsable (usuario)" htmlFor="ownerId">
-              <Input id="ownerId" name="ownerId" defaultValue={ownerId ?? ""} placeholder="correo o usuario de Keycloak" />
-            </Field>
-            <Field label="Motivo si se pierde" htmlFor="lostReason">
-              <Input id="lostReason" name="lostReason" placeholder="solo si pasa a Perdido" />
-            </Field>
+            {known.length > 0 ? (
+              <Field label="Responsable" htmlFor="ownerId">
+                <Select id="ownerId" name="ownerId" buttons="never" defaultValue={ownerId ?? ""}>
+                  <option value="">Sin asignar</option>
+                  {known.map((t) => (
+                    <option key={t.ownerId} value={t.ownerId}>{t.name}</option>
+                  ))}
+                  {ownerId && !known.some((t) => t.ownerId === ownerId) ? <option value={ownerId}>{ownerName ?? ownerId}</option> : null}
+                </Select>
+              </Field>
+            ) : null}
+            {nextStage === "perdido" ? (
+              <>
+                <Field label="Motivo" htmlFor="lostReasonCode">
+                  <Select id="lostReasonCode" name="lostReasonCode" buttons="never" defaultValue="no_responde">
+                    {Object.entries(LOST_REASON).map(([k, v]) => (
+                      <option key={k} value={k}>{v}</option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Detalle del motivo" htmlFor="lostReason">
+                  <Input id="lostReason" name="lostReason" placeholder="Ej.: 5 toques sin respuesta" />
+                </Field>
+              </>
+            ) : null}
           </ActionForm>
         </div>
       ) : null}
