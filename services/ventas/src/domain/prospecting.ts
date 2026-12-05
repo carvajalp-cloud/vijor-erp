@@ -97,7 +97,15 @@ export const FOLLOW_UP_WON_DAYS = 30;
 export const RETRY_LOST_DAYS = 90;
 export const NO_RESPONSE_REASON = "no_responde";
 
-export const LOST_REASONS = ["precio", "ya_tiene_proveedor", "no_responde", "no_es_el_momento", "otro"] as const;
+export const LOST_REASONS = ["precio", "ya_tiene_proveedor", "no_responde", "no_es_el_momento", "spam", "otro"] as const;
+/** "perdido – spam": the lead is closed and new e-mail from that address no longer opens a lead. */
+export const SPAM_REASON = "spam";
+
+/** Whether a stored lost reason (`code` or `code: detail`) is spam. */
+export function isSpamReason(lostReason: string | null | undefined): boolean {
+  const r = (lostReason ?? "").trim().toLowerCase();
+  return r === SPAM_REASON || r.startsWith(`${SPAM_REASON}:`);
+}
 
 // ── CSV import ────────────────────────────────────────────────────────────────
 

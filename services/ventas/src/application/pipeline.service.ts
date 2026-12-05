@@ -5,7 +5,7 @@ import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
 import { isValidEmail, normalizePhone } from "../domain/lead.js";
-import { NO_RESPONSE_REASON } from "../domain/prospecting.js";
+import { NO_RESPONSE_REASON, SPAM_REASON } from "../domain/prospecting.js";
 import * as schema from "../infrastructure/db/index.js";
 
 import type { VentasTx } from "./catalog-rm.service.js";
@@ -198,6 +198,14 @@ export class PipelineService {
   async applyEmailInbound(tx: VentasTx, p: EventOf<typeof CorreoRecibido>["payload"]) {
     if (p.matchedAccountId) return;
     const email = p.from.toLowerCase();
+    const spam = await tx.query.leads.findFirst({
+      where: and(sql`lower(${schema.leads.email}) = ${email}`, eq(schema.leads.stage, "perdido"), sql`(${schema.leads.lostReason} = ${SPAM_REASON} or ${schema.leads.lostReason} like ${`${SPAM_REASON}:%`})`),
+      columns: { id: true },
+    });
+    if (spam) {
+      this.log.info({ spamLeadId: spam.id }, "e-mail from a sender marked as spam ignored");
+      return;
+    }
     const existing = p.matchedLeadId
       ? await tx.query.leads.findFirst({ where: eq(schema.leads.id, p.matchedLeadId) })
       : await tx.query.leads.findFirst({ where: and(sql`lower(${schema.leads.email}) = ${email}`, inArray(schema.leads.stage, [...OPEN_STAGES])), orderBy: [desc(schema.leads.createdAt)] });
