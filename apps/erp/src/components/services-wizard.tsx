@@ -41,6 +41,7 @@ export function ServicesWizard({ leadId, getLeadId, options, isAdmin }: {
   const [links, setLinks] = useState<Record<number, { carrierCode: string; carrierCost: string; second: boolean; secondCode: string; secondCost: string }>>({});
   const [equipment, setEquipment] = useState<{ description: string; qty: string; unitCost: string; unitPrice: string }[]>([]);
   const [installation, setInstallation] = useState("");
+  const [installments, setInstallments] = useState<"3" | "1">("3");
   const [discount, setDiscount] = useState({ block: "mrc" as "mrc" | "nrc", amount: "", reason: "" });
   const [preview, setPreview] = useState<ServicesPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +73,7 @@ export function ServicesWizard({ leadId, getLeadId, options, isAdmin }: {
     ...(needsSecond && ownSecond.trim() ? { ownSecondLink: { description: ownSecond } } : {}),
     equipment: equipment.map((e) => ({ description: e.description, qty: Number(e.qty) || 1, unitCost: e.unitCost || "0", unitPrice: e.unitPrice || "0" })),
     ...(isAdmin && installation.trim() ? { installationPrice: installation } : {}),
+    nrcInstallments: installments === "1" ? 1 : 3,
     ...(Number(discount.amount) > 0 ? { discounts: [{ block: discount.block, amount: discount.amount, reason: discount.reason }] } : {}),
   });
 
@@ -254,6 +256,13 @@ export function ServicesWizard({ leadId, getLeadId, options, isAdmin }: {
               <Field label={T.datos.motivo} htmlFor="dreason"><Input id="dreason" value={discount.reason} onChange={(e) => setDiscount((d) => ({ ...d, reason: e.target.value }))} /></Field>
             </div>
           </details>
+
+          <Field label={T.datos.formaPago} htmlFor="cuotas">
+            <select id="cuotas" className="min-h-12 w-full rounded-lg border border-line px-2" value={installments} onChange={(e) => setInstallments(e.target.value as "3" | "1")} data-testid="installments">
+              <option value="3">{T.datos.cuotas}</option>
+              <option value="1">{T.datos.contado}</option>
+            </select>
+          </Field>
 
           {isAdmin ? (
             <Field label={T.datos.instalacion} htmlFor="inst"><Input id="inst" inputMode="decimal" value={installation} onChange={(e) => setInstallation(e.target.value)} placeholder="125.00" /></Field>
