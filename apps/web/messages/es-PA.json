@@ -436,6 +436,16 @@
     "itbms": "ITBMS (7 %)",
     "firstPayment": "Primer pago",
     "monthlyTotal": "Mensualidad (ITBMS incluido)",
+    "services": {
+      "mrc": "Pago mensual (MRC): se cobra cada mes durante el contrato",
+      "nrc": "Pago único (NRC): instalación y equipos, se paga una sola vez",
+      "perMonth": "{{amount}} al mes",
+      "once": "{{amount}} una sola vez",
+      "discount": "Descuento",
+      "firstPayment": "Primer pago = pago único + primer mes",
+      "contract": "Total del contrato a {{months}} meses",
+      "ownInternet": "Funciona con tu internet actual"
+    },
     "splitTitle": "Resumen de pagos",
     "splitOneTime": "Pago único (con la primera factura)",
     "splitMonthly": "Mensualidad",

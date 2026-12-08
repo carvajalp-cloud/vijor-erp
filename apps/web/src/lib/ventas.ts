@@ -103,6 +103,19 @@ export const quotePublicSchema = z.object({
     })
     .nullable()
     .default(null),
+  /** A4 (Phase 9): a 2027 services proposal — the one-time and monthly blocks as signed (never the carrier). */
+  services: z
+    .object({
+      nrc: z.object({ subtotal: z.string(), discount: z.string(), itbms: z.string(), total: z.string() }),
+      mrc: z.object({ subtotal: z.string(), discount: z.string(), itbms: z.string(), total: z.string() }),
+      firstPayment: z.string(),
+      contractValue: z.string(),
+      termMonths: z.number(),
+      usesOwnInternet: z.boolean(),
+      lines: z.array(z.object({ description: z.string(), chargeType: z.enum(["nrc", "mrc"]), qty: z.number(), unitPrice: z.string(), lineTotal: z.string() })),
+    })
+    .nullable()
+    .default(null),
   promoApplied: z.string().nullable(),
   validUntil: z.string(),
   hasPdf: z.boolean(),

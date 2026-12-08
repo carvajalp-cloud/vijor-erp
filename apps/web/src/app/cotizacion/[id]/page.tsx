@@ -65,6 +65,44 @@ function Split({ quote }: { quote: QuotePublic }) {
   );
 }
 
+/** A4 (Phase 9): a 2027 services proposal — monthly block, one-time block, never mixed; the formulas in sight. */
+function ServicesBlocks({ s }: { s: NonNullable<QuotePublic["services"]> }) {
+  const q = t.quote.services;
+  const usd = (a: string) => `US${money(a)}`;
+  const block = (type: "mrc" | "nrc") => {
+    const b = s[type];
+    const lines = s.lines.filter((l) => l.chargeType === type);
+    if (lines.length === 0) return null;
+    return (
+      <div className="rounded-xl border border-line p-4 text-sm" data-testid={`services-${type}`}>
+        <h2 className="text-base font-bold text-ink">{type === "mrc" ? q.mrc : q.nrc}</h2>
+        <ul className="mt-2 space-y-1">
+          {lines.map((l, i) => (
+            <li key={i} className="flex justify-between gap-4"><span>{l.description} × {l.qty}</span><span>{usd(l.lineTotal)}</span></li>
+          ))}
+        </ul>
+        <dl className="mt-3 space-y-1 border-t border-line pt-2">
+          <div className="flex justify-between"><dt className="text-muted">{t.quote.subtotal}</dt><dd>{usd(b.subtotal)}</dd></div>
+          {Number(b.discount) > 0 ? <div className="flex justify-between"><dt className="text-muted">{q.discount}</dt><dd>−{usd(b.discount)}</dd></div> : null}
+          <div className="flex justify-between"><dt className="text-muted">{t.quote.itbms}</dt><dd>{usd(b.itbms)}</dd></div>
+          <div className="flex justify-between font-bold text-brand-dark"><dt>{t.quote.total}</dt><dd>{(type === "mrc" ? q.perMonth : q.once).replace("{{amount}}", usd(b.total))}</dd></div>
+        </dl>
+      </div>
+    );
+  };
+  return (
+    <div className="space-y-4" data-testid="quote-services">
+      {s.usesOwnInternet ? <p className="inline-block rounded-full bg-brand px-3 py-1 text-sm font-semibold text-white">{q.ownInternet}</p> : null}
+      {block("mrc")}
+      {block("nrc")}
+      <div className="rounded-xl border-2 border-brand p-4 text-sm" data-testid="services-formulas">
+        <p><strong>{q.firstPayment}:</strong> {usd(s.nrc.total)} + {usd(s.mrc.total)} = <strong>{usd(s.firstPayment)}</strong></p>
+        <p className="mt-1"><strong>{q.contract.replace("{{months}}", String(s.termMonths))}:</strong> {usd(s.nrc.total)} + {s.termMonths} × {usd(s.mrc.total)} = <strong>{usd(s.contractValue)}</strong></p>
+      </div>
+    </div>
+  );
+}
+
 /** A1 (D10): the automatic quote of an extra on-site visit — price, deadline and accept / "No la necesito". */
 function ExtraVisitQuote({ id, token, quote, pdfHref }: { id: string; token: string; quote: QuotePublic; pdfHref: string }) {
   const q = t.quote;
@@ -154,7 +192,9 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
       </PageIntro>
       <Section>
         <Container className="max-w-3xl">
-          <Lines quote={quote} />
+          {quote.services ? <ServicesBlocks s={quote.services} /> : null}
+          {quote.services ? null : <Lines quote={quote} />}
+          {quote.services ? null : (
           <dl className="mt-6 ml-auto max-w-sm space-y-1 text-sm">
             <div className="flex justify-between"><dt className="text-muted">{q.subtotal}</dt><dd>{money(quote.subtotal)}</dd></div>
             {Number(quote.discount) > 0 ? <div className="flex justify-between"><dt className="text-muted">{q.discount}</dt><dd>−{money(quote.discount)}</dd></div> : null}
@@ -162,7 +202,8 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
             <div className="flex justify-between border-t border-line pt-2 text-base font-bold text-brand-dark"><dt>{oneTimeOnly(quote) ? q.totalOnce : q.firstPayment}</dt><dd data-testid="quote-total">{money(quote.total)}</dd></div>
             {oneTimeOnly(quote) ? null : <div className="flex justify-between text-base font-semibold"><dt>{q.monthlyTotal}</dt><dd data-testid="quote-monthly">{money(quote.monthlyTotal)}</dd></div>}
           </dl>
-          <Split quote={quote} />
+          )}
+          {quote.services ? null : <Split quote={quote} />}
           {quote.promoApplied ? <p className="mt-4 text-sm text-muted">{q.promo}</p> : null}
           {quote.hasPdf ? (
             <a href={pdfHref} target="_blank" rel="noopener" className={buttonClasses("secondary", "md", "mt-6")}>
