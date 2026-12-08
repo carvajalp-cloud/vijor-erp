@@ -227,8 +227,25 @@ export class Consumers implements OnModuleInit {
       if (!p.contact.phone && !p.contact.email) this.log.warn({ quoteId: p.quoteId }, "extra-visit quote without a contact phone or e-mail; nothing sent");
       return;
     }
-    const vars = { name: p.contact.name, number: p.number, link: p.link.url, monthlyTotal: p.monthlyTotal.amount, validUntil: fmtDate(p.validUntil) };
     const correlation = { leadId: p.leadId, quoteId: p.quoteId };
+    // A4 (Phase 9): a services proposal gets its own text (two fixed lines) and goes only by the channel the salesperson chose
+    if (p.services) {
+      const s = p.services;
+      const sv = { name: p.contact.name, number: s.proposalNumber, link: p.link.url, mrcTotal: s.mrcTotal.amount, nrcTotal: s.nrcTotal.amount, validUntil: fmtDate(p.validUntil), seller: s.sellerName ?? "el equipo de Vijor Networks" };
+      const want = new Set(p.channels ?? ["whatsapp", "email"]);
+      const sent = { whatsapp: false, email: false };
+      if (want.has("whatsapp") && p.contact.phone) {
+        await this.notify.queue(tx, { channel: "whatsapp", to: p.contact.phone, templateCode: "propuesta_servicios", variables: sv, correlation, dedupeKey: `propuesta_servicios:${p.quoteId}:whatsapp` });
+        sent.whatsapp = true;
+      }
+      if (want.has("email") && p.contact.email) {
+        await this.notify.queue(tx, { channel: "email", to: p.contact.email, templateCode: "propuesta_servicios", variables: sv, correlation, dedupeKey: `propuesta_servicios:${p.quoteId}:email` });
+        sent.email = true;
+      }
+      if (!sent.whatsapp && !sent.email) this.log.warn({ quoteId: p.quoteId, channels: [...want] }, "services proposal without a contact for the chosen channel; nothing sent");
+      return;
+    }
+    const vars = { name: p.contact.name, number: p.number, link: p.link.url, monthlyTotal: p.monthlyTotal.amount, validUntil: fmtDate(p.validUntil) };
     if (p.contact.phone) await this.notify.queue(tx, { channel: "whatsapp", to: p.contact.phone, templateCode: "cotizacion_enviada", variables: vars, correlation });
     if (p.contact.email) await this.notify.queue(tx, { channel: "email", to: p.contact.email, templateCode: "cotizacion_enviada", variables: vars, correlation });
   }

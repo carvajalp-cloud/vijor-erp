@@ -677,7 +677,24 @@ export function claimStageText(stage: "por_vencer" | "ultimo_dia", businessDaysL
   return `quedan ${businessDaysLeft} días hábiles para responder`;
 }
 
-export const TEMPLATES: TemplateDef[] = [...PHASE2_TEMPLATES, ...PHASE3_TEMPLATES, ...A1_TEMPLATES, ...PHASE4_TEMPLATES, ...PHASE5_TEMPLATES, ...PHASE6_TEMPLATES, ...A2_CLAIM_TEMPLATES];
+/** A4 (Phase 9, ADR-0018): templates of the 2027 services proposal (Meta template vijor_propuesta_servicios to register). */
+export const A4_SERVICES_TEMPLATES: TemplateDef[] = [
+  // A4 (Phase 9): a 2027 services proposal — the two fixed lines (monthly / one-time, each with its period) before the link
+  {
+    code: "propuesta_servicios",
+    channel: "whatsapp",
+    waTemplateName: "vijor_propuesta_servicios",
+    body: "Hola {{name}}, aquí está tu propuesta {{number}} de Vijor Networks.\nPago mensual (MRC): US${{mrcTotal}} al mes, ITBMS incluido.\nPago único (NRC): US${{nrcTotal}} una sola vez, instalación y equipos.\nVer la propuesta y aceptarla: {{link}}\nVálida hasta el {{validUntil}}. Te atiende {{seller}}.",
+  },
+  {
+    code: "propuesta_servicios",
+    channel: "email",
+    subject: "Tu propuesta {{number}} de Vijor Networks",
+    body: "Hola {{name}},\n\nPago mensual (MRC): US${{mrcTotal}} al mes, ITBMS incluido.\nPago único (NRC): US${{nrcTotal}} una sola vez, instalación y equipos.\n\nAquí está tu propuesta {{number}}: {{link}}\n\nVálida hasta el {{validUntil}}. Para aceptarla, entra al enlace y completa los datos de tu empresa. Si tienes dudas, responde este correo; te atiende {{seller}}.\n\nVijor Networks",
+  },
+];
+
+export const TEMPLATES: TemplateDef[] = [...PHASE2_TEMPLATES, ...PHASE3_TEMPLATES, ...A1_TEMPLATES, ...PHASE4_TEMPLATES, ...PHASE5_TEMPLATES, ...PHASE6_TEMPLATES, ...A2_CLAIM_TEMPLATES, ...A4_SERVICES_TEMPLATES];
 
 /** A template row retired by the boot seed: `active = false` at `version` (the last shipped version + 1). */
 export interface RetiredTemplate {

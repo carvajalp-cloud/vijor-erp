@@ -122,6 +122,8 @@ describe("Phase-3 templates (CONTRACT §8.1)", () => {
       visita_confirmada: "vijor_visita_confirmada",
       visita_recordatorio: "vijor_visita_recordatorio",
       cotizacion_enviada: "vijor_cotizacion_enviada",
+      // A4 (Phase 9)
+      propuesta_servicios: "vijor_propuesta_servicios",
       contrato_para_firma: "vijor_contrato_para_firma",
       firma_otp: "vijor_firma_otp",
       bienvenida_cliente: "vijor_bienvenida_cliente",
@@ -310,7 +312,8 @@ describe("A1 templates (CONTRACT A1 §5.6)", () => {
     // + 4 Phase-5 rows (reporte_mensual, reporte_mensual_fallido × 2 channels)
     // + 8 Phase-6 rows (mercadeo_mensaje ×2, baja_confirmada, contabilidad_asiento_pendiente ×2,
     //   contabilidad_periodo_cerrado, contabilidad_periodo_reabierto ×2) = 95; − 9 rows retired in Phase 8
-    expect(TEMPLATES).toHaveLength(86);
+    // + 2 A4 rows (propuesta_servicios × 2 channels)
+    expect(TEMPLATES).toHaveLength(88);
   });
 
   it("every A1 code renders with all its variables without {{, undefined or usted", () => {
@@ -688,7 +691,7 @@ describe("Phase-5 report templates (CONTRACT §11)", () => {
 
   it("no Phase-2–4 template changed (fingerprint of the earlier 74 rows; 83 before the Phase-8 retirement)", () => {
     const p6codes: readonly string[] = PHASE6_CODES;
-    const earlier = TEMPLATES.filter((t) => !p5codes.includes(t.code) && !p6codes.includes(t.code));
+    const earlier = TEMPLATES.filter((t) => !p5codes.includes(t.code) && !p6codes.includes(t.code) && t.code !== "propuesta_servicios");
     expect(earlier).toHaveLength(PRE_PHASE5_COUNT);
     expect(createHash("sha256").update(JSON.stringify(earlier)).digest("hex")).toBe(PRE_PHASE5_SHA256);
   });
@@ -805,7 +808,7 @@ describe("Phase-6 templates (CONTRACT §12.2)", () => {
       expect(t.version, `${t.code}/${t.channel}`).toBe(1);
       expect(t.waTemplateName, `${t.code}/${t.channel}`).toBeUndefined();
     }
-    expect(TEMPLATES.filter((t) => !p6codes.includes(t.code))).toHaveLength(PRE_PHASE6_COUNT);
+    expect(TEMPLATES.filter((t) => !p6codes.includes(t.code) && t.code !== "propuesta_servicios")).toHaveLength(PRE_PHASE6_COUNT);
     expect(new Set(TEMPLATES.map((t) => `${t.code}/${t.channel}`)).size).toBe(TEMPLATES.length);
   });
 
@@ -988,5 +991,20 @@ describe("A2 customer-claim alerts (internal, Meta template names)", () => {
     expect(claimStageText("por_vencer", 2)).toBe("quedan 2 días hábiles para responder");
     expect(claimStageText("por_vencer", 1)).toBe("hoy es el último día hábil para responder");
     expect(claimStageText("ultimo_dia", 1)).toBe("hoy es el último día hábil para responder");
+  });
+});
+
+describe("A4 propuesta_servicios", () => {
+  const vars = { name: "Ana", number: "PS-2027-0001", link: "https://vijor.test/c/x", mrcTotal: "124.12", nrcTotal: "133.75", validUntil: "30 de enero de 2027", seller: "Vendedora Uno" };
+  it("carries the two fixed lines (with their period) before the link, in both channels", () => {
+    for (const t of TEMPLATES.filter((x) => x.code === "propuesta_servicios")) {
+      const text = render(t.body, vars);
+      const mrc = text.indexOf("Pago mensual (MRC): US$124.12 al mes");
+      const nrc = text.indexOf("Pago único (NRC): US$133.75 una sola vez");
+      expect(mrc, t.channel).toBeGreaterThanOrEqual(0);
+      expect(nrc, t.channel).toBeGreaterThan(mrc);
+      expect(text.indexOf("https://vijor.test/c/x"), t.channel).toBeGreaterThan(nrc);
+      expect(text).not.toMatch(/\{\{|undefined|usted/);
+    }
   });
 });
