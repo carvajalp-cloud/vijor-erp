@@ -2,6 +2,7 @@ import { cache } from "react";
 import { z } from "zod";
 
 import { serverEnv } from "./env";
+import { FLAG_OVERRIDE_COOKIE, applyFlagOverrides, flagOverridesAllowed } from "./flag-overrides";
 
 /**
  * Everything the site reads from catalogo, validated at runtime (the service is
@@ -45,6 +46,19 @@ const addonSchema = z.object({
 });
 export type Addon = z.infer<typeof addonSchema>;
 
+/** A4 (Phase 9): the 2027 services, public view of `GET /services` (never the internal cost). null price = cost + margin. */
+const serviceSchema = z.object({
+  code: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  chargeType: z.enum(["nrc", "mrc"]),
+  pricing: z.string(),
+  price: z.string().nullable(),
+  itbmsRate: z.string(),
+  active: z.boolean(),
+});
+export type Service = z.infer<typeof serviceSchema>;
+
 const flagSchema = z.object({ key: z.string(), module: z.string(), implemented: z.boolean() });
 
 const productSchema = z.object({
@@ -73,13 +87,18 @@ async function read<T>(path: string, schema: z.ZodType<T>, fallback: T): Promise
 export const getPlans = cache(() => read("/plans", z.array(planSchema), []));
 export const getPromotions = cache(() => read("/promotions", z.array(promotionSchema), []));
 export const getAddons = cache(() => read("/addons", z.array(addonSchema), []));
+export const getServices = cache(() => read("/services", z.array(serviceSchema), []));
 export const getProducts = cache(() => read("/products", z.array(productSchema), []));
 export const getProduct = cache((slug: string) => read(`/products/${slug}`, productSchema.nullable(), null));
 
 /** The golden rule: a promise block renders only when its flag is implemented. */
 export const getFlags = cache(async (): Promise<Set<string>> => {
   const flags = await read("/flags", z.array(flagSchema), []);
-  return new Set(flags.filter((f) => f.implemented).map((f) => f.key));
+  const on = new Set(flags.filter((f) => f.implemented).map((f) => f.key));
+  if (!flagOverridesAllowed()) return on;
+  // dev|test only (e2e): a cookie switches flags for one browser; production never reads it and stays static
+  const { cookies } = await import("next/headers");
+  return applyFlagOverrides(on, (await cookies()).get(FLAG_OVERRIDE_COOKIE)?.value);
 });
 
 /** Pure pricing helpers mirrored from catalogo/domain (the service remains the source; these only present its values). */
