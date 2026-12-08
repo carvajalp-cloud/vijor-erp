@@ -1,18 +1,15 @@
-import { NewLeadForm, type QuoteCatalog } from "@/components/new-lead-form";
+import { NewLeadForm } from "@/components/new-lead-form";
 import { PageHeader } from "@/components/ui";
 import { tryApi } from "@/lib/api";
 import type { Preset } from "@/lib/quote-items";
 
-/** «Nuevo lead»: the person, and (optional) the quote with «Mis productos» on the same page. */
+/** «Nuevo lead»: the person, then the 2027 services proposal (or a quick quote with «Mis productos»). */
 export default async function NewLeadPage() {
-  const [catalog, presets] = await Promise.all([
-    tryApi<Omit<QuoteCatalog, "addons"> & { addons?: QuoteCatalog["addons"] | undefined }>("ventas", "/catalog", { plans: [], addons: [], installationPromo: null, comboRule: null }),
-    tryApi<Preset[]>("ventas", "/item-presets", []),
-  ]);
+  const presets = await tryApi<Preset[]>("ventas", "/item-presets", []);
   return (
     <div className="max-w-2xl">
       <PageHeader title="Nuevo lead" subtitle="Llegó por teléfono, correo o en persona" />
-      <NewLeadForm catalog={{ ...catalog, addons: catalog.addons ?? [] }} presets={presets} />
+      <NewLeadForm presets={presets} />
     </div>
   );
 }

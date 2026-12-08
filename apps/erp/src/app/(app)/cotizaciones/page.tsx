@@ -15,7 +15,7 @@ interface Quote {
 
 const FILTERS = [
   { key: "", label: "Todas" },
-  { key: "plan", label: "Planes" },
+  { key: "plan", label: "Servicios y productos" },
   { key: "visita_extra", label: "Visitas adicionales" },
 ] as const;
 

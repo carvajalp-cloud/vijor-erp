@@ -2,6 +2,7 @@
 
 import { Button, Field, Input, Select, Textarea } from "@vijor/ui";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useRef, useState } from "react";
 
 import { submitKeepingFields } from "@/components/action-form";
@@ -9,29 +10,26 @@ import { ContactSearchInput as SearchInput } from "@/components/contact-search-i
 import { QuoteForm } from "@/components/quote-form";
 import { createLeadAction, leadForQuoteAction } from "@/lib/actions";
 import type { ContactMatch } from "@/lib/contact-search";
-import { PROSPECT_SOURCE } from "@/lib/format";
+import { NEED_LABEL, PROSPECT_SOURCE } from "@/lib/format";
 import type { Preset } from "@/lib/quote-items";
 
 type Fields = { name: string; company: string; phone: string; email: string; need: string; users: string };
-const EMPTY: Fields = { name: "", company: "", phone: "", email: "", need: "soporte", users: "" };
+const EMPTY: Fields = { name: "", company: "", phone: "", email: "", need: "combo", users: "" };
 const NEEDS = new Set(["internet", "soporte", "combo", "otros"]);
 
-export interface QuoteCatalog {
-  plans: { code: string; name: string; type: string; price: string; maxUsers: number }[];
-  addons: { code: string; name: string; price: string; billing?: "mensual" | "unico" | undefined }[];
-  installationPromo: { available: boolean; fallbackPrice: string } | null;
-  comboRule: { percent: string; active: boolean } | null;
-}
-
 /**
- * «Nuevo lead»: search or type the person; a company nobody has becomes a customer. «Armar la cotización aquí» opens
- * the quoter on the same page: the lead (and customer) are saved when the quote is created, once.
+ * «Nuevo lead»: search or type the person; a company nobody has becomes a customer. The main path is the 2027 offer
+ * (owner 2026-12-08): «Crear lead y armar la propuesta» saves the lead once and opens its services proposal. The old
+ * plans are no longer offered; «Cotizar otros productos» keeps the quick quote of «Mis productos» on the same page.
  */
-export function NewLeadForm({ catalog, presets }: { catalog: QuoteCatalog; presets: Preset[] }) {
+export function NewLeadForm({ presets }: { presets: Preset[] }) {
+  const router = useRouter();
   const [state, action, pending] = useActionState(createLeadAction, null);
   const [f, setF] = useState<Fields>(EMPTY);
   const [picked, setPicked] = useState<ContactMatch | null>(null);
   const [quoting, setQuoting] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [proposalError, setProposalError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const savedLead = useRef<string | null>(null);
   const set = (k: keyof Fields) => (v: string) => setF((p) => ({ ...p, [k]: v }));
@@ -49,13 +47,26 @@ export function NewLeadForm({ catalog, presets }: { catalog: QuoteCatalog; prese
     }));
   };
 
-  // the quote needs its lead: saved once (a refused quote can be retried without a second lead)
+  // the proposal and the quote need their lead: saved once (a refused one can be retried without a second lead)
   const getLeadId = async (): Promise<{ ok: true; leadId: string } | { ok: false; message: string }> => {
     if (savedLead.current) return { ok: true, leadId: savedLead.current };
     if (!formRef.current) return { ok: false, message: "Recarga la página e intenta de nuevo." };
     const r = await leadForQuoteAction(new FormData(formRef.current));
     if (r.ok) savedLead.current = r.leadId;
     return r;
+  };
+
+  const openProposal = async () => {
+    setProposalError(null);
+    if (formRef.current && !formRef.current.reportValidity()) return;
+    setOpening(true);
+    const r = await getLeadId();
+    if (!r.ok) {
+      setOpening(false);
+      setProposalError(r.message);
+      return;
+    }
+    router.push(`/leads/${r.leadId}/servicios`);
   };
 
   const users = Number(f.users);
@@ -91,9 +102,11 @@ export function NewLeadForm({ catalog, presets }: { catalog: QuoteCatalog; prese
             <SearchInput id="phone" name="phone" value={f.phone} onChange={set("phone")} onPick={onPick} />
           </Field>
           <Field label="Correo" htmlFor="email"><Input id="email" name="email" type="email" value={f.email} onChange={(e) => set("email")(e.target.value)} /></Field>
-          <Field label="Necesidad" htmlFor="need">
+          <Field label="Le interesa" htmlFor="need">
             <Select id="need" name="need" value={f.need} onChange={(e) => set("need")((e.target as HTMLInputElement | HTMLSelectElement).value)}>
-              <option value="internet">Internet</option><option value="soporte">Soporte TI</option><option value="combo">Internet y soporte</option><option value="otros">Otro</option>
+              {Object.entries(NEED_LABEL).map(([k, v]) => (
+                <option key={k} value={k}>{v}</option>
+              ))}
             </Select>
           </Field>
           <Field label="Origen" htmlFor="source">
@@ -130,27 +143,23 @@ export function NewLeadForm({ catalog, presets }: { catalog: QuoteCatalog; prese
           </div>
         </details>
         {state && !state.ok ? <p className="text-sm text-red-600">{state.message}</p> : null}
-        <div className="flex flex-col gap-2 sm:flex-row">
-          {quoting ? null : <Button type="submit" variant="secondary" className="min-h-12" disabled={pending}>{pending ? "Guardando…" : "Crear lead sin cotizar"}</Button>}
-          <Button type="button" className="min-h-12" variant={quoting ? "secondary" : "primary"} onClick={() => setQuoting((q) => !q)} data-testid="lead-quote-toggle">
-            {quoting ? "Cerrar la cotización" : "Armar la cotización aquí"}
+        {proposalError ? <p className="text-sm text-red-600" role="alert">{proposalError}</p> : null}
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <Button type="button" className="min-h-12" onClick={() => void openProposal()} disabled={opening || pending} data-testid="lead-services-proposal">
+            {opening ? "Abriendo…" : "Crear lead y armar la propuesta"}
+          </Button>
+          {quoting ? null : <Button type="submit" variant="secondary" className="min-h-12" disabled={pending || opening}>{pending ? "Guardando…" : "Crear lead sin propuesta"}</Button>}
+          <Button type="button" className="min-h-12" variant="secondary" onClick={() => setQuoting((q) => !q)} data-testid="lead-quote-toggle">
+            {quoting ? "Cerrar la cotización" : "Cotizar otros productos"}
           </Button>
         </div>
       </form>
 
       {quoting ? (
         <section className="space-y-2 rounded-xl border border-brand/30 bg-white p-5" data-testid="lead-quote">
-          <h2 className="text-lg font-bold">Cotización</h2>
-                    <QuoteForm
-            getLeadId={getLeadId}
-            plans={catalog.plans}
-            promo={catalog.installationPromo}
-            combo={catalog.comboRule}
-            addons={catalog.addons}
-            defaultUsers={users > 0 ? users : undefined}
-            presets={presets}
-            openAfterCreate
-          />
+          <h2 className="text-lg font-bold">Otros productos</h2>
+          <p className="text-xs text-muted">Equipos y trabajos aparte. Los servicios 2027 van en la propuesta.</p>
+          <QuoteForm getLeadId={getLeadId} plans={[]} promo={null} combo={null} addons={[]} defaultUsers={users > 0 ? users : undefined} presets={presets} openAfterCreate />
         </section>
       ) : null}
     </div>

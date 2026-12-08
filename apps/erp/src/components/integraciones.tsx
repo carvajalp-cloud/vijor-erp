@@ -57,7 +57,7 @@ export function ControlsTable({ view }: { view: ControlsView }) {
         <span className="text-muted">
           {view.reportedAt ? `Último reporte ${dateTime(view.reportedAt)}${view.source ? ` (${NETOPS_SOURCE[view.source] ?? view.source})` : ""}` : "Vijor NetOps todavía no ha reportado sus controles."}
         </span>
-        {view.unmonitoredInternetSites > 0 ? <Pill value="warning" label={`${view.unmonitoredInternetSites} sede(s) con Conecta sin monitoreo`} /> : null}
+        {view.unmonitoredInternetSites > 0 ? <Pill value="warning" label={`${view.unmonitoredInternetSites} sede(s) con internet sin monitoreo`} /> : null}
       </div>
       <div className="mt-3 overflow-x-auto">
         <table className="data" data-testid="controls-table">
