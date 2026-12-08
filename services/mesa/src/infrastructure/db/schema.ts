@@ -153,7 +153,7 @@ export const contractRm = pgTable(
   {
     contractId: uuid("contract_id").primaryKey(),
     accountId: uuid("account_id").notNull(),
-    kind: text("kind", { enum: ["soporte", "internet", "productos"] }).notNull(),
+    kind: text("kind", { enum: ["soporte", "internet", "productos", "servicios"] }).notNull(),
     number: text("number"),
     planCode: text("plan_code").notNull(),
     planName: text("plan_name"),

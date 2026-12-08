@@ -8,7 +8,11 @@
  * A3 (ADR-0017): "productos" = the contract row of the "Otros productos y servicios" lines. It never gives an SLA, visits
  * or a ticket contract: `pickContract` only picks soporte, then internet.
  */
-export const CONTRACT_KINDS = ["soporte", "internet", "productos"] as const;
+/**
+ * A4 (Phase 9): "servicios" = a 2027 services contract (managed services, no visits included, no SLA credit). It
+ * gives a ticket contract after soporte and before internet.
+ */
+export const CONTRACT_KINDS = ["soporte", "internet", "productos", "servicios"] as const;
 export type ContractKind = (typeof CONTRACT_KINDS)[number];
 export const CONTRACT_STATUSES = ["activo", "por_vencer", "renovado", "cancelado"] as const;
 export type ContractStatus = (typeof CONTRACT_STATUSES)[number];
@@ -68,5 +72,5 @@ export function activeOfKind<T extends ContractLike>(contracts: readonly T[], ki
 
 /** Active soporte first (newest start), else active internet; null when none. */
 export function pickContract<T extends ContractLike>(contracts: readonly T[], at: Date): T | null {
-  return activeOfKind(contracts, "soporte", at) ?? activeOfKind(contracts, "internet", at);
+  return activeOfKind(contracts, "soporte", at) ?? activeOfKind(contracts, "servicios", at) ?? activeOfKind(contracts, "internet", at);
 }

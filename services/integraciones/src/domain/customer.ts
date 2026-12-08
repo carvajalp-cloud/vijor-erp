@@ -5,7 +5,8 @@ import { createHash } from "node:crypto";
  * (`PUT /api/v1/integrations/customers/{accountId}`), built only here from the clientes read model (`account_rm`).
  */
 export type AccountStatus = "activo" | "suspendido" | "cancelado";
-export type ContractKind = "soporte" | "internet";
+/** A4 (Phase 9): "servicios" = a 2027 services contract; its sites are watched by NetOps (Internet vigilado). */
+export type ContractKind = "soporte" | "internet" | "servicios";
 export type ContractStatus = "activo" | "por_vencer" | "renovado" | "cancelado";
 
 /** Allow-listed contact (critique m2): never `temporaryPassword`, `keycloakUserId(s)` or `portalAccess`. */
@@ -95,7 +96,8 @@ export function netopsStatusOf(rm: Pick<AccountRmView, "status" | "contracts">, 
 
 /** Sites whose name is in the `sites` of an internet contract in force (clientes snapshots carry names). */
 export function conectaSiteIds(rm: Pick<AccountRmView, "sites" | "contracts">, at: Date): string[] {
-  const names = new Set(rm.contracts.filter((c) => c.kind === "internet" && inForce(c, at)).flatMap((c) => c.sites));
+  // A4: the sites of a services contract are watched too (Internet vigilado): NetOps sees them as monitored sites
+  const names = new Set(rm.contracts.filter((c) => (c.kind === "internet" || c.kind === "servicios") && inForce(c, at)).flatMap((c) => c.sites));
   return rm.sites.filter((s) => names.has(s.name)).map((s) => s.siteId);
 }
 
@@ -140,8 +142,8 @@ export function customerSnapshot(rm: AccountRmView, at: Date, updatedAt: Date = 
     taxId: `${rm.ruc} DV ${rm.dv}`,
     status: netopsStatusOf(rm, at),
     services: {
-      support: rm.contracts.some((c) => c.kind === "soporte" && inForce(c, at)),
-      conecta: rm.contracts.some((c) => c.kind === "internet" && inForce(c, at)),
+      support: rm.contracts.some((c) => (c.kind === "soporte" || c.kind === "servicios") && inForce(c, at)),
+      conecta: rm.contracts.some((c) => (c.kind === "internet" || c.kind === "servicios") && inForce(c, at)),
     },
     sites: rm.sites.map((s) => ({ externalId: s.siteId, name: s.name, address: s.address, conecta: conecta.has(s.siteId) })),
     noticeContacts: noticeContacts(rm),

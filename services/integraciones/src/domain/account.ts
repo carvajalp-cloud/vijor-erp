@@ -1,7 +1,7 @@
 import type { ContractStatus, RmContract } from "./customer.js";
 
 /** clientes contract kinds; A3 "productos" (the "Otros productos y servicios" row) is never kept: NetOps never sees it. */
-export type PatchContractKind = "soporte" | "internet" | "productos";
+export type PatchContractKind = "soporte" | "internet" | "productos" | "servicios";
 
 /**
  * CONTRACT §2.6 / §5.1 (critique B2): how the clientes events merge into the contracts of `account_rm`, per

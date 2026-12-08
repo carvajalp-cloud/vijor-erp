@@ -47,7 +47,7 @@ export const contractRm = pgTable(
     accountId: uuid("account_id").notNull(),
     number: text("number"),
     /** A3: "productos" too (plain text column: no migration) */
-    kind: text("kind", { enum: ["soporte", "internet", "productos"] }).notNull(),
+    kind: text("kind", { enum: ["soporte", "internet", "productos", "servicios"] }).notNull(),
     planName: text("plan_name"),
     users: integer("users").notNull().default(0),
     visitsIncluded: integer("visits_included").notNull().default(0),
