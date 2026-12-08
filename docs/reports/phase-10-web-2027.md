@@ -141,4 +141,4 @@ Pablo aprobó los textos de la página; el contrato y la facturación ahora los 
 
 El texto legal sigue marcado como «pendiente revisión de abogado».
 
-Pendiente: el ERP todavía no tiene selector de «de contado / 3 cuotas», así que hoy toda propuesta sale en 3 cuotas. Pruebas unitarias: ventas 162, facturación 309. Las de integración no se corrieron porque no hay stack de desarrollo, y no se corren contra producción.
+Pendiente: el ERP todavía no tiene selector de «de contado / 3 cuotas», así que hoy toda propuesta sale en 3 cuotas. Pruebas unitarias: ventas 162, facturación 303. Las de integración no se corrieron porque no hay stack de desarrollo, y no se corren contra producción.
