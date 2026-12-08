@@ -1,6 +1,6 @@
 # ADR-0018 — Services 2027, «Internet Vijor» under concession No. 500 (amendment A4)
 
-**Status:** proposed (2026-12-08), waiting for the owner's "aprobado" · **Deciders:** owner, Claude
+**Status:** proposed (2026-12-08), owner decisions recorded 2026-12-08, waiting for the owner's "aprobado" · **Deciders:** owner, Claude
 **Amends:** ADR-0011 (and its addendum A2), ADR-0017 (A3). **Does not touch:** ADR-0016 (ERP puro / NetOps).
 
 > Numbering note: the owner's brief called this "ADR-0016, amendment A2". Both names are taken (ADR-0016 = ERP puro and
@@ -62,8 +62,9 @@
    carrier credit is mentioned, ITBMS 7 % (business internet is taxed). Time promises («24/7», automatic monthly
    report) only behind content flags `asistente_whatsapp_24_7` and `reporte_mensual_automatico`, OFF until the real
    service exists (golden rule).
-10. **Comodato and term:** contract of 12 months; the gateway stays in comodato; ending before 12 months = return it
-    or pay the pending part of the equipment. Contract template **2027-01-A4**, every legal text marked
+10. **Comodato and term:** contract of 12 months; the gateway stays in comodato and is returned when the service ends;
+    ending before 12 months = a fixed **US$150.00 early-cancellation charge** (owner, 2026-12-08; versioned catalogue
+    parameter `EARLY_CANCELLATION_FEE`), billed once by facturacion with the closing invoice. Contract template **2027-01-A4**, every legal text marked
     "pendiente revisión de abogado".
 11. **Commission** (ventas): one month of the new MRC (for `internet_vijor` only the margin, never the carrier cost) +
     10 % of the gross margin collected on installation and equipment (never negative); held as `por_pagar` until the
@@ -82,11 +83,13 @@
 - ventas: `src/domain/serviceProposal.ts` and `src/domain/commission.ts` (coverage gate 90/85), proposal table, PDF,
   admin tasks, commissions, `salespeople.commission_eligible`; reads facturacion events for the 3-paid-invoices rule.
 - clientes: a contract row of kind `servicios` (sites, users of `asistente_365`). mesa may open tickets on it;
-  integraciones sends its sites to NetOps (vigilado's monitoring, carrier claim and outage notice are NetOps's —
-  ADR-0016: never a monitoring feature in the ERP).
+  integraciones sends its sites to NetOps. **Vigilado is delivered by Vijor NetOps** (ready, owner 2026-12-08):
+  monitoring, carrier claim, WhatsApp notice and report are NetOps's; the ERP only sells and bills it (ADR-0016: never
+  a monitoring feature in the ERP).
+- The legacy quote form is **replaced** by the new catalogue: it no longer offers Conecta or the support plans
+  (owner, 2026-12-08); A3 "Otros productos" and project proposals stay.
 - facturacion: new line source `servicios`; NRC once on the first invoice and MRC monthly, first invoice in two
   sections; early-termination of the comodato. contabilidad: role `ingreso_servicios`; `internet_vijor` posts as
   `ingreso_conecta` like A2 until the accountant asks otherwise.
 - **Before a real customer signs:** lawyer review of 2027-01-A4; at least one carrier with its agreement marked in
-  force; NetOps `link.*` and `customer.notices` real (same go-live condition ADR-0016 set for Conecta — vigilado
-  promises them); Meta template `vijor_propuesta_servicios` approved.
+  force; integraciones with `NETOPS_MODE=real` in production so the new sites reach NetOps; Meta template `vijor_propuesta_servicios` approved.

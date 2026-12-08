@@ -62,7 +62,7 @@ Plus: discount per block, carrier not in force, respaldo without second link, co
 
 ## 2. Catalogue (catalogo)
 - Tables `services` (code, name, unit `sede|usuario|local|enlace`, chargeType, min qty, `legacy` false, sort),
-  `service_prices` (version: price, internal cost, params JSON such as `INTERNET_MIN_MARKUP`, `INSTALLATION_FLOOR`,
+  `service_prices` (version: price, internal cost, params JSON such as `INTERNET_MIN_MARKUP`, `INSTALLATION_FLOOR`, `EARLY_CANCELLATION_FEE` (150.00),
   gateway and installer cost; effective_from/to) and `carriers` (code, name, `resale_agreement_in_force`,
   agreement ref, expires_on). Admin API: `PUT /services/:code` (new version only when a value changes),
   `PUT /carriers/:code`. Public `GET /services` returns no cost; costs only on the admin route.
@@ -100,31 +100,33 @@ Plus: discount per block, carrier not in force, respaldo without second link, co
 - clientes: contract row kind `servicios` (sites, users) when the snapshot has services; pass-through of priceTerms.
 - facturacion: lines source `servicios` from the snapshot only; NRC once on the first invoice, MRC monthly (prorated
   like the others); first invoice PDF in two sections «Pago único (NRC)» / «Pago mensual (MRC)», later invoices MRC
-  only; early termination of the comodato (§6 decision 3). No first-month guarantee on services.
+  only; early cancellation before 12 months = one line of US$150.00 (`EARLY_CANCELLATION_FEE` from the snapshot) on
+  the closing invoice, gateway returned (§6 decision 3). No first-month guarantee on services.
 - contabilidad: role `ingreso_servicios` (seeded to the support revenue account until the accountant says otherwise);
   `internet_vijor` → `ingreso_conecta` like A2. reportes/mercadeo: accept the new source value.
 - mesa: tickets allowed on a `servicios` row (no SLA credit). integraciones: sends its sites to NetOps.
 - apps/erp: lead card button «Propuesta de servicios» → 3-step wizard (Paquete · Datos · Resumen) as in the brief;
   all numbers from `/preview`; copy in `messages/es-PA.json`, "tú"; real `<button>`s, labels, keyboard; cost and margin
   only for admin; «Enviar a Pablo para aprobar» when approval is needed. Admin pages: Servicios 2027 (prices/costs)
-  and Operadores (agreement checkbox). The old quote form stays for admins only (amendments to legacy contracts).
+  and Operadores (agreement checkbox). The old quote form is **updated to the new catalogue**: its plan/Conecta
+  part is replaced by the 2027 services (same wizard rules, all numbers from ventas); A3 "Otros productos" lines and
+  project proposals stay. Legacy contracts keep billing from their snapshots.
+- mesa/integraciones: Vigilado is delivered by Vijor NetOps (ready); the ERP only sells and bills it and pushes the
+  sites through integraciones (`NETOPS_MODE=real` in production, owner's deploy step).
 
 ## 5. Deploy order (consumer-first, D38) — not executed in this phase
 events → contabilidad, reportes, mercadeo (accept `servicios` source) → clientes + facturacion → mesa → integraciones →
 notificaciones (template) → ventas → catalogo (migration + seed 2027 + republish) → erp. Migrations: catalogo, ventas,
 clientes, facturacion, contabilidad (additive only).
 
-## 6. Decisions for the owner (default first)
-1. **Where integration tests, e2e and `pnpm demo:servicios` run** (no dev stack exists since the WSL distro was removed;
-   production databases are off limits):
-   a. *(recommended)* throwaway stack on the server, separate compose project `vijor-p9test` (Postgres + NATS +
-      Gotenberg, own volumes, `nice`, one service at a time, at a quiet hour), removed at the end;
-   b. a temporary Azure VM for the tests (cost, ~1 day);
-   c. unit tests + typecheck only now; integration, e2e and demo written but run later.
-2. **Old quote form:** a. *(recommended)* admin only; b. hidden for everyone; c. unchanged.
-3. **Value of the gateway in the contract** (for "pay the pending part"): a. *(recommended)* 121.93 × months left / 12;
-   b. 125.00 (the installation) × months left / 12; c. a fixed value you set.
-4. **Website vijornetworks.com:** out of this phase (separate repo and deploy); the 2027 catalogue page comes later.
+## 6. Owner decisions (2026-12-08)
+1. **Tests, e2e and `pnpm demo:servicios`** run on a throwaway stack on the server: separate compose project
+   `vijor-p9test` (Postgres + NATS + Gotenberg, own volumes and ports, `nice`, one service at a time, at a quiet
+   hour), removed at the end. Production databases are never used.
+2. **Old quote form:** updated to the new catalogue (§4 apps/erp).
+3. **Early cancellation:** fixed US$150.00 before 12 months; the gateway is returned.
+4. **Website vijornetworks.com:** out of this phase.
+5. **Vigilado** is sold now: Vijor NetOps delivers it; the ERP only bills it.
 
 ## 7. Commits (English, Conventional)
 `docs: ADR-0018 and phase 9 plan` → `feat(events)` → `feat(catalogo)` (+ migration, seed) → `feat(ventas): service
