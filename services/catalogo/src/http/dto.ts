@@ -51,3 +51,35 @@ export const upsertProductBody = z
   })
   .strict();
 export type UpsertProductBody = z.infer<typeof upsertProductBody>;
+
+// A4 (Phase 9, ADR-0018): 2027 services and carriers (admin only)
+export const serviceCodeParam = z.string().regex(/^[a-z0-9_]{2,40}$/);
+const money2 = z.string().regex(/^\d+\.\d{2}$/, "decimal string with 2 dp");
+export const upsertServiceBody = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    summary: z.string().trim().min(1).max(300),
+    unit: z.enum(["sede", "usuario", "local", "enlace", "unidad"]),
+    chargeType: z.enum(["nrc", "mrc"]),
+    pricing: z.enum(["lista", "costo_mas_margen"]).default("lista"),
+    price: money2,
+    internalCost: money2,
+    minQty: z.number().int().min(1).max(10_000).default(1),
+    params: z.record(z.string().regex(/^\d+(\.\d{1,4})?$/)).default({}),
+    sortOrder: z.number().int().min(0).max(10_000).default(0),
+    active: z.boolean().default(true),
+  })
+  .strict();
+export type UpsertServiceBody = z.infer<typeof upsertServiceBody>;
+
+export const carrierCodeParam = z.string().regex(/^[a-z0-9_]{2,40}$/);
+export const upsertCarrierBody = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    resaleAgreementInForce: z.boolean(),
+    agreementRef: z.string().trim().max(120).nullable().default(null),
+    expiresOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
+    active: z.boolean().default(true),
+  })
+  .strict();
+export type UpsertCarrierBody = z.infer<typeof upsertCarrierBody>;

@@ -9,6 +9,7 @@ import {
 import type { OutboxWriter, Tx } from "@vijor/service-kit";
 
 import { priceAt } from "../domain/pricing.js";
+import { republishServices } from "./services.service.js";
 import * as schema from "../infrastructure/db/index.js";
 
 type CatalogoTx = Tx<typeof schema>;
@@ -86,5 +87,9 @@ export async function republishAll(tx: CatalogoTx, outbox: OutboxWriter, at = ne
     await outbox.enqueue(tx, ProductoActualizado, { slug: p.slug, category: p.category, name: p.name, active: p.active });
     counts["products"]!++;
   }
+  // A4 (Phase 9): the 2027 services and the carriers
+  const a4 = await republishServices(tx, outbox, at);
+  counts["services"] = a4.services;
+  counts["carriers"] = a4.carriers;
   return counts;
 }

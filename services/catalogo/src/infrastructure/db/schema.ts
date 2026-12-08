@@ -150,4 +150,65 @@ export const products = pgTable(
   (t) => [uniqueIndex("products_tenant_slug_uq").on(t.tenantId, t.slug), index("products_category_idx").on(t.category, t.sortOrder)],
 );
 
-export const catalogoSchema = { plans, planPrices, addons, addonPrices, promotions, discountRules, contentFlags, products };
+/**
+ * A4 (Phase 9, ADR-0018): the 2027 monthly services. Prices and internal costs are versions (`service_prices`), never
+ * rewritten; `params` carries the versioned parameters (INTERNET_MIN_MARKUP, INSTALLATION_FLOOR, GATEWAY_COST,
+ * INSTALLER_COST, EARLY_CANCELLATION_FEE). The legacy plans and add-ons stay as they are for signed contracts.
+ */
+export const services = pgTable(
+  "services",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    summary: text("summary").notNull(),
+    unit: text("unit", { enum: ["sede", "usuario", "local", "enlace", "unidad"] }).notNull(),
+    chargeType: text("charge_type", { enum: ["nrc", "mrc"] }).notNull(),
+    pricing: text("pricing", { enum: ["lista", "costo_mas_margen"] }).notNull().default("lista"),
+    minQty: integer("min_qty").notNull().default(1),
+    sortOrder: integer("sort_order").notNull().default(0),
+    itbmsRate: numeric("itbms_rate", { precision: 5, scale: 4 }).notNull().default("0.07"),
+    active: boolean("active").notNull().default(true),
+    ...common,
+  },
+  (t) => [uniqueIndex("services_tenant_code_uq").on(t.tenantId, t.code)],
+);
+
+export const servicePrices = pgTable(
+  "service_prices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    serviceId: uuid("service_id")
+      .notNull()
+      .references(() => services.id, { onDelete: "cascade" }),
+    price: numeric("price", { precision: 12, scale: 2 }).notNull(),
+    /** internal, admins only */
+    internalCost: numeric("internal_cost", { precision: 12, scale: 2 }).notNull(),
+    params: jsonb("params").$type<Record<string, string>>().notNull().default({}),
+    currency: text("currency").notNull().default("USD"),
+    effectiveFrom: timestamp("effective_from", { withTimezone: true }).notNull(),
+    effectiveTo: timestamp("effective_to", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdBy: text("created_by"),
+  },
+  (t) => [index("service_prices_service_from_idx").on(t.serviceId, t.effectiveFrom)],
+);
+
+/** A4: carriers Vijor resells, with the «convenio de reventa vigente» checkbox. Internal data: printed only in contracts. */
+export const carriers = pgTable(
+  "carriers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    resaleAgreementInForce: boolean("resale_agreement_in_force").notNull().default(false),
+    agreementRef: text("agreement_ref"),
+    /** YYYY-MM-DD, last day in force */
+    expiresOn: text("expires_on"),
+    active: boolean("active").notNull().default(true),
+    ...common,
+  },
+  (t) => [uniqueIndex("carriers_tenant_code_uq").on(t.tenantId, t.code)],
+);
+
+export const catalogoSchema = { plans, planPrices, addons, addonPrices, promotions, discountRules, contentFlags, products, services, servicePrices, carriers };

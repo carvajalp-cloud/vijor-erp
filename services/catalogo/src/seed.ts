@@ -7,6 +7,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { republishAll } from "./application/republish.js";
 import { ADDONS, PLANS, planUpgrade } from "./domain/catalog-data.js";
+import { SERVICES_2027 } from "./domain/services-data.js";
 import * as schema from "./infrastructure/db/index.js";
 
 /**
@@ -173,6 +174,27 @@ const PRODUCTS: { slug: string; category: (typeof schema.PRODUCT_CATEGORIES)[num
 await db
   .insert(schema.products)
   .values(PRODUCTS.map((p) => ({ ...p, createdBy: "seed", updatedBy: "seed" })))
+  .onConflictDoNothing();
+
+// A4 (Phase 9, ADR-0018): the 2027 services. A missing service is created with its first version; an existing one
+// gets a new version only when price, internal cost or a parameter differs from the seed — so an owner edit made in
+// the ERP after the seed is never silently reverted unless the seed itself changes. Carriers are typed by the admin.
+for (const s of SERVICES_2027) {
+  await db
+    .insert(schema.services)
+    .values({ code: s.code, name: s.name, summary: s.summary, unit: s.unit, chargeType: s.chargeType, pricing: s.pricing, minQty: s.minQty, sortOrder: s.sortOrder, createdBy: "seed", updatedBy: "seed" })
+    .onConflictDoNothing();
+  const row = await db.query.services.findFirst({ where: eq(schema.services.code, s.code), with: { prices: true } });
+  if (!row || row.prices.length > 0) continue;
+  await db.insert(schema.servicePrices).values({ serviceId: row.id, price: s.price, internalCost: s.internalCost, params: s.params, effectiveFrom: now, createdBy: "seed" });
+}
+// A4: promises of the 2027 services that need a real control; OFF (golden rule)
+await db
+  .insert(schema.contentFlags)
+  .values([
+    { key: "asistente_whatsapp_24_7", module: "ventas", implemented: false, createdBy: "seed", updatedBy: "seed" },
+    { key: "reporte_mensual_automatico", module: "ventas", implemented: false, createdBy: "seed", updatedBy: "seed" },
+  ])
   .onConflictDoNothing();
 
 // Phase 2: every entity leaves as an event so read models (ventas, web) can be built from the stream.
