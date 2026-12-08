@@ -7,6 +7,7 @@ import { dueAtFor } from "../domain/dunning.js";
 import { GUARANTEE_DAYS } from "../domain/guarantee.js";
 import { documentNumber } from "../domain/numbering.js";
 import { servedDays } from "../domain/proration.js";
+import { servicesOneTimeLines } from "../domain/services-billing.js";
 import { type ComponentFacts, type LineDraft, advanceLines, comboActiveAt, comboLine, installationLine, matchesSignedTotal, oneTimeItemLines } from "../domain/recurring.js";
 import { slaCreditLine, slaCredits, supportFeeBasis } from "../domain/sla.js";
 import type { BillingTerms } from "../domain/terms.js";
@@ -118,8 +119,9 @@ export class InvoicingService {
         const support = own.find((c) => c.kind === "soporte");
         const internet = own.find((c) => c.kind === "internet");
         const productos = own.find((c) => c.kind === "productos");
-        // wait for the other rows (A3: the productos row when the snapshot has product lines)
-        if ((terms.support && !support) || (terms.internet && !internet) || (terms.items.length > 0 && !productos)) continue;
+        const servicios = own.find((c) => c.kind === "servicios");
+        // wait for the other rows (A3: the productos row when the snapshot has product lines; A4: the servicios row)
+        if ((terms.support && !support) || (terms.internet && !internet) || (terms.items.length > 0 && !productos) || (terms.services && !servicios)) continue;
         const sites = internet ? factsOf(internet).sites.length : 0;
         if (!s.signedMonthlyTotal || !matchesSignedTotal(terms, support?.contractUsers ?? 0, sites, m(s.signedMonthlyTotal))) {
           await this.flag(tx, s.id, "terminos_incompletos", "sin_terminos");
@@ -144,6 +146,12 @@ export class InvoicingService {
         const fresh = oneTimeItemLines(terms, s.id, productos?.id);
         const known = await this.existingRefs(tx, fresh.map((l) => l.ref));
         draft.lines.push(...fresh.filter((l) => !known.has(l.ref)));
+        // A4: the one-time block of a services contract (installation, equipment), once, never mixed with the month
+        if (terms.services) {
+          const once = servicesOneTimeLines(terms.services, s.id, own.find((c) => c.kind === "servicios")?.id);
+          const seen = await this.existingRefs(tx, once.map((l) => l.ref));
+          draft.lines.push(...once.filter((l) => !seen.has(l.ref)));
+        }
       }
       if (kind === "mensual") await this.usage(tx, s, terms, own, facts, draft);
       if (draft.lines.length > before) {

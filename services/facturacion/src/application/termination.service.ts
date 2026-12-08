@@ -7,6 +7,7 @@ import { v7 as uuidv7 } from "uuid";
 import { type LinkTerminationInput, type TerminationCalc, terminationCalc } from "../domain/early-termination.js";
 import { type CreditableLine, creditNoteAllocation, guaranteeCredit, withinGuarantee } from "../domain/guarantee.js";
 import { advanceLines } from "../domain/recurring.js";
+import { servicesCancellationApplies, servicesEarlyCancellationLine } from "../domain/services-billing.js";
 import { type ContractExit, terminationCharge, terminationLine, unservedCredit } from "../domain/termination.js";
 import { addDaysPa, dayStartPa, periodStart } from "../domain/time.js";
 import * as schema from "../infrastructure/db/index.js";
@@ -217,6 +218,13 @@ export class TerminationService {
     const extra = isPositive(charge.amount)
       ? [terminationLine({ subscriptionId: s.id, installationValue: m(s.installationValue), termMonths: s.termMonths, monthsLeft: charge.monthsLeft, amount: charge.amount })]
       : [];
+    // A4 (Phase 9): the fixed early-cancellation charge of a 2027 services contract (owner 2026-12-08)
+    const svcTerms = termsOfRow(s)?.services;
+    const svcComp = comps.find((x) => x.kind === "servicios");
+    if (svcTerms && svcComp && servicesCancellationApplies({ templateVersion: s.templateVersion, exit, renewedCount: s.renewedCount, effectiveAt: last.effectiveEndAt, initialEndAt: s.initialEndAt, slaExitEligible: slaExit?.eligible ?? false })) {
+      const fee = servicesEarlyCancellationLine(svcTerms, s.id, svcComp.id);
+      if (fee) extra.push(fee);
+    }
     // A2: link charges of the internet component not billed yet (refs `terminacion_enlace:*`)
     extra.push(...(await linkTerminationLines(tx, s, comps, now)));
     const { invoice, carried } = await this.invoicing.issueClosing(tx, s, extra, now, { waiveUsage: exit === "garantia" });

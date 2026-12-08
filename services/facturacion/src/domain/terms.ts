@@ -1,4 +1,4 @@
-import type { ItemBilling, ItemKind, PriceTerms } from "@vijor/events";
+import type { ItemBilling, ItemKind, PriceTerms, ServicesTerms } from "@vijor/events";
 
 import { d, money } from "./money.js";
 
@@ -15,6 +15,8 @@ export interface BillingTerms {
   links?: { site: string; price: string; speedMbps: number; carrier: string }[] | undefined;
   /** A3: "Otros productos y servicios" at the signed price (pre-ITBMS); [] = none. Never in the combo or the guarantee. */
   items: { kind: ItemKind; description: string; qty: number; unitPrice: string; billing: ItemBilling }[];
+  /** A4 (Phase 9): the 2027 services contract (NRC and MRC blocks), as signed. */
+  services?: ServicesTerms | undefined;
   extraUserPrice?: string | undefined;
   extraVisitPrice?: string | undefined;
   installationValue?: string | undefined;
@@ -41,6 +43,7 @@ export function termsOf(pt: PriceTerms): BillingTerms {
     internet: ip ? { code: ip.code, name: ip.name, pricePerSite: money(d(ip.pricePerSite)) } : undefined,
     links: ip ? (pt.internetLinks ?? []).map((l) => ({ site: l.site, price: money(d(l.monthlyPrice)), speedMbps: l.speedMbps, carrier: l.carrier })) : [],
     items: (pt.items ?? []).map((i) => ({ kind: i.kind, description: i.description, qty: i.qty, unitPrice: money(d(i.unitPrice)), billing: i.billing })),
+    services: pt.services,
     extraUserPrice: amt(pt.extraUserPrice),
     extraVisitPrice: amt(pt.extraVisitPrice),
     installationValue: amt(pt.installationValue),

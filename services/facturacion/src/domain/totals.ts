@@ -1,5 +1,6 @@
 import { d, Decimal, money } from "./money.js";
 import { SUPPORT_SOURCES, type LineDraft } from "./recurring.js";
+import { servicesDiscountTargets } from "./services-billing.js";
 
 /**
  * Invoice totals, credit application and the per-item fiscal allocation for the PAC (CONTRACT P4, P13, §5.6, §17.4).
@@ -121,6 +122,12 @@ export function fiscalAllocation(lines: readonly LineDraft[], itbmsRate: string)
         const l = items[k]?.l;
         if (!l) return false;
         return conteo !== null ? l.ref === conteo : l.componentId === n.componentId && l.period === n.period && (l.source === "plan" || l.source === "usuarios_contratados");
+      });
+    } else if (n.source === "servicios") {
+      // A4: a services discount reduces its own block (one-time or that month)
+      targets = all.filter((k) => {
+        const l = items[k]?.l;
+        return !!l && servicesDiscountTargets(n, l);
       });
     } else if (n.source === "credito_sla") {
       targets = all.filter((k) => SUPPORT_SOURCES.includes(items[k]?.l.source ?? "combo"));

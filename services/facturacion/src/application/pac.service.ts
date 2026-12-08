@@ -11,7 +11,7 @@ import { fiscalAllocation } from "../domain/totals.js";
 import * as schema from "../infrastructure/db/index.js";
 import { ELECTRONIC_INVOICE_PROVIDER, type ElectronicInvoiceProvider, type FiscalDocument, type PacOutcome } from "../infrastructure/pac/index.js";
 import { creditNoteHtml } from "../infrastructure/pdf/credit-note.html.js";
-import { invoiceHtml } from "../infrastructure/pdf/invoice.html.js";
+import { invoiceHtml, serviceSectionOf } from "../infrastructure/pdf/invoice.html.js";
 
 import { MethodsService } from "./methods.service.js";
 import { PaymentsService } from "./payments.service.js";
@@ -482,7 +482,7 @@ export class PacService {
       issuedAt: inv.issuedAt,
       dueAt: inv.dueAt,
       itbmsRate: inv.itbmsRate,
-      lines: lines.map((l) => ({ description: l.description, qty: l.qty, unitPrice: m(l.unitPrice), amount: m(l.amount) })),
+      lines: lines.map((l) => ({ description: l.description, qty: l.qty, unitPrice: m(l.unitPrice), amount: m(l.amount), section: serviceSectionOf(l.ref, l.source) })),
       subtotal: m(inv.subtotal),
       discount: m(inv.discount),
       itbms: m(inv.itbms),

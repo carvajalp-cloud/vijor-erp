@@ -2,6 +2,7 @@ import { itemLineCode, itemLineDescription } from "@vijor/events";
 
 import { d, type Decimal, money, percentLabel } from "./money.js";
 import { prorate, servedDays } from "./proration.js";
+import { servicesAdvanceLines, servicesMonthlyTaxable } from "./services-billing.js";
 import { TermsError, type BillingTerms } from "./terms.js";
 import { daysInPeriod, periodLabel } from "./time.js";
 
@@ -13,7 +14,7 @@ import { daysInPeriod, periodLabel } from "./time.js";
  * A3 (ADR-0017): the "productos" component bills its monthly lines in advance (source `productos`, prorated, no combo);
  * its one-time lines go once on the subscription's first invoice, like the installation.
  */
-export type LineSource = "plan" | "usuarios_contratados" | "usuarios_conteo" | "conecta" | "combo" | "instalacion" | "visita_extra" | "credito_sla" | "terminacion" | "productos";
+export type LineSource = "plan" | "usuarios_contratados" | "usuarios_conteo" | "conecta" | "combo" | "instalacion" | "visita_extra" | "credito_sla" | "terminacion" | "productos" | "servicios";
 
 export interface LineDraft {
   ref: string;
@@ -32,7 +33,7 @@ export interface LineDraft {
 export interface ComponentFacts {
   componentId: string;
   subscriptionId: string;
-  kind: "soporte" | "internet" | "productos";
+  kind: "soporte" | "internet" | "productos" | "servicios";
   startAt: Date;
   effectiveEndAt: Date | null;
   contractUsers: number;
@@ -98,6 +99,12 @@ export function advanceLines(c: ComponentFacts, t: BillingTerms, period: string)
       );
     }
     return out;
+  }
+
+  if (c.kind === "servicios") {
+    // A4 (Phase 9): the monthly block of the 2027 services contract
+    if (!t.services) throw new TermsError("servicios component without services in the snapshot");
+    return servicesAdvanceLines(c, t.services, period);
   }
 
   if (c.kind === "productos") {
@@ -234,7 +241,8 @@ export function fullMonth(t: BillingTerms, contractUsers: number, sites: number)
   const internet = t.internet ? d(t.internet.pricePerSite).mul(Math.max(0, sites)).add(linksMonthly(t)) : d(0);
   const supportNet = t.comboPercent !== null && !support.isZero() ? d(money(support.mul(d(1).sub(d(t.comboPercent).div(100))))) : support;
   // A3: the monthly product lines are part of the signed monthly total (no combo on them)
-  const taxable = d(money(supportNet.add(internet).add(itemsMonthly(t))));
+  // A4: the monthly block of a services contract (after its discount)
+  const taxable = d(money(supportNet.add(internet).add(itemsMonthly(t)).add(servicesMonthlyTaxable(t.services))));
   const total = taxable.add(money(taxable.mul(t.itbmsRate)));
   return { taxable: money(taxable), total: money(total) };
 }

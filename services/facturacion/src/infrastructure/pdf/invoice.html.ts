@@ -7,7 +7,18 @@ export interface InvoicePdfLine {
   qty: string;
   unitPrice: string;
   amount: string;
+  /** A4 (Phase 9): a services line, printed in its block (one-time or monthly); absent = the usual single table. */
+  section?: "nrc" | "mrc" | undefined;
 }
+
+/** A4: the block of a services line, from its ref (`servicio_unico*` = one-time; `servicio*` = monthly). */
+export function serviceSectionOf(ref: string, source: string): "nrc" | "mrc" | undefined {
+  if (source !== "servicios") return undefined;
+  return ref.startsWith("servicio_unico") ? "nrc" : "mrc";
+}
+
+const NRC_TITLE = "Pago único (NRC): instalación y equipos, se paga una sola vez";
+const MRC_TITLE = "Pago mensual (MRC): se cobra cada mes durante el contrato";
 
 /** Everything the invoice PDF prints, taken from the invoice row and its lines (CONTRACT §6.3). */
 export interface InvoicePdfView {
@@ -38,9 +49,22 @@ export interface InvoicePdfView {
 
 export function invoiceHtml(v: InvoicePdfView): string {
   const title = `Factura electrónica ${v.fiscalNumber ? `${v.fiscalNumber} · ` : ""}${v.number}`;
-  const rows = v.lines
-    .map((l) => `<tr><td>${esc(l.description)}</td><td class="num">${esc(qtyLabel(l.qty))}</td><td class="num">${esc(moneyLabel(l.unitPrice))}</td><td class="num">${esc(moneyLabel(l.amount))}</td></tr>`)
-    .join("\n");
+  const row = (l: InvoicePdfLine) => `<tr><td>${esc(l.description)}</td><td class="num">${esc(qtyLabel(l.qty))}</td><td class="num">${esc(moneyLabel(l.unitPrice))}</td><td class="num">${esc(moneyLabel(l.amount))}</td></tr>`;
+  const head = `<thead><tr><th>Descripción</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Importe</th></tr></thead>`;
+  const sectioned = v.lines.some((l) => l.section);
+  // A4: NRC and MRC never mix — one table per block, then the other lines (if any)
+  const tables = sectioned
+    ? (
+        [
+          [NRC_TITLE, v.lines.filter((l) => l.section === "nrc")],
+          [MRC_TITLE, v.lines.filter((l) => l.section === "mrc")],
+          ["Otros cargos", v.lines.filter((l) => !l.section)],
+        ] as const
+      )
+        .filter(([, ls]) => ls.length > 0)
+        .map(([t, ls]) => `<h2>${esc(t)}</h2>\n<table>\n  ${head}\n  <tbody>\n${ls.map(row).join("\n")}\n  </tbody>\n</table>`)
+        .join("\n")
+    : `<table>\n  ${head}\n  <tbody>\n${v.lines.map(row).join("\n")}\n  </tbody>\n</table>`;
   const notes: string[] = [];
   if (v.firstInvoice && v.guaranteeUntil) {
     notes.push(`Garantía del primer mes: si cancelas antes del ${esc(dateLabel(v.guaranteeUntil))}, no pagas la mensualidad de este primer mes.`);
@@ -60,12 +84,7 @@ export function invoiceHtml(v: InvoicePdfView): string {
   RUC ${esc(v.receiver.ruc)} DV ${esc(v.receiver.dv)}<br>
   <span class="muted">Fecha de emisión: ${esc(dateLabel(v.issuedAt))} · Vence el ${esc(dateLabel(dueDateOf(v.dueAt)))}</span>
 </div>
-<table>
-  <thead><tr><th>Descripción</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Importe</th></tr></thead>
-  <tbody>
-${rows}
-  </tbody>
-</table>
+${tables}
 <table class="totals">
   <tr><td>Subtotal</td><td class="num">${esc(moneyLabel(v.subtotal))}</td></tr>
   <tr><td>Descuentos</td><td class="num">${esc(moneyLabel(v.discount))}</td></tr>
