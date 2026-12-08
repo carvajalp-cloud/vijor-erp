@@ -1,0 +1,95 @@
+{
+  "servicios": {
+    "titulo": "Propuesta de servicios 2027",
+    "subtitulo": "Elige, completa y envía. Los precios y totales los calcula el sistema.",
+    "pasos": ["Paquete", "Datos", "Resumen"],
+    "paso": "Paso {n} de 3",
+    "paquete": {
+      "titulo": "¿Qué necesita tu cliente?",
+      "porSede": "{precio} al mes por sede",
+      "aMano": "Armar a mano",
+      "aManoAyuda": "Marca los servicios uno por uno.",
+      "presets": {
+        "vigilado": { "nombre": "Vigilado", "texto": "Su internet vigilado todo el día." },
+        "negocio_seguro": { "nombre": "Negocio seguro", "texto": "Vigilado + seguridad + asistente y Microsoft 365." },
+        "siempre_abierto": { "nombre": "Siempre abierto", "texto": "Todo lo anterior + segundo enlace y wifi con reseñas." }
+      }
+    },
+    "datos": {
+      "titulo": "Datos del cliente",
+      "sedes": "Sedes",
+      "usuarios": "Usuarios de Microsoft 365",
+      "usuariosAyuda": "Mínimo 1 usuario.",
+      "internetActual": "¿Usa su internet actual?",
+      "si": "Sí, su internet actual",
+      "no": "No, le vendemos Internet Vijor",
+      "segundoEnlace": "Segundo enlace del cliente",
+      "segundoEnlaceAyuda": "Ej.: fibra de otro proveedor. Siempre abierto lo necesita.",
+      "enlaces": "Internet Vijor por sede",
+      "sede": "Sede {n}",
+      "operador": "Operador",
+      "costoOperador": "Lo que cobra el operador (al mes)",
+      "segundo": "También segundo enlace",
+      "sinConvenio": "No hay operadores con convenio de reventa vigente. Pídele a Pablo que lo registre.",
+      "equipos": "Equipos (opcional)",
+      "equiposAyuda": "Con equipos, la propuesta pasa por Pablo.",
+      "agregarEquipo": "+ Agregar equipo",
+      "descripcion": "Descripción",
+      "cantidad": "Cant.",
+      "costo": "Costo",
+      "precio": "Precio",
+      "quitar": "Quitar",
+      "instalacion": "Precio de instalación por sede (solo admin)",
+      "descuento": "Descuento (opcional)",
+      "descuentoAyuda": "Va a un solo bloque y la propuesta pasa por Pablo.",
+      "bloque": "Bloque",
+      "monto": "Monto",
+      "motivo": "Motivo"
+    },
+    "resumen": {
+      "titulo": "Resumen",
+      "mrc": "Pago mensual (MRC): se cobra cada mes durante el contrato",
+      "nrc": "Pago único (NRC): instalación y equipos, se paga una sola vez",
+      "subtotal": "Subtotal",
+      "descuento": "Descuento",
+      "itbms": "ITBMS (7 %)",
+      "total": "Total",
+      "alMes": "{monto} al mes",
+      "unaVez": "{monto} una sola vez",
+      "primerPago": "Primer pago = pago único + primer mes",
+      "contrato": "Total del contrato a 12 meses",
+      "aprobacion": "Esta propuesta pasa por Pablo: {motivos}.",
+      "motivos": { "descuento": "tiene descuento", "equipos": "lleva equipos", "instalacion_rebajada": "la instalación va rebajada" },
+      "interno": "Solo admin: costo y margen",
+      "costoMensual": "Costo mensual",
+      "margenMensual": "Margen mensual",
+      "costoUnico": "Costo del pago único",
+      "margenUnico": "Margen del pago único",
+      "calculando": "Calculando…"
+    },
+    "botones": {
+      "siguiente": "Siguiente",
+      "atras": "Atrás",
+      "whatsapp": "Enviar por WhatsApp",
+      "correo": "Enviar por correo",
+      "pdf": "Descargar PDF",
+      "aprobar": "Enviar a Pablo para aprobar",
+      "enviando": "Enviando…"
+    },
+    "hecho": {
+      "whatsapp": "Propuesta enviada por WhatsApp.",
+      "email": "Propuesta enviada por correo.",
+      "pdf": "Propuesta guardada. El PDF se abre en otra pestaña.",
+      "aprobar": "Propuesta enviada a Pablo."
+    },
+    "estado": {
+      "borrador": "Borrador",
+      "por_aprobar": "Esperando a Pablo",
+      "aprobada": "Lista para enviar",
+      "enviada": "Enviada",
+      "aceptada": "Aceptada",
+      "rechazada": "Rechazada",
+      "anulada": "Anulada"
+    }
+  }
+}

@@ -200,6 +200,8 @@ export class LeadsService {
         // Phase 8
         activities: { orderBy: [desc(schema.leadActivities.createdAt)], limit: 200 },
         proposals: { columns: { id: true, number: true, title: true, status: true, total: true, marginPercent: true, createdAt: true }, orderBy: [desc(schema.projectProposals.createdAt)] },
+        // A4 (Phase 9): the 2027 services proposals of the lead card
+        serviceProposals: { columns: { id: true, number: true, status: true, mrcTotal: true, nrcTotal: true, needsApproval: true, createdAt: true }, orderBy: [desc(schema.serviceProposals.createdAt)] },
       },
     });
     if (!lead) throw new NotFoundException(`lead ${id} not found`);

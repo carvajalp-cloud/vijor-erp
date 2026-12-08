@@ -26,6 +26,7 @@ export const MODULES: readonly ModuleDef[] = [
     pages: [
       { href: "/pendientes", label: "Mis pendientes" },
       { href: "/leads", label: "Leads y prospectos" },
+      { href: "/servicios", label: "Servicios 2027" },
       { href: "/propuestas", label: "Propuestas" },
       { href: "/cotizaciones", label: "Cotizaciones" },
       { href: "/contratos", label: "Contratos" },

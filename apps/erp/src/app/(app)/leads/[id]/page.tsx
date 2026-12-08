@@ -11,6 +11,7 @@ import { PageHeader, Pill } from "@/components/ui";
 import { ApiError, api, tryApi } from "@/lib/api";
 import { ACTIVITY_KIND, ACTIVITY_OUTCOME, CONTRACT_STATUS, FUNNEL, PRIORITY_LABEL, PROPOSAL_STATUS, PROSPECT_SOURCE, QUOTE_STATUS, STAGES, dateTime, money } from "@/lib/format";
 import type { Preset } from "@/lib/quote-items";
+import servicesCopy from "@/messages/es-PA.json";
 
 interface Activity { id: string; kind: string; outcome: string | null; subject: string | null; notes: string | null; dueAt: string | null; doneAt: string | null; ownerName: string | null; autoKey: string | null }
 interface Lead extends LeadCard {
@@ -22,8 +23,10 @@ interface Lead extends LeadCard {
   contracts: { id: string; number: string; status: string; signedAt: string | null }[];
   activities: Activity[];
   proposals: { id: string; number: string; title: string; status: string; total: string; createdAt: string }[];
+  /** A4 (Phase 9): 2027 services proposals */
+  serviceProposals: { id: string; number: string; status: keyof typeof servicesCopy.servicios.estado; mrcTotal: string; nrcTotal: string; createdAt: string }[];
 }
-type LeadCollections = Pick<Lead, "events" | "visitRequests" | "quotes" | "contracts" | "activities" | "proposals">;
+type LeadCollections = Pick<Lead, "events" | "visitRequests" | "quotes" | "contracts" | "activities" | "proposals" | "serviceProposals">;
 type LeadResponse = Omit<Lead, keyof LeadCollections> & Partial<LeadCollections>;
 interface Catalog { plans: { code: string; name: string; type: string; price: string; maxUsers: number }[]; addons?: { code: string; name: string; price: string; billing?: "mensual" | "unico" | undefined }[] | undefined; installationPromo: { available: boolean; fallbackPrice: string } | null; comboRule: { percent: string; active: boolean } | null }
 
@@ -43,7 +46,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
     throw err;
   }
   // a lead without activity may come without the collections — never blank the page for that
-  const lead: Lead = { events: [], visitRequests: [], quotes: [], contracts: [], activities: [], proposals: [], ...raw };
+  const lead: Lead = { events: [], visitRequests: [], quotes: [], contracts: [], activities: [], proposals: [], serviceProposals: [], ...raw };
   const [catalog, team, presets] = await Promise.all([
     tryApi<Catalog>("ventas", "/catalog", { plans: [], addons: [], installationPromo: null, comboRule: null }),
     tryApi<TeamMember[]>("ventas", "/sales-team", []),
@@ -118,6 +121,18 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
             </details>
           </div>
 
+          <div className="rounded-xl border border-line bg-white p-5" data-testid="lead-services">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-bold">{servicesCopy.servicios.titulo}</h2>
+              {open ? <Link href={`/leads/${lead.id}/servicios`} className={buttonClasses("primary", "md", "min-h-12")}>Nueva propuesta de servicios</Link> : null}
+            </div>
+            {lead.serviceProposals.length > 0 ? (
+              <table className="data mt-2"><thead><tr><th>Número</th><th>Estado</th><th>Al mes</th><th>Una sola vez</th></tr></thead>
+                <tbody>{lead.serviceProposals.map((p) => (<tr key={p.id}><td><Link href={`/servicios/${p.id}`} className="text-brand hover:underline">{p.number}</Link></td><td><Pill value={p.status} label={servicesCopy.servicios.estado[p.status]} /></td><td>{money(p.mrcTotal)}</td><td>{money(p.nrcTotal)}</td></tr>))}</tbody>
+              </table>
+            ) : null}
+          </div>
+
           <div className="rounded-xl border border-line bg-white p-5" data-testid="lead-proposals">
             <div className="flex items-center justify-between">
               <h2 className="font-bold">Propuestas de proyecto</h2>
@@ -158,8 +173,10 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
             ) : null}
             {open ? (
               <div className="mt-5 border-t border-line pt-5">
-                <h3 className="font-semibold">Nueva cotización de plan</h3>
-                <QuoteForm presets={presets} leadId={lead.id} plans={catalog.plans} promo={catalog.installationPromo} combo={catalog.comboRule} addons={catalog.addons ?? []} defaultUsers={Number(txt(lead.details["users"])) || undefined} defaultPlan={txt(lead.details["planCode"]) || undefined} />
+                <h3 className="font-semibold">Cotización de otros productos y servicios</h3>
+                <p className="text-xs text-muted">Los servicios mensuales se cotizan arriba, con «Nueva propuesta de servicios».</p>
+                {/* owner 2026-12-08 (decision 2): the old plans (Conecta, Básico/Negocio/Empresa) are no longer offered; signed contracts keep theirs */}
+                <QuoteForm presets={presets} leadId={lead.id} plans={[]} promo={catalog.installationPromo} combo={catalog.comboRule} addons={catalog.addons ?? []} defaultUsers={Number(txt(lead.details["users"])) || undefined} defaultPlan={txt(lead.details["planCode"]) || undefined} />
               </div>
             ) : null}
           </div>

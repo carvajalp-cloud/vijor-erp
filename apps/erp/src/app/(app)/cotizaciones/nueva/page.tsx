@@ -61,7 +61,8 @@ export default async function QuickQuotePage({ searchParams }: { searchParams: P
       <div className="rounded-xl border border-line bg-white p-5">
         <QuoteForm
           leadId={lead.id}
-          plans={catalog.plans}
+          // owner 2026-12-08 (decision 2): only other products and services here; the 2027 services go by the lead card wizard
+          plans={[]}
           promo={catalog.installationPromo}
           combo={catalog.comboRule}
           addons={catalog.addons ?? []}
