@@ -194,6 +194,11 @@ await db
   .values([
     { key: "asistente_whatsapp_24_7", module: "ventas", implemented: false, createdBy: "seed", updatedBy: "seed" },
     { key: "reporte_mensual_automatico", module: "ventas", implemented: false, createdBy: "seed", updatedBy: "seed" },
+    // Phase 10 (home page 2027): launch bonus (the site also hides it after 31/01/2027 23:59 Panamá), 30-day guarantee
+    // and the installation in 3 installments — OFF until the owner confirms the contract carries them
+    { key: "bono_primer_mes_2027", module: "ventas", implemented: false, createdBy: "seed", updatedBy: "seed" },
+    { key: "garantia_30_dias", module: "ventas", implemented: false, createdBy: "seed", updatedBy: "seed" },
+    { key: "instalacion_3_cuotas", module: "facturacion", implemented: false, createdBy: "seed", updatedBy: "seed" },
   ])
   .onConflictDoNothing();
 
