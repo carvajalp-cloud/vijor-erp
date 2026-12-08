@@ -1049,6 +1049,9 @@ importers:
       '@vijor/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@vitest/coverage-v8':
+        specifier: 3.2.7
+        version: 3.2.7(vitest@3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)(yaml@2.9.1))
       drizzle-kit:
         specifier: ^0.31.1
         version: 0.31.11
