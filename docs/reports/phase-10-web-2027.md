@@ -55,7 +55,7 @@ Cada bandera apagada muestra un texto neutro o quita el bloque, sin dejar huecos
 
    Por eso `bono_primer_mes_2027`, `garantia_30_dias` e `instalacion_3_cuotas` deben quedar **apagadas** hasta que la plantilla (con una versión nueva) y facturación las cumplan. La regla de cancelación hay que decidirla: la página y la plantilla dicen cosas distintas.
 3. **`asistente_whatsapp_24_7` y `reporte_mensual_automatico`** dependen de controles reales; se encienden cuando existan.
-4. Videos: pesan 10.5, 10.0 y 7.9 MB (más de 6 MB). El servidor **no tiene ffmpeg**, así que quedan los originales. Llevan `preload="none"`, así que no se descargan hasta tocar «play». Conviene recomprimirlos (H.264, CRF 28, `-preset veryfast`, `-movflags +faststart`).
+4. Videos: recomprimidos con ffmpeg en un contenedor temporal (H.264, CRF 28, `-preset veryfast`, `-movflags +faststart`, sin audio): de 10.5, 10.0 y 7.9 MB a 2.9, 2.5 y 2.0 MB. Siguen con `preload="none"`.
 
 ## 4. Fidelidad visual
 
@@ -124,3 +124,21 @@ Siguiente paso si hace falta: medir con PageSpeed Insights ya publicada, y quita
 ## 7. Commits
 
 En `phase/10-web-2027` (sin push): seed de banderas en catalogo → servicios del catálogo, helpers y cookie de pruebas → portada → e2e → referencias, capturas e informe.
+
+## Contrato y facturación según la página (plantilla 2027-01-A5)
+
+Pablo aprobó los textos de la página; el contrato y la facturación ahora los siguen. Las propuestas nuevas llevan `services.conditions` en el snapshot y se firman con la plantilla **2027-01-A5**. Las que ya existían siguen con A4 (en producción no había ninguna).
+
+| Condición de la página | Contrato A5 | Facturación |
+|---|---|---|
+| Garantía de 30 días | Cláusula «Garantía de 30 días» | La salida en garantía no cobra cancelación ni cuotas pendientes |
+| 12 meses desde la instalación, luego mes a mes con aviso de 30 días | Cláusula «Plazo» | Pasados los 12 meses no se cobra nada al salir |
+| Instalación de contado o en 3 cuotas sin recargo | «Precio y forma de pago» | Una cuota en cada una de las 3 primeras facturas (por defecto 3; la API de ventas acepta `nrcInstallments: 1`) |
+| Bono: primer mes gratis (cotizado antes del 1-2-2027) | «Precio y forma de pago» | Un mes exacto de descuento; si el servicio empieza a mitad de mes, se reparte entre dos facturas |
+| Cancelar antes de los 12 meses | Mensualidades que faltan + cuotas pendientes + mes del bono | Se cobra eso en la factura de cierre (prorrateado por días); desaparece el cargo fijo de US$150 |
+| Mudanza: nueva instalación | «Mudanza» (precio de instalación de la cotización) | Se cobra a mano (otros productos) |
+| Equipo no devuelto: US$130 | «Equipo en comodato» | Se cobra a mano |
+
+El texto legal sigue marcado como «pendiente revisión de abogado».
+
+Pendiente: el ERP todavía no tiene selector de «de contado / 3 cuotas», así que hoy toda propuesta sale en 3 cuotas. Pruebas unitarias: ventas 162, facturación 309. Las de integración no se corrieron porque no hay stack de desarrollo, y no se corren contra producción.
