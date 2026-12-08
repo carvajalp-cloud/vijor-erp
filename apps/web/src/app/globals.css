@@ -134,3 +134,27 @@ h3 {
 .prose-guide a {
   @apply text-brand underline;
 }
+
+/* ── Home 2027: blinking "live" dots (off with reduced motion) ─────────── */
+.live {
+  animation: home-blink 1.6s ease-in-out infinite;
+}
+@keyframes home-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live {
+    animation: none;
+  }
+}
+
+/* Home 2027: the approved reference (docs/web-2027) is plain CSS without a box-sizing reset, so its widths are
+   content-box (a 1200px container has 1200px of content plus its padding). Matched inside the home page only;
+   elements that need border-box carry the `box-border` class. */
+[data-home="2027"] *:not(.box-border),
+[data-home="2027"] *:not(.box-border)::before,
+[data-home="2027"] *:not(.box-border)::after {
+  box-sizing: content-box;
+}

@@ -606,5 +606,725 @@
         { "h": "3. Cómo controlarlas", "p": "Puedes borrar o bloquear las cookies desde la configuración de tu navegador. Si bloqueas las técnicas, es posible que los formularios no funcionen." }
       ]
     }
+  },
+  "home2027": {
+    "metaTitle": "Internet vigilado y red protegida para pymes en Panamá | Vijor Networks",
+    "metaDescription": "Vigilamos tu internet, reclamamos a tu proveedor y te avisamos por WhatsApp. Desde US$25/mes, sin cambiar de proveedor. Panamá, Panamá Oeste y Colón.",
+    "logoAlt": "Vijor Networks",
+    "phoneDisplay": "+507 6112-4242",
+    "nav": {
+      "label": "Principal",
+      "links": [
+        {
+          "href": "#como-funciona",
+          "label": "Cómo funciona"
+        },
+        {
+          "href": "#servicios",
+          "label": "Servicios"
+        },
+        {
+          "href": "#rubros",
+          "label": "Tu negocio"
+        },
+        {
+          "href": "#precios",
+          "label": "Precios"
+        },
+        {
+          "href": "#contrato",
+          "label": "Contrato"
+        },
+        {
+          "href": "#preguntas",
+          "label": "Preguntas"
+        }
+      ],
+      "whatsapp": "WhatsApp"
+    },
+    "wa": {
+      "general": "Hola, quiero Internet vigilado y el bono del primer mes gratis",
+      "generalNoBono": "Hola, quiero Internet vigilado para mi negocio",
+      "service": "Hola, me interesa {servicio} para mi negocio",
+      "rubro": "Hola, tengo un negocio de {rubro} y quiero saber cuánto pagaría"
+    },
+    "money": {
+      "perMonth": "/mes",
+      "plusTax": "+ ITBMS",
+      "askPrice": "Pregúntanos",
+      "askPriceUnit": "el precio por WhatsApp"
+    },
+    "hero": {
+      "tag": "Para pymes en Panamá · Funciona con tu internet actual",
+      "title": "Si tu internet se cae, nosotros reclamamos. Tú sigues cobrando.",
+      "subtitle": "Tu internet vigilado, tu red protegida y ayuda a cualquier hora por WhatsApp. No es internet nuevo: cuidamos el que ya pagas. Tú no llamas. Tú no esperas.",
+      "subtitleNoAssistant": "Tu internet vigilado, tu red protegida y avisos por WhatsApp. No es internet nuevo: cuidamos el que ya pagas. Tú no llamas. Tú no esperas.",
+      "ctaPrimary": "Escríbenos por WhatsApp →",
+      "ctaSecondary": "Ver cómo funciona",
+      "withItbms": "{total} con ITBMS · menos de US$1 al día",
+      "noSwitch": "Sin cambiar de proveedor",
+      "guarantee": "garantía de {days} días",
+      "bono": "1er mes GRATIS firmando antes del {fecha}",
+      "imageAlt": "Dueña de un café en Panamá revisando su celular",
+      "bubbleFrom": "Vijor Networks · WhatsApp",
+      "bubble": "Tu internet se cayó a las 10:42. Ya abrimos el reclamo con tu proveedor. ✓",
+      "panel": {
+        "title": "Panel de tu red",
+        "status": "En línea",
+        "stats": [
+          {
+            "label": "Disponibilidad",
+            "value": "99.8%"
+          },
+          {
+            "label": "Caídas del mes",
+            "value": "2"
+          },
+          {
+            "label": "Amenazas bloqueadas",
+            "value": "212"
+          }
+        ],
+        "note": "Ejemplo ilustrativo"
+      }
+    },
+    "trust": {
+      "label": "Por qué confiar en Vijor",
+      "items": [
+        "✓ Concesión ASEP N.º 500",
+        "✓ Conectando empresas desde 2010",
+        "✓ Panamá · Panamá Oeste · Colón"
+      ],
+      "report": "✓ Reporte mensual de tu red"
+    },
+    "pains": {
+      "eyebrow": "¿Te suena?",
+      "title": "Sin internet, no cobras. Y encima te toca esperar al proveedor.",
+      "items": [
+        {
+          "icon": "caja",
+          "title": "La caja no cobra",
+          "text": "Se cae la conexión y no pasan tarjetas, Yappy ni la factura electrónica. Cada minuto es una venta perdida."
+        },
+        {
+          "icon": "reloj",
+          "title": "Horas en espera",
+          "text": "Llamas, te ponen en cola y te piden reiniciar el router. Mientras tanto, tu negocio está parado."
+        },
+        {
+          "icon": "escudo",
+          "title": "Tu red, sin protección",
+          "text": "Wifi compartido, equipos sin filtros y nadie que mire qué entra y qué sale de tu red."
+        }
+      ]
+    },
+    "how": {
+      "eyebrow": "Cómo funciona",
+      "title": "Nosotros vigilamos. Tú te enteras sin mover un dedo.",
+      "steps": [
+        {
+          "title": "1. Tu negocio",
+          "text": "Con tu internet de siempre."
+        },
+        {
+          "title": "2. Equipo Vijor",
+          "text": "Mide tu conexión real y protege tu red, día y noche."
+        },
+        {
+          "title": "3. Algo falla",
+          "text": "Lo detectamos en minutos y, con tu autorización, reclamamos a tu proveedor."
+        },
+        {
+          "title": "4. Te avisamos",
+          "text": "Por WhatsApp, y cada mes recibes tu reporte."
+        }
+      ],
+      "step4NoReport": "Por WhatsApp, cuando falla y cuando vuelve.",
+      "installText": "Una sola vez, o en {n} cuotas sin recargo. El equipo te lo prestamos.",
+      "installTextNoQuotas": "Una sola vez. El equipo te lo prestamos.",
+      "calls": {
+        "value": "0",
+        "text": "Llamadas que tú tienes que hacer a tu proveedor."
+      },
+      "report": {
+        "value": "1",
+        "text": "Reporte al mes con todo lo que pasó en tu red."
+      }
+    },
+    "services": {
+      "eyebrow": "Los 6 servicios",
+      "title": "Empieza con Internet vigilado y suma lo que tu negocio necesite",
+      "lead": "Todos funcionan con el internet que ya tienes. Una sola cuenta, un solo responsable.",
+      "chipsLabel": "Ir a un servicio",
+      "cta": "Quiero este servicio →",
+      "plus": "+ ",
+      "items": [
+        {
+          "id": "vigilado",
+          "code": "vigilado",
+          "tag": "La base de todo",
+          "title": "Internet vigilado",
+          "text": "Un equipo en tu local mide tu conexión real día y noche. Si falla, nosotros reclamamos a tu proveedor y te avisamos por WhatsApp.",
+          "steps": [
+            "Instalamos en tu local un equipo que mide tu internet de verdad. Te lo prestamos: no lo compras.",
+            "Si se cae o se pone lento, abrimos el reclamo con tu proveedor por ti, con tu autorización.",
+            "Te avisamos por WhatsApp cuando falla y cuando vuelve.",
+            "Cada mes recibes un reporte: caídas, minutos sin servicio y reclamos."
+          ],
+          "stepsNoReport": {
+            "3": "Guardamos el historial de cada caída y de cada reclamo."
+          },
+          "unit": "al mes por sitio",
+          "imageAlt": "Dueño de una tienda recibe un aviso en su celular junto al equipo instalado en una repisa"
+        },
+        {
+          "id": "respaldo",
+          "code": "respaldo",
+          "tag": "Para quien no puede parar",
+          "title": "Siempre en línea",
+          "text": "Una segunda conexión de respaldo. Si la principal cae, tu negocio cambia sola a la otra, sin que nadie toque nada.",
+          "steps": [
+            "Sumamos una segunda conexión de internet de otro proveedor.",
+            "El equipo detecta la caída y cambia de conexión automáticamente.",
+            "Tu caja, tu POS y tus llamadas siguen funcionando.",
+            "Cuando vuelve el principal, regresa solo."
+          ],
+          "unit": "al mes + la segunda conexión",
+          "plusPrice": true,
+          "imageAlt": "Cajera de un restaurante cobra con tarjeta a un cliente en el mostrador"
+        },
+        {
+          "id": "seguridad",
+          "code": "seguridad",
+          "tag": "Tu red, protegida",
+          "title": "Seguridad administrada",
+          "text": "Bloqueamos virus, sitios de fraude y accesos raros, y separamos el wifi de clientes de la red de tu caja.",
+          "steps": [
+            "Filtro de sitios peligrosos y de fraude.",
+            "Bloqueo de intentos de entrar a tu red.",
+            "Red de clientes aparte de la red del negocio.",
+            "En tu reporte ves cuántas amenazas bloqueamos."
+          ],
+          "stepsNoReport": {
+            "3": "Te contamos cuántas amenazas bloqueamos cuando lo pidas."
+          },
+          "unit": "al mes por sitio",
+          "imageAlt": "Técnico sonriente instala un equipo en el gabinete de red de una oficina"
+        },
+        {
+          "id": "asistente",
+          "code": "asistente_365",
+          "tag": "Respuesta a cualquier hora",
+          "title": "Asistente 24/7 y Microsoft 365",
+          "text": "Tu equipo escribe por WhatsApp a cualquier hora y el asistente responde al momento. Lo que no resuelve, lo atiende un técnico de Vijor. Y administramos tus cuentas de Microsoft 365.",
+          "steps": [
+            "Claves, correo, Teams: pregunta por WhatsApp a cualquier hora.",
+            "Creamos y damos de baja usuarios de Microsoft 365.",
+            "Activamos el doble factor y el respaldo de tus archivos.",
+            "Lo que el asistente no resuelve, lo atiende un técnico."
+          ],
+          "alt": {
+            "tag": "Tu Microsoft 365 en orden",
+            "title": "Microsoft 365 administrado",
+            "text": "Administramos las cuentas de Microsoft 365 de tu equipo y te ayudamos por WhatsApp con claves, correo y Teams.",
+            "steps": [
+              "Claves, correo, Teams: escríbenos por WhatsApp.",
+              "Creamos y damos de baja usuarios de Microsoft 365.",
+              "Activamos el doble factor y el respaldo de tus archivos.",
+              "Un técnico de Vijor atiende cada consulta."
+            ]
+          },
+          "unit": "al mes por usuario",
+          "imageAlt": "Empleada habla por celular frente a su laptop en una oficina de noche"
+        },
+        {
+          "id": "wifi",
+          "code": "wifi_resenas",
+          "tag": "Clientes que vuelven y te recomiendan",
+          "title": "Wifi con portal y reseñas",
+          "text": "Tus clientes se conectan desde tu propia página de bienvenida y los invitamos a dejar su reseña en Google. Tú recibes el reporte de visitas.",
+          "steps": [
+            "Página de bienvenida con tu logo y tus colores.",
+            "Wifi de clientes separado de la red de tu negocio.",
+            "Invitación a opinar en Google (siempre opcional, nunca obligatoria).",
+            "Reporte de visitas y contactos que aceptan recibir tus promociones."
+          ],
+          "unit": "al mes por local",
+          "imageAlt": "Clientes de un café usan su celular conectados al wifi del local"
+        },
+        {
+          "id": "internet",
+          "code": "internet_vijor",
+          "tag": "Todo en un solo lugar",
+          "title": "Internet Vijor",
+          "text": "¿Prefieres que también te demos el internet? Lo instalamos, lo vigilamos y te llega todo en una sola factura.",
+          "steps": [
+            "Te recomendamos la conexión que tu zona permite.",
+            "Lo instalamos y queda vigilado desde el primer día.",
+            "Un solo contacto y una sola factura para todo.",
+            "O quédate con tu proveedor: nuestros servicios funcionan igual."
+          ],
+          "quote": "Cotízalo",
+          "unit": "según zona y velocidad",
+          "imageAlt": "Técnico en una escalera instala el cableado en la fachada de un comercio"
+        }
+      ]
+    },
+    "rubros": {
+      "eyebrow": "Para tu negocio",
+      "title": "Elige tu tipo de negocio y mira qué hacemos por ti",
+      "groupLabel": "Tipo de negocio",
+      "painsTitle": "Lo que te pasa hoy",
+      "solsTitle": "Lo que hacemos",
+      "cta": "Quiero esto para mi negocio →",
+      "items": [
+        {
+          "key": "oficinas",
+          "name": "Oficinas profesionales",
+          "head": "Tu oficina trabaja tranquila, aunque no tengas un técnico",
+          "who": "Firmas de abogados, contadores, corredores y consultores.",
+          "imageAlt": "Dos profesionales trabajan con sus laptops en una sala de reuniones",
+          "pains": [
+            "Correos falsos que piden pagos o claves",
+            "Archivos de clientes regados y sin respaldo",
+            "Nadie de TI cuando algo falla"
+          ],
+          "sols": [
+            {
+              "t": "Internet vigilado",
+              "d": "Si se cae, reclamamos por ti."
+            },
+            {
+              "t": "Seguridad administrada",
+              "d": "Bloquea correos y sitios de fraude."
+            },
+            {
+              "t": "Asistente 24/7 y 365",
+              "alt": "Microsoft 365 administrado",
+              "d": "Usuarios, doble factor y respaldo."
+            }
+          ]
+        },
+        {
+          "key": "clinicas",
+          "name": "Clínicas y consultorios",
+          "head": "Atiende pacientes, no problemas de tecnología",
+          "who": "Clínicas, consultorios, laboratorios y centros de terapia.",
+          "imageAlt": "Recepcionista de una clínica atiende a una paciente en el mostrador",
+          "pains": [
+            "Se cae el sistema y la sala se llena",
+            "Datos de pacientes sin protección",
+            "Pacientes en la misma red que la clínica"
+          ],
+          "sols": [
+            {
+              "t": "Siempre en línea",
+              "d": "La agenda y el expediente no se detienen."
+            },
+            {
+              "t": "Seguridad administrada",
+              "d": "Red de la clínica protegida y separada."
+            },
+            {
+              "t": "Wifi de pacientes",
+              "d": "Red aparte e invitación a opinar en Google."
+            }
+          ]
+        },
+        {
+          "key": "colegios",
+          "name": "Colegios privados",
+          "head": "Red segura y filtro de contenido para todo el colegio",
+          "who": "Colegios particulares y bilingües.",
+          "imageAlt": "Maestra da clase a estudiantes que trabajan con laptops en el aula",
+          "pains": [
+            "Internet que se cae en plena clase",
+            "Contenido sin control en la red",
+            "Docentes sin ayuda técnica"
+          ],
+          "sols": [
+            {
+              "t": "Seguridad y filtro de contenido",
+              "d": "Bloquea sitios inapropiados."
+            },
+            {
+              "t": "Siempre en línea",
+              "d": "Clases en línea sin cortes."
+            },
+            {
+              "t": "Asistente 24/7 y 365",
+              "alt": "Microsoft 365 administrado",
+              "d": "Cuentas de docentes con respaldo."
+            }
+          ]
+        },
+        {
+          "key": "comercios",
+          "name": "Comercios y tiendas",
+          "head": "Que tu caja nunca deje de cobrar",
+          "who": "Tiendas, ferreterías, farmacias y comercios con sucursales.",
+          "imageAlt": "Dueño de una ferretería cobra con tarjeta a una clienta",
+          "pains": [
+            "Sin internet no pasan tarjetas ni Yappy",
+            "Sucursales a ciegas",
+            "La factura electrónica se detiene"
+          ],
+          "sols": [
+            {
+              "t": "Internet vigilado",
+              "d": "Te avisamos y reclamamos por ti."
+            },
+            {
+              "t": "Siempre en línea",
+              "d": "La caja sigue cobrando."
+            },
+            {
+              "t": "Wifi de clientes con reseñas",
+              "d": "Más reseñas en Google."
+            }
+          ]
+        },
+        {
+          "key": "restaurantes",
+          "name": "Restaurantes y cafés",
+          "head": "Pedidos, pagos y delivery sin interrupciones",
+          "who": "Restaurantes, cafeterías y franquicias.",
+          "imageAlt": "Cocinera entrega un pedido para llevar a un repartidor",
+          "pains": [
+            "El POS se congela en la hora pico",
+            "Wifi de clientes lento y compartido",
+            "El proveedor tarda días"
+          ],
+          "sols": [
+            {
+              "t": "Siempre en línea",
+              "d": "El POS y el delivery no paran."
+            },
+            {
+              "t": "Wifi de clientes con reseñas",
+              "d": "Contactos e invitación a Google."
+            },
+            {
+              "t": "Seguridad administrada",
+              "d": "Separa la red de tu caja del wifi de clientes."
+            }
+          ]
+        },
+        {
+          "key": "distribuidoras",
+          "name": "Distribuidoras y logística",
+          "head": "Bodega conectada de punta a punta",
+          "who": "Distribuidoras, importadoras y bodegas en Panamá y Colón.",
+          "imageAlt": "Trabajador escanea cajas en los estantes de una bodega",
+          "pains": [
+            "Escáneres que pierden señal",
+            "Facturación detenida sin internet",
+            "Toda la red mezclada y sin protección"
+          ],
+          "sols": [
+            {
+              "t": "Siempre en línea",
+              "d": "Despacha y factura sin parar."
+            },
+            {
+              "t": "Seguridad administrada",
+              "d": "Separa bodega, oficina y visitas."
+            },
+            {
+              "t": "Asistente 24/7",
+              "alt": "Ayuda por WhatsApp",
+              "d": "Bodega y oficina con ayuda al instante.",
+              "dAlt": "Bodega y oficina con un técnico de Vijor."
+            }
+          ]
+        },
+        {
+          "key": "constructoras",
+          "name": "Constructoras e inmobiliarias",
+          "head": "Oficina y obra conectadas desde el primer día",
+          "who": "Constructoras, desarrolladoras e inmobiliarias.",
+          "imageAlt": "Ingeniero revisa planos en su laptop desde la caseta de una obra",
+          "pains": [
+            "La obra sin internet por semanas",
+            "Planos que no suben ni bajan",
+            "Laptops sin respaldo entre obras"
+          ],
+          "sols": [
+            {
+              "t": "Internet vigilado",
+              "d": "Oficina y caseta de obra vigiladas."
+            },
+            {
+              "t": "Asistente 24/7 y 365",
+              "alt": "Microsoft 365 administrado",
+              "d": "Planos en la nube con respaldo."
+            },
+            {
+              "t": "Wifi en sala de ventas",
+              "d": "Contactos de interesados."
+            }
+          ]
+        },
+        {
+          "key": "hoteles",
+          "name": "Hoteles y hospedajes",
+          "head": "Wifi que tus huéspedes recomiendan",
+          "who": "Hoteles, hostales y alojamientos de playa o ciudad.",
+          "imageAlt": "Huésped usa su celular en el lobby de un hotel",
+          "pains": [
+            "Malas reseñas por el wifi",
+            "Sin internet no hay check-in",
+            "Huéspedes y hotel en la misma red"
+          ],
+          "sols": [
+            {
+              "t": "Wifi de huéspedes con reseñas",
+              "d": "Mejores reseñas en Google."
+            },
+            {
+              "t": "Siempre en línea",
+              "d": "Recepción y reservas sin cortes."
+            },
+            {
+              "t": "Seguridad administrada",
+              "d": "Separa huéspedes y hotel."
+            }
+          ]
+        }
+      ]
+    },
+    "videos": {
+      "eyebrow": "En 26 segundos",
+      "title": "Míralo en acción",
+      "items": [
+        {
+          "src": "/img/video-cafe.mp4",
+          "poster": "/img/poster-cafe.jpg",
+          "label": "Video: cafés y restaurantes",
+          "title": "Cafés y restaurantes",
+          "text": "Sin internet, no cobras. Nosotros nos encargamos."
+        },
+        {
+          "src": "/img/video-comercios.mp4",
+          "poster": "/img/poster-comercios.jpg",
+          "label": "Video: comercios",
+          "title": "Comercios y tiendas",
+          "text": "Cuando el internet se cae, tu caja no cobra."
+        },
+        {
+          "src": "/img/video-oficinas.mp4",
+          "poster": "/img/poster-oficinas.jpg",
+          "label": "Video: oficinas",
+          "title": "Oficinas",
+          "text": "Correos, sistema y llamadas dependen de tu conexión."
+        }
+      ]
+    },
+    "pricing": {
+      "eyebrow": "Precios claros",
+      "title": "Elige tu paquete",
+      "lead": "Cada mes pagas solo el servicio. La instalación de {install} se paga una sola vez.",
+      "badge": "MÁS ELEGIDO",
+      "vigilado": {
+        "title": "Vigilado",
+        "text": "Para empezar a dormir tranquilo.",
+        "items": [
+          "✓ Vigilancia día y noche",
+          "✓ Reclamos al proveedor por ti",
+          "✓ Avisos por WhatsApp"
+        ],
+        "report": "✓ Reporte mensual",
+        "cta": "Lo quiero"
+      },
+      "seguro": {
+        "title": "Negocio seguro",
+        "text": "Vigilado + seguridad + asistente para {users} personas.",
+        "textNoAssistant": "Vigilado + seguridad + Microsoft 365 para {users} personas.",
+        "items": [
+          "✓ Todo lo de Vigilado",
+          "✓ Seguridad administrada"
+        ],
+        "assistant": "✓ Asistente 24/7 y Microsoft 365",
+        "assistantAlt": "✓ Microsoft 365 administrado",
+        "users": "✓ {users} usuarios incluidos",
+        "cta": "Lo quiero"
+      },
+      "siempre": {
+        "title": "Siempre abierto",
+        "text": "Para quien no puede parar nunca.",
+        "base": "Negocio seguro",
+        "extra": "+ segundo enlace + {price}/mes",
+        "items": [
+          "✓ Todo lo de Negocio seguro",
+          "✓ Enlace de respaldo automático",
+          "✓ Cambio en segundos si uno cae"
+        ],
+        "cta": "Cotizar"
+      },
+      "noteMonthly": "Cada mes:",
+      "noteMonthlyText": "lo que pagas por los servicios.",
+      "noteOnce": "Una sola vez:",
+      "noteOnceText": "instalación {install}, o {n} cuotas de {quota} sin recargo.",
+      "noteOnceTextNoQuotas": "instalación {install}.",
+      "noteTerms": "Precios + ITBMS · contrato de {months} meses",
+      "noteGuarantee": "garantía de {days} días",
+      "firstYearTitle": "Primer año con Vigilado:",
+      "firstYear": "{install} de instalación{quotas} + {paid} meses de {price} (el primero va gratis con el bono) = {total} + ITBMS. Sin cargos escondidos.",
+      "firstYearNoBono": "{install} de instalación{quotas} + {paid} meses de {price} = {total} + ITBMS. Sin cargos escondidos.",
+      "firstYearQuotas": " (o {n} cuotas de {quota})",
+      "sitesTitle": "¿Tienes 2 o más locales?",
+      "sites": "Cada local paga su servicio: 2 locales con Vigilado son {two} al mes, y ves los dos en el mismo reporte.",
+      "sitesNoReport": "Cada local paga su servicio: 2 locales con Vigilado son {two} al mes, y los vigilamos a los dos.",
+      "reportTitle": "Cada mes, todo por escrito",
+      "reportText": "Con tu reporte sabes si tu proveedor cumple lo que pagas. Y si no cumple, tienes con qué reclamar.",
+      "reportCard": "Reporte de noviembre",
+      "reportExample": "Ejemplo",
+      "reportRows": [
+        {
+          "label": "Caídas detectadas",
+          "value": "3"
+        },
+        {
+          "label": "Reclamos abiertos por Vijor",
+          "value": "3"
+        },
+        {
+          "label": "Tiempo total sin servicio",
+          "value": "47 min"
+        },
+        {
+          "label": "Amenazas bloqueadas",
+          "value": "212"
+        }
+      ]
+    },
+    "contract": {
+      "eyebrow": "Contrato claro",
+      "title": "Sin letra pequeña: esto es lo que firmas",
+      "guaranteeTitle": "Garantía de {days} días",
+      "guaranteeText": "Si en los primeros {days} días desde la instalación no te convence, cancelas sin penalidad: devuelves el equipo y no te cobramos nada más.",
+      "terms": {
+        "plazo": {
+          "title": "Plazo",
+          "text": "{months} meses desde la instalación. Al terminar, sigue mes a mes y puedes cancelar avisando con {notice} días."
+        },
+        "pagos": {
+          "title": "Pagos",
+          "text": "La mensualidad se paga por adelantado. Si un pago se atrasa más de {late} días, suspendemos el servicio hasta que te pongas al día."
+        },
+        "instalacion": {
+          "title": "Instalación",
+          "text": "{install} + ITBMS, de contado o en {n} cuotas mensuales de {quota} sin recargo.",
+          "textNoQuotas": "{install} + ITBMS, de contado."
+        },
+        "cancelar": {
+          "title": "Si cancelas antes de los {months} meses",
+          "text": "Pagas las mensualidades que falten hasta completar el año, las cuotas de instalación pendientes y el mes que te regalamos con el bono.",
+          "textNoBono": "Pagas las mensualidades que falten hasta completar el año y las cuotas de instalación pendientes."
+        },
+        "mudanza": {
+          "title": "Si te mudas o cierras",
+          "text": "Si te mudas y hay cobertura, trasladamos el servicio con una nueva instalación de {install}. Si no hay cobertura o cierras el negocio, aplica la cancelación anticipada."
+        },
+        "equipo": {
+          "title": "El equipo",
+          "text": "Es de Vijor y te lo prestamos mientras dure el servicio. Al terminar lo devuelves; si no se devuelve o llega dañado, cuesta {equipment}."
+        }
+      }
+    },
+    "bono": {
+      "eyebrow": "Bono de lanzamiento",
+      "title": "Tu primer mes es GRATIS",
+      "text": "Firmando tu contrato anual antes del {fecha}.",
+      "textGuarantee": " Y si en {days} días no te convence, cancelas sin penalidad.",
+      "cta": "Aparta tu bono por WhatsApp →",
+      "dateShort": "31/01/2027",
+      "dateLong": "31 de enero de 2027"
+    },
+    "faq": {
+      "title": "Preguntas frecuentes",
+      "items": [
+        {
+          "key": "llamar",
+          "q": "¿Por qué no llamo yo a mi proveedor?",
+          "a": "Puedes, pero te enteras cuando ya perdiste ventas y luego esperas en cola. Nosotros detectamos la caída, abrimos el reclamo con tu autorización y guardamos el historial. Con el reporte mensual tienes pruebas para exigir lo que pagas.",
+          "aNoReport": "Puedes, pero te enteras cuando ya perdiste ventas y luego esperas en cola. Nosotros detectamos la caída, abrimos el reclamo con tu autorización y guardamos el historial."
+        },
+        {
+          "key": "cambiar",
+          "q": "¿Tengo que cambiar de proveedor de internet?",
+          "a": "No. Nuestros servicios funcionan con el internet que ya tienes. Si quieres, también podemos darte el internet."
+        },
+        {
+          "key": "instalacion",
+          "q": "¿Qué incluye la instalación de {install}?",
+          "a": "La visita del técnico y el equipo de monitoreo y seguridad, que te prestamos mientras dure el servicio. Se paga una sola vez, de contado o en {n} cuotas de {quota} sin recargo.",
+          "aNoQuotas": "La visita del técnico y el equipo de monitoreo y seguridad, que te prestamos mientras dure el servicio. Se paga una sola vez."
+        },
+        {
+          "key": "caida",
+          "q": "¿Qué pasa cuando se cae mi internet?",
+          "a": "Lo detectamos, abrimos el reclamo con tu proveedor y te avisamos por WhatsApp. Si tienes Siempre en línea, tu negocio cambia solo al enlace de respaldo."
+        },
+        {
+          "key": "resenas",
+          "q": "¿El wifi obliga a mis clientes a dejar reseña?",
+          "a": "No. La reseña es una invitación opcional; tus clientes navegan igual la dejen o no."
+        },
+        {
+          "key": "contrato",
+          "q": "¿Cuánto dura el contrato?",
+          "a": "{months} meses, con garantía de {days} días: si no te convence, cancelas sin penalidad. Después de los {days} días, cancelar antes del año tiene costo. Lee todas las condiciones en",
+          "aNoGuarantee": "{months} meses. Cancelar antes del año tiene costo. Lee todas las condiciones en",
+          "link": "Contrato claro",
+          "after": ". Los precios son más ITBMS."
+        },
+        {
+          "key": "asistente",
+          "q": "¿Quién me responde en el asistente 24/7?",
+          "a": "Un asistente por WhatsApp te responde a cualquier hora. Lo que no puede resolver lo pasa a un técnico de Vijor."
+        },
+        {
+          "key": "zona",
+          "q": "¿Atienden fuera de la ciudad?",
+          "a": "Sí: Panamá, Panamá Oeste y Colón."
+        }
+      ]
+    },
+    "final": {
+      "title": "Toma el control de tu red desde hoy",
+      "text": "{price} al mes, sin cambiar de proveedor.",
+      "textNoPrice": "Sin cambiar de proveedor.",
+      "cta": "Escríbenos: {phone}"
+    },
+    "footer": {
+      "concession": "Concesión ASEP N.º 500 para reventa de servicios de telecomunicaciones.",
+      "ruc": "RUC 155586305-2-2014 DV26",
+      "contact": "Contacto",
+      "whatsapp": "WhatsApp {phone}",
+      "email": "ventas@vijornetworks.com",
+      "address": "San Francisco, Ciudad de Panamá",
+      "follow": "Síguenos",
+      "instagram": {
+        "label": "Instagram",
+        "href": "https://www.instagram.com/vijornetworkspanama"
+      },
+      "facebook": {
+        "label": "Facebook",
+        "href": "https://www.facebook.com/vijornetworkspanama"
+      },
+      "terms": "Términos",
+      "privacy": "Privacidad"
+    },
+    "jsonLd": {
+      "name": "Vijor Networks",
+      "streetAddress": "San Francisco",
+      "locality": "Ciudad de Panamá",
+      "areas": [
+        "Panamá",
+        "Panamá Oeste",
+        "Colón"
+      ]
+    }
   }
 }

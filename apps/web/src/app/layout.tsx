@@ -6,6 +6,7 @@ import { AttributionCapture } from "@/components/attribution-capture";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { JsonLd } from "@/components/json-ld";
+import { NotOnHome } from "@/components/site-chrome";
 import { WhatsAppButton } from "@/components/whatsapp-button";
 import { publicEnv } from "@/lib/env";
 import { SITE_NAME, organizationJsonLd } from "@/lib/seo";
@@ -34,12 +35,16 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <a href="#contenido" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2">
           Ir al contenido
         </a>
-        <Header />
+        <NotOnHome>
+          <Header />
+        </NotOnHome>
         <main id="contenido" className="flex-1">
           {children}
         </main>
-        <Footer />
-        <WhatsAppButton />
+        <NotOnHome>
+          <Footer />
+          <WhatsAppButton />
+        </NotOnHome>
         <JsonLd data={organizationJsonLd()} />
         <AttributionCapture />
       </body>

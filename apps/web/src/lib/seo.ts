@@ -89,3 +89,22 @@ export function faqJsonLd(items: { q: string; a: string }[]): Record<string, unk
     mainEntity: items.map((i) => ({ "@type": "Question", name: i.q, acceptedAnswer: { "@type": "Answer", text: i.a } })),
   };
 }
+
+/** Home 2027: the business as a LocalBusiness (phone, address in San Francisco, the three provinces it serves). */
+export function localBusinessJsonLd(): Record<string, unknown> {
+  const j = t.home2027.jsonLd;
+  return {
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    "@id": `${publicEnv.siteUrl}/#negocio`,
+    name: j.name,
+    url: publicEnv.siteUrl,
+    telephone: t.company.phoneIntl,
+    email: t.home2027.footer.email,
+    image: `${publicEnv.siteUrl}/img/hero.jpg`,
+    logo: `${publicEnv.siteUrl}/img/logo-color.png`,
+    address: { "@type": "PostalAddress", streetAddress: j.streetAddress, addressLocality: j.locality, addressRegion: "Panamá", addressCountry: "PA" },
+    areaServed: j.areas.map((name) => ({ "@type": "AdministrativeArea", name })),
+    parentOrganization: { "@id": ORG_ID() },
+  };
+}
