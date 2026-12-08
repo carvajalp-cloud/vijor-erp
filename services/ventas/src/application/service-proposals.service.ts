@@ -130,9 +130,11 @@ export class ServiceProposalsService {
     return p;
   }
 
+  /** A salesperson never gets the internal cost, the margin or the carrier: the priced result is trimmed and the contract snapshot (which names the carrier) is left out. */
   private forViewer<T extends Partial<Row>>(p: T, actor: AuthUser | undefined): T {
-    if (isAdmin(actor) || !p.result) return p;
-    return { ...p, result: sellerResult(p.result) as unknown as ServiceProposalResult };
+    if (isAdmin(actor)) return p;
+    const { priceTerms: _pt, ...rest } = p;
+    return (p.result ? { ...rest, result: sellerResult(p.result) as unknown as ServiceProposalResult } : rest) as T;
   }
 
   /** Save: borrador → aprobada (nothing special) or por_aprobar (discount, equipment, lowered installation). */
