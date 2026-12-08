@@ -108,6 +108,10 @@ import {
   invoiceLineSourceSchema,
   itemLineCode,
   itemLineDescription,
+  OperadorActualizado,
+  SERVICES_PLAN_CODE,
+  ServicioActualizado,
+  servicesTermsSchema,
 } from "./index.js";
 import type { Attribution, Touch } from "./index.js";
 
@@ -157,7 +161,11 @@ const A2_NEW_SUBJECTS: readonly string[] = ["facturacion.costo_operador.absorbid
 const CORREO_NEW_SUBJECTS: readonly string[] = ["notificaciones.correo.recibido.v1"];
 
 /** Everything added after Phase 8 (the historic count checks exclude it). */
-const AFTER_P8_SUBJECTS: readonly string[] = [...P8_NEW_SUBJECTS, ...A2_NEW_SUBJECTS, ...CORREO_NEW_SUBJECTS];
+/** The 2 subjects added by A4 (Phase 9, ADR-0018): the 2027 services and the carriers. */
+const A4_NEW_SUBJECTS: readonly string[] = ["catalogo.servicio.actualizado.v1", "catalogo.operador.actualizado.v1"];
+
+/** Everything added after Phase 8 (the historic count checks exclude it). */
+const AFTER_P8_SUBJECTS: readonly string[] = [...P8_NEW_SUBJECTS, ...A2_NEW_SUBJECTS, ...CORREO_NEW_SUBJECTS, ...A4_NEW_SUBJECTS];
 
 /** Everything added after Phase 4 (the Phase-3 and Phase-4 count checks exclude it). */
 const AFTER_P4_SUBJECTS: readonly string[] = [...P5_NEW_SUBJECTS, ...P6_NEW_SUBJECTS, ...AFTER_P8_SUBJECTS];
@@ -1447,7 +1455,7 @@ function p8(subject: string): Record<string, unknown> {
 
 describe("inbound e-mail (info@)", () => {
   it("adds notificaciones.correo.recibido: 77 events, 6 of notificaciones", () => {
-    expect(ALL_EVENTS).toHaveLength(77);
+    expect(ALL_EVENTS.filter((e) => !A4_NEW_SUBJECTS.includes(e.subject))).toHaveLength(77);
     expect(Object.keys(notificacionesEvents)).toHaveLength(6);
     expect(EVENTS_BY_SUBJECT.has("notificaciones.correo.recibido.v1")).toBe(true);
   });
@@ -1455,9 +1463,9 @@ describe("inbound e-mail (info@)", () => {
 
 describe("Phase 8 catalogue", () => {
   it("knows 76 events: 80 − 12 monitoreo + 6 integraciones + 2 of A2 (costo_operador.absorbido, reclamo.aviso), with the per-module table", () => {
-    const upToA2 = ALL_EVENTS.filter((e) => !CORREO_NEW_SUBJECTS.includes(e.subject));
+    const upToA2 = ALL_EVENTS.filter((e) => !CORREO_NEW_SUBJECTS.includes(e.subject) && !A4_NEW_SUBJECTS.includes(e.subject));
     expect(upToA2).toHaveLength(76);
-    expect(EVENTS_BY_SUBJECT.size).toBe(76 + CORREO_NEW_SUBJECTS.length);
+    expect(EVENTS_BY_SUBJECT.size).toBe(76 + CORREO_NEW_SUBJECTS.length + A4_NEW_SUBJECTS.length);
     const count = (m: string) => upToA2.filter((e) => e.producer === m).length;
     const table = {
       catalogo: count("catalogo"),
@@ -1473,7 +1481,7 @@ describe("Phase 8 catalogue", () => {
       monitoreo: count("monitoreo"),
     };
     expect(table).toEqual({ catalogo: 7, ventas: 11, clientes: 9, mesa: 18, notificaciones: 5, facturacion: 13, reportes: 2, contabilidad: 3, mercadeo: 2, integraciones: 6, monitoreo: 0 });
-    expect(Object.keys(catalogoEvents)).toHaveLength(7);
+    expect(Object.keys(catalogoEvents)).toHaveLength(7 + A4_NEW_SUBJECTS.length);
     expect(Object.keys(ventasEvents)).toHaveLength(11);
     expect(Object.keys(integracionesEvents)).toEqual([
       "IntegracionTicketSolicitado",
@@ -1659,9 +1667,9 @@ describe("A3: other products and services (ADR-0017)", () => {
   });
 
   it("contract kind productos and invoice line source productos are accepted (additive widening, v1 kept)", () => {
-    expect(contractKindSchema.options).toEqual(["soporte", "internet", "productos"]);
-    expect(invoiceLineSourceSchema.options.at(-1)).toBe("productos");
-    expect(invoiceLineSourceSchema.options.slice(0, -1)).toEqual(["plan", "usuarios_contratados", "usuarios_conteo", "conecta", "combo", "instalacion", "visita_extra", "credito_sla", "terminacion"]);
+    expect(contractKindSchema.options.slice(0, 3)).toEqual(["soporte", "internet", "productos"]);
+    expect(invoiceLineSourceSchema.options.at(-2)).toBe("productos");
+    expect(invoiceLineSourceSchema.options.slice(0, -2)).toEqual(["plan", "usuarios_contratados", "usuarios_conteo", "conecta", "combo", "instalacion", "visita_extra", "credito_sla", "terminacion"]);
     const cancelado = { accountId: A, contractId: T, kind: "productos", cancelledAt: "2026-12-01T15:00:00.000Z", effectiveAt: "2027-01-01T05:00:00.000Z", withinGuarantee: false, exit: "anticipada", number: "CON-2026-0010" };
     expect(parses(ContratoCancelado.subject, cancelado)).toBe(true);
     expect(parses(ContratoPorVencer.subject, { ...a1(ContratoPorVencer.subject), kind: "productos" })).toBe(true);
@@ -1669,5 +1677,72 @@ describe("A3: other products and services (ADR-0017)", () => {
     const line = { code: "producto_computadoras", description: "Computadoras: Laptop de 14 pulgadas con Windows 11 Pro", qty: "2", unitPrice: usd("899.00"), amount: usd("1798.00"), source: "productos" };
     expect(parses(FacturaEmitida.subject, { ...inv, lines: [...inv.lines, line] })).toBe(true);
     expect(parses(FacturaEmitida.subject, { ...inv, lines: [{ ...line, source: "equipos" }] })).toBe(false);
+  });
+});
+describe("A4: services 2027 (Phase 9, ADR-0018)", () => {
+  const blockOf = (subtotal: string, itbms: string, total: string) => ({ subtotal, discount: "0.00", taxable: subtotal, itbms, total });
+  const services = {
+    sites: 1,
+    users: 8,
+    usesOwnInternet: true,
+    lines: [
+      { code: "vigilado", description: "Internet vigilado — sede 1", chargeType: "mrc", unit: "sede", qty: 1, unitPrice: "25.00", lineTotal: "25.00", site: 1 },
+      { code: "internet_vijor", description: "Internet Vijor — sede 1 (segundo enlace)", chargeType: "mrc", unit: "enlace", qty: 1, unitPrice: "47.25", lineTotal: "47.25", site: 1, link: { role: "segundo", carrier: "Operador X" } },
+      { code: "instalacion", description: "Instalación con equipo incluido — sede 1", chargeType: "nrc", unit: "sede", qty: 1, unitPrice: "125.00", lineTotal: "125.00", site: 1 },
+    ],
+    nrc: blockOf("125.00", "8.75", "133.75"),
+    mrc: blockOf("72.25", "5.06", "77.31"),
+    firstPayment: "211.06",
+    contractValue: "1061.47",
+    termMonths: 12,
+    earlyCancellationFee: "150.00",
+  };
+
+  it("priceTerms.services is optional and survives ContratoFirmado with planCode servicios", () => {
+    const terms = { ...PRICE_TERMS, services };
+    expect(priceTermsSchema.parse(terms).services?.lines).toHaveLength(3);
+    expect(priceTermsSchema.parse(PRICE_TERMS).services).toBeUndefined();
+    const only = { pricedAt: "2026-12-08T15:00:00.000Z", currency: "USD", itbmsRate: "0.07", services };
+    expect(parses(ContratoFirmado.subject, { ...a1(ContratoFirmado.subject), planCode: SERVICES_PLAN_CODE, planName: "Servicios Vijor", users: 8, visitsIncluded: 0, priceTerms: only })).toBe(true);
+  });
+
+  it("every line needs its charge type; unknown units, a line without lines or a float price are refused", () => {
+    const bad = (x: Record<string, unknown>) => servicesTermsSchema.safeParse({ ...services, lines: [{ ...services.lines[0], ...x }] }).success;
+    expect(bad({})).toBe(true);
+    expect(bad({ chargeType: undefined })).toBe(false);
+    expect(bad({ chargeType: "unico" })).toBe(false);
+    expect(bad({ unit: "metro" })).toBe(false);
+    expect(bad({ unitPrice: "25" })).toBe(false);
+    expect(servicesTermsSchema.safeParse({ ...services, lines: [] }).success).toBe(false);
+    expect(servicesTermsSchema.safeParse({ ...services, nrc: undefined }).success).toBe(false);
+  });
+
+  it("contract kind and invoice line source servicios are accepted (additive widening)", () => {
+    expect(contractKindSchema.options.at(-1)).toBe("servicios");
+    expect(invoiceLineSourceSchema.options.at(-1)).toBe("servicios");
+  });
+
+  it("catalogo.servicio.actualizado and catalogo.operador.actualizado", () => {
+    const svc = {
+      serviceCode: "internet_vijor",
+      name: "Internet Vijor",
+      summary: "Internet a nombre de Vijor, con un solo contrato y una sola factura.",
+      unit: "enlace",
+      chargeType: "mrc",
+      pricing: "costo_mas_margen",
+      price: usd("0.00"),
+      internalCost: usd("0.00"),
+      minQty: 1,
+      params: { INTERNET_MIN_MARKUP: "0.35" },
+      sort: 60,
+      active: true,
+      itbmsRate: "0.07",
+      effectiveFrom: "2027-01-01T05:00:00.000Z",
+    };
+    expect(parses(ServicioActualizado.subject, svc)).toBe(true);
+    expect(parses(ServicioActualizado.subject, { ...svc, params: { INTERNET_MIN_MARKUP: "35%" } })).toBe(false);
+    const op = { carrierCode: "op_x", name: "Operador X", resaleAgreementInForce: true, agreementRef: "Convenio 2026-01", expiresOn: "2027-12-31", active: true };
+    expect(parses(OperadorActualizado.subject, op)).toBe(true);
+    expect(parses(OperadorActualizado.subject, { ...op, expiresOn: "31/12/2027" })).toBe(false);
   });
 });

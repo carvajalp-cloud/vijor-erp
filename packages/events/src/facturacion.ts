@@ -25,6 +25,9 @@ export const invoiceLineSourceSchema = z.enum([
   // A3 widening (ADR-0017): "Otros productos y servicios" lines (one-time with the first invoice, monthly in advance);
   // consumer-first: contabilidad before facturacion
   "productos",
+  // A4 widening (Phase 9, ADR-0018): the 2027 services (NRC once with the first invoice, MRC monthly) and their
+  // early-cancellation charge; consumer-first: contabilidad, reportes, mercadeo before facturacion
+  "servicios",
 ]);
 export const gatewaySchema = z.enum(["tarjeta", "ach", "yappy"]);
 export const paymentChannelSchema = z.enum(["tarjeta", "ach", "yappy", "manual"]);

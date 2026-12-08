@@ -108,6 +108,50 @@ export const ProductoActualizado = defineEvent({
   }),
 });
 
+/** A4 (Phase 9, ADR-0018): how a 2027 service is priced. `costo_mas_margen` = Internet Vijor (carrier cost × (1 + markup)). */
+export const servicePricingSchema = z.enum(["lista", "costo_mas_margen"]);
+
+export const ServicioActualizado = defineEvent({
+  type: "catalogo.servicio.actualizado",
+  version: 1,
+  description:
+    "A4: a 2027 service or its price version was saved. internalCost and params are internal (ventas shows them to admins only). price 0.00 means nothing when pricing = costo_mas_margen.",
+  payload: z.object({
+    serviceCode: z.string().min(1).max(40),
+    name: z.string().min(1),
+    /** one line the customer reads: what the service gives */
+    summary: z.string().min(1).max(300),
+    unit: z.enum(["sede", "usuario", "local", "enlace", "unidad"]),
+    chargeType: z.enum(["nrc", "mrc"]),
+    pricing: servicePricingSchema,
+    price: moneySchema,
+    internalCost: moneySchema,
+    minQty: z.number().int().positive(),
+    /** decimal strings: INTERNET_MIN_MARKUP, INSTALLATION_FLOOR, GATEWAY_COST, INSTALLER_COST, EARLY_CANCELLATION_FEE */
+    params: z.record(z.string().regex(/^\d+(\.\d{1,4})?$/)),
+    sort: z.number().int().nonnegative(),
+    active: z.boolean(),
+    itbmsRate: z.string().regex(/^\d\.\d{2,4}$/),
+    effectiveFrom: z.string().datetime({ offset: true }),
+  }),
+});
+
+export const OperadorActualizado = defineEvent({
+  type: "catalogo.operador.actualizado",
+  version: 1,
+  description:
+    "A4: a carrier Vijor resells (internal data, never printed outside the contract) and its resale agreement checkbox. An expired agreement is not in force.",
+  payload: z.object({
+    carrierCode: z.string().min(1).max(40),
+    name: z.string().min(1).max(80),
+    resaleAgreementInForce: z.boolean(),
+    agreementRef: z.string().max(120).nullable(),
+    /** YYYY-MM-DD, last day the agreement is in force; null = no end date */
+    expiresOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+    active: z.boolean(),
+  }),
+});
+
 export const catalogoEvents = {
   PlanActualizado,
   AddonActualizado,
@@ -116,4 +160,6 @@ export const catalogoEvents = {
   ReglaDescuentoActualizada,
   FlagCambiado,
   ProductoActualizado,
+  ServicioActualizado,
+  OperadorActualizado,
 } as const;

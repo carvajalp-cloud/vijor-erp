@@ -152,6 +152,63 @@ const itemTermsSchema = z.object({
   billing: itemBillingSchema,
 });
 
+/**
+ * A4 (Phase 9, ADR-0018): the 2027 monthly services. Every line says whether it is paid once (`nrc`, installation and
+ * equipment) or every month (`mrc`, services and Internet Vijor). The two blocks carry their own ITBMS; nothing here is
+ * a loose "total". The carrier of an Internet Vijor line is internal: only the contract prints it.
+ */
+export const SERVICE_CODES = ["vigilado", "respaldo", "seguridad", "asistente_365", "wifi_resenas", "internet_vijor", "instalacion"] as const;
+export type ServiceCode = (typeof SERVICE_CODES)[number];
+/** Line code of an equipment line of a service proposal (always `nrc`). */
+export const SERVICE_EQUIPMENT_CODE = "equipo";
+export const chargeTypeSchema = z.enum(["nrc", "mrc"]);
+export type ChargeType = z.infer<typeof chargeTypeSchema>;
+export const serviceUnitSchema = z.enum(["sede", "usuario", "local", "enlace", "unidad"]);
+export type ServiceUnit = z.infer<typeof serviceUnitSchema>;
+export const linkRoleSchema = z.enum(["principal", "segundo"]);
+export type LinkRole = z.infer<typeof linkRoleSchema>;
+/** planCode of `ventas.contrato.firmado` and planCode / kind of the clientes row of a services contract. */
+export const SERVICES_PLAN_CODE = "servicios";
+export const SERVICES_PLAN_NAME = "Servicios Vijor";
+export const SERVICES_TERM_MONTHS = 12;
+
+const serviceLineTermsSchema = z.object({
+  /** a SERVICE_CODES value or SERVICE_EQUIPMENT_CODE */
+  code: z.string().min(1).max(40),
+  /** customer-facing text, never the carrier: "Internet vigilado — sede 1" */
+  description: z.string().min(1).max(200),
+  chargeType: chargeTypeSchema,
+  unit: serviceUnitSchema,
+  qty: z.number().int().positive().max(10_000),
+  /** pre-ITBMS */
+  unitPrice: decimal2,
+  lineTotal: decimal2,
+  /** 1-based site number when the line belongs to one site */
+  site: z.number().int().positive().max(50).optional(),
+  /** Internet Vijor only: role of the link and its carrier (internal; contract only) */
+  link: z.object({ role: linkRoleSchema, carrier: z.string().min(1).max(80) }).optional(),
+});
+const chargeBlockSchema = z.object({ subtotal: decimal2, discount: decimal2, taxable: decimal2, itbms: decimal2, total: decimal2 });
+export const servicesTermsSchema = z.object({
+  sites: z.number().int().positive().max(50),
+  users: z.number().int().nonnegative().max(10_000),
+  usesOwnInternet: z.boolean(),
+  lines: z.array(serviceLineTermsSchema).min(1).max(100),
+  /** one-time block (installation, equipment) */
+  nrc: chargeBlockSchema,
+  /** monthly block (services, Internet Vijor) */
+  mrc: chargeBlockSchema,
+  /** nrc.total + mrc.total */
+  firstPayment: decimal2,
+  /** nrc.total + termMonths × mrc.total */
+  contractValue: decimal2,
+  termMonths: z.number().int().positive().max(60),
+  /** pre-ITBMS charge when the customer ends before termMonths (owner, 2026-12-08: 150.00) */
+  earlyCancellationFee: decimal2,
+});
+export type ServicesTerms = z.infer<typeof servicesTermsSchema>;
+export type ServiceLineTerms = ServicesTerms["lines"][number];
+
 /** A1 (D2): the prices and terms a quote was priced with; the signed contract keeps them. Decimal strings, one currency. */
 export const priceTermsSchema = z.object({
   pricedAt: z.string().datetime({ offset: true }),
@@ -190,6 +247,8 @@ export const priceTermsSchema = z.object({
    * with every monthly invoice. The combo never applies to them. Absent = the contract has none.
    */
   items: z.array(itemTermsSchema).max(MAX_ITEMS).optional(),
+  /** A4 (Phase 9, ADR-0018): the 2027 services, NRC and MRC apart. Absent = not a services contract. */
+  services: servicesTermsSchema.optional(),
 });
 export type PriceTerms = z.infer<typeof priceTermsSchema>;
 export type InternetLinkTerms = NonNullable<PriceTerms["internetLinks"]>[number];

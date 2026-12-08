@@ -10,7 +10,8 @@ const dt = z.string().datetime({ offset: true });
  * A3 widening (2026-11-21, ADR-0017): "productos" = the row of a signed contract that carries its "Otros productos y
  * servicios" lines (0 users, 0 visits, no sites). Consumer-first: every consumer of clientes events before clientes.
  */
-export const contractKindSchema = z.enum(["soporte", "internet", "productos"]);
+/** A4 (Phase 9) widening: `servicios` = the 2027 services row (consumer-first: mesa, facturacion, reportes, integraciones before clientes). */
+export const contractKindSchema = z.enum(["soporte", "internet", "productos", "servicios"]);
 export type ContractKind = z.infer<typeof contractKindSchema>;
 
 /** Phase 4: how a contract ends; absent = derived by consumers (garantia | no_renovacion | anticipada). */
