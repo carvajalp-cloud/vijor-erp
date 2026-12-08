@@ -1,6 +1,7 @@
 import { ITEM_KIND_LABEL, type PriceTerms, type ServicesTerms } from "@vijor/events";
 
 import { CONTRACT_TEMPLATE_VERSION } from "../../domain/contract.js";
+import { installmentAmount } from "../../domain/serviceProposal.js";
 import { SUBPROCESSORS, SUBPROCESSORS_VERSION, SUBPROCESSOR_COUNTRY_PENDING, SUBPROCESSOR_PROVIDER_PENDING } from "../../domain/legal.js";
 import { type QuoteLine, itemsOf } from "../../domain/quote.js";
 
@@ -206,6 +207,8 @@ function servicesClauses(c: ContractView, s: ServicesTerms): Clause[] {
   const links = s.lines.filter((l) => l.code === "internet_vijor" && l.link);
   const services = s.lines.filter((l) => l.chargeType === "mrc" && l.code !== "internet_vijor");
   const has = (code: string) => s.lines.some((l) => l.code === code);
+  // A5 (Phase 10, template 2027-01-A5): the conditions of the 2027 page
+  const k = s.conditions;
   const out: Clause[] = [];
   out.push(
     clause(
@@ -244,30 +247,34 @@ function servicesClauses(c: ContractView, s: ServicesTerms): Clause[] {
     clause(
       "comodato",
       "Equipo en comodato",
-      "El gateway y demás equipos que EL PROVEEDOR instala en cada sede quedan en comodato: siguen siendo propiedad de EL PROVEEDOR, EL CLIENTE los cuida, no los traslada sin avisar y los devuelve al terminar el contrato. Responde por su pérdida o daño, salvo el desgaste normal por el uso. Los equipos de la línea «equipo» de la cotización se venden a EL CLIENTE y son suyos desde que los paga.",
+      `El gateway y demás equipos que EL PROVEEDOR instala en cada sede quedan en comodato: siguen siendo propiedad de EL PROVEEDOR, EL CLIENTE los cuida, no los traslada sin avisar y los devuelve al terminar el contrato. Responde por su pérdida o daño, salvo el desgaste normal por el uso${k ? `; el gateway que no se devuelva se cobra a ${esc(usdMoney(k.equipmentReplacementFee))} más ITBMS` : ""}. Los equipos de la línea «equipo» de la cotización se venden a EL CLIENTE y son suyos desde que los paga.`,
     ),
   );
-  out.push(
-    clause(
-      "precio",
-      "Precio y forma de pago",
-      `EL CLIENTE pagará: (a) el pago mensual (MRC), que se cobra cada mes durante el contrato, de ${esc(usdMoney(s.mrc.total))} al mes (ITBMS incluido); y (b) el pago único (NRC), que se paga una sola vez por la instalación y los equipos, de ${esc(usdMoney(s.nrc.total))} una sola vez (ITBMS incluido), con la primera factura. La primera factura lleva el pago único y el primer mes (${esc(usdMoney(s.nrc.total))} + ${esc(usdMoney(s.mrc.total))} = ${esc(usdMoney(s.firstPayment))}); las siguientes, solo el pago mensual. Los precios de este contrato no cambian durante los ${s.termMonths} meses de vigencia; solo pueden ajustarse para un período de renovación, con aviso escrito de al menos 60 días antes del vencimiento, y si EL CLIENTE no acepta el ajuste puede no renovar sin cargo.`,
-    ),
-  );
-  out.push(
-    clause(
-      "vigencia",
-      "Plazo y renovación",
-      `El contrato tiene un plazo de ${s.termMonths} meses desde la firma y se renueva por períodos iguales. EL PROVEEDOR avisa por WhatsApp y por correo al menos 60 días antes de cada vencimiento; EL CLIENTE puede comunicar en cualquier momento antes del vencimiento que no desea renovar, sin cargo.`,
-    ),
-  );
-  out.push(
-    clause(
-      "terminacion",
-      "Terminación anticipada",
-      `EL CLIENTE puede terminar el contrato antes de los ${s.termMonths} meses avisando por WhatsApp o por correo; el servicio termina en la fecha que indique, que no puede ser anterior al aviso. En ese caso paga los servicios prestados hasta esa fecha, un cargo único por cancelación anticipada de ${esc(usdMoney(s.earlyCancellationFee))} más ITBMS y devuelve el equipo en comodato. El cargo no se cobra cuando la terminación se debe a un incumplimiento de EL PROVEEDOR, ni durante un período renovado.`,
-    ),
-  );
+  if (k) {
+    out.push(...a5Clauses(s, k));
+  } else {
+    out.push(
+      clause(
+        "precio",
+        "Precio y forma de pago",
+        `EL CLIENTE pagará: (a) el pago mensual (MRC), que se cobra cada mes durante el contrato, de ${esc(usdMoney(s.mrc.total))} al mes (ITBMS incluido); y (b) el pago único (NRC), que se paga una sola vez por la instalación y los equipos, de ${esc(usdMoney(s.nrc.total))} una sola vez (ITBMS incluido), con la primera factura. La primera factura lleva el pago único y el primer mes (${esc(usdMoney(s.nrc.total))} + ${esc(usdMoney(s.mrc.total))} = ${esc(usdMoney(s.firstPayment))}); las siguientes, solo el pago mensual. Los precios de este contrato no cambian durante los ${s.termMonths} meses de vigencia; solo pueden ajustarse para un período de renovación, con aviso escrito de al menos 60 días antes del vencimiento, y si EL CLIENTE no acepta el ajuste puede no renovar sin cargo.`,
+      ),
+    );
+    out.push(
+      clause(
+        "vigencia",
+        "Plazo y renovación",
+        `El contrato tiene un plazo de ${s.termMonths} meses desde la firma y se renueva por períodos iguales. EL PROVEEDOR avisa por WhatsApp y por correo al menos 60 días antes de cada vencimiento; EL CLIENTE puede comunicar en cualquier momento antes del vencimiento que no desea renovar, sin cargo.`,
+      ),
+    );
+    out.push(
+      clause(
+        "terminacion",
+        "Terminación anticipada",
+        `EL CLIENTE puede terminar el contrato antes de los ${s.termMonths} meses avisando por WhatsApp o por correo; el servicio termina en la fecha que indique, que no puede ser anterior al aviso. En ese caso paga los servicios prestados hasta esa fecha, un cargo único por cancelación anticipada de ${esc(usdMoney(s.earlyCancellationFee))} más ITBMS y devuelve el equipo en comodato. El cargo no se cobra cuando la terminación se debe a un incumplimiento de EL PROVEEDOR, ni durante un período renovado.`,
+      ),
+    );
+  }
   out.push(
     clause(
       "obligaciones",
@@ -284,6 +291,47 @@ function servicesClauses(c: ContractView, s: ServicesTerms): Clause[] {
   );
   out.push(...tailClauses(true, false));
   return out;
+}
+
+/**
+ * A5 (Phase 10): price, term, guarantee, early termination and relocation as the 2027 page states them (texts approved
+ * by the owner 2026-12-08). Pending lawyer review, like every legal text.
+ */
+function a5Clauses(s: ServicesTerms, k: NonNullable<ServicesTerms["conditions"]>): Clause[] {
+  const n = k.nrcInstallments;
+  const quota = usdMoney(installmentAmount(s.nrc.total, n));
+  const once =
+    n > 1
+      ? `el pago único (NRC) por la instalación y los equipos, de ${esc(usdMoney(s.nrc.total))} (ITBMS incluido), en ${n} cuotas mensuales de ${esc(quota)} sin recargo, una con cada una de las primeras ${n} facturas`
+      : `el pago único (NRC) por la instalación y los equipos, de ${esc(usdMoney(s.nrc.total))} (ITBMS incluido), una sola vez con la primera factura`;
+  const bono = k.firstMonthFree ? " Bono de lanzamiento: el primer mes del pago mensual va sin costo; si el servicio empieza a mitad de mes, la parte del mes que falta se descuenta de la factura siguiente." : "";
+  return [
+    clause(
+      "precio",
+      "Precio y forma de pago",
+      `EL CLIENTE pagará: (a) el pago mensual (MRC), que se cobra cada mes por adelantado durante el contrato, de ${esc(usdMoney(s.mrc.total))} al mes (ITBMS incluido); y (b) ${once}.${bono} Los precios de este contrato no cambian durante los primeros ${s.termMonths} meses; después solo pueden ajustarse con aviso escrito de al menos ${k.noticeDays} días, y si EL CLIENTE no acepta el ajuste puede terminar sin cargo.`,
+    ),
+    clause(
+      "vigencia",
+      "Plazo",
+      `El contrato tiene un plazo de ${s.termMonths} meses desde el inicio del servicio (la instalación). Al terminar ese plazo sigue mes a mes, y cualquiera de las partes puede terminarlo avisando por WhatsApp o por correo con ${k.noticeDays} días de anticipación, sin cargo.`,
+    ),
+    clause(
+      "garantia",
+      `Garantía de ${k.guaranteeDays} días`,
+      `Si en los primeros ${k.guaranteeDays} días desde la instalación EL CLIENTE no queda conforme, puede terminar el contrato sin penalidad: devuelve el equipo en comodato y EL PROVEEDOR no le cobra nada más.`,
+    ),
+    clause(
+      "terminacion",
+      "Terminación anticipada",
+      `Pasada la garantía, EL CLIENTE puede terminar el contrato antes de los ${s.termMonths} meses avisando por WhatsApp o por correo; el servicio termina en la fecha que indique, que no puede ser anterior al aviso. En ese caso paga los servicios prestados hasta esa fecha, las mensualidades que falten para completar los ${s.termMonths} meses${n > 1 ? ", las cuotas de instalación pendientes" : ""}${k.firstMonthFree ? " y el mes regalado con el bono de lanzamiento" : ""}, más ITBMS, y devuelve el equipo en comodato. Nada de esto se cobra cuando la terminación se debe a un incumplimiento de EL PROVEEDOR, ni después de los ${s.termMonths} meses.`,
+    ),
+    clause(
+      "traslado",
+      "Mudanza",
+      `Si EL CLIENTE se muda y en la nueva dirección hay cobertura, EL PROVEEDOR traslada el servicio con una nueva instalación de ${esc(usdMoney(k.relocationFee))} más ITBMS por sede, y el contrato sigue en sus mismos términos. Si no hay cobertura, o si EL CLIENTE cierra el negocio, aplica la terminación anticipada.`,
+    ),
+  ];
 }
 
 /** The clauses of template 2026-11-A3 (A2 + «Otros productos y servicios»), in order, skipping the conditional ones (contract A1 §3.6). Cross-references use headings, never numbers. */

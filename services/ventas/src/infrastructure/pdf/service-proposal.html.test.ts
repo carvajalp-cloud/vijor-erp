@@ -49,8 +49,24 @@ const viewFor = (input: Parameters<typeof computeServiceProposal>[0], extra: Par
   };
 };
 
+describe("service proposal PDF (A5, the 2027 page)", () => {
+  it("states the page's conditions: guarantee, month to month, instalments, bonus; no fixed fee", () => {
+    const html = serviceProposalHtml(viewFor({ preset: "negocio_seguro", sites: 1, users: 8, usesOwnInternet: true, isAdmin: false }));
+    expect(html).toContain("Garantía de 30 días");
+    expect(html).toContain("sigue mes a mes y cancelas avisando con 30 días");
+    expect(html).toContain("Instalación en 3 cuotas sin recargo.");
+    expect(html).toContain("Bono: el primer mes va gratis.");
+    expect(html).toContain("US$130.00");
+    expect(html).not.toContain("US$150.00");
+  });
+});
+
 describe("service proposal PDF (A4)", () => {
-  const negocio = viewFor({ preset: "negocio_seguro", sites: 1, users: 8, usesOwnInternet: true, isAdmin: false });
+  const a4 = (v: ServiceProposalView): ServiceProposalView => {
+    const { conditions: _c, ...services } = v.services;
+    return { ...v, services };
+  };
+  const negocio = a4(viewFor({ preset: "negocio_seguro", sites: 1, users: 8, usesOwnInternet: true, isAdmin: false }));
 
   it("keeps NRC and MRC apart with the fixed texts, the formulas and the period of each amount", () => {
     const html = serviceProposalHtml(negocio);

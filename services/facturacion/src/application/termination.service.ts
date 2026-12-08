@@ -7,7 +7,7 @@ import { v7 as uuidv7 } from "uuid";
 import { type LinkTerminationInput, type TerminationCalc, terminationCalc } from "../domain/early-termination.js";
 import { type CreditableLine, creditNoteAllocation, guaranteeCredit, withinGuarantee } from "../domain/guarantee.js";
 import { advanceLines } from "../domain/recurring.js";
-import { servicesCancellationApplies, servicesEarlyCancellationLine } from "../domain/services-billing.js";
+import { SERVICES_TEMPLATE_A5, servicesA5CancellationLines, servicesCancellationApplies, servicesEarlyCancellationLine, servicesInstallmentLines } from "../domain/services-billing.js";
 import { type ContractExit, terminationCharge, terminationLine, unservedCredit } from "../domain/termination.js";
 import { addDaysPa, dayStartPa, periodStart } from "../domain/time.js";
 import * as schema from "../infrastructure/db/index.js";
@@ -222,8 +222,14 @@ export class TerminationService {
     const svcTerms = termsOfRow(s)?.services;
     const svcComp = comps.find((x) => x.kind === "servicios");
     if (svcTerms && svcComp && servicesCancellationApplies({ templateVersion: s.templateVersion, exit, renewedCount: s.renewedCount, effectiveAt: last.effectiveEndAt, initialEndAt: s.initialEndAt, slaExitEligible: slaExit?.eligible ?? false })) {
-      const fee = servicesEarlyCancellationLine(svcTerms, s.id, svcComp.id);
-      if (fee) extra.push(fee);
+      if (s.templateVersion === SERVICES_TEMPLATE_A5) {
+        // A5 (the 2027 page): missing months + pending instalments + the bonus month
+        const billedRefs = await this.billedRefs(tx, servicesInstallmentLines(svcTerms, s.id, svcComp.id).map((l) => l.ref));
+        extra.push(...servicesA5CancellationLines(svcTerms, { subscriptionId: s.id, componentId: svcComp.id, effectiveAt: last.effectiveEndAt, initialEndAt: s.initialEndAt, billedRefs }));
+      } else {
+        const fee = servicesEarlyCancellationLine(svcTerms, s.id, svcComp.id);
+        if (fee) extra.push(fee);
+      }
     }
     // A2: link charges of the internet component not billed yet (refs `terminacion_enlace:*`)
     extra.push(...(await linkTerminationLines(tx, s, comps, now)));
@@ -252,6 +258,13 @@ export class TerminationService {
   }
 
   /** §17 H5: SLA credits that did not fit on the closing invoice → `credito_sla` credit notes, newest invoice first. */
+  /** A5: which of these line refs were already billed (any invoice). */
+  private async billedRefs(tx: FactTx, refs: readonly string[]): Promise<Set<string>> {
+    if (refs.length === 0) return new Set();
+    const rows = await tx.select({ ref: schema.invoiceLines.ref }).from(schema.invoiceLines).where(inArray(schema.invoiceLines.ref, [...refs]));
+    return new Set(rows.map((r) => r.ref));
+  }
+
   private async leftoverCredits(tx: FactTx, s: SubscriptionRow, carried: { ref: string; amount: string }[], now: Date): Promise<string> {
     if (carried.length === 0) return "0.00";
     const ids = await tx.selectDistinct({ id: schema.invoiceLines.invoiceId }).from(schema.invoiceLines).where(eq(schema.invoiceLines.subscriptionId, s.id));

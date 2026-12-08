@@ -7,7 +7,7 @@ import { dueAtFor } from "../domain/dunning.js";
 import { GUARANTEE_DAYS } from "../domain/guarantee.js";
 import { documentNumber } from "../domain/numbering.js";
 import { servedDays } from "../domain/proration.js";
-import { servicesOneTimeLines } from "../domain/services-billing.js";
+import { servicesInstallmentLines, servicesOneTimeLines } from "../domain/services-billing.js";
 import { type ComponentFacts, type LineDraft, advanceLines, comboActiveAt, comboLine, installationLine, matchesSignedTotal, oneTimeItemLines } from "../domain/recurring.js";
 import { slaCreditLine, slaCredits, supportFeeBasis } from "../domain/sla.js";
 import type { BillingTerms } from "../domain/terms.js";
@@ -136,6 +136,15 @@ export class InvoicingService {
       }
       const before = draft.lines.length;
       await this.advance(tx, s, terms, own, facts, period, draft);
+      // A5: one instalment of the one-time block with each invoice until all are billed
+      if (terms.services) {
+        const cuotas = servicesInstallmentLines(terms.services, s.id, own.find((c) => c.kind === "servicios")?.id);
+        if (cuotas.length > 0) {
+          const billed = await this.existingRefs(tx, cuotas.map((l) => l.ref));
+          const next = cuotas.find((l) => !billed.has(l.ref) && !draft.lines.some((x) => x.ref === l.ref));
+          if (next) draft.lines.push(next);
+        }
+      }
       // A2: the link early-termination charge of an internet component that ended while the subscription goes on
       draft.lines.push(...(await linkTerminationLines(tx, s, own, now)));
       if (isFirst) {

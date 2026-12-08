@@ -39,6 +39,15 @@ export const PARAM_INTERNET_MIN_MARKUP = "INTERNET_MIN_MARKUP";
 export const PARAM_INSTALLATION_FLOOR = "INSTALLATION_FLOOR";
 export const PARAM_EARLY_CANCELLATION_FEE = "EARLY_CANCELLATION_FEE";
 export const MAX_SITES = 50;
+/**
+ * A5 (Phase 10, web 2027; the page's texts were approved by the owner 2026-12-08). Same values as apps/web `lib/home.ts`.
+ * The launch bonus applies to proposals priced before 2027-02-01 00:00 Panamá.
+ */
+export const A5_INSTALLMENTS = 3;
+export const A5_GUARANTEE_DAYS = 30;
+export const A5_NOTICE_DAYS = 30;
+export const A5_EQUIPMENT_REPLACEMENT_FEE = "130.00";
+export const A5_BONO_ENDS_AT = new Date("2027-02-01T05:00:00Z");
 export const MAX_EQUIPMENT_LINES = 30;
 
 export interface ServiceCatalogueEntry {
@@ -110,6 +119,8 @@ export interface ServiceProposalInput {
   equipment?: readonly EquipmentInput[] | undefined;
   /** admin only below the list price; never below the floor */
   installationPrice?: string | undefined;
+  /** A5: the one-time block paid once (1) or in A5_INSTALLMENTS monthly instalments (default) */
+  nrcInstallments?: 1 | 3 | undefined;
   discounts?: readonly BlockDiscountInput[] | undefined;
   isAdmin: boolean;
 }
@@ -407,13 +418,19 @@ export function computeServiceProposal(input: ServiceProposalInput, cat: Service
   };
 }
 
+/** A5: one instalment of a one-time total (half-up; the page and the contract show this amount). */
+export function installmentAmount(total: string, n: number): string {
+  return fix(d(total).div(n));
+}
+
 /** Status of a new or edited proposal once submitted: approved by itself unless it needs the owner. */
 export function submittedStatus(needsApproval: boolean): ProposalStatus {
   return needsApproval ? nextStatus("borrador", "enviar_a_aprobacion") : "aprobada";
 }
 
 /** The snapshot the quote, the contract and billing keep (no internal cost, carrier only inside `link`). */
-export function servicePriceTerms(input: Pick<ServiceProposalInput, "sites" | "users" | "usesOwnInternet">, r: ServiceProposalResult, pricedAt: Date, itbmsRate: string): PriceTerms {
+export function servicePriceTerms(input: Pick<ServiceProposalInput, "sites" | "users" | "usesOwnInternet" | "nrcInstallments">, r: ServiceProposalResult, pricedAt: Date, itbmsRate: string): PriceTerms {
+  const install = r.lines.find((l) => l.code === "instalacion");
   const services: ServicesTerms = {
     sites: input.sites,
     users: input.users,
@@ -425,6 +442,14 @@ export function servicePriceTerms(input: Pick<ServiceProposalInput, "sites" | "u
     contractValue: r.contractValue12m.total,
     termMonths: r.contractValue12m.months,
     earlyCancellationFee: r.earlyCancellationFee,
+    conditions: {
+      nrcInstallments: input.nrcInstallments ?? A5_INSTALLMENTS,
+      firstMonthFree: pricedAt.getTime() < A5_BONO_ENDS_AT.getTime(),
+      guaranteeDays: A5_GUARANTEE_DAYS,
+      noticeDays: A5_NOTICE_DAYS,
+      relocationFee: install ? install.unitPrice : "0.00",
+      equipmentReplacementFee: A5_EQUIPMENT_REPLACEMENT_FEE,
+    },
   };
   return { pricedAt: pricedAt.toISOString(), currency: "USD", itbmsRate, services };
 }

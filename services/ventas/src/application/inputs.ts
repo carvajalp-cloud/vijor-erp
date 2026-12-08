@@ -381,6 +381,8 @@ export const serviceProposalBody = z
       .max(30)
       .optional(),
     installationPrice: money2.optional(),
+    /** A5: the one-time block paid once (1) or in 3 monthly instalments (default) */
+    nrcInstallments: z.union([z.literal(1), z.literal(3)]).optional(),
     discounts: z.array(z.object({ block: z.enum(["nrc", "mrc"]), amount: money2, reason: z.string().trim().min(3).max(300) }).strict()).max(2).optional(),
   })
   .strict();

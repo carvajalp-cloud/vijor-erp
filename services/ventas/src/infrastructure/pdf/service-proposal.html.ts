@@ -25,10 +25,17 @@ export interface ServiceProposalView {
 
 export const PENDING_LAWYER = "pendiente revisión de abogado";
 /** Owner, 2026-12-08: 12-month term, gateway in comodato, fixed early-cancellation charge. */
-export const legalTexts = (s: Pick<ServicesTerms, "termMonths" | "earlyCancellationFee">) => ({
-  comodato: `El gateway queda en comodato. Si terminas antes de ${s.termMonths} meses, lo devuelves y pagas un cargo por cancelación anticipada de ${usdMoney(s.earlyCancellationFee)} más ITBMS.`,
-  plazo: `Contrato de ${s.termMonths} meses.`,
-});
+export const legalTexts = (s: Pick<ServicesTerms, "termMonths" | "earlyCancellationFee" | "conditions">) =>
+  s.conditions
+    ? {
+        // A5 (Phase 10): the 2027 page's conditions
+        comodato: `El equipo te lo prestamos y lo devuelves al terminar (si no, se cobra a ${usdMoney(s.conditions.equipmentReplacementFee)} más ITBMS). Garantía de ${s.conditions.guaranteeDays} días: si no te convence, cancelas sin penalidad. Si cancelas después y antes de ${s.termMonths} meses, pagas las mensualidades que falten${s.conditions.nrcInstallments > 1 ? ", las cuotas de instalación pendientes" : ""}${s.conditions.firstMonthFree ? " y el mes del bono" : ""}.`,
+        plazo: `Contrato de ${s.termMonths} meses desde la instalación; después sigue mes a mes y cancelas avisando con ${s.conditions.noticeDays} días.${s.conditions.nrcInstallments > 1 ? ` Instalación en ${s.conditions.nrcInstallments} cuotas sin recargo.` : ""}${s.conditions.firstMonthFree ? " Bono: el primer mes va gratis." : ""}`,
+      }
+    : {
+        comodato: `El gateway queda en comodato. Si terminas antes de ${s.termMonths} meses, lo devuelves y pagas un cargo por cancelación anticipada de ${usdMoney(s.earlyCancellationFee)} más ITBMS.`,
+        plazo: `Contrato de ${s.termMonths} meses.`,
+      };
 
 const ORDER = ["vigilado", "respaldo", "seguridad", "asistente_365", "wifi_resenas", "internet_vijor", "instalacion"];
 

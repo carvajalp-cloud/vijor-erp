@@ -189,6 +189,26 @@ const serviceLineTermsSchema = z.object({
   link: z.object({ role: linkRoleSchema, carrier: z.string().min(1).max(80) }).optional(),
 });
 const chargeBlockSchema = z.object({ subtotal: decimal2, discount: decimal2, taxable: decimal2, itbms: decimal2, total: decimal2 });
+/**
+ * A5 (Phase 10, web 2027): the conditions the 2027 page promises. Present = template 2027-01-A5 (contract and billing
+ * follow it); absent = 2027-01-A4. Fees are pre-ITBMS.
+ */
+export const servicesConditionsSchema = z.object({
+  /** the one-time block in N equal monthly instalments without surcharge (1 = paid once, with the first invoice) */
+  nrcInstallments: z.number().int().min(1).max(12),
+  /** launch bonus: the first month of the monthly block is free (quoted before 2027-02-01, Panamá) */
+  firstMonthFree: z.boolean(),
+  /** days from the start of service in which the customer may end without penalty */
+  guaranteeDays: z.number().int().nonnegative().max(90),
+  /** after the term the contract goes on month to month; days of notice to end it */
+  noticeDays: z.number().int().nonnegative().max(90),
+  /** moving the service to a new address with coverage = a new installation, per site */
+  relocationFee: decimal2,
+  /** charge per gateway not returned at the end */
+  equipmentReplacementFee: decimal2,
+});
+export type ServicesConditions = z.infer<typeof servicesConditionsSchema>;
+
 export const servicesTermsSchema = z.object({
   sites: z.number().int().positive().max(50),
   users: z.number().int().nonnegative().max(10_000),
@@ -203,8 +223,10 @@ export const servicesTermsSchema = z.object({
   /** nrc.total + termMonths × mrc.total */
   contractValue: decimal2,
   termMonths: z.number().int().positive().max(60),
-  /** pre-ITBMS charge when the customer ends before termMonths (owner, 2026-12-08: 150.00) */
+  /** pre-ITBMS charge when the customer ends before termMonths (owner, 2026-12-08: 150.00); A4 only */
   earlyCancellationFee: decimal2,
+  /** A5: the 2027 page's conditions (absent in A4 snapshots) */
+  conditions: servicesConditionsSchema.optional(),
 });
 export type ServicesTerms = z.infer<typeof servicesTermsSchema>;
 export type ServiceLineTerms = ServicesTerms["lines"][number];
