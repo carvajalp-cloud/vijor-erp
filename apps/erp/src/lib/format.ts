@@ -332,7 +332,7 @@ export const ACTIVITY_OUTCOME: Record<string, string> = {
   propuesta_enviada: "Propuesta enviada",
   negociacion: "Pidió cambios o descuento",
 };
-export const LOST_REASON: Record<string, string> = { precio: "Precio", ya_tiene_proveedor: "Ya tiene proveedor", no_responde: "No responde (se vuelve a llamar en 90 días)", no_es_el_momento: "No es el momento", otro: "Otro" };
+export const LOST_REASON: Record<string, string> = { precio: "Precio", ya_tiene_proveedor: "Ya tiene proveedor", no_responde: "No responde (se vuelve a llamar en 90 días)", no_es_el_momento: "No es el momento", spam: "Spam (no vuelve a entrar su correo)", otro: "Otro" };
 export const BUCKET: Record<string, string> = { vencida: "Atrasadas", hoy: "Hoy", manana: "Mañana", proxima: "Próximos días" };
 export const TEAM_PROFILE: Record<string, string> = { vendedora: "Vendedora", supervisora: "Supervisora", direccion: "Dirección" };
 export const SCORE_LABEL: Record<string, string> = {

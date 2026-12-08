@@ -20,6 +20,22 @@ describe("inboundSkipReason", () => {
     expect(inboundSkipReason({ fromAddress: "ana@empresa.com", headers: { precedence: "bulk" } }, own)).toBe("automatico");
     expect(inboundSkipReason({ fromAddress: "news@tienda.com", headers: { "list-unsubscribe": "<mailto:x>" } }, own)).toBe("lista");
   });
+  it("ignores provider system mail (Microsoft quarantine digest) and subdomains of ignored domains", () => {
+    expect(inboundSkipReason({ fromAddress: "quarantine@messaging.microsoft.com", headers: {} }, own)).toBe("sistema");
+    expect(inboundSkipReason({ fromAddress: "msonlineservicesteam@microsoftonline.com", headers: {} }, own)).toBe("sistema");
+    expect(inboundSkipReason({ fromAddress: "alerts@banco.com", headers: {} }, own)).toBe("sistema");
+    expect(inboundSkipReason({ fromAddress: "x@mail.vijornetworks.com", headers: {} }, own)).toBe("dominio_interno");
+    expect(inboundSkipReason({ fromAddress: "ana@notvijornetworks.com", headers: {} }, own)).toBeUndefined();
+  });
+  it("ignores what Exchange Online flags as spam or bulk", () => {
+    expect(inboundSkipReason({ fromAddress: "deepak@pmsdevelopers.com", headers: { "x-ms-exchange-organization-scl": "5" } }, own)).toBe("spam");
+    expect(inboundSkipReason({ fromAddress: "ana@empresa.com", headers: { "x-ms-exchange-organization-scl": "1" } }, own)).toBeUndefined();
+    expect(inboundSkipReason({ fromAddress: "ana@empresa.com", headers: { "x-ms-exchange-organization-scl": "-1" } }, own)).toBeUndefined();
+    expect(inboundSkipReason({ fromAddress: "x@spam.com", headers: { "x-forefront-antispam-report": "CIP:1.2.3.4;CTRY:IN;SFV:SPM;" } }, own)).toBe("spam");
+    expect(inboundSkipReason({ fromAddress: "ana@empresa.com", headers: { "x-forefront-antispam-report": "CIP:1.2.3.4;SFV:NSPM;" } }, own)).toBeUndefined();
+    expect(inboundSkipReason({ fromAddress: "x@promo.com", headers: { "x-microsoft-antispam": "BCL:8;" } }, own)).toBe("spam");
+    expect(inboundSkipReason({ fromAddress: "ana@empresa.com", headers: { "x-microsoft-antispam": "BCL:0;" } }, own)).toBeUndefined();
+  });
   it("ignores a message without sender", () => {
     expect(inboundSkipReason({ fromAddress: "", headers: {} }, own)).toBe("sin_remitente");
   });

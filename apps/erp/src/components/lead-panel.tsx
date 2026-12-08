@@ -70,6 +70,12 @@ export function LeadPanel({ id, stage, ownerId, ownerName, funnelStep, open, tea
               </>
             ) : null}
           </ActionForm>
+          <ActionForm action={updateLeadAction} submitLabel="Es spam" variant="ghost" className="mt-3" confirm="¿Marcar como spam? Se cierra y no vuelve a entrar correo de ese remitente.">
+            <input type="hidden" name="id" value={id} />
+            <input type="hidden" name="stage" value="perdido" />
+            <input type="hidden" name="lostReasonCode" value="spam" />
+            <p className="text-xs text-muted">Lo cierra y no vuelve a entrar correo de ese remitente.</p>
+          </ActionForm>
         </div>
       ) : null}
       <div className="rounded-xl border border-line bg-white p-5">

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  isSpamReason,
   DEFAULT_WEEKLY_TARGETS,
   dedupeKeys,
   dueInDays,
@@ -216,5 +217,16 @@ describe("weekly scorecard", () => {
     expect(progress(row!.scores, DEFAULT_WEEKLY_TARGETS["vendedora"])).toMatchObject({ llamadas: 1, linkedin: 0 });
     expect(progress(row!.scores, undefined)).toEqual({});
     expect(progress(row!.scores, { llamadas: 0 })).toEqual({});
+  });
+});
+
+describe("isSpamReason", () => {
+  it("matches the spam code with or without detail, nothing else", () => {
+    expect(isSpamReason("spam")).toBe(true);
+    expect(isSpamReason("spam: aviso de cuarentena")).toBe(true);
+    expect(isSpamReason("SPAM")).toBe(true);
+    expect(isSpamReason("no_responde")).toBe(false);
+    expect(isSpamReason("otro: spammer conocido")).toBe(false);
+    expect(isSpamReason(null)).toBe(false);
   });
 });
