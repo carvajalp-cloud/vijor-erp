@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { assertBalanced } from "./mapping.js";
 import { d, money } from "./money.js";
 import type { DraftLine, DraftResult, SourceDoc } from "./roles.js";
-import { discountRole, draftFor, REVENUE_ROLE, reversalOf } from "./rules.js";
+import { discountRole, draftFor, REVENUE_ROLE, revenueRoleOf, reversalOf } from "./rules.js";
 
 const AT = new Date("2026-11-20T15:00:00Z");
 const ACC = "22222222-2222-4222-8222-222222222222";
@@ -433,5 +433,15 @@ describe("A3: other products and services", () => {
 
   it("a negative product line is a discount, never revenue", () => {
     expect(discountRole("productos")).toBe("descuento_otros");
+  });
+});
+
+describe("A4 services revenue", () => {
+  it("posts services to ingreso_servicios and Internet Vijor to ingreso_conecta", () => {
+    expect(revenueRoleOf({ source: "servicios", code: "vigilado" })).toBe("ingreso_servicios");
+    expect(revenueRoleOf({ source: "servicios", code: "instalacion" })).toBe("ingreso_servicios");
+    expect(revenueRoleOf({ source: "servicios", code: "internet_vijor" })).toBe("ingreso_conecta");
+    expect(revenueRoleOf({ source: "conecta", code: "internet_vijor" })).toBe("ingreso_conecta");
+    expect(revenueRoleOf({ source: "combo", code: "combo" })).toBeUndefined();
   });
 });

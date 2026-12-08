@@ -39,7 +39,7 @@ export function normalizeInvoice(p: PayloadOf<typeof FacturaEmitida>, opts: Norm
     customerName: p.company,
     at: new Date(p.issuedAt),
     simulated: opts.simulated,
-    lines: p.lines.map((l) => ({ source: l.source, amount: l.amount.amount, description: l.description })),
+    lines: p.lines.map((l) => ({ source: l.source, amount: l.amount.amount, description: l.description, ...(l.source === "servicios" ? { code: l.code } : {}) })),
     subtotal: p.subtotal.amount,
     discount: p.discount.amount,
     itbms: p.itbms.amount,

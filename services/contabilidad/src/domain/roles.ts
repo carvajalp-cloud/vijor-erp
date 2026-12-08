@@ -47,7 +47,9 @@ export const ROLES = [
   "caja_efectivo",
   "tarjeta_por_pagar",
   "cxp_proveedores",
-] as const; // 39 roles
+  // A4 (Phase 9, ADR-0018): revenue of the 2027 services (invoice line source servicios; Internet Vijor → ingreso_conecta)
+  "ingreso_servicios",
+] as const; // 40 roles
 
 export type Role = (typeof ROLES)[number];
 
@@ -78,6 +80,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   gasto_penalidad_operador: "Penalidades de operadores absorbidas (garantía del primer mes)",
   cxp_operadores: "Cuentas por pagar a operadores de telecomunicaciones",
   ingreso_productos: "Ingresos por venta de equipos, licencias y proyectos",
+  ingreso_servicios: "Ingresos de servicios administrados (Servicios 2027)",
   gasto_costo_equipos: "Costo de equipos vendidos a clientes",
   gasto_costo_licencias: "Costo de licencias y suscripciones revendidas",
   gasto_alquiler: "Alquiler de oficina o local",
@@ -152,7 +155,8 @@ export type SourceDoc =
       customerName: string;
       at: Date;
       simulated: boolean;
-      lines: { source: InvoiceLineSource; amount: string; description: string }[];
+      /** A4: `code` tells Internet Vijor apart inside the servicios lines (absent in documents stored before A4). */
+      lines: { source: InvoiceLineSource; amount: string; description: string; code?: string | undefined }[];
       subtotal: string;
       discount: string;
       itbms: string;

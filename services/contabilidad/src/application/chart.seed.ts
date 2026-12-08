@@ -43,6 +43,8 @@ export const DEFAULT_CHART: readonly SeedAccount[] = [
   { code: "4105", name: "Ingresos — cargos por terminación anticipada", kind: "ingreso", normalSide: "credito", role: "ingreso_terminacion" },
   // A3 (owner 2026-11-21): the next free code of the income range
   { code: "4106", name: "Venta de equipos, licencias y proyectos", kind: "ingreso", normalSide: "credito", role: "ingreso_productos" },
+  // A4 (Phase 9): the next free code of the income range
+  { code: "4107", name: "Ingresos — servicios administrados (Servicios 2027)", kind: "ingreso", normalSide: "credito", role: "ingreso_servicios" },
   { code: "4901", name: "Descuento combo (internet y soporte)", kind: "ingreso", normalSide: "debito", role: "descuento_combo" },
   { code: "4902", name: "Créditos por incumplimiento de SLA", kind: "ingreso", normalSide: "debito", role: "credito_sla" },
   { code: "4903", name: "Otros descuentos", kind: "ingreso", normalSide: "debito", role: "descuento_otros" },

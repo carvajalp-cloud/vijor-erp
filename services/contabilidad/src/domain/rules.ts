@@ -21,7 +21,15 @@ export const REVENUE_ROLE: Readonly<Partial<Record<InvoiceLineSource, Role>>> = 
   terminacion: "ingreso_terminacion",
   // A3: other products and services (one-time and monthly lines)
   productos: "ingreso_productos",
+  // A4: 2027 services (monthly and one-time); the resold Internet Vijor goes to ingreso_conecta (`revenueRoleOf`)
+  servicios: "ingreso_servicios",
 };
+
+/** A4: the revenue role of a positive line; Internet Vijor (concession ASEP No. 500) is Conecta revenue. */
+export function revenueRoleOf(l: { source: InvoiceLineSource; code?: string | undefined }): Role | undefined {
+  if (l.source === "servicios" && l.code === "internet_vijor") return "ingreso_conecta";
+  return REVENUE_ROLE[l.source];
+}
 
 /** Negative invoice line source → discount role. */
 export function discountRole(source: InvoiceLineSource): Role {
@@ -126,7 +134,7 @@ function draftInvoice(doc: Extract<SourceDoc, { kind: "factura" }>): DraftResult
       discount = discount.add(amount.abs());
       raw.push({ role: discountRole(l.source), side: "debit", amount: money(amount.abs()), description });
     } else {
-      const role = REVENUE_ROLE[l.source];
+      const role = revenueRoleOf(l);
       if (!role) {
         if (amount.isZero()) continue;
         return invalid(`La línea de origen ${l.source} debe ser un descuento (negativa).`);
