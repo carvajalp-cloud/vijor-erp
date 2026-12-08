@@ -18,7 +18,7 @@ export interface PortalMe {
   sites: { siteId: string; name: string; address: string }[];
   contracts: {
     number: string;
-    kind: "soporte" | "internet" | "productos";
+    kind: "soporte" | "internet" | "productos" | "servicios";
     planName: string;
     users: number;
     visitsIncluded: number;

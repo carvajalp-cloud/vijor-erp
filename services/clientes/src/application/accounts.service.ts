@@ -13,6 +13,8 @@ import {
   type IntegracionUsoMensual,
   type PayloadOf,
   UsuariosActualizados,
+  SERVICES_PLAN_CODE,
+  SERVICES_PLAN_NAME,
 } from "@vijor/events";
 import {
   type AuthUser,
@@ -256,10 +258,17 @@ export class AccountsService {
     // contracts: one per kind (support, internet; A3: productos = the "Otros productos y servicios" lines)
     const startAt = new Date(p.startAt);
     const endAt = addMonths(startAt, p.termMonths);
-    type Row = { kind: "soporte" | "internet" | "productos"; planCode: string; planName: string; users: number; visitsIncluded: number; sites: string[]; resoldLinkSites: string[]; monthlyTotal: string; autoRenew: boolean };
+    type Row = { kind: "soporte" | "internet" | "productos" | "servicios"; planCode: string; planName: string; users: number; visitsIncluded: number; sites: string[]; resoldLinkSites: string[]; monthlyTotal: string; autoRenew: boolean };
     const kinds: Row[] = [];
     // A3: planCode "productos" = a contract with only product lines (no support contract for it)
-    if (p.planCode !== "conecta" && p.planCode !== ITEMS_PLAN_CODE) {
+    // A4 (Phase 9): a 2027 services contract is one row "servicios" with every site (NetOps watches them) and the sites
+    // whose link Vijor resells; billing reads the lines from priceTerms.services
+    const svc = p.planCode === SERVICES_PLAN_CODE ? p.priceTerms?.services : undefined;
+    if (svc) {
+      const names = p.account.sites.map((s) => s.name);
+      const resold = [...new Set(svc.lines.filter((l) => l.code === "internet_vijor" && l.site).map((l) => names[l.site! - 1]).filter((n): n is string => !!n))];
+      kinds.push({ kind: "servicios", planCode: SERVICES_PLAN_CODE, planName: SERVICES_PLAN_NAME, users: p.users, visitsIncluded: 0, sites: names, resoldLinkSites: resold, monthlyTotal: p.monthlyTotal.amount, autoRenew: true });
+    } else if (p.planCode !== "conecta" && p.planCode !== ITEMS_PLAN_CODE) {
       kinds.push({ kind: "soporte", planCode: p.planCode, planName: p.planName, users: p.users, visitsIncluded: p.visitsIncluded, sites: [], resoldLinkSites: [], monthlyTotal: p.monthlyTotal.amount, autoRenew: true });
     }
     if (p.internet) {
