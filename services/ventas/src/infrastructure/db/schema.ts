@@ -3,7 +3,9 @@ import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import type { Declaration } from "../../domain/contract.js";
+import { COMMISSION_STATUSES } from "../../domain/commission.js";
 import { PROPOSAL_STATUSES, type ProposalLine } from "../../domain/proposal.js";
+import type { ServiceProposalInput, ServiceProposalResult } from "../../domain/serviceProposal.js";
 import { ACTIVITY_KINDS, ACTIVITY_OUTCOMES, FUNNEL_STEPS, PROSPECT_SOURCES } from "../../domain/prospecting.js";
 
 // Kit tables (outbox, inbox, webhook_inbox, audit_log) migrate with this module's tables (ADR-0004).
@@ -114,6 +116,11 @@ export const salesTeam = pgTable("sales_team", {
   name: text("name").notNull(),
   profile: text("profile", { enum: ["vendedora", "supervisora", "direccion"] }),
   active: boolean("active").notNull().default(true),
+  /** A4 (Phase 9): false = sells without commission (the partner) */
+  commissionEligible: boolean("commission_eligible").notNull().default(true),
+  /** A4: contact printed on the service proposals (e-mail comes from the session) */
+  phone: text("phone"),
+  email: text("email"),
   ...common,
 });
 
@@ -420,4 +427,117 @@ export const projectProposals = pgTable(
   (t) => [uniqueIndex("project_proposals_number_uq").on(t.number), index("project_proposals_lead_idx").on(t.leadId), index("project_proposals_status_idx").on(t.status, t.createdAt)],
 );
 
-export const ventasSchema = { leads, leadEvents, visitRequests, slotRm, planRm, addonRm, promoRm, discountRm, counters, quotes, contracts, signatureEvents, otpCodes, itemPresets, leadActivities, importBatches, projectProposals, salesTeam };
+// ── A4 (Phase 9, ADR-0018): 2027 services ──────────────────────────────────────
+
+/** SERVICE_RM — fed by catalogo.servicio.actualizado; internal cost and params are shown to admins only. */
+export const serviceRm = pgTable("service_rm", {
+  code: text("code").primaryKey(),
+  name: text("name").notNull(),
+  summary: text("summary").notNull(),
+  unit: text("unit", { enum: ["sede", "usuario", "local", "enlace", "unidad"] }).notNull(),
+  chargeType: text("charge_type", { enum: ["nrc", "mrc"] }).notNull(),
+  pricing: text("pricing", { enum: ["lista", "costo_mas_margen"] }).notNull(),
+  price: numeric("price", { precision: 12, scale: 2 }).notNull(),
+  internalCost: numeric("internal_cost", { precision: 12, scale: 2 }).notNull(),
+  minQty: integer("min_qty").notNull(),
+  params: jsonb("params").$type<Record<string, string>>().notNull().default({}),
+  sortOrder: integer("sort_order").notNull(),
+  active: boolean("active").notNull(),
+  itbmsRate: numeric("itbms_rate", { precision: 5, scale: 4 }).notNull(),
+  effectiveFrom: tstz("effective_from").notNull(),
+  updatedAt: tstz("updated_at").notNull().defaultNow(),
+});
+
+/** CARRIER_RM — fed by catalogo.operador.actualizado (internal data: never printed outside the contract). */
+export const carrierRm = pgTable("carrier_rm", {
+  code: text("code").primaryKey(),
+  name: text("name").notNull(),
+  resaleAgreementInForce: boolean("resale_agreement_in_force").notNull(),
+  agreementRef: text("agreement_ref"),
+  expiresOn: text("expires_on"),
+  active: boolean("active").notNull(),
+  updatedAt: tstz("updated_at").notNull().defaultNow(),
+});
+
+/**
+ * Service proposals (PS-YYYY-NNNN). Approved by themselves without discount or equipment, else `por_aprobar`; on send
+ * they become a quote (`quote_id`) so the public acceptance, the contract and the signature are the usual ones.
+ */
+export const serviceProposals = pgTable(
+  "service_proposals",
+  {
+    id: uuid("id").primaryKey(),
+    number: text("number").notNull(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id),
+    status: text("status", { enum: PROPOSAL_STATUSES }).notNull().default("borrador"),
+    /** what the salesperson asked (re-priceable) */
+    input: jsonb("input").$type<ServiceProposalInput>().notNull(),
+    /** the priced result, internal costs included (admins only) */
+    result: jsonb("result").$type<ServiceProposalResult>().notNull(),
+    priceTerms: jsonb("price_terms").$type<PriceTerms>().notNull(),
+    needsApproval: boolean("needs_approval").notNull(),
+    mrcTotal: numeric("mrc_total", { precision: 12, scale: 2 }).notNull(),
+    nrcTotal: numeric("nrc_total", { precision: 12, scale: 2 }).notNull(),
+    validUntil: tstz("valid_until"),
+    quoteId: uuid("quote_id").references(() => quotes.id),
+    ownerId: text("owner_id").notNull(),
+    ownerName: text("owner_name"),
+    ownerEmail: text("owner_email"),
+    submittedAt: tstz("submitted_at"),
+    approvedBy: text("approved_by"),
+    approvedByName: text("approved_by_name"),
+    approvedAt: tstz("approved_at"),
+    reviewNote: text("review_note"),
+    sentAt: tstz("sent_at"),
+    sentChannel: text("sent_channel", { enum: ["whatsapp", "email", "pdf"] }),
+    pdfKey: text("pdf_key"),
+    ...common,
+  },
+  (t) => [uniqueIndex("service_proposals_number_uq").on(t.number), index("service_proposals_lead_idx").on(t.leadId), index("service_proposals_status_idx").on(t.status, t.createdAt), uniqueIndex("service_proposals_quote_uq").on(t.quoteId)],
+);
+
+/** One commission per signed services contract; held until the account has 3 paid invoices (facturacion events). */
+export const commissions = pgTable(
+  "commissions",
+  {
+    id: uuid("id").primaryKey(),
+    contractId: uuid("contract_id")
+      .notNull()
+      .references(() => contracts.id),
+    serviceProposalId: uuid("service_proposal_id"),
+    leadId: uuid("lead_id").notNull(),
+    ownerId: text("owner_id").notNull(),
+    ownerName: text("owner_name"),
+    eligible: boolean("eligible").notNull(),
+    mrcPart: numeric("mrc_part", { precision: 12, scale: 2 }).notNull(),
+    nrcPart: numeric("nrc_part", { precision: 12, scale: 2 }).notNull(),
+    total: numeric("total", { precision: 12, scale: 2 }).notNull(),
+    status: text("status", { enum: COMMISSION_STATUSES }).notNull().default("por_pagar"),
+    signedAt: tstz("signed_at").notNull(),
+    paidInvoices: integer("paid_invoices").notNull().default(0),
+    releasedAt: tstz("released_at"),
+    paidAt: tstz("paid_at"),
+    paidBy: text("paid_by"),
+    note: text("note"),
+    ...common,
+  },
+  (t) => [uniqueIndex("commissions_contract_uq").on(t.contractId), index("commissions_status_idx").on(t.status), index("commissions_lead_idx").on(t.leadId)],
+);
+
+/** INVOICE_RM — facturacion.factura.emitida / factura.pagada, only to count paid invoices for commissions. */
+export const invoiceRm = pgTable(
+  "invoice_rm",
+  {
+    invoiceId: uuid("invoice_id").primaryKey(),
+    accountId: uuid("account_id").notNull(),
+    number: text("number"),
+    issuedAt: tstz("issued_at"),
+    paidAt: tstz("paid_at"),
+    updatedAt: tstz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("invoice_rm_account_idx").on(t.accountId)],
+);
+
+export const ventasSchema = { leads, leadEvents, visitRequests, slotRm, planRm, addonRm, promoRm, discountRm, counters, quotes, contracts, signatureEvents, otpCodes, itemPresets, leadActivities, importBatches, projectProposals, salesTeam, serviceRm, carrierRm, serviceProposals, commissions, invoiceRm };

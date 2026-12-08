@@ -13,13 +13,18 @@ import { PresetsService } from "./application/presets.service.js";
 import { ProposalsService } from "./application/proposals.service.js";
 import { ProspectingService } from "./application/prospecting.service.js";
 import { QuotesService } from "./application/quotes.service.js";
+import { ServiceCatalogRmService } from "./application/service-catalog-rm.service.js";
+import { ServiceContractHooks } from "./application/service-contract-hooks.js";
+import { ServiceProposalsService } from "./application/service-proposals.service.js";
 import { CatalogoConsumer } from "./events/catalogo.consumer.js";
 import { PipelineConsumer } from "./events/clientes.consumer.js";
 import { MesaConsumer } from "./events/mesa.consumer.js";
+import { ServiciosConsumer } from "./events/servicios.consumer.js";
 import { PresetsController } from "./http/presets.controller.js";
 import { ProspectingController } from "./http/prospecting.controller.js";
 import { PublicController } from "./http/public.controller.js";
 import { SalesController } from "./http/sales.controller.js";
+import { ServiceProposalsController } from "./http/service-proposals.controller.js";
 import * as schema from "./infrastructure/db/index.js";
 import { TurnstileService } from "./infrastructure/turnstile.js";
 
@@ -39,6 +44,12 @@ export const env = loadEnv({
     .refine((set) => set.size > 0 && [...set].every((x) => x === "whatsapp" || x === "email"), "SIGN_OTP_CHANNELS: whatsapp and/or email"),
   /** A1 (D10): an extra visit must be accepted this many minutes before its start (never less than 60 minutes after the quote is sent). [OWNER] */
   EXTRA_VISIT_ACCEPT_LEAD_MIN: z.coerce.number().int().min(0).max(1440).default(120),
+  /** A4 (Phase 9): who receives the "Comprar gateway" and "Agendar instalación" tasks (default: the approver or the lead owner). */
+  SERVICES_ADMIN_OWNER_ID: z.string().min(1).optional(),
+  SERVICES_ADMIN_OWNER_NAME: z.string().min(1).optional(),
+  /** A4: time promises stay OFF until the owner turns them on ("true"). */
+  FEATURE_ASISTENTE_WHATSAPP_24_7: z.enum(["true", "false"]).default("false"),
+  FEATURE_REPORTE_MENSUAL_AUTOMATICO: z.enum(["true", "false"]).default("false"),
   ...storageEnvSchema,
   ...pdfEnvSchema,
 });
@@ -52,7 +63,7 @@ if (!env.TURNSTILE_SECRET && env.ENV_NAME !== "dev" && env.ENV_NAME !== "test") 
     ServiceExtrasModule.with({ storage: true, pdf: true }),
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: env.THROTTLE_LIMIT }] }),
   ],
-  controllers: [PublicController, SalesController, PresetsController, ProspectingController],
-  providers: [LeadsService, ProspectingService, ProposalsService, PipelineService, PresetsService, CatalogRmService, QuotesService, ContractsService, TurnstileService, MesaConsumer, CatalogoConsumer, PipelineConsumer],
+  controllers: [PublicController, SalesController, PresetsController, ProspectingController, ServiceProposalsController],
+  providers: [LeadsService, ProspectingService, ProposalsService, PipelineService, PresetsService, CatalogRmService, QuotesService, ContractsService, TurnstileService, MesaConsumer, CatalogoConsumer, PipelineConsumer, ServiceCatalogRmService, ServiceContractHooks, ServiceProposalsService, ServiciosConsumer],
 })
 export class AppModule {}

@@ -7,6 +7,7 @@ import { and, asc, desc, eq, type SQL } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
 import { normalizeRuc } from "../domain/contract.js";
+import { publicLines } from "../domain/serviceProposal.js";
 import { normalizePhone, randomToken } from "../domain/lead.js";
 import {
   type AddonSnapshot,
@@ -18,6 +19,7 @@ import {
   buildQuote,
   extraVisitAcceptBy,
   priceTermsOf,
+  type QuoteSplit,
   quoteSplit,
 } from "../domain/quote.js";
 import * as schema from "../infrastructure/db/index.js";
@@ -32,6 +34,12 @@ import { PipelineService } from "./pipeline.service.js";
 
 type Db = Database<typeof schema>;
 export type VentasEnv = BaseEnv & { PUBLIC_SITE_URL: string; EXTRA_VISIT_ACCEPT_LEAD_MIN: number; SIGN_OTP_CHANNELS: Set<string> };
+
+/** A4 (Phase 9): a services proposal travels with its two totals and the channel the salesperson chose. */
+export interface SendOptions {
+  services?: { proposalNumber: string; mrcTotal: { amount: string; currency: "USD" }; nrcTotal: { amount: string; currency: "USD" }; sellerName?: string };
+  channels?: ("whatsapp" | "email")[];
+}
 
 export interface RequestContext {
   ip?: string | undefined;
@@ -79,6 +87,20 @@ const MSG = {
 };
 
 const usd = (amount: string) => ({ amount, currency: "USD" as const });
+
+/** A3 split from the stored values; A4 (Phase 9) from the snapshot's NRC and MRC blocks (a block discount never mixes them). */
+function splitOf(q: Pick<QuoteRow, "lines" | "discount" | "total" | "monthlyTotal" | "priceTerms">): QuoteSplit {
+  const s = q.priceTerms?.services;
+  if (s) return { oneTime: { subtotal: s.nrc.taxable, itbms: s.nrc.itbms, total: s.nrc.total }, monthly: { subtotal: s.mrc.taxable, itbms: s.mrc.itbms, total: s.mrc.total } };
+  return quoteSplit({ lines: q.lines as QuoteLine[], discount: q.discount, total: q.total, monthlyTotal: q.monthlyTotal });
+}
+
+/** A4: what the public quote page shows of a services proposal — blocks and formulas, never the carrier. */
+export function servicesPublicOf(t: PriceTerms | null | undefined) {
+  const s = t?.services;
+  if (!s) return null;
+  return { nrc: s.nrc, mrc: s.mrc, firstPayment: s.firstPayment, contractValue: s.contractValue, termMonths: s.termMonths, usesOwnInternet: s.usesOwnInternet, lines: publicLines(s) };
+}
 
 @Injectable()
 export class QuotesService {
@@ -210,6 +232,45 @@ export class QuotesService {
     return `${this.env.PUBLIC_SITE_URL}/cotizacion/${id}?token=${token}`;
   }
 
+  /**
+   * A4 (Phase 9): the quote of a 2027 services proposal (created when the proposal is first sent). Lines carry their
+   * NRC/MRC as `recurring`; the money comes from the proposal's snapshot only. `total` = first payment, `monthlyTotal` =
+   * the MRC total, `discount` = both block discounts (the split uses the blocks, never this sum).
+   */
+  async createForServices(tx: VentasTx, p: { leadId: string; priceTerms: PriceTerms; validUntil: Date; serviceProposalId: string; number: string }, actor: AuthUser | undefined, now = new Date()): Promise<QuoteRow> {
+    const s = p.priceTerms.services;
+    if (!s) throw new BadRequestException({ message: "validation failed", errors: [{ path: "priceTerms", message: "la propuesta no tiene servicios" }] });
+    const id = uuidv7();
+    const number = await nextNumber(tx, "COT", now);
+    const lines: QuoteLine[] = publicLines(s).map((l) => ({ code: l.code, description: l.description, qty: l.qty, unitPrice: l.unitPrice, lineTotal: l.lineTotal, recurring: l.chargeType === "mrc" }));
+    const sum = (a: string, b: string) => (Number(a) + Number(b)).toFixed(2);
+    const [row] = await tx
+      .insert(schema.quotes)
+      .values({
+        id,
+        leadId: p.leadId,
+        number,
+        status: "borrador",
+        kind: "plan",
+        request: { serviceProposalId: p.serviceProposalId, serviceProposalNumber: p.number },
+        lines,
+        subtotal: sum(s.nrc.subtotal, s.mrc.subtotal),
+        discount: sum(s.nrc.discount, s.mrc.discount),
+        itbms: sum(s.nrc.itbms, s.mrc.itbms),
+        total: s.firstPayment,
+        monthlyTotal: s.mrc.total,
+        promoApplied: null,
+        priceTerms: p.priceTerms,
+        validUntil: p.validUntil,
+        token: randomToken(randomBytes(24)),
+        createdBy: actor?.sub ?? "system",
+        updatedBy: actor?.sub ?? "system",
+      })
+      .returning();
+    await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: p.leadId, kind: "cotizacion_creada", data: { quoteId: id, number, serviceProposalId: p.serviceProposalId, monthlyTotal: s.mrc.total, by: actor?.sub ?? "system" } });
+    return row!;
+  }
+
   // ── sending ────────────────────────────────────────────────────────────────
 
   private extraOf(q: QuoteRow): ExtraVisitRequest | null {
@@ -235,7 +296,7 @@ export class QuotesService {
       total: q.total,
       monthlyTotal: q.monthlyTotal,
       oneTime: lines.filter((l) => !l.recurring).reduce((a, l) => a + Number(l.lineTotal), 0).toFixed(2),
-      split: quoteSplit({ lines, discount: q.discount, total: q.total, monthlyTotal: q.monthlyTotal }),
+      split: splitOf(q),
       promoApplied: q.promoApplied,
       kind: q.kind,
       priceTerms: q.priceTerms ?? null,
@@ -281,7 +342,7 @@ export class QuotesService {
   }
 
   /** The body of `send()` inside a given transaction (the extra-visit consumer runs it in its own). */
-  async sendWithin(tx: VentasTx, q: QuoteRow, lead: LeadRow, pdfKey: string, actor: AuthUser | undefined, meta: EventMeta | undefined) {
+  async sendWithin(tx: VentasTx, q: QuoteRow, lead: LeadRow, pdfKey: string, actor: AuthUser | undefined, meta: EventMeta | undefined, opts: SendOptions = {}) {
     const now = new Date();
     const [row] = await tx
       .update(schema.quotes)
@@ -315,6 +376,8 @@ export class QuotesService {
         link: { url: this.publicLink(q.id, q.token) },
         kind: q.kind,
         ...(x ? { extraVisit: this.extraRef(x, q.priceTerms) } : {}),
+        ...(opts.services ? { services: opts.services } : {}),
+        ...(opts.channels ? { channels: opts.channels } : {}),
       },
       {
         actor: actor ? { kind: "user", id: actor.sub } : { kind: "system" },
@@ -541,8 +604,10 @@ export class QuotesService {
       itbms: q.itbms,
       total: q.total,
       monthlyTotal: q.monthlyTotal,
-      // A3: one-time and monthly apart, each with ITBMS (from the stored values: older quotes split too)
-      split: quoteSplit({ lines, discount: q.discount, total: q.total, monthlyTotal: q.monthlyTotal }),
+      // A3: one-time and monthly apart, each with ITBMS (from the stored values: older quotes split too); A4 from its blocks
+      split: splitOf(q),
+      // A4 (Phase 9): the services blocks and formulas, never the carrier
+      services: servicesPublicOf(q.priceTerms),
       itbmsRate: q.priceTerms?.itbmsRate ?? null,
       promoApplied: q.promoApplied,
       validUntil: q.validUntil.toISOString(),

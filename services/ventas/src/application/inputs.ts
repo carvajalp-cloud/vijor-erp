@@ -361,3 +361,52 @@ export const listQuotesQuery = z
   })
   .strict();
 export type ListQuotesQuery = z.infer<typeof listQuotesQuery>;
+
+// ── A4 (Phase 9): 2027 service proposals ────────────────────────────────────
+const money2 = z.union([z.number().nonnegative(), z.string().regex(/^\d{1,8}(\.\d{1,2})?$/)]).transform((v) => (typeof v === "number" ? v.toFixed(2) : v));
+export const serviceProposalBody = z
+  .object({
+    preset: z.enum(["vigilado", "negocio_seguro", "siempre_abierto"]).optional(),
+    services: z.array(z.enum(["vigilado", "respaldo", "seguridad", "asistente_365", "wifi_resenas"])).max(5).optional(),
+    sites: z.number().int().min(1).max(50),
+    users: z.number().int().min(0).max(10_000),
+    usesOwnInternet: z.boolean(),
+    internetLinks: z
+      .array(z.object({ site: z.number().int().min(1).max(50), role: z.enum(["principal", "segundo"]), carrierCode: z.string().trim().min(1).max(40), carrierCost: money2, price: money2.optional() }).strict())
+      .max(100)
+      .optional(),
+    ownSecondLink: z.object({ description: z.string().trim().min(2).max(200) }).strict().optional(),
+    equipment: z
+      .array(z.object({ description: z.string().trim().min(2).max(200), qty: z.number().int().min(1).max(1000), unitCost: money2, unitPrice: money2 }).strict())
+      .max(30)
+      .optional(),
+    installationPrice: money2.optional(),
+    discounts: z.array(z.object({ block: z.enum(["nrc", "mrc"]), amount: money2, reason: z.string().trim().min(3).max(300) }).strict()).max(2).optional(),
+  })
+  .strict();
+export type ServiceProposalBody = z.infer<typeof serviceProposalBody>;
+
+export const serviceProposalActionBody = z.object({ action: z.enum(["aprobar", "devolver", "anular"]), note: z.string().trim().max(1000).optional() }).strict();
+export type ServiceProposalActionBody = z.infer<typeof serviceProposalActionBody>;
+
+export const serviceProposalSendBody = z.object({ channel: z.enum(["whatsapp", "email"]) }).strict();
+export type ServiceProposalSendBody = z.infer<typeof serviceProposalSendBody>;
+
+export const listServiceProposalsQuery = z
+  .object({
+    status: z.enum(["borrador", "por_aprobar", "aprobada", "enviada", "aceptada", "rechazada", "anulada"]).optional(),
+    leadId: z.string().uuid().optional(),
+    limit: z.coerce.number().int().min(1).max(200).default(50),
+  })
+  .strict();
+export type ListServiceProposalsQuery = z.infer<typeof listServiceProposalsQuery>;
+
+export const listCommissionsQuery = z.object({ status: z.enum(["por_pagar", "liberada", "pagada", "anulada"]).optional(), ownerId: z.string().max(200).optional() }).strict();
+export type ListCommissionsQuery = z.infer<typeof listCommissionsQuery>;
+export const commissionActionBody = z.object({ action: z.enum(["pagar", "anular"]), note: z.string().trim().max(1000).optional() }).strict();
+export type CommissionActionBody = z.infer<typeof commissionActionBody>;
+
+export const sellerProfileBody = z
+  .object({ commissionEligible: z.boolean().optional(), phone: z.string().trim().max(40).nullable().optional(), email: z.string().trim().email().max(200).nullable().optional() })
+  .strict();
+export type SellerProfileBody = z.infer<typeof sellerProfileBody>;

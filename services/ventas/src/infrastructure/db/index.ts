@@ -1,6 +1,6 @@
 import { relations } from "drizzle-orm";
 
-import { contracts, leadActivities, leadEvents, leads, projectProposals, quotes, signatureEvents, visitRequests } from "./schema.js";
+import { contracts, leadActivities, leadEvents, leads, projectProposals, quotes, serviceProposals, signatureEvents, visitRequests } from "./schema.js";
 
 export * from "./schema.js";
 
@@ -11,6 +11,12 @@ export const leadRelations = relations(leads, ({ many }) => ({
   contracts: many(contracts),
   activities: many(leadActivities),
   proposals: many(projectProposals),
+  serviceProposals: many(serviceProposals),
+}));
+// A4 (Phase 9)
+export const serviceProposalRelations = relations(serviceProposals, ({ one }) => ({
+  lead: one(leads, { fields: [serviceProposals.leadId], references: [leads.id] }),
+  quote: one(quotes, { fields: [serviceProposals.quoteId], references: [quotes.id] }),
 }));
 export const leadActivityRelations = relations(leadActivities, ({ one }) => ({ lead: one(leads, { fields: [leadActivities.leadId], references: [leads.id] }) }));
 export const projectProposalRelations = relations(projectProposals, ({ one }) => ({ lead: one(leads, { fields: [projectProposals.leadId], references: [leads.id] }) }));

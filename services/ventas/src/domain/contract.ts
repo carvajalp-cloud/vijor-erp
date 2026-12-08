@@ -66,7 +66,17 @@ export function normalizeRuc(ruc: string): string {
  */
 export const CONTRACT_TEMPLATE_VERSION = "2026-11-A3";
 /** Templates whose signing declarations are the A1 set (annexes A and B, remote-access clause), oldest first. */
-export const A1_DECLARATION_TEMPLATES: readonly string[] = ["2026-11-A1", "2026-11-A2", "2026-11-A3"];
+/**
+ * A4 (Phase 9, ADR-0018): the 2027 services contract — 12 months, gateway in comodato, fixed early-cancellation charge,
+ * Internet Vijor under concession No. 500 with the carrier named. Only contracts with `priceTerms.services` use it; the
+ * others keep CONTRACT_TEMPLATE_VERSION.
+ */
+export const SERVICES_TEMPLATE_VERSION = "2027-01-A4";
+export const A1_DECLARATION_TEMPLATES: readonly string[] = ["2026-11-A1", "2026-11-A2", "2026-11-A3", SERVICES_TEMPLATE_VERSION];
+/** The template a new contract is issued with. */
+export function templateFor(terms: { services?: unknown } | null | undefined): string {
+  return terms?.services ? SERVICES_TEMPLATE_VERSION : CONTRACT_TEMPLATE_VERSION;
+}
 export const LEGACY_DECLARATIONS_VERSION = "2026-11-A1-anterior";
 export const SIGNER_ID_TYPES = ["cedula", "pasaporte", "ruc"] as const;
 export type SignerIdType = (typeof SIGNER_ID_TYPES)[number];

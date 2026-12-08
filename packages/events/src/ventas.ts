@@ -290,6 +290,13 @@ export const CotizacionEnviada = defineEvent({
     // A1, optional (v1 kept)
     kind: quoteKindSchema.optional(),
     extraVisit: extraVisitRefSchema.optional(),
+    /**
+     * A4 (Phase 9), optional: a 2027 services proposal. notificaciones sends `propuesta_servicios` with the two fixed
+     * lines (monthly MRC and one-time NRC, ITBMS included) instead of `cotizacion_enviada`.
+     */
+    services: z.object({ proposalNumber: z.string().min(1), mrcTotal: moneySchema, nrcTotal: moneySchema, sellerName: z.string().max(120).optional() }).optional(),
+    /** A4, optional: the channels the salesperson chose; absent = every channel the contact has (pre-A4 behaviour). */
+    channels: z.array(z.enum(["whatsapp", "email"])).min(1).optional(),
   }),
 });
 

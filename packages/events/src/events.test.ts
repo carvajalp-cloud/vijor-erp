@@ -1717,6 +1717,14 @@ describe("A4: services 2027 (Phase 9, ADR-0018)", () => {
     expect(servicesTermsSchema.safeParse({ ...services, nrc: undefined }).success).toBe(false);
   });
 
+  it("ventas.cotizacion.enviada may carry the services totals and the chosen channels (optional)", () => {
+    const sample = (A1_SAMPLES["ventas.cotizacion.enviada.v1"] ?? SAMPLES["ventas.cotizacion.enviada.v1"]) as Record<string, unknown>;
+    const services = { proposalNumber: "PS-2027-0001", mrcTotal: usd("124.12"), nrcTotal: usd("133.75") };
+    expect(parses("ventas.cotizacion.enviada.v1", { ...sample, services, channels: ["whatsapp"] })).toBe(true);
+    expect(parses("ventas.cotizacion.enviada.v1", { ...sample, channels: [] })).toBe(false);
+    expect(parses("ventas.cotizacion.enviada.v1", { ...sample, channels: ["sms"] })).toBe(false);
+  });
+
   it("contract kind and invoice line source servicios are accepted (additive widening)", () => {
     expect(contractKindSchema.options.at(-1)).toBe("servicios");
     expect(invoiceLineSourceSchema.options.at(-1)).toBe("servicios");

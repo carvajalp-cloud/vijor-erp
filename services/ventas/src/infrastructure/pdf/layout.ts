@@ -18,6 +18,11 @@ export function esc(s: string | number | null | undefined): string {
     .replace(/"/g, "&quot;");
 }
 
+/** A4: "US$124.12" — the amounts of the 2027 services are always written with the currency and their period. */
+export function usdMoney(amount: string | number): string {
+  return `US${money(amount)}`;
+}
+
 export function money(amount: string | number): string {
   const n = typeof amount === "number" ? amount : Number(amount);
   return `$${n.toLocaleString("es-PA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

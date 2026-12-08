@@ -1,10 +1,10 @@
-import { ITEM_KIND_LABEL, type PriceTerms } from "@vijor/events";
+import { ITEM_KIND_LABEL, type PriceTerms, type ServicesTerms } from "@vijor/events";
 
 import { CONTRACT_TEMPLATE_VERSION } from "../../domain/contract.js";
 import { SUBPROCESSORS, SUBPROCESSORS_VERSION, SUBPROCESSOR_COUNTRY_PENDING, SUBPROCESSOR_PROVIDER_PENDING } from "../../domain/legal.js";
 import { type QuoteLine, itemsOf } from "../../domain/quote.js";
 
-import { dateLong, esc, money, page, pctOf } from "./layout.js";
+import { dateLong, esc, money, page, pctOf, usdMoney } from "./layout.js";
 
 export { CONTRACT_TEMPLATE_VERSION };
 
@@ -198,9 +198,98 @@ function itemClauses(c: ContractView, t: PriceTerms | null): Clause[] {
   return out;
 }
 
+/**
+ * A4 (Phase 9, ADR-0018), template 2027-01-A4: the 2027 services. Pending lawyer review. The carriers of the Internet
+ * Vijor links are named here (and only here); no speed, no SLA credit, no time promise.
+ */
+function servicesClauses(c: ContractView, s: ServicesTerms): Clause[] {
+  const links = s.lines.filter((l) => l.code === "internet_vijor" && l.link);
+  const services = s.lines.filter((l) => l.chargeType === "mrc" && l.code !== "internet_vijor");
+  const has = (code: string) => s.lines.some((l) => l.code === code);
+  const out: Clause[] = [];
+  out.push(
+    clause(
+      "objeto",
+      "Objeto",
+      `EL PROVEEDOR prestará a EL CLIENTE, en ${s.sites} sede(s), los servicios mensuales ${esc(services.map((l) => l.description).join("; "))}${links.length > 0 ? ", y el servicio Internet Vijor de la cláusula «Internet Vijor»" : ""}, e instalará en cada sede el equipo incluido, conforme a la cotización ${esc(c.quoteNumber)}, que forma parte de este contrato.`,
+    ),
+  );
+  out.push(
+    clause(
+      "servicios",
+      "Qué incluye cada servicio",
+      [
+        "Internet vigilado: EL PROVEEDOR vigila la disponibilidad del internet de cada sede, presenta y da seguimiento a los reclamos ante el proveedor del enlace y avisa a EL CLIENTE por WhatsApp.",
+        has("respaldo") ? "Siempre en línea: EL PROVEEDOR configura y gestiona el segundo enlace de cada sede para que el servicio pase a él cuando falla el enlace principal." : "",
+        has("seguridad") ? "Seguridad administrada: EL PROVEEDOR administra la protección de la red de cada sede contra amenazas y accesos no autorizados y revisa sus alertas." : "",
+        has("asistente_365") ? `Asistente por WhatsApp + Microsoft 365 administrado: EL PROVEEDOR administra las cuentas de Microsoft 365 de hasta ${s.users} usuario(s) y atiende sus consultas por WhatsApp. Las licencias de Microsoft no están incluidas salvo que aparezcan como línea aparte.` : "",
+        has("wifi_resenas") ? "Wifi de clientes con reseñas: EL PROVEEDOR configura y administra una red wifi para los clientes de EL CLIENTE que les invita a dejar una reseña; los puntos de acceso se cotizan aparte." : "",
+        s.usesOwnInternet ? "En las sedes que usan su internet actual, EL CLIENTE contrata y paga ese internet a su proveedor; EL PROVEEDOR no lo factura ni garantiza su velocidad o disponibilidad." : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    ),
+  );
+  if (links.length > 0) {
+    const detail = links.map((l) => `sede ${l.site}${l.link?.role === "segundo" ? " (segundo enlace)" : ""}, operador ${esc(l.link?.carrier ?? "")}, ${esc(usdMoney(l.unitPrice))} mensuales más ITBMS`).join("; ");
+    out.push(
+      clause(
+        "internet_vijor",
+        "Internet Vijor",
+        `EL PROVEEDOR es titular de la ${CONCESSION_TEXT}, y bajo esa concesión, y con el convenio de reventa vigente con cada operador, revende a EL CLIENTE el servicio de internet siguiente: ${detail}. Cada enlace lo presta el operador indicado, del que EL PROVEEDOR lo adquiere; sus niveles de servicio son los que ese operador ofrece, y EL PROVEEDOR no promete una velocidad ni niveles de servicio propios sobre el enlace. EL PROVEEDOR recibe los reportes de falla y presenta y da seguimiento a los reclamos ante el operador. El precio de cada enlace se mantiene sin cambios durante la vigencia, aunque el operador modifique el precio que cobra a EL PROVEEDOR.`,
+      ),
+    );
+  }
+  out.push(
+    clause(
+      "comodato",
+      "Equipo en comodato",
+      "El gateway y demás equipos que EL PROVEEDOR instala en cada sede quedan en comodato: siguen siendo propiedad de EL PROVEEDOR, EL CLIENTE los cuida, no los traslada sin avisar y los devuelve al terminar el contrato. Responde por su pérdida o daño, salvo el desgaste normal por el uso. Los equipos de la línea «equipo» de la cotización se venden a EL CLIENTE y son suyos desde que los paga.",
+    ),
+  );
+  out.push(
+    clause(
+      "precio",
+      "Precio y forma de pago",
+      `EL CLIENTE pagará: (a) el pago mensual (MRC), que se cobra cada mes durante el contrato, de ${esc(usdMoney(s.mrc.total))} al mes (ITBMS incluido); y (b) el pago único (NRC), que se paga una sola vez por la instalación y los equipos, de ${esc(usdMoney(s.nrc.total))} una sola vez (ITBMS incluido), con la primera factura. La primera factura lleva el pago único y el primer mes (${esc(usdMoney(s.nrc.total))} + ${esc(usdMoney(s.mrc.total))} = ${esc(usdMoney(s.firstPayment))}); las siguientes, solo el pago mensual. Los precios de este contrato no cambian durante los ${s.termMonths} meses de vigencia; solo pueden ajustarse para un período de renovación, con aviso escrito de al menos 60 días antes del vencimiento, y si EL CLIENTE no acepta el ajuste puede no renovar sin cargo.`,
+    ),
+  );
+  out.push(
+    clause(
+      "vigencia",
+      "Plazo y renovación",
+      `El contrato tiene un plazo de ${s.termMonths} meses desde la firma y se renueva por períodos iguales. EL PROVEEDOR avisa por WhatsApp y por correo al menos 60 días antes de cada vencimiento; EL CLIENTE puede comunicar en cualquier momento antes del vencimiento que no desea renovar, sin cargo.`,
+    ),
+  );
+  out.push(
+    clause(
+      "terminacion",
+      "Terminación anticipada",
+      `EL CLIENTE puede terminar el contrato antes de los ${s.termMonths} meses avisando por WhatsApp o por correo; el servicio termina en la fecha que indique, que no puede ser anterior al aviso. En ese caso paga los servicios prestados hasta esa fecha, un cargo único por cancelación anticipada de ${esc(usdMoney(s.earlyCancellationFee))} más ITBMS y devuelve el equipo en comodato. El cargo no se cobra cuando la terminación se debe a un incumplimiento de EL PROVEEDOR, ni durante un período renovado.`,
+    ),
+  );
+  out.push(
+    clause(
+      "obligaciones",
+      "Obligaciones de EL CLIENTE",
+      `Permitir la instalación del gateway y de los agentes de los servicios, designar un contacto responsable, facilitar el acceso a sus instalaciones y mantener al día los pagos${s.usesOwnInternet ? "; y, en las sedes con su internet actual, mantenerlo vigente con su proveedor" : ""}.`,
+    ),
+  );
+  out.push(
+    clause(
+      "suspension",
+      "Suspensión",
+      `Ante mora superior a 15 días, EL PROVEEDOR podrá suspender el servicio previo aviso por WhatsApp y correo con al menos 48 horas de anticipación, y reactivarlo al regularizarse el pago${links.length > 0 ? " (el internet, sujeto a los tiempos del operador)" : ""}. La suspensión no libera a EL CLIENTE de las sumas vencidas.`,
+    ),
+  );
+  out.push(...tailClauses(true, false));
+  return out;
+}
+
 /** The clauses of template 2026-11-A3 (A2 + «Otros productos y servicios»), in order, skipping the conditional ones (contract A1 §3.6). Cross-references use headings, never numbers. */
 export function clauses(c: ContractView): Clause[] {
   const t = c.priceTerms;
+  if (t?.services) return servicesClauses(c, t.services);
   const S = c.hasSupport;
   const C = c.internetSites.length > 0;
   const { resold, own } = linkModalities(c.internetSites, t);
@@ -391,6 +480,15 @@ export function clauses(c: ContractView): Clause[] {
       }`,
     ),
   );
+  out.push(...tailClauses(S || C, P));
+  return out;
+}
+
+/** The clauses every template ends with (confidentiality to signature). `monitored` = support, Conecta or A4 services. */
+function tailClauses(monitored: boolean, P: boolean): Clause[] {
+  const S = monitored;
+  const C = false;
+  const out: Clause[] = [];
   out.push(clause("confidencialidad", "Confidencialidad", "Las partes se obligan a la confidencialidad conforme al Acuerdo de Confidencialidad (Anexo A), que forma parte integral de este contrato."));
   out.push(
     clause(
@@ -509,17 +607,23 @@ export function contractHtml(c: ContractView): string {
   const a = c.account;
   const list = clauses(c);
   const pending = anyPending([...list, ...ANNEX_A, ...ANNEX_B]);
+  const s = c.priceTerms?.services;
+  const version = c.templateVersion ?? CONTRACT_TEMPLATE_VERSION;
   const lines = c.lines.map((l) => `<tr><td>${esc(l.description)}</td><td class="num">${l.qty}</td><td class="num">${money(l.lineTotal)}</td><td>${l.recurring ? "mensual" : "único"}</td></tr>`).join("");
   const sites = a.sites.map((s) => `<li>${esc(s.name)}: ${esc(s.address)}</li>`).join("");
   const body = `
 <h1>Contrato de servicios ${esc(c.number)}</h1>
-<p class="muted">Fecha de emisión: ${esc(dateLong(c.createdAt))} · Cotización ${esc(c.quoteNumber)} · Plantilla ${CONTRACT_TEMPLATE_VERSION}${pending ? " · Texto pendiente de revisión de abogado" : ""}</p>
+<p class="muted">Fecha de emisión: ${esc(dateLong(c.createdAt))} · Cotización ${esc(c.quoteNumber)} · Plantilla ${esc(version)}${pending ? " · Texto pendiente de revisión de abogado" : ""}</p>
 <div class="box"><strong>EL PROVEEDOR:</strong> Vijor Networks, S.A., RUC 155586305-2-2014 DV 26, San Francisco, Ciudad de Panamá.<br>
 <strong>EL CLIENTE:</strong> ${esc(a.company)}, RUC ${esc(a.ruc)} DV ${esc(a.dv)}, representada por ${esc(a.legalRepresentative)}; correo de facturación ${esc(a.billingEmail)}; WhatsApp ${esc(a.whatsapp)}.${c.securityEmail ? `<br>Contacto para avisos de seguridad y datos personales: ${esc(c.securityEmail)}.` : ""}</div>
 <h2>Sedes</h2><ul>${sites}</ul>
-<h2>Servicios contratados</h2>
+${
+    s
+      ? servicesTables(s)
+      : `<h2>Servicios contratados</h2>
 <table><thead><tr><th>Concepto</th><th class="num">Cant.</th><th class="num">Total</th><th>Cobro</th></tr></thead><tbody>${lines}</tbody></table>
-${Number(c.monthlyTotal) > 0 ? `<p><strong>Mensualidad: ${money(c.monthlyTotal)}</strong> (ITBMS incluido).</p>` : ""}${Number(c.oneTimeTotal) > 0 ? `<p><strong>Pago único: ${money(c.oneTimeTotal)}</strong> (ITBMS incluido), con la primera factura.</p>` : ""}
+${Number(c.monthlyTotal) > 0 ? `<p><strong>Mensualidad: ${money(c.monthlyTotal)}</strong> (ITBMS incluido).</p>` : ""}${Number(c.oneTimeTotal) > 0 ? `<p><strong>Pago único: ${money(c.oneTimeTotal)}</strong> (ITBMS incluido), con la primera factura.</p>` : ""}`
+  }
 <h2>Cláusulas</h2>
 <ol>${list.map((k) => `<li><strong>${esc(k.heading)}.</strong> ${k.text}</li>`).join("")}</ol>
 <div class="sig"><div>EL PROVEEDOR<br>Vijor Networks, S.A.</div><div>EL CLIENTE — firma electrónica: ver la constancia de firma<br>${esc(a.legalRepresentative)}<br>${esc(a.company)}</div></div>
@@ -529,5 +633,21 @@ ${Number(c.monthlyTotal) > 0 ? `<p><strong>Mensualidad: ${money(c.monthlyTotal)}
 <div class="page-break"></div>
 <h1>Anexo B — Tratamiento de datos personales (Ley 81 de 2019 y Decreto Ejecutivo 285 de 2021)</h1>
 ${ANNEX_B.map((x) => `<p><strong>${esc(x.heading)}.</strong> ${esc(x.text)}</p>${x.key === "d" ? subprocessorTable() : ""}`).join("\n")}`;
-  return page(`Contrato ${c.number}`, body, pending ? LEGAL_FOOTER : "");
+  return page(`Contrato ${c.number}`, body, pending ? `Texto pendiente de revisión de abogado (plantilla ${version})` : "");
+}
+
+/** A4: MRC table first, NRC second, each with its subtotal, ITBMS and total; the carrier is printed (contract only). */
+export function servicesTables(s: ServicesTerms): string {
+  const row = (l: ServicesTerms["lines"][number]) =>
+    `<tr><td>${esc(l.description)}${l.link ? ` <span class="muted">(operador ${esc(l.link.carrier)})</span>` : ""}</td><td class="num">${l.qty}</td><td class="num">${usdMoney(l.unitPrice)}</td><td class="num">${usdMoney(l.lineTotal)}</td></tr>`;
+  const table = (type: "mrc" | "nrc") => {
+    const b = s[type];
+    const body = s.lines.filter((l) => l.chargeType === type).map(row).join("");
+    const disc = Number(b.discount) > 0 ? `<tr><td colspan="3">Descuento</td><td class="num">−${usdMoney(b.discount)}</td></tr>` : "";
+    return `<table><thead><tr><th>Concepto</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Total</th></tr></thead><tbody>${body}${disc}<tr><td colspan="3">Subtotal</td><td class="num">${usdMoney(b.taxable)}</td></tr><tr><td colspan="3">ITBMS</td><td class="num">${usdMoney(b.itbms)}</td></tr><tr><td colspan="3"><strong>Total</strong></td><td class="num"><strong>${usdMoney(b.total)}${type === "mrc" ? " al mes" : " una sola vez"}</strong></td></tr></tbody></table>`;
+  };
+  return `<h2>Pago mensual (MRC): se cobra cada mes durante el contrato</h2>${table("mrc")}
+<h2>Pago único (NRC): instalación y equipos, se paga una sola vez</h2>${table("nrc")}
+<div class="box"><strong>Primer pago = pago único + primer mes:</strong> ${usdMoney(s.nrc.total)} + ${usdMoney(s.mrc.total)} = ${usdMoney(s.firstPayment)}<br>
+<strong>Total del contrato a ${s.termMonths} meses:</strong> ${usdMoney(s.nrc.total)} + ${s.termMonths} × ${usdMoney(s.mrc.total)} = ${usdMoney(s.contractValue)}</div>`;
 }

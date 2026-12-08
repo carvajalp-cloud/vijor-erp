@@ -1,12 +1,12 @@
 import { randomBytes } from "node:crypto";
 
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
-import { ContratoEnviado, ContratoFirmado, FirmaOtpGenerado, ITEMS_PLAN_CODE, ITEMS_PLAN_NAME, type PriceTerms, PromocionConsumida, SECURITY_CONTACT_ROLE } from "@vijor/events";
+import { ContratoEnviado, ContratoFirmado, FirmaOtpGenerado, ITEMS_PLAN_CODE, ITEMS_PLAN_NAME, type PriceTerms, PromocionConsumida, SECURITY_CONTACT_ROLE, SERVICES_PLAN_CODE, SERVICES_PLAN_NAME } from "@vijor/events";
 import { type AuthUser, type BaseEnv, DB, type Database, ENV, LOGGER, type Logger, OutboxWriter, PdfService, StorageService } from "@vijor/service-kit";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
-import { CONTRACT_TEMPLATE_VERSION, OTP_TTL_MS, generateOtp, hashOtp, normalizeSignerId, sha256, signingDeclarations, verifyOtp } from "../domain/contract.js";
+import { OTP_TTL_MS, templateFor, generateOtp, hashOtp, normalizeSignerId, sha256, signingDeclarations, verifyOtp } from "../domain/contract.js";
 import { normalizePhone, randomToken } from "../domain/lead.js";
 import { type QuoteLine, quoteSplit } from "../domain/quote.js";
 import * as schema from "../infrastructure/db/index.js";
@@ -17,6 +17,7 @@ import type { VentasTx } from "./catalog-rm.service.js";
 import type { AllowEmailOtpBody, SignBody } from "./inputs.js";
 import { nextNumber } from "./numbering.js";
 import { PipelineService } from "./pipeline.service.js";
+import { ServiceContractHooks } from "./service-contract-hooks.js";
 
 type Db = Database<typeof schema>;
 type Env = BaseEnv & { PUBLIC_SITE_URL: string; SIGN_OTP_CHANNELS: Set<string> };
@@ -55,6 +56,7 @@ export class ContractsService {
     @Inject(PdfService) private readonly pdf: PdfService,
     @Inject(StorageService) private readonly storage: StorageService,
     @Inject(PipelineService) private readonly pipeline: PipelineService,
+    @Inject(ServiceContractHooks) private readonly serviceHooks: ServiceContractHooks,
   ) {}
 
   publicLink(id: string, token: string): string {
@@ -83,8 +85,8 @@ export class ContractsService {
       account,
       priceTerms: c.priceTerms ?? null,
       templateVersion: c.templateVersion,
-      // A3: an items-only contract has planCode "productos" (neither support nor Conecta)
-      hasSupport: c.planCode !== "conecta" && c.planCode !== ITEMS_PLAN_CODE,
+      // A3: an items-only contract has planCode "productos" (neither support nor Conecta); A4: "servicios"
+      hasSupport: c.planCode !== "conecta" && c.planCode !== ITEMS_PLAN_CODE && c.planCode !== SERVICES_PLAN_CODE,
       securityEmail: account.contacts.find((x) => x.role === SECURITY_CONTACT_ROLE)?.email ?? null,
     };
   }
@@ -98,6 +100,9 @@ export class ContractsService {
     const supportLine = q.lines.find((l) => l.code === request.supportPlanCode);
     const internetSites = request.internetSites ?? [];
     const itemsOnly = !request.supportPlanCode && internetSites.length === 0 && (terms?.items?.length ?? 0) > 0;
+    // A4 (Phase 9): a 2027 services contract (template 2027-01-A4, planCode "servicios")
+    const svc = terms?.services;
+    const templateVersion = templateFor(terms);
     const number = await nextNumber(tx, "CON", now);
     const id = uuidv7();
     const token = randomToken(randomBytes(24));
@@ -109,16 +114,16 @@ export class ContractsService {
       status: "borrador" as const,
       termMonths: 12,
       // A3 (ADR-0017): a contract with only product lines has planCode "productos"; clientes creates no support row for it
-      planCode: request.supportPlanCode ?? (itemsOnly ? ITEMS_PLAN_CODE : "conecta"),
-      planName: terms ? (terms.supportPlan?.name ?? terms.internetPlan?.name ?? (itemsOnly ? ITEMS_PLAN_NAME : "Conecta")) : (planRm?.name ?? supportLine?.description ?? "Conecta"),
-      users: request.users ?? (terms ? (terms.supportPlan?.maxUsers ?? 0) : (planRm?.maxUsers ?? 0)),
-      visitsIncluded: terms ? (terms.supportPlan?.visitsIncluded ?? 0) : (planRm?.visitsIncluded ?? 0),
+      planCode: svc ? SERVICES_PLAN_CODE : (request.supportPlanCode ?? (itemsOnly ? ITEMS_PLAN_CODE : "conecta")),
+      planName: svc ? SERVICES_PLAN_NAME : terms ? (terms.supportPlan?.name ?? terms.internetPlan?.name ?? (itemsOnly ? ITEMS_PLAN_NAME : "Conecta")) : (planRm?.name ?? supportLine?.description ?? "Conecta"),
+      users: svc ? svc.users : (request.users ?? (terms ? (terms.supportPlan?.maxUsers ?? 0) : (planRm?.maxUsers ?? 0))),
+      visitsIncluded: svc ? 0 : terms ? (terms.supportPlan?.visitsIncluded ?? 0) : (planRm?.visitsIncluded ?? 0),
       monthlyTotal: q.monthlyTotal,
       promoCode: q.promoApplied,
       internet: internetSites.length > 0 ? { planCode: "conecta", sites: internetSites } : null,
       accountDraft: account,
       quoteLines: q.lines,
-      templateVersion: CONTRACT_TEMPLATE_VERSION,
+      templateVersion,
       priceTerms: terms,
       token,
       createdBy: "web",
@@ -132,7 +137,7 @@ export class ContractsService {
     await this.storage.put("contratos", key, pdf, "application/pdf");
     await this.storage.put("contratos", ndaKey, pdf, "application/pdf"); // the NDA is an annex inside the same document; kept under its own key for the event contract
     const [sent] = await tx.update(schema.contracts).set({ status: "enviado", pdfKey: key, ndaKey, pdfSha256, sentAt: now, updatedAt: now }).where(eq(schema.contracts.id, id)).returning();
-    await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: q.leadId, kind: "contrato_enviado", data: { contractId: id, number, templateVersion: CONTRACT_TEMPLATE_VERSION } });
+    await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: q.leadId, kind: "contrato_enviado", data: { contractId: id, number, templateVersion } });
     await this.pipeline.moveStage(tx, q.leadId, "contrato", { contractId: id });
     await this.outbox.enqueue(tx, ContratoEnviado, {
       contractId: id,
@@ -144,7 +149,7 @@ export class ContractsService {
       pdfKey: key,
       link: { url: this.publicLink(id, token) },
     });
-    this.log.info({ contractId: id, number, templateVersion: CONTRACT_TEMPLATE_VERSION }, "contract created and sent for signature");
+    this.log.info({ contractId: id, number, templateVersion }, "contract created and sent for signature");
     return sent!;
   }
 
@@ -436,6 +441,8 @@ export class ContractsService {
         ...(c.priceTerms ? { priceTerms: c.priceTerms } : {}),
       });
       if (c.promoCode) await this.outbox.enqueue(tx, PromocionConsumida, { promoCode: c.promoCode, contractId: id });
+      // A4 (Phase 9): purchase and installation tasks for the admin, and the salesperson's commission (held)
+      if (c.priceTerms?.services) await this.serviceHooks.onSigned(tx, { id, number: c.number, leadId: c.leadId, quoteId: c.quoteId, priceTerms: c.priceTerms }, now);
     });
     this.log.info({ contractId: id, number: c.number, method, signedPdfSha256 }, "contract signed");
     return { status: "firmado" as const, signedAt: now.toISOString() };
