@@ -857,7 +857,7 @@
           "label": "Cómo funciona"
         },
         {
-          "href": "/servicios",
+          "href": "/nuestros-servicios",
           "label": "Servicios"
         },
         {
@@ -1572,7 +1572,7 @@
             "text": "Qué vigilamos, cómo te avisamos y videos de ejemplo."
           },
           {
-            "href": "/servicios",
+            "href": "/nuestros-servicios",
             "title": "Servicios",
             "text": "Cada servicio, paso a paso y con su precio."
           },

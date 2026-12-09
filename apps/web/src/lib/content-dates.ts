@@ -5,7 +5,7 @@
 export const CONTENT_UPDATED: Record<string, string> = {
   "/": "2026-12-09",
   "/como-funciona": "2026-12-09",
-  "/servicios": "2026-12-09",
+  "/nuestros-servicios": "2026-12-09",
   "/tu-negocio": "2026-12-09",
   "/contrato": "2026-12-09",
   "/preguntas": "2026-12-09",
