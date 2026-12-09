@@ -26,7 +26,7 @@ export function Header() {
               {l.label}
             </Link>
           ))}
-          <Link href="/contacto" className={buttonClasses("primary", "sm")}>
+          <Link href="/cotizar" className={buttonClasses("primary", "sm")}>
             {t.nav.cta}
           </Link>
         </nav>

@@ -2,6 +2,7 @@ import Image from "next/image";
 import type { ComponentType } from "react";
 
 import { DISPLAY, Eyebrow, H2, type HomeCtx, Section, WRAP } from "./home-ui";
+import { MailQuote } from "./mail-quote";
 
 import { AsistenteIllustration } from "@/components/illustrations/service-asistente";
 import { InternetIllustration } from "@/components/illustrations/service-internet";
@@ -164,6 +165,7 @@ export function Services({ ctx }: { ctx: HomeCtx }) {
                     >
                       {s.cta}
                     </a>
+                    <MailQuote plan={i.id} />
                   </div>
                 </div>
               </article>

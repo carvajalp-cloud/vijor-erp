@@ -12,7 +12,7 @@ export function HomeHeader({ ctx }: { ctx: HomeCtx }) {
   return (
     <header data-home-section="header" className="border-b border-[#E6E3F3] bg-white">
       <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 py-3">
-        <a href="#inicio" className="flex items-center">
+        <a href="/" className="flex items-center">
           <Image
             src="/img/logo-color.png"
             alt={h.logoAlt}
@@ -81,7 +81,13 @@ export function Hero({ ctx }: { ctx: HomeCtx }) {
                 {hero.ctaPrimary}
               </a>
               <a
-                href="#como-funciona"
+                href="/cotizar"
+                className="box-border inline-flex min-h-[54px] items-center rounded-full border-2 border-white/50 px-[26px] py-4 text-[17px] font-bold text-white no-underline hover:text-white"
+              >
+                {h.pages.ctaMail}
+              </a>
+              <a
+                href="/como-funciona"
                 className="box-border inline-flex min-h-[54px] items-center rounded-full border-2 border-white/50 px-[26px] py-4 text-[17px] font-bold text-white no-underline hover:text-white"
               >
                 {hero.ctaSecondary}

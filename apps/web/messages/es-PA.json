@@ -126,26 +126,63 @@
     },
     "steps": {
       "title": "Así empezamos",
-      "visit": { "title": "Visita sin costo de 2 horas", "text": "Conocemos tu oficina, tu red y tus equipos, y te decimos qué necesitas de verdad." },
-      "visitFallback": { "title": "Conversamos sobre tu empresa", "text": "Nos cuentas cómo trabajan hoy y te decimos qué necesitas de verdad." },
-      "install": { "title": "Instalación coordinada contigo", "text": "Instalamos y configuramos la red y dejamos cada equipo listo." },
-      "whatsapp": { "title": "Un solo WhatsApp resuelve todo", "text": "Cualquier problema se reporta por WhatsApp y se atiende con un número de ticket." },
-      "whatsappFallback": { "title": "Un solo contacto para todo", "text": "Nos escribes por WhatsApp o nos llamas; nosotros nos encargamos del resto." }
+      "visit": {
+        "title": "Visita sin costo de 2 horas",
+        "text": "Conocemos tu oficina, tu red y tus equipos, y te decimos qué necesitas de verdad."
+      },
+      "visitFallback": {
+        "title": "Conversamos sobre tu empresa",
+        "text": "Nos cuentas cómo trabajan hoy y te decimos qué necesitas de verdad."
+      },
+      "install": {
+        "title": "Instalación coordinada contigo",
+        "text": "Instalamos y configuramos la red y dejamos cada equipo listo."
+      },
+      "whatsapp": {
+        "title": "Un solo WhatsApp resuelve todo",
+        "text": "Cualquier problema se reporta por WhatsApp y se atiende con un número de ticket."
+      },
+      "whatsappFallback": {
+        "title": "Un solo contacto para todo",
+        "text": "Nos escribes por WhatsApp o nos llamas; nosotros nos encargamos del resto."
+      }
     },
     "also": {
       "title": "También te ayudamos con",
-      "items": ["Microsoft 365", "Equipos", "Cámaras", "Impresoras"]
+      "items": [
+        "Microsoft 365",
+        "Equipos",
+        "Cámaras",
+        "Impresoras"
+      ]
     },
     "faq": {
       "title": "Preguntas frecuentes",
       "items": [
-        { "q": "¿Trabajan con empresas pequeñas?", "a": "Sí. Los planes cubren de 1 a 25 usuarios, y si tu equipo crece puedes sumar usuarios adicionales." },
-        { "q": "¿Ustedes venden el internet?", "a": "Sí. Vijor Networks tiene la concesión No. 500 de reventa de servicios de telecomunicaciones. Con Conecta te cotizamos el enlace aparte, según tu zona y la velocidad que necesitas, y administramos la red de tu oficina: router y firewall en comodato y wifi para toda la oficina." },
-        { "q": "¿Atienden fuera de Ciudad de Panamá?", "a": "El soporte remoto llega a todo Panamá. Las visitas en sitio las hacemos en Ciudad de Panamá y alrededores." },
-        { "q": "¿Cómo empiezo?", "a": "Escríbenos por WhatsApp o llena el formulario de contacto. Te respondemos lo antes posible en horario hábil." }
+        {
+          "q": "¿Trabajan con empresas pequeñas?",
+          "a": "Sí. Los planes cubren de 1 a 25 usuarios, y si tu equipo crece puedes sumar usuarios adicionales."
+        },
+        {
+          "q": "¿Ustedes venden el internet?",
+          "a": "Sí. Vijor Networks tiene la concesión No. 500 de reventa de servicios de telecomunicaciones. Con Conecta te cotizamos el enlace aparte, según tu zona y la velocidad que necesitas, y administramos la red de tu oficina: router y firewall en comodato y wifi para toda la oficina."
+        },
+        {
+          "q": "¿Atienden fuera de Ciudad de Panamá?",
+          "a": "El soporte remoto llega a todo Panamá. Las visitas en sitio las hacemos en Ciudad de Panamá y alrededores."
+        },
+        {
+          "q": "¿Cómo empiezo?",
+          "a": "Escríbenos por WhatsApp o llena el formulario de contacto. Te respondemos lo antes posible en horario hábil."
+        }
       ]
     },
-    "cta": { "title": "Hablemos de tu empresa", "text": "Cuéntanos qué necesitas y te decimos cómo lo resolvemos.", "button": "Agenda tu visita sin costo", "buttonFallback": "Escríbenos" }
+    "cta": {
+      "title": "Hablemos de tu empresa",
+      "text": "Cuéntanos qué necesitas y te decimos cómo lo resolvemos.",
+      "button": "Agenda tu visita sin costo",
+      "buttonFallback": "Escríbenos"
+    }
   },
   "internet": {
     "metaTitle": "Conecta: internet gestionado para empresas en Panamá",
@@ -155,9 +192,18 @@
     "offerings": {
       "title": "Qué incluye Conecta",
       "items": [
-        { "title": "El enlace, cotizado a tu medida", "text": "Te cotizamos el enlace de internet aparte, según tu zona y la velocidad que necesitas. Vijor Networks tiene la concesión No. 500 para el Servicio de Reventa de Servicios de Telecomunicaciones (Resolución AN No. 20172-Telco del 21 de abril de 2025)." },
-        { "title": "Router, firewall y wifi en comodato", "text": "Instalamos el equipo de red sin que tengas que comprarlo: sigue siendo nuestro y lo cuidamos mientras dure el contrato." },
-        { "title": "Wifi administrado", "text": "Cobertura en toda la oficina, red separada para visitantes y equipos que nosotros cuidamos." }
+        {
+          "title": "El enlace, cotizado a tu medida",
+          "text": "Te cotizamos el enlace de internet aparte, según tu zona y la velocidad que necesitas. Vijor Networks tiene la concesión No. 500 para el Servicio de Reventa de Servicios de Telecomunicaciones (Resolución AN No. 20172-Telco del 21 de abril de 2025)."
+        },
+        {
+          "title": "Router, firewall y wifi en comodato",
+          "text": "Instalamos el equipo de red sin que tengas que comprarlo: sigue siendo nuestro y lo cuidamos mientras dure el contrato."
+        },
+        {
+          "title": "Wifi administrado",
+          "text": "Cobertura en toda la oficina, red separada para visitantes y equipos que nosotros cuidamos."
+        }
       ]
     },
     "plan": {
@@ -174,7 +220,10 @@
       "sites": "Cantidad de sedes",
       "success": "Recibimos tu solicitud. Te contactamos para revisar tu conexión y enviarte la cotización."
     },
-    "guides": { "title": "Guías", "text": "Artículos sobre internet y wifi para empresas." }
+    "guides": {
+      "title": "Guías",
+      "text": "Artículos sobre internet y wifi para empresas."
+    }
   },
   "support": {
     "metaTitle": "Soporte de TI administrado para empresas en Panamá: planes desde $150/mes",
@@ -182,7 +231,11 @@
     "title": "Soporte de TI administrado",
     "intro": "Un equipo técnico para tu empresa por una mensualidad fija, según la cantidad de usuarios.",
     "plansTitle": "Planes",
-    "planNames": { "basico": "Básico", "negocio": "Negocio", "empresa": "Empresa" },
+    "planNames": {
+      "basico": "Básico",
+      "negocio": "Negocio",
+      "empresa": "Empresa"
+    },
     "extraUser": "Usuario adicional: {price}/mes",
     "extraVisit": "Visita adicional en sitio: {price} más ITBMS. Te la cotizamos antes y solo la hacemos si la aceptas.",
     "pricesNote": "Precios en dólares, más ITBMS ({rate} %).",
@@ -207,11 +260,26 @@
     "faq": {
       "title": "Preguntas frecuentes",
       "items": {
-        "computers": { "q": "¿Tengo que cambiar mis computadoras?", "a": "No. Trabajamos con los equipos que ya tienes. Si alguno conviene reemplazarlo, te lo decimos con una cotización aparte y sin presión." },
-        "internetDown": { "q": "¿Qué pasa si se cae el internet?", "a": "Lo detectamos nosotros, te avisamos y gestionamos el reclamo con tu proveedor de internet." },
-        "cancel": { "q": "¿Puedo cancelar?", "a": "El contrato es de 12 meses. Si el primer mes no estás satisfecho, no lo pagas. Te avisamos 60 días antes del vencimiento y, si no quieres renovar, no tiene ningún cargo. Si terminas antes, pagas solo lo usado y, si tuviste la instalación gratis, una parte proporcional de su valor." },
-        "outside": { "q": "¿Atienden fuera de la ciudad?", "a": "El soporte remoto llega a todo Panamá. Las visitas en sitio las hacemos en Ciudad de Panamá y alrededores." },
-        "security": { "q": "¿Mi información está segura?", "a": "Firmamos un acuerdo de confidencialidad y cada acceso de nuestro equipo a tus sistemas queda registrado en una bitácora que puedes ver." }
+        "computers": {
+          "q": "¿Tengo que cambiar mis computadoras?",
+          "a": "No. Trabajamos con los equipos que ya tienes. Si alguno conviene reemplazarlo, te lo decimos con una cotización aparte y sin presión."
+        },
+        "internetDown": {
+          "q": "¿Qué pasa si se cae el internet?",
+          "a": "Lo detectamos nosotros, te avisamos y gestionamos el reclamo con tu proveedor de internet."
+        },
+        "cancel": {
+          "q": "¿Puedo cancelar?",
+          "a": "El contrato es de 12 meses. Si el primer mes no estás satisfecho, no lo pagas. Te avisamos 60 días antes del vencimiento y, si no quieres renovar, no tiene ningún cargo. Si terminas antes, pagas solo lo usado y, si tuviste la instalación gratis, una parte proporcional de su valor."
+        },
+        "outside": {
+          "q": "¿Atienden fuera de la ciudad?",
+          "a": "El soporte remoto llega a todo Panamá. Las visitas en sitio las hacemos en Ciudad de Panamá y alrededores."
+        },
+        "security": {
+          "q": "¿Mi información está segura?",
+          "a": "Firmamos un acuerdo de confidencialidad y cada acceso de nuestro equipo a tus sistemas queda registrado en una bitácora que puedes ver."
+        }
       }
     },
     "interest": {
@@ -221,7 +289,11 @@
       "users": "Cantidad de usuarios",
       "success": "Recibimos tu solicitud. Te contactamos para confirmar el plan y los siguientes pasos."
     },
-    "bookingCta": { "title": "Agenda tu visita sin costo", "text": "Dos horas en tu oficina para conocer tu red y tus equipos. Sin compromiso.", "button": "Elegir fecha y hora" }
+    "bookingCta": {
+      "title": "Agenda tu visita sin costo",
+      "text": "Dos horas en tu oficina para conocer tu red y tus equipos. Sin compromiso.",
+      "button": "Elegir fecha y hora"
+    }
   },
   "equipment": {
     "metaTitle": "Equipos y licencias para empresas en Panamá",
@@ -241,7 +313,9 @@
         "hook": "Te ayudamos a elegir el plan correcto y dejamos el correo, Teams y OneDrive configurados.",
         "metaTitle": "Microsoft 365 para empresas en Panamá: Business Basic, Standard y Premium",
         "metaDescription": "Licencias Microsoft 365 para empresas en Panamá: Business Basic, Standard y Premium, Exchange, Teams y migración de correo. Te ayudamos a elegir el plan.",
-        "brands": ["Microsoft"],
+        "brands": [
+          "Microsoft"
+        ],
         "addToPlan": true,
         "body": [
           "Vendemos y configuramos las licencias de Microsoft 365 Business Basic, Business Standard y Business Premium, y Exchange Online cuando solo necesitas correo.",
@@ -249,14 +323,60 @@
         ],
         "compare": {
           "title": "Business Basic, Standard o Premium",
-          "columns": ["Basic", "Standard", "Premium"],
+          "columns": [
+            "Basic",
+            "Standard",
+            "Premium"
+          ],
           "rows": [
-            { "label": "Correo con tu dominio (Exchange, buzón de 50 GB)", "values": ["Sí", "Sí", "Sí"] },
-            { "label": "Teams, OneDrive (1 TB) y SharePoint", "values": ["Sí", "Sí", "Sí"] },
-            { "label": "Word, Excel y PowerPoint en web y celular", "values": ["Sí", "Sí", "Sí"] },
-            { "label": "Word, Excel y PowerPoint instalados en la computadora", "values": ["No", "Sí", "Sí"] },
-            { "label": "Administración de equipos (Intune)", "values": ["No", "No", "Sí"] },
-            { "label": "Protección avanzada (Defender for Business y Entra ID P1)", "values": ["No", "No", "Sí"] }
+            {
+              "label": "Correo con tu dominio (Exchange, buzón de 50 GB)",
+              "values": [
+                "Sí",
+                "Sí",
+                "Sí"
+              ]
+            },
+            {
+              "label": "Teams, OneDrive (1 TB) y SharePoint",
+              "values": [
+                "Sí",
+                "Sí",
+                "Sí"
+              ]
+            },
+            {
+              "label": "Word, Excel y PowerPoint en web y celular",
+              "values": [
+                "Sí",
+                "Sí",
+                "Sí"
+              ]
+            },
+            {
+              "label": "Word, Excel y PowerPoint instalados en la computadora",
+              "values": [
+                "No",
+                "Sí",
+                "Sí"
+              ]
+            },
+            {
+              "label": "Administración de equipos (Intune)",
+              "values": [
+                "No",
+                "No",
+                "Sí"
+              ]
+            },
+            {
+              "label": "Protección avanzada (Defender for Business y Entra ID P1)",
+              "values": [
+                "No",
+                "No",
+                "Sí"
+              ]
+            }
           ],
           "note": "Las características son las que publica Microsoft para cada plan y pueden cambiar. El precio de cada licencia se cotiza según la cantidad de usuarios."
         }
@@ -268,7 +388,9 @@
         "hook": "Te la entregamos configurada y lista para trabajar.",
         "metaTitle": "Computadoras y laptops Dell para empresas en Panamá",
         "metaDescription": "Computadoras de escritorio, laptops y monitores Dell para oficinas en Panamá, configurados y listos para trabajar. Cotización a tu medida.",
-        "brands": ["Dell"],
+        "brands": [
+          "Dell"
+        ],
         "addToPlan": true,
         "body": [
           "Te ayudamos a elegir el equipo según el trabajo de cada persona: computadoras de escritorio, laptops para quien se mueve y monitores para el puesto de trabajo.",
@@ -282,7 +404,9 @@
         "hook": "La instalamos y la dejamos compartida en la red de tu oficina.",
         "metaTitle": "Impresoras multifuncionales y Zebra para empresas en Panamá",
         "metaDescription": "Impresoras multifuncionales de oficina e impresoras Zebra para etiquetas, carnés e impresión móvil, instaladas en la red de tu empresa en Panamá.",
-        "brands": ["Zebra"],
+        "brands": [
+          "Zebra"
+        ],
         "addToPlan": true,
         "body": [
           "Multifuncionales láser para imprimir, copiar y escanear en la oficina, instaladas y compartidas en la red para que todos impriman sin complicaciones.",
@@ -297,7 +421,11 @@
         "hook": "Con Conecta, el router y el firewall van en comodato: no tienes que comprarlos.",
         "metaTitle": "Firewalls, switches y wifi Fortinet, Aruba y Ubiquiti en Panamá",
         "metaDescription": "Firewalls, switches y puntos de acceso Fortinet, Aruba y Ubiquiti para oficinas en Panamá: diseño, instalación y administración de tu red.",
-        "brands": ["Fortinet", "Aruba", "Ubiquiti"],
+        "brands": [
+          "Fortinet",
+          "Aruba",
+          "Ubiquiti"
+        ],
         "addToPlan": false,
         "body": [
           "Diseñamos, instalamos y administramos la red de tu oficina: firewall, switches, puntos de acceso wifi y respaldo de energía.",
@@ -335,7 +463,12 @@
     },
     "empty": "Estamos completando el catálogo. Escríbenos y te cotizamos lo que necesitas.",
     "specs": "Características",
-    "quote": { "title": "Solicitar cotización", "text": "Déjanos tus datos y te enviamos una cotización a tu medida.", "product": "Equipo", "success": "Recibimos tu solicitud. Te enviamos la cotización lo antes posible." }
+    "quote": {
+      "title": "Solicitar cotización",
+      "text": "Déjanos tus datos y te enviamos una cotización a tu medida.",
+      "product": "Equipo",
+      "success": "Recibimos tu solicitud. Te enviamos la cotización lo antes posible."
+    }
   },
   "about": {
     "metaTitle": "Nosotros: tu departamento de TI",
@@ -352,9 +485,18 @@
     "values": {
       "title": "Cómo trabajamos",
       "items": [
-        { "title": "Un solo responsable", "text": "Red, equipos y soporte con el mismo equipo: un solo número para pedir ayuda." },
-        { "title": "Sin letra pequeña", "text": "Lo que decimos en el sitio es lo que el sistema puede cumplir y medir." },
-        { "title": "Cercanos", "text": "Hablamos claro, sin siglas, y respondemos por los canales que ya usas." }
+        {
+          "title": "Un solo responsable",
+          "text": "Red, equipos y soporte con el mismo equipo: un solo número para pedir ayuda."
+        },
+        {
+          "title": "Sin letra pequeña",
+          "text": "Lo que decimos en el sitio es lo que el sistema puede cumplir y medir."
+        },
+        {
+          "title": "Cercanos",
+          "text": "Hablamos claro, sin siglas, y respondemos por los canales que ya usas."
+        }
       ]
     }
   },
@@ -368,7 +510,10 @@
     "address": "Dirección",
     "hours": "Horario",
     "hoursText": "Lunes a viernes de 8:00 a. m. a 6:00 p. m. · Sábados de 8:00 a. m. a 12:00 m.",
-    "form": { "title": "Déjanos un mensaje", "success": "Gracias. Recibimos tu mensaje y te respondemos lo antes posible." }
+    "form": {
+      "title": "Déjanos un mensaje",
+      "success": "Gracias. Recibimos tu mensaje y te respondemos lo antes posible."
+    }
   },
   "forms": {
     "name": "Nombre",
@@ -378,7 +523,12 @@
     "email": "Correo",
     "message": "Mensaje",
     "need": "¿Qué te interesa?",
-    "needOptions": { "internet": "Conecta (internet gestionado)", "soporte": "Soporte TI", "combo": "Conecta y soporte", "otros": "Otro" },
+    "needOptions": {
+      "internet": "Conecta (internet gestionado)",
+      "soporte": "Soporte TI",
+      "combo": "Conecta y soporte",
+      "otros": "Otro"
+    },
     "consent": "Acepto que Vijor Networks use mis datos para responder esta solicitud, según la política de privacidad.",
     "contactRequired": "Indica un WhatsApp, teléfono o correo para responderte.",
     "phoneInvalid": "Revisa el número: por ejemplo 6112-4242 o +507 6112-4242.",
@@ -522,7 +672,11 @@
     "whatsappOnly": "Te enviamos el código al WhatsApp registrado. Si no lo recibes, escríbenos y te ayudamos.",
     "documentHash": "Huella digital del documento (SHA-256): {{hash}}",
     "signerIdType": "Documento de identidad",
-    "signerIdTypes": { "cedula": "Cédula", "pasaporte": "Pasaporte", "ruc": "RUC de persona natural" },
+    "signerIdTypes": {
+      "cedula": "Cédula",
+      "pasaporte": "Pasaporte",
+      "ruc": "RUC de persona natural"
+    },
     "signerIdNumber": "Número de documento",
     "signerIdPlaceholder": "Ej.: 8-123-4567",
     "signerIdInvalid": "Revisa el número de documento: por ejemplo 8-123-4567.",
@@ -536,21 +690,40 @@
   "billing": {
     "invoice": {
       "title": "Factura {number}",
-      "issued": "Emitida el {date}", "due": "Vence el {date}",
-      "status": { "emitida": "Pendiente de pago", "pagada": "Pagada", "acreditada": "Acreditada", "vencida": "Vencida" },
-      "lines": "Detalle", "subtotal": "Subtotal", "discount": "Descuentos", "itbms": "ITBMS ({rate} %)", "total": "Total", "balance": "Saldo pendiente",
-      "cufe": "Código único de la factura electrónica (CUFE)", "dgi": "Consúltala en la DGI",
-      "pdf": "Descargar PDF", "creditNotes": "Notas de crédito",
+      "issued": "Emitida el {date}",
+      "due": "Vence el {date}",
+      "status": {
+        "emitida": "Pendiente de pago",
+        "pagada": "Pagada",
+        "acreditada": "Acreditada",
+        "vencida": "Vencida"
+      },
+      "lines": "Detalle",
+      "subtotal": "Subtotal",
+      "discount": "Descuentos",
+      "itbms": "ITBMS ({rate} %)",
+      "total": "Total",
+      "balance": "Saldo pendiente",
+      "cufe": "Código único de la factura electrónica (CUFE)",
+      "dgi": "Consúltala en la DGI",
+      "pdf": "Descargar PDF",
+      "creditNotes": "Notas de crédito",
       "test": "Documento de prueba sin validez fiscal.",
-      "payTitle": "Pagar ahora", "payYappy": "Pagar con Yappy", "payCard": "Pagar con tarjeta",
-      "paid": "¡Gracias! Registramos tu pago.", "pending": "Estamos esperando la confirmación del pago. Esta página se actualiza sola.",
+      "payTitle": "Pagar ahora",
+      "payYappy": "Pagar con Yappy",
+      "payCard": "Pagar con tarjeta",
+      "paid": "¡Gracias! Registramos tu pago.",
+      "pending": "Estamos esperando la confirmación del pago. Esta página se actualiza sola.",
       "rejected": "El pago no se aprobó. Puedes intentarlo de nuevo o escribirnos por WhatsApp.",
       "notFound": "No encontramos esta factura. Revisa el enlace o escríbenos por WhatsApp."
     },
     "setup": {
       "title": "Cobro automático de tus facturas",
       "intro": "Registra el medio con el que pagarás cada mes las facturas de Vijor Networks. Recibirás la factura electrónica en cada cobro.",
-      "methods": { "tarjeta": "Tarjeta de crédito o débito", "ach": "Débito a tu cuenta bancaria (ACH)" },
+      "methods": {
+        "tarjeta": "Tarjeta de crédito o débito",
+        "ach": "Débito a tu cuenta bancaria (ACH)"
+      },
       "yappyNote": "¿Prefieres Yappy? Puedes pagar cada factura con Yappy desde el enlace que te enviamos.",
       "consent": "Autorizo a Vijor Networks, S.A. a cobrar cada mes, con este medio de pago, las facturas de mis servicios contratados. Puedo cambiar o quitar este medio cuando quiera escribiéndoles por WhatsApp.",
       "consentReview": "Texto pendiente de revisión de abogado.",
@@ -562,8 +735,14 @@
     "simulated": {
       "banner": "Pasarela de prueba: no se cobra dinero real.",
       "behaviour": "Comportamiento de la tarjeta de prueba",
-      "behaviours": { "aprobar": "Aprobar siempre", "rechazar_1": "Rechazar el primer cobro de cada factura", "rechazar": "Rechazar siempre" },
-      "approve": "Aprobar pago de prueba", "reject": "Rechazar pago de prueba", "register": "Registrar medio de prueba"
+      "behaviours": {
+        "aprobar": "Aprobar siempre",
+        "rechazar_1": "Rechazar el primer cobro de cada factura",
+        "rechazar": "Rechazar siempre"
+      },
+      "approve": "Aprobar pago de prueba",
+      "reject": "Rechazar pago de prueba",
+      "register": "Registrar medio de prueba"
     }
   },
   "legal": {
@@ -572,14 +751,38 @@
       "title": "Términos del servicio",
       "updated": "Última actualización: noviembre de 2026",
       "sections": [
-        { "h": "1. Quiénes somos", "p": "Vijor Networks, S.A. (RUC 155586305-2-2014 DV26), con sede en San Francisco, Ciudad de Panamá, presta servicios de soporte de tecnología administrado y de gestión de la conexión a internet (Conecta) a empresas en la República de Panamá. Para el servicio de internet, Vijor Networks es concesionaria del Servicio de Reventa de Servicios de Telecomunicaciones (concesión No. 500, Resolución AN No. 20172-Telco del 21 de abril de 2025, de la Autoridad Nacional de los Servicios Públicos); el enlace de internet se cotiza y se contrata por separado." },
-        { "h": "2. Servicios por suscripción", "p": "Los planes de soporte y el servicio Conecta se contratan por mensualidad. El detalle del plan, la cantidad de usuarios o sedes y el precio se indican en el contrato que firmas electrónicamente antes de iniciar el servicio." },
-        { "h": "3. Cobro recurrente", "p": "La mensualidad se cobra de forma automática por el medio de pago que elijas (tarjeta o ACH; también puedes pagar cada factura con Yappy). Recibirás la factura electrónica correspondiente en cada cobro. Si un cobro falla, te avisaremos para regularizarlo antes de suspender el servicio." },
-        { "h": "4. Alcance del soporte", "p": "El soporte se presta en horario hábil: lunes a viernes de 8:00 a. m. a 6:00 p. m. y sábados de 8:00 a. m. a 12:00 m. (solo remoto). No incluye equipos, licencias ni cableado, que se cotizan aparte." },
-        { "h": "5. Canales de atención", "p": "Las solicitudes se atienden por WhatsApp, correo y teléfono. Cada solicitud recibe un número de seguimiento." },
-        { "h": "6. Cambios y cancelación", "p": "Las condiciones de duración, renovación y cancelación del servicio se detallan en el contrato. Puedes solicitar cambios de plan en cualquier momento; aplican desde el siguiente período de facturación." },
-        { "h": "7. Formularios del sitio", "p": "Los formularios de este sitio usan un sistema de verificación (Cloudflare Turnstile) para evitar envíos automatizados. Al enviarlos, aceptas que usemos tus datos para responder tu solicitud según nuestra política de privacidad." },
-        { "h": "8. Contacto", "p": "Para cualquier consulta sobre estos términos escríbenos a ventas@vijornetworks.com o al +507 6112-4242." }
+        {
+          "h": "1. Quiénes somos",
+          "p": "Vijor Networks, S.A. (RUC 155586305-2-2014 DV26), con sede en San Francisco, Ciudad de Panamá, presta servicios de soporte de tecnología administrado y de gestión de la conexión a internet (Conecta) a empresas en la República de Panamá. Para el servicio de internet, Vijor Networks es concesionaria del Servicio de Reventa de Servicios de Telecomunicaciones (concesión No. 500, Resolución AN No. 20172-Telco del 21 de abril de 2025, de la Autoridad Nacional de los Servicios Públicos); el enlace de internet se cotiza y se contrata por separado."
+        },
+        {
+          "h": "2. Servicios por suscripción",
+          "p": "Los planes de soporte y el servicio Conecta se contratan por mensualidad. El detalle del plan, la cantidad de usuarios o sedes y el precio se indican en el contrato que firmas electrónicamente antes de iniciar el servicio."
+        },
+        {
+          "h": "3. Cobro recurrente",
+          "p": "La mensualidad se cobra de forma automática por el medio de pago que elijas (tarjeta o ACH; también puedes pagar cada factura con Yappy). Recibirás la factura electrónica correspondiente en cada cobro. Si un cobro falla, te avisaremos para regularizarlo antes de suspender el servicio."
+        },
+        {
+          "h": "4. Alcance del soporte",
+          "p": "El soporte se presta en horario hábil: lunes a viernes de 8:00 a. m. a 6:00 p. m. y sábados de 8:00 a. m. a 12:00 m. (solo remoto). No incluye equipos, licencias ni cableado, que se cotizan aparte."
+        },
+        {
+          "h": "5. Canales de atención",
+          "p": "Las solicitudes se atienden por WhatsApp, correo y teléfono. Cada solicitud recibe un número de seguimiento."
+        },
+        {
+          "h": "6. Cambios y cancelación",
+          "p": "Las condiciones de duración, renovación y cancelación del servicio se detallan en el contrato. Puedes solicitar cambios de plan en cualquier momento; aplican desde el siguiente período de facturación."
+        },
+        {
+          "h": "7. Formularios del sitio",
+          "p": "Los formularios de este sitio usan un sistema de verificación (Cloudflare Turnstile) para evitar envíos automatizados. Al enviarlos, aceptas que usemos tus datos para responder tu solicitud según nuestra política de privacidad."
+        },
+        {
+          "h": "8. Contacto",
+          "p": "Para cualquier consulta sobre estos términos escríbenos a ventas@vijornetworks.com o al +507 6112-4242."
+        }
       ]
     },
     "privacy": {
@@ -587,13 +790,34 @@
       "title": "Política de privacidad",
       "updated": "Última actualización: noviembre de 2026",
       "sections": [
-        { "h": "1. Responsable", "p": "Vijor Networks, S.A. es responsable del tratamiento de los datos personales que nos entregas a través de este sitio, de WhatsApp, del correo y de la relación comercial (contacto, cotizaciones, contratos y facturación), conforme a la Ley 81 de 2019 de protección de datos personales de Panamá y su reglamento. Cuando, para prestar el servicio, accedemos a los equipos, sistemas o respaldos de tu empresa, tu empresa es la responsable de esos datos y Vijor Networks actúa como custodio, según el anexo de tratamiento de datos personales del contrato." },
-        { "h": "2. Qué datos recogemos", "p": "Nombre, empresa, teléfono o WhatsApp, correo, dirección de la oficina y la información que incluyas en tus mensajes. En los formularios registramos también la fecha, la página desde la que escribes y datos técnicos básicos para prevenir abusos. Cuando firmas un contrato registramos tu nombre, tu documento de identidad, tu cargo, tu WhatsApp verificado, la dirección IP y el navegador, como prueba de la firma." },
-        { "h": "3. Para qué los usamos", "p": "Para responder tu solicitud, coordinar visitas, preparar cotizaciones, prestar y facturar el servicio contratado y enviarte comunicaciones relacionadas con él. Solo te enviamos información comercial si lo autorizas." },
-        { "h": "4. WhatsApp", "p": "Si nos escribes por WhatsApp, tu número y tus mensajes se registran para dar seguimiento a tu solicitud o ticket. Puedes pedir en cualquier momento que dejemos de contactarte por ese medio." },
-        { "h": "5. Con quién los compartimos", "p": "Con los proveedores que necesitamos para operar —la plataforma de mensajería (WhatsApp, de Meta), el servicio de correo, la pasarela de cobros, el proveedor de factura electrónica y los servicios en la nube donde alojamos nuestro sistema y los respaldos—, bajo acuerdos de confidencialidad. Algunos de ellos pueden tratar los datos fuera de Panamá, con las garantías que exige la ley. La lista de proveedores que tratan los datos de los sistemas de tu empresa está en el anexo de tratamiento de datos personales de tu contrato. No vendemos tus datos." },
-        { "h": "6. Tus derechos", "p": "Puedes pedir acceso, corrección, eliminación o portabilidad de tus datos, y oponerte a su uso, escribiendo a ventas@vijornetworks.com. Respondemos en los plazos que fija la ley." },
-        { "h": "7. Conservación", "p": "Guardamos los datos de contacto mientras exista una relación comercial o una solicitud abierta; los de facturación, durante el tiempo que exige la ley panameña; y las constancias de firma de los contratos, mientras puedan servir como prueba del contrato." }
+        {
+          "h": "1. Responsable",
+          "p": "Vijor Networks, S.A. es responsable del tratamiento de los datos personales que nos entregas a través de este sitio, de WhatsApp, del correo y de la relación comercial (contacto, cotizaciones, contratos y facturación), conforme a la Ley 81 de 2019 de protección de datos personales de Panamá y su reglamento. Cuando, para prestar el servicio, accedemos a los equipos, sistemas o respaldos de tu empresa, tu empresa es la responsable de esos datos y Vijor Networks actúa como custodio, según el anexo de tratamiento de datos personales del contrato."
+        },
+        {
+          "h": "2. Qué datos recogemos",
+          "p": "Nombre, empresa, teléfono o WhatsApp, correo, dirección de la oficina y la información que incluyas en tus mensajes. En los formularios registramos también la fecha, la página desde la que escribes y datos técnicos básicos para prevenir abusos. Cuando firmas un contrato registramos tu nombre, tu documento de identidad, tu cargo, tu WhatsApp verificado, la dirección IP y el navegador, como prueba de la firma."
+        },
+        {
+          "h": "3. Para qué los usamos",
+          "p": "Para responder tu solicitud, coordinar visitas, preparar cotizaciones, prestar y facturar el servicio contratado y enviarte comunicaciones relacionadas con él. Solo te enviamos información comercial si lo autorizas."
+        },
+        {
+          "h": "4. WhatsApp",
+          "p": "Si nos escribes por WhatsApp, tu número y tus mensajes se registran para dar seguimiento a tu solicitud o ticket. Puedes pedir en cualquier momento que dejemos de contactarte por ese medio."
+        },
+        {
+          "h": "5. Con quién los compartimos",
+          "p": "Con los proveedores que necesitamos para operar —la plataforma de mensajería (WhatsApp, de Meta), el servicio de correo, la pasarela de cobros, el proveedor de factura electrónica y los servicios en la nube donde alojamos nuestro sistema y los respaldos—, bajo acuerdos de confidencialidad. Algunos de ellos pueden tratar los datos fuera de Panamá, con las garantías que exige la ley. La lista de proveedores que tratan los datos de los sistemas de tu empresa está en el anexo de tratamiento de datos personales de tu contrato. No vendemos tus datos."
+        },
+        {
+          "h": "6. Tus derechos",
+          "p": "Puedes pedir acceso, corrección, eliminación o portabilidad de tus datos, y oponerte a su uso, escribiendo a ventas@vijornetworks.com. Respondemos en los plazos que fija la ley."
+        },
+        {
+          "h": "7. Conservación",
+          "p": "Guardamos los datos de contacto mientras exista una relación comercial o una solicitud abierta; los de facturación, durante el tiempo que exige la ley panameña; y las constancias de firma de los contratos, mientras puedan servir como prueba del contrato."
+        }
       ]
     },
     "cookies": {
@@ -601,9 +825,18 @@
       "title": "Política de cookies",
       "updated": "Última actualización: noviembre de 2026",
       "sections": [
-        { "h": "1. Qué usamos", "p": "Este sitio usa únicamente cookies y almacenamiento técnico necesarios para funcionar: recordar tus preferencias en los formularios y verificar que eres una persona (Cloudflare Turnstile)." },
-        { "h": "2. Sin rastreo publicitario", "p": "No usamos cookies de publicidad ni compartimos tu navegación con redes publicitarias." },
-        { "h": "3. Cómo controlarlas", "p": "Puedes borrar o bloquear las cookies desde la configuración de tu navegador. Si bloqueas las técnicas, es posible que los formularios no funcionen." }
+        {
+          "h": "1. Qué usamos",
+          "p": "Este sitio usa únicamente cookies y almacenamiento técnico necesarios para funcionar: recordar tus preferencias en los formularios y verificar que eres una persona (Cloudflare Turnstile)."
+        },
+        {
+          "h": "2. Sin rastreo publicitario",
+          "p": "No usamos cookies de publicidad ni compartimos tu navegación con redes publicitarias."
+        },
+        {
+          "h": "3. Cómo controlarlas",
+          "p": "Puedes borrar o bloquear las cookies desde la configuración de tu navegador. Si bloqueas las técnicas, es posible que los formularios no funcionen."
+        }
       ]
     }
   },
@@ -616,27 +849,27 @@
       "label": "Principal",
       "links": [
         {
-          "href": "#como-funciona",
-          "label": "Cómo funciona"
-        },
-        {
-          "href": "#servicios",
-          "label": "Servicios"
-        },
-        {
-          "href": "#rubros",
-          "label": "Tu negocio"
-        },
-        {
-          "href": "#precios",
+          "href": "/#precios",
           "label": "Precios"
         },
         {
-          "href": "#contrato",
+          "href": "/como-funciona",
+          "label": "Cómo funciona"
+        },
+        {
+          "href": "/servicios",
+          "label": "Servicios"
+        },
+        {
+          "href": "/tu-negocio",
+          "label": "Tu negocio"
+        },
+        {
+          "href": "/contrato",
           "label": "Contrato"
         },
         {
-          "href": "#preguntas",
+          "href": "/preguntas",
           "label": "Preguntas"
         }
       ],
@@ -1325,6 +1558,79 @@
         "Panamá Oeste",
         "Colón"
       ]
+    },
+    "pages": {
+      "back": "← Inicio",
+      "ctaMail": "Cotizar por correo",
+      "mailQuote": "o pídelo por correo",
+      "explore": {
+        "title": "Conoce más",
+        "items": [
+          {
+            "href": "/como-funciona",
+            "title": "Cómo funciona",
+            "text": "Qué vigilamos, cómo te avisamos y videos de ejemplo."
+          },
+          {
+            "href": "/servicios",
+            "title": "Servicios",
+            "text": "Cada servicio, paso a paso y con su precio."
+          },
+          {
+            "href": "/tu-negocio",
+            "title": "Tu negocio",
+            "text": "Lo que resolvemos según tu tipo de negocio."
+          },
+          {
+            "href": "/contrato",
+            "title": "Contrato",
+            "text": "Plazo, pagos, garantía y cancelación, sin letra chica."
+          },
+          {
+            "href": "/preguntas",
+            "title": "Preguntas",
+            "text": "Respuestas a las dudas más comunes."
+          }
+        ]
+      },
+      "comoFunciona": {
+        "metaTitle": "Cómo funciona | Vijor Networks",
+        "metaDescription": "Vigilamos tu internet y tu red día y noche, reclamamos a tu proveedor y te avisamos por WhatsApp.",
+        "title": "Cómo funciona",
+        "text": "Vigilamos tu red día y noche y te avisamos por WhatsApp."
+      },
+      "servicios": {
+        "metaTitle": "Servicios | Vijor Networks",
+        "metaDescription": "Internet vigilado, respaldo, seguridad, asistente, wifi con portal e internet Vijor para pymes en Panamá.",
+        "title": "Servicios",
+        "text": "Elige lo que necesitas. Todo con precio claro."
+      },
+      "tuNegocio": {
+        "metaTitle": "Para tu negocio | Vijor Networks",
+        "metaDescription": "Soluciones de red y soporte para oficinas, comercios, restaurantes y hoteles en Panamá.",
+        "title": "Para tu negocio",
+        "text": "Lo que resolvemos según tu tipo de negocio."
+      },
+      "contrato": {
+        "metaTitle": "Contrato | Vijor Networks",
+        "metaDescription": "Plazo, pagos, instalación, garantía y cancelación del servicio, explicados en claro.",
+        "title": "Contrato claro",
+        "text": "Todo lo que firmas, explicado en simple."
+      },
+      "preguntas": {
+        "metaTitle": "Preguntas frecuentes | Vijor Networks",
+        "metaDescription": "Respuestas sobre precios, instalación, contrato y soporte de Vijor Networks.",
+        "title": "Preguntas frecuentes"
+      },
+      "cotizar": {
+        "metaTitle": "Cotizar | Vijor Networks",
+        "metaDescription": "Pide tu cotización por correo. Te respondemos en horas hábiles.",
+        "title": "Pide tu cotización",
+        "text": "Cuéntanos qué necesitas y te respondemos por correo o WhatsApp.",
+        "other": "Otro / no estoy seguro",
+        "submit": "Enviar solicitud",
+        "success": "¡Listo! Recibimos tu solicitud. Te escribimos pronto."
+      }
     }
   }
 }

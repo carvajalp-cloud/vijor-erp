@@ -46,7 +46,7 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@vijor/ui"],
   poweredByHeader: false,
   reactStrictMode: true,
-  images: { formats: ["image/avif", "image/webp"] },
+  images: { formats: ["image/webp"] },
   redirects() {
     return Promise.resolve(LEGACY_REDIRECTS.map(([source, destination]) => ({ source, destination, statusCode: 301 as const })));
   },

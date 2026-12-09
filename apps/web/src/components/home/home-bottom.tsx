@@ -2,6 +2,7 @@ import Image, { getImageProps } from "next/image";
 import Link from "next/link";
 
 import { DISPLAY, Eyebrow, H2, type HomeCtx, Icon, Section, WRAP } from "./home-ui";
+import { MailQuote } from "./mail-quote";
 import { type RubroView, RubroSelector } from "./rubro-selector";
 
 import {
@@ -121,6 +122,7 @@ export function Pricing({ ctx }: { ctx: HomeCtx }) {
               <a href={ctx.waGeneral} className={CTA_OUTLINE}>
                 {s.vigilado.cta}
               </a>
+              <MailQuote plan="vigilado" />
             </div>
           )}
           {seguro && (
@@ -159,6 +161,7 @@ export function Pricing({ ctx }: { ctx: HomeCtx }) {
               >
                 {s.seguro.cta}
               </a>
+              <MailQuote plan="negocio-seguro" dark />
             </div>
           )}
           {seguro && p.respaldo && (
@@ -183,6 +186,7 @@ export function Pricing({ ctx }: { ctx: HomeCtx }) {
               <a href={ctx.waGeneral} className={CTA_OUTLINE}>
                 {s.siempre.cta}
               </a>
+              <MailQuote plan="siempre-abierto" />
             </div>
           )}
         </div>
@@ -204,7 +208,7 @@ export function Pricing({ ctx }: { ctx: HomeCtx }) {
             {f.garantia && (
               <>
                 {" · "}
-                <a href="#contrato" className="text-[#2E5BFF] hover:text-[#30098B]">
+                <a href="/contrato" className="text-[#2E5BFF] hover:text-[#30098B]">
                   {fill(s.noteGuarantee, { days: GUARANTEE_DAYS })}
                 </a>
               </>
@@ -425,7 +429,7 @@ export function Faq({ ctx }: { ctx: HomeCtx }) {
                 {i.link && (
                   <>
                     {" "}
-                    <a href="#contrato" className="text-[#2E5BFF] hover:text-[#30098B]">
+                    <a href="/contrato" className="text-[#2E5BFF] hover:text-[#30098B]">
                       {i.link.text}
                     </a>
                     {i.link.after}
@@ -462,6 +466,9 @@ export function FinalCta({ ctx }: { ctx: HomeCtx }) {
           >
             {fill(s.cta, { phone: h.phoneDisplay })}
           </a>
+          <div className="mt-4">
+            <MailQuote plan="otro" dark />
+          </div>
         </div>
       </div>
     </Section>
