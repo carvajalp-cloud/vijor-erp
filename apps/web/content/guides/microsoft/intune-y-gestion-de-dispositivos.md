@@ -101,7 +101,7 @@ La consola de dispositivos solo tiene sentido si antes está resuelta la cuenta 
 
 El estado de la máquina se convierte en decisión de acceso dentro de la capa de identidad, que explicamos en [reglas de acceso y filtrado del correo](/microsoft/defender-y-seguridad-de-identidad). La licencia del sistema operativo de cada equipo es un contrato aparte: [canales, ediciones y derechos de actualización](/microsoft/licenciamiento-de-windows-y-servidores).
 
-Si el equipo se entrega junto con la red y la conexión, mira también [wifi administrado](/internet) y el resto de [servicios](/soporte-ti).
+Si el equipo se entrega junto con la red y la conexión, mira también [wifi administrado](/nuestros-servicios) y el resto de [servicios](/nuestros-servicios).
 
 ## Dónde encaja esto
 

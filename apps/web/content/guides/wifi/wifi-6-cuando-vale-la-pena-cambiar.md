@@ -46,7 +46,7 @@ El equipo y el dispositivo acuerdan cuándo va a estar despierto para transmitir
 Lo decimos antes de cotizar, porque es la parte que ningún catálogo escribe:
 
 - **Pocos dispositivos por equipo.** Los mecanismos nuevos optimizan el reparto del aire. Con ocho personas en una planta, el aire ya sobraba y no hay nada que repartir mejor.
-- **El cuello está en la salida a internet.** Si tu circuito va lleno, la conexión inalámbrica puede triplicar su capacidad sin que nadie note un cambio. Esa conversación pertenece a [la conexión a internet de la sede](/internet).
+- **El cuello está en la salida a internet.** Si tu circuito va lleno, la conexión inalámbrica puede triplicar su capacidad sin que nadie note un cambio. Esa conversación pertenece a [la conexión a internet de la sede](/nuestros-servicios).
 - **El parque de dispositivos es viejo.** Las mejoras exigen que el cliente hable el mismo idioma; una oficina con laptops de siete años seguirá conectándose como antes.
 - **El cableado o el conmutador no dan.** Un equipo capaz de más velocidad conectado a una boca de un gigabit tiene su techo en el cable.
 
@@ -90,5 +90,5 @@ La elección concreta sale de la medición, no del catálogo.
 - [el estándar que traen los equipos recientes](/wifi/wifi-de-invitados-y-portal-cautivo) también cambia cómo se autentica a un visitante.
 - [arreglar el traspaso al renovar](/wifi/roaming-y-wifi-en-varias-sucursales) aprovecha que ya vas a tocar los equipos.
 - [lectores de mano en pasillos](/wifi/wifi-en-bodegas-patios-y-exteriores) sacan partido al despertar programado.
-- [wifi gestionado por Vijor](/internet) trata la renovación como servicio y no como compra suelta.
+- [wifi gestionado por Vijor](/nuestros-servicios) trata la renovación como servicio y no como compra suelta.
 - [nuestro índice de frentes](/guias) enumera todo lo que cubrimos.

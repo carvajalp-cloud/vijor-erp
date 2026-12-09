@@ -89,5 +89,5 @@ Del lado del rack manda el presupuesto de energía del conmutador, no la cantida
 - [continuidad del lector en movimiento](/wifi/roaming-y-wifi-en-varias-sucursales) decide si el operario termina su recorrido.
 - [generación nueva en almacén](/wifi/wifi-6-cuando-vale-la-pena-cambiar) importa cuando hay muchos equipos a batería.
 - [transportistas y personal externo](/wifi/wifi-de-invitados-y-portal-cautivo) necesitan acceso acotado en el muelle.
-- [el servicio administrado de red inalámbrica](/internet) mantiene todo esto después de la puesta en marcha.
+- [el servicio administrado de red inalámbrica](/nuestros-servicios) mantiene todo esto después de la puesta en marcha.
 - [el índice de líneas de trabajo](/guias) recoge los demás frentes.

@@ -8,18 +8,7 @@ import { Faq } from "@/components/faq";
 import { Glyph, SECTION_GLYPH } from "@/components/glyph";
 import { type GuideSection, getGuide, listGuides } from "@/lib/guides";
 import { type Crumb, pageMetadata } from "@/lib/seo";
-
-/** The closing call to action of each section: the plan or page that solves what the guide explains. */
-const NEXT_STEP: Record<GuideSection, { title: string; href: string; label: string }> = {
-  internet: { title: "¿Quieres que nos encarguemos de tu conexión?", href: "/internet", label: "Conoce Conecta" },
-  wifi: { title: "¿Quieres un wifi que funcione en toda la oficina?", href: "/internet", label: "Conoce Conecta" },
-  redes: { title: "¿Quieres que diseñemos y administremos tu red?", href: "/equipos-y-licencias/redes", label: "Ver redes y wifi" },
-  ciberseguridad: { title: "¿Quieres a alguien cuidando la seguridad de tu empresa?", href: "/soporte-ti", label: "Ver planes de soporte" },
-  microsoft: { title: "¿Necesitas licencias o ayuda con Microsoft 365?", href: "/equipos-y-licencias/microsoft-365", label: "Ver Microsoft 365" },
-  equipos: { title: "¿Necesitas equipos para tu oficina?", href: "/equipos-y-licencias/computadoras", label: "Ver computadoras" },
-  videovigilancia: { title: "¿Quieres cámaras que sí graben cuando las necesitas?", href: "/equipos-y-licencias/camaras", label: "Ver cámaras" },
-  problemas: { title: "¿Prefieres que lo resolvamos nosotros?", href: "/soporte-ti", label: "Ver planes de soporte" },
-};
+import { t } from "@/lib/t";
 
 export function guideCrumbs(section: GuideSection): Crumb[] {
   const base: Crumb[] = [{ name: "Guías", path: "/guias" }];
@@ -40,7 +29,7 @@ export async function GuidePage({ section, params }: { section: GuideSection; pa
   const { slug } = await params;
   const guide = await getGuide(section, slug);
   if (!guide) notFound();
-  const next = NEXT_STEP[section];
+  const next = t.home2027.pages.guideCta;
   return (
     <Container className="max-w-3xl py-12">
       <Breadcrumbs items={[...guideCrumbs(section), { name: guide.heading, path: `/${section}/${slug}` }]} />
@@ -57,11 +46,11 @@ export async function GuidePage({ section, params }: { section: GuideSection; pa
       <aside className="mt-12 rounded-2xl bg-brand-dark px-6 py-8 text-white" data-testid="guide-next-step">
         <h2 className="text-xl font-bold">{next.title}</h2>
         <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-          <Link href={next.href} className={buttonClasses("primary", "md", "bg-white text-brand-dark hover:bg-brand-soft")}>
-            {next.label}
+          <Link href="/nuestros-servicios" className={buttonClasses("primary", "md", "bg-white text-brand-dark hover:bg-brand-soft")}>
+            {next.services}
           </Link>
-          <Link href="/contacto" className={buttonClasses("secondary", "md", "border-white text-white hover:bg-white/10")}>
-            Solicitar cotización
+          <Link href="/cotizar" className={buttonClasses("secondary", "md", "border-white text-white hover:bg-white/10")}>
+            {next.quote}
           </Link>
         </div>
       </aside>

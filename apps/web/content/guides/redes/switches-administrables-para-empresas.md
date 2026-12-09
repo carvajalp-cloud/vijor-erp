@@ -89,9 +89,9 @@ Dejamos **RSTP activo** con la raíz fijada a propósito en el núcleo, **protec
 - [La capa física que limita todo lo demás](/redes/cableado-estructurado-y-rack-de-comunicaciones): un equipo bueno rinde hasta donde el cableado le permite, ni un megabit más.
 - [Presupuesto de vatios](/redes/poe-y-alimentacion-de-equipos-de-red): calcularlo antes de comprar evita la ampliación que no enciende.
 - [Qué hacer con las etiquetas ya soportadas](/redes/vlan-direccionamiento-y-dhcp): el plano lógico que aprovecha lo que acabas de instalar.
-- [Quién mira los contadores de madrugada](/soporte-ti): leerlos a tiempo convierte una avería en un mantenimiento.
-- [Puntos de acceso administrados](/internet): cuelgan de estos equipos y de su energía.
-- [Catálogo de servicios de la casa](/soporte-ti)
+- [Quién mira los contadores de madrugada](/nuestros-servicios): leerlos a tiempo convierte una avería en un mantenimiento.
+- [Puntos de acceso administrados](/nuestros-servicios): cuelgan de estos equipos y de su energía.
+- [Catálogo de servicios de la casa](/nuestros-servicios)
 
 ## Dónde encaja esto
 

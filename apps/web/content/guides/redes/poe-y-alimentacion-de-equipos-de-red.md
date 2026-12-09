@@ -88,9 +88,9 @@ Marcamos los tramos que pasan de 70 metros o que llevan más de 25 W y se certif
 - [Dónde se lee el presupuesto de potencia](/redes/switches-administrables-para-empresas): la consola muestra vatios entregados boca por boca.
 - [Calibre del conductor y distancia](/redes/cableado-estructurado-y-rack-de-comunicaciones): por qué 22 AWG llega más lejos con carga alta.
 - [Radios exteriores en un poste](/redes/enlaces-punto-a-punto-entre-sedes): toman corriente por el mismo cable que las conecta.
-- [Avisar cuando un puerto deja de dar energía](/soporte-ti): mejor que descubrirlo revisando la grabación de ayer.
-- [Puntos de acceso alimentados por el switch](/internet): la carga que más pesa dentro del cálculo.
-- [El resto de nuestros servicios](/soporte-ti)
+- [Avisar cuando un puerto deja de dar energía](/nuestros-servicios): mejor que descubrirlo revisando la grabación de ayer.
+- [Puntos de acceso alimentados por el switch](/nuestros-servicios): la carga que más pesa dentro del cálculo.
+- [El resto de nuestros servicios](/nuestros-servicios)
 
 ## Dónde encaja esto
 

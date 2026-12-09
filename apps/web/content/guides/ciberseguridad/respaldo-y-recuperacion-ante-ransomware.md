@@ -97,7 +97,7 @@ El respaldo es el último recurso; conviene que se use poco. Las tres páginas q
 - El [equipo de perímetro con IPS](/ciberseguridad/firewall-para-empresas), que corta el intento de explotación y la llamada al servidor de control.
 - El [acceso remoto publicado por aplicación](/ciberseguridad/vpn-y-trabajo-remoto-seguro), para que una credencial robada no valga como entrada a toda la red.
 
-El resto de lo que hacemos, en [servicios](/soporte-ti).
+El resto de lo que hacemos, en [servicios](/nuestros-servicios).
 
 ## Dónde encaja esto
 

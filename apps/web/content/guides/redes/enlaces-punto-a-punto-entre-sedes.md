@@ -85,9 +85,9 @@ Se instala, se alinea con lectura de señal en ambos extremos y se ajusta hasta 
 - [Rangos que no choquen entre sedes](/redes/vlan-direccionamiento-y-dhcp): dos locales unidos necesitan direccionamiento acordado de antemano.
 - [El puerto donde aterriza el enlace](/redes/switches-administrables-para-empresas): tiene que entender las etiquetas que cruzan entre locales.
 - [La radio no lleva tomacorriente](/redes/poe-y-alimentacion-de-equipos-de-red): las antenas exteriores toman su energía del cable que las conecta.
-- [Ver la degradación antes del corte](/soporte-ti): una radio pierde señal despacio y avisa si alguien mide.
-- [Internet empresarial](/internet): un enlace entre locales no reemplaza la salida a internet de cada uno.
-- [Servicios de red de Vijor](/soporte-ti)
+- [Ver la degradación antes del corte](/nuestros-servicios): una radio pierde señal despacio y avisa si alguien mide.
+- [Internet empresarial](/nuestros-servicios): un enlace entre locales no reemplaza la salida a internet de cada uno.
+- [Servicios de red de Vijor](/nuestros-servicios)
 
 ## Dónde encaja esto
 

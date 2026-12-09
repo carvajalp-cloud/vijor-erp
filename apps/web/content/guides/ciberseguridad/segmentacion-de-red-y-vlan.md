@@ -95,9 +95,9 @@ Dividir la red toca varias piezas a la vez, y estas son las que suelen ir en el 
 - El [aparato de perímetro](/ciberseguridad/firewall-para-empresas), que pasa a ser la puerta entre segmentos y por tanto necesita caudal para ese trabajo.
 - El [acceso desde fuera](/ciberseguridad/vpn-y-trabajo-remoto-seguro), que debe entrar al segmento correcto y no a toda la red.
 - La [política de navegación](/ciberseguridad/filtrado-web-y-control-de-aplicaciones), que puede ser distinta por segmento.
-- El [wifi administrado](/internet), donde se atan las redes inalámbricas a sus segmentos.
+- El [wifi administrado](/nuestros-servicios), donde se atan las redes inalámbricas a sus segmentos.
 
-La lista completa está en [servicios](/soporte-ti).
+La lista completa está en [servicios](/nuestros-servicios).
 
 ## Dónde encaja esto
 

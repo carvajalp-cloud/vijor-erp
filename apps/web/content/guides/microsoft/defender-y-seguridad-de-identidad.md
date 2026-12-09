@@ -97,7 +97,7 @@ La capa de identidad y la protección avanzada del correo llegan con una licenci
 
 El estado de la máquina solo puede condicionar el acceso si esa máquina está administrada, y eso se monta en [la consola de dispositivos](/microsoft/intune-y-gestion-de-dispositivos). Los registros de autenticación del dominio se tocan también cuando el correo cambia de casa: [el paso previo de DNS](/microsoft/migracion-de-correo-a-microsoft-365).
 
-Para ubicar qué hay dentro de una cuenta antes de protegerla, revisa [las partes de una suscripción](/microsoft/microsoft-365-para-empresas). En la red está la otra mitad del problema: [servicios](/soporte-ti) y [contacto](/contacto).
+Para ubicar qué hay dentro de una cuenta antes de protegerla, revisa [las partes de una suscripción](/microsoft/microsoft-365-para-empresas). En la red está la otra mitad del problema: [servicios](/nuestros-servicios) y [contacto](/cotizar).
 
 ## Dónde encaja esto
 

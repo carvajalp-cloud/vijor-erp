@@ -104,10 +104,10 @@ El filtrado se aplica en el mismo aparato que hace todo lo demás, así que se p
 
 - El [dimensionamiento del equipo](/ciberseguridad/firewall-para-empresas), porque cada perfil que enciendes se descuenta del mismo caudal.
 - El [acceso desde fuera de la oficina](/ciberseguridad/vpn-y-trabajo-remoto-seguro), que decide si la navegación del personal remoto pasa o no por tu política.
-- La [red de invitados](/internet), donde la política es distinta a la del personal y conviene que lo sea.
+- La [red de invitados](/nuestros-servicios), donde la política es distinta a la del personal y conviene que lo sea.
 - El [respaldo](/ciberseguridad/respaldo-y-recuperacion-ante-ransomware), que es lo que queda cuando algo pasa el filtro.
 
-El catálogo completo está en [servicios](/soporte-ti).
+El catálogo completo está en [servicios](/nuestros-servicios).
 
 ## Dónde encaja esto
 

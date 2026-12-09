@@ -86,7 +86,7 @@ La mayoría de los enlaces satelitales que instalamos no reemplazan a nada. Son 
 
 La razón es de diseño. Dos planes contratados en la misma ciudad al mismo proveedor comparten cabecera y ruta, de modo que un solo incidente se lleva los dos servicios a la vez. Una antena no comparte ni la acometida ni la retroexcavadora que cortó el troncal, y esa independencia física es difícil de conseguir de otra forma.
 
-Para que ese respaldo sirva hay que configurar la conmutación y probarla desconectando el enlace principal a propósito. Lo explicamos entero en [cómo se prueba una conmutación](/internet/enlace-de-respaldo-y-failover), con cronómetro y desconexión real. Si la sede sí tiene hilo disponible, la comparación entre arquitecturas está en [qué se contrata realmente en fibra](/internet/fibra-optica-para-empresas), y si lo que te confunde es el reparto de capacidad que te ofrecen, mira [cómo se declara ese reparto](/internet/simetrico-asimetrico-y-contencion), con el número por escrito. El panorama general vive en [internet empresarial](/internet).
+Para que ese respaldo sirva hay que configurar la conmutación y probarla desconectando el enlace principal a propósito. Lo explicamos entero en [cómo se prueba una conmutación](/internet/enlace-de-respaldo-y-failover), con cronómetro y desconexión real. Si la sede sí tiene hilo disponible, la comparación entre arquitecturas está en [qué se contrata realmente en fibra](/internet/fibra-optica-para-empresas), y si lo que te confunde es el reparto de capacidad que te ofrecen, mira [cómo se declara ese reparto](/internet/simetrico-asimetrico-y-contencion), con el número por escrito. El panorama general vive en [internet empresarial](/nuestros-servicios).
 
 ## Dónde encaja esto
 

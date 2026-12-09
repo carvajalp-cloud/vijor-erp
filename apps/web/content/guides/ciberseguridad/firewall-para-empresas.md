@@ -113,7 +113,7 @@ Vigila lo que cruza el perímetro. No ve el tráfico entre dos computadoras del 
 - [Acceso remoto](/ciberseguridad/vpn-y-trabajo-remoto-seguro): un túnel mal publicado abre tu perímetro de par en par.
 - [Recuperación ante cifrado](/ciberseguridad/respaldo-y-recuperacion-ante-ransomware), que decide si un incidente dura horas o semanas.
 
-Y antes está el enlace: si el internet se cae, ningún firewall devuelve la operación. Ahí manda el diseño de [internet empresarial](/internet). El resto está en [servicios](/soporte-ti).
+Y antes está el enlace: si el internet se cae, ningún firewall devuelve la operación. Ahí manda el diseño de [internet empresarial](/nuestros-servicios). El resto está en [servicios](/nuestros-servicios).
 
 ## Dónde encaja esto
 

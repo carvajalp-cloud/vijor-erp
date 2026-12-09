@@ -65,7 +65,7 @@ Cuando la empresa tiene sedes, el problema deja de ser de radio y pasa a ser de 
 - **Idéntico identificador de red y misma seguridad en todas las sedes.** Quien viaja entre oficinas se conecta sin pensar. Las direcciones internas cambian por sede; lo que el usuario ve, no.
 - **Direccionamiento distinto por sucursal.** Repetir el mismo rango en dos sedes funciona hasta el día en que hay que enrutar entre ellas, y ese arreglo es caro. Se planifica desde el principio.
 - **Administración centralizada.** Los equipos Ubiquiti que instalamos se gestionan desde una consola común, así que un cambio de política llega a todas las sedes a la vez y una sucursal nueva nace con la configuración ya definida.
-- **Salida a internet por sede.** El wifi puede estar impecable y la sucursal seguir aislada si su [enlace principal](/internet) cae sin alternativa.
+- **Salida a internet por sede.** El wifi puede estar impecable y la sucursal seguir aislada si su [enlace principal](/nuestros-servicios) cae sin alternativa.
 
 El dominio de movilidad funciona dentro de una misma sede. Entre ciudades no hay traspaso: hay reconexión, y por eso importa que sea automática y silenciosa.
 
@@ -85,5 +85,5 @@ El dominio de movilidad funciona dentro de una misma sede. Entre ciudades no hay
 - [una política de cortesía común](/wifi/wifi-de-invitados-y-portal-cautivo) evita que cada sede improvise su acceso.
 - [cambiar el parque de equipos](/wifi/wifi-6-cuando-vale-la-pena-cambiar) suele ser el momento de corregir el traspaso.
 - [enlaces entre naves separadas](/wifi/wifi-en-bodegas-patios-y-exteriores) resuelven las distancias que el cobre no cubre.
-- [gestión centralizada del wifi](/internet) opera y vigila todas las sucursales a la vez.
+- [gestión centralizada del wifi](/nuestros-servicios) opera y vigila todas las sucursales a la vez.
 - [el resto de nuestras líneas](/guias) queda a un clic.

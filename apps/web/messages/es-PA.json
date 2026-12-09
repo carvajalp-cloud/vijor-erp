@@ -1630,6 +1630,17 @@
         "other": "Otro / no estoy seguro",
         "submit": "Enviar solicitud",
         "success": "¡Listo! Recibimos tu solicitud. Te escribimos pronto."
+      },
+      "guideCta": {
+        "title": "¿Prefieres que lo resolvamos nosotros?",
+        "services": "Ver servicios y precios",
+        "quote": "Cotizar"
+      },
+      "siteFooter": {
+        "tagline": "Vigilamos tu internet, tu red y tus equipos, y reclamamos a tu proveedor por ti. Funciona con el internet que ya tienes.",
+        "pages": "Conoce más",
+        "guides": "Guías",
+        "quote": "Cotizar"
       }
     }
   }

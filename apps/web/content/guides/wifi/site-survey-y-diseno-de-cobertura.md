@@ -65,7 +65,7 @@ La cobertura se recibe contra números, no contra impresiones. Estos son los nue
 
 Conviene decirlo antes de firmar. Un estudio de radiofrecuencia responde preguntas de radiofrecuencia y ninguna otra.
 
-Si el circuito de subida está saturado, la señal puede ser perfecta y la experiencia seguirá siendo mala; eso se resuelve del lado de [tu enlace de internet](/internet). Si el conmutador no tiene presupuesto de energía suficiente, los equipos se reiniciarán bajo carga. Si el cableado mezcla categorías o pasa de 100 metros, ningún plan de canales lo compensa.
+Si el circuito de subida está saturado, la señal puede ser perfecta y la experiencia seguirá siendo mala; eso se resuelve del lado de [tu enlace de internet](/nuestros-servicios). Si el conmutador no tiene presupuesto de energía suficiente, los equipos se reiniciarán bajo carga. Si el cableado mezcla categorías o pasa de 100 metros, ningún plan de canales lo compensa.
 
 Hay además un límite físico honesto: en 2.4 GHz solo existen tres canales que no se pisan, 1, 6 y 11, y en un edificio compartido ya los ocupan los vecinos. El estudio te dirá cuánto de tu problema es tuyo y cuánto es del edificio.
 
@@ -77,5 +77,5 @@ Estas páginas continúan el hilo de la medición.
 - [el salto entre celdas contiguas](/wifi/roaming-y-wifi-en-varias-sucursales) explica por qué se corta la llamada al caminar.
 - [naves, muelles y áreas abiertas](/wifi/wifi-en-bodegas-patios-y-exteriores) piden otro criterio de montaje.
 - [renovar generación de radio](/wifi/wifi-6-cuando-vale-la-pena-cambiar) es algo que el levantamiento decide mejor que un catálogo.
-- [wifi administrado](/internet) reúne el servicio entero, del levantamiento a la operación diaria.
+- [wifi administrado](/nuestros-servicios) reúne el servicio entero, del levantamiento a la operación diaria.
 - [el mapa completo de líneas](/guias) por si buscas otro frente.

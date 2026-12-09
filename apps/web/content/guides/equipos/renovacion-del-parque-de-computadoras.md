@@ -109,4 +109,4 @@ El entregable de este paso es un registro por número de serie que diga qué mé
 - Toca escoger el modelo de reemplazo para gente que se mueve: [especificación de portátil por perfil](/equipos/portatiles-para-empresas).
 - Y para quien no sale del escritorio: [qué formato de equipo fijo elegir](/equipos/computadoras-de-escritorio-y-todo-en-uno).
 - Cambiar el equipo es el momento barato para corregir el escritorio: [medidas del puesto y pantallas](/equipos/monitores-y-puesto-de-trabajo).
-- Mapa de todo lo que hacemos: [soluciones](/guias). Quiénes somos: [nosotros](/nosotros).
+- Mapa de todo lo que hacemos: [soluciones](/guias). Quiénes somos: [nosotros](/).

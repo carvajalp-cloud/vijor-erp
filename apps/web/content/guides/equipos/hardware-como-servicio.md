@@ -106,4 +106,4 @@ Un canal para reportar la falla y el reloj de reemplazo corriendo desde ese repo
 - Ya decidiste renovar y falta escoger modelo: [qué portátil pide cada perfil](/equipos/portatiles-para-empresas).
 - El puesto no se mueve de la mesa: [el equipo fijo y sus tres formatos](/equipos/computadoras-de-escritorio-y-todo-en-uno).
 - Falta resolver la pantalla y el cable: [la base de conexión y la altura correcta](/equipos/monitores-y-puesto-de-trabajo).
-- Índice completo en [soluciones](/guias) y panorama en [servicios](/soporte-ti).
+- Índice completo en [soluciones](/guias) y panorama en [servicios](/nuestros-servicios).

@@ -107,4 +107,4 @@ En Vijor Networks el levantamiento se hace en sitio y termina en un plano con la
 - [Reuniones que se ven a cuadros](/problemas/las-videollamadas-se-cortan-y-se-pixelan)
 - [Alimentar el equipo por el mismo cable](/redes/poe-y-alimentacion-de-equipos-de-red)
 - [Canalización, rack y tomas de red](/redes/cableado-estructurado-y-rack-de-comunicaciones)
-- [Cobertura administrada por alguien](/internet)
+- [Cobertura administrada por alguien](/nuestros-servicios)

@@ -87,5 +87,5 @@ Los auriculares con micrófono, de los que hay 3 publicados, son el accesorio qu
 - Qué caja va debajo de esa pantalla: [torre, formato compacto o pantalla integrada](/equipos/computadoras-de-escritorio-y-todo-en-uno).
 - Si la persona llega con su máquina y la guarda al salir: [el portátil que se acopla al escritorio](/equipos/portatiles-para-empresas).
 - El momento barato para corregir los puestos es cuando llegan equipos nuevos: [así se ordena ese cambio](/equipos/renovacion-del-parque-de-computadoras).
-- Si las reuniones remotas se cortan, mira antes el enlace: [internet empresarial](/internet) o la cobertura en [wifi administrado](/internet).
+- Si las reuniones remotas se cortan, mira antes el enlace: [internet empresarial](/nuestros-servicios) o la cobertura en [wifi administrado](/nuestros-servicios).
 - Índice de páginas: [soluciones](/guias).

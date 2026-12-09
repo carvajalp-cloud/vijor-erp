@@ -77,7 +77,7 @@ Una llamada de video no necesita mucha velocidad; necesita regularidad. Estas so
 - **Variación de retardo baja y estable.** Un promedio bueno con picos periódicos suena peor que uno mediocre y constante.
 - **Reintentos de trama en el orden bajo.** Un porcentaje alto delata interferencia o una celda estirada, aunque la potencia se vea correcta.
 
-Si las cuatro cifras están en rango y la reunión igual falla, el problema ya no está en el aire: suele estar en la salida a internet, y eso se ataca desde [tu circuito de internet](/internet).
+Si las cuatro cifras están en rango y la reunión igual falla, el problema ya no está en el aire: suele estar en la salida a internet, y eso se ataca desde [tu circuito de internet](/nuestros-servicios).
 
 ## Para seguir leyendo
 
@@ -86,5 +86,5 @@ Si las cuatro cifras están en rango y la reunión igual falla, el problema ya n
 - [caminar sin cortar la videollamada](/wifi/roaming-y-wifi-en-varias-sucursales) cubre el paso entre pasillo, sala y escritorio.
 - [si el estándar nuevo alivia la congestión](/wifi/wifi-6-cuando-vale-la-pena-cambiar) responde a la pregunta de renovar o esperar.
 - [zonas de operación y almacén](/wifi/wifi-en-bodegas-patios-y-exteriores) por si el edificio tiene también depósito.
-- [el servicio de wifi administrado](/internet) se ocupa de la operación una vez instalado todo.
+- [el servicio de wifi administrado](/nuestros-servicios) se ocupa de la operación una vez instalado todo.
 - [las demás líneas de trabajo](/guias) están reunidas en un solo índice.

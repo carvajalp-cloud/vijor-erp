@@ -116,4 +116,4 @@ Vijor Networks instala y administra puntos de acceso Ubiquiti; la atención la d
 - [La llamada se congela con la sala llena](/problemas/las-videollamadas-se-cortan-y-se-pixelan)
 - [Cómo se dimensiona una oficina con salas cerradas](/wifi/wifi-para-oficinas-y-salas-de-juntas)
 - [Alimentar un punto de acceso desde el switch](/redes/poe-y-alimentacion-de-equipos-de-red)
-- [Wifi que alguien administra](/internet)
+- [Wifi que alguien administra](/nuestros-servicios)

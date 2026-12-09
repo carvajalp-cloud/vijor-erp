@@ -102,7 +102,7 @@ Qué recibe cada persona una vez del otro lado, con los límites de su buzón, e
 
 Además, los registros de autenticación del dominio no solo sirven para entregar correo: son la primera barrera contra la suplantación, tema que desarrollamos en [las tres capas de defensa](/microsoft/defender-y-seguridad-de-identidad). Y los equipos que van a recibir el buzón nuevo se pueden preparar antes de entregarlos, como explicamos en [preparación y control del parque](/microsoft/intune-y-gestion-de-dispositivos).
 
-Escríbenos por [contacto](/contacto) o mira las demás líneas en [servicios](/soporte-ti).
+Escríbenos por [contacto](/cotizar) o mira las demás líneas en [servicios](/nuestros-servicios).
 
 ## Dónde encaja esto
 

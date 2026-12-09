@@ -90,7 +90,7 @@ La primera semana el enlace queda bajo observación. Si hay un segundo camino, e
 
 Vijor Networks es una empresa panameña que arrancó en 2009 en Ciudad de Panamá. El mismo equipo que enciende un enlace configura el cortafuegos, la conmutación y el radio que van encima, y eso evita que tres proveedores se señalen entre ellos.
 
-Más en [nosotros](/nosotros) y en [internet empresarial](/internet). Si todavía eliges proveedor, revisa [qué preguntar antes de firmar](/internet/fibra-optica-para-empresas), que resume el contrato.
+Más en [nosotros](/) y en [internet empresarial](/nuestros-servicios). Si todavía eliges proveedor, revisa [qué preguntar antes de firmar](/internet/fibra-optica-para-empresas), que resume el contrato.
 
 ## Dónde encaja esto
 

@@ -105,7 +105,7 @@ El acceso remoto se apoya en tres piezas con página propia:
 - La [red interna dividida](/ciberseguridad/segmentacion-de-red-y-vlan), sin la cual publicar bien por fuera no sirve por dentro.
 - El [correo autenticado](/ciberseguridad/proteccion-de-correo-y-phishing), porque la credencial que abre el túnel se pierde en un mensaje.
 
-Y debajo, un enlace que no se caiga: [internet empresarial](/internet) y el resto de [servicios](/soporte-ti).
+Y debajo, un enlace que no se caiga: [internet empresarial](/nuestros-servicios) y el resto de [servicios](/nuestros-servicios).
 
 ## Dónde encaja esto
 

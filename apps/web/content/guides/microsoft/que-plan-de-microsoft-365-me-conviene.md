@@ -97,7 +97,7 @@ Un piloto con el perfil más exigente antes de comprar todo. Si el contador pued
 
 Con el plan decidido, lo que sigue es la fecha de corte del correo: [cómo se trasladan los buzones](/microsoft/migracion-de-correo-a-microsoft-365) y qué queda fuera en cada método. Lo que Premium habilita sobre las máquinas está detallado en [control del parque de equipos](/microsoft/intune-y-gestion-de-dispositivos), y la capa que suma sobre la identidad y el buzón, con sus límites, en [protección del correo y del arranque de sesión](/microsoft/defender-y-seguridad-de-identidad).
 
-Escríbenos desde [contacto](/contacto) cuando tengas ese conteo por persona.
+Escríbenos desde [contacto](/cotizar) cuando tengas ese conteo por persona.
 
 ## Dónde encaja esto
 

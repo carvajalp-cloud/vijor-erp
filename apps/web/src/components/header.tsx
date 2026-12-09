@@ -4,13 +4,8 @@ import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { t } from "@/lib/t";
 
-const links = [
-  { href: "/internet", label: t.nav.internet },
-  { href: "/soporte-ti", label: t.nav.support },
-  { href: "/equipos-y-licencias", label: t.nav.other },
-  { href: "/nosotros", label: t.nav.about },
-  { href: "/contacto", label: t.nav.contact },
-];
+/** Same menu as the 2027 pages (the 2026 service pages redirect to them). */
+const links = t.home2027.nav.links;
 
 /** No JavaScript: the mobile menu is a <details> element (keyboard and screen-reader friendly, zero bundle cost). */
 export function Header() {
@@ -40,7 +35,7 @@ export function Header() {
                 {l.label}
               </Link>
             ))}
-            <Link href="/contacto" className={buttonClasses("primary", "sm", "mt-2 w-full")}>
+            <Link href="/cotizar" className={buttonClasses("primary", "sm", "mt-2 w-full")}>
               {t.nav.cta}
             </Link>
           </nav>

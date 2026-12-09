@@ -77,15 +77,14 @@ export async function GET(): Promise<Response> {
   lines.push("## Páginas", "");
   lines.push(
     `- [Inicio: servicios 2027 y precios](${SITE}/)`,
-    `- [Soporte de TI administrado](${SITE}/soporte-ti)`,
-    `- [Equipos y licencias](${SITE}/equipos-y-licencias)`,
-    `- [Licencias Microsoft 365](${SITE}/equipos-y-licencias/microsoft-365)`,
+    `- [Servicios, paso a paso y con su precio](${SITE}/nuestros-servicios)`,
+    `- [Cómo funciona](${SITE}/como-funciona)`,
+    `- [Según tu tipo de negocio](${SITE}/tu-negocio)`,
+    `- [Contrato: plazo, pagos, garantía y cancelación](${SITE}/contrato)`,
+    `- [Preguntas frecuentes](${SITE}/preguntas)`,
+    `- [Cotizar por correo](${SITE}/cotizar)`,
     `- [Guías](${SITE}/guias)`,
     `- [Problemas comunes de internet y red](${SITE}/problemas)`,
-    `- [Nosotros](${SITE}/nosotros)`,
-    `- [Contacto](${SITE}/contacto)`,
-    `- [Visita sin costo](${SITE}/agenda)`,
-    `- [Términos y contrato](${SITE}/terminos)`,
     "",
   );
 

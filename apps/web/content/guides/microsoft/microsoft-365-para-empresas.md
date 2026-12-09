@@ -97,7 +97,7 @@ Si la duda es cuál licencia lleva cada persona, la comparación con cifras est�
 
 Para administrar computadoras y teléfonos desde una sola consola, empieza por [inscripción, perfiles y cumplimiento](/microsoft/intune-y-gestion-de-dispositivos). Para blindar el buzón y el arranque de sesión, revisa [las capas de defensa disponibles](/microsoft/defender-y-seguridad-de-identidad).
 
-El sistema de cada máquina y el servidor de la oficina se contratan aparte, con reglas propias: eso está en [canales, ediciones y permisos de acceso](/microsoft/licenciamiento-de-windows-y-servidores). El listado completo de nuestras líneas de trabajo queda en [servicios](/soporte-ti), y para escribirnos está [contacto](/contacto).
+El sistema de cada máquina y el servidor de la oficina se contratan aparte, con reglas propias: eso está en [canales, ediciones y permisos de acceso](/microsoft/licenciamiento-de-windows-y-servidores). El listado completo de nuestras líneas de trabajo queda en [servicios](/nuestros-servicios), y para escribirnos está [contacto](/cotizar).
 
 ## Dónde encaja esto
 

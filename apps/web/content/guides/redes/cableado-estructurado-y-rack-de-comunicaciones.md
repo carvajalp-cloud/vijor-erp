@@ -82,9 +82,9 @@ Un gabinete de comunicaciones se mide en unidades de rack. Una **U equivale a 44
 - [El equipo activo al otro extremo](/redes/switches-administrables-para-empresas): lo que se conecta cuando el panel ya está ponchado y probado.
 - [Cuánta potencia llega al final del tramo](/redes/poe-y-alimentacion-de-equipos-de-red): cuánto se pierde en el cobre lo decide el calibre del conductor.
 - [Cuando el siguiente punto está al otro lado de la calle](/redes/enlaces-punto-a-punto-entre-sedes): sin ducto ni permiso de vía pública.
-- [Los errores de CRC que aparecen solos](/soporte-ti): casi siempre terminan apuntando a una tirada dañada.
-- [Cobertura inalámbrica de la oficina](/internet): dónde va cada antena se decide antes de tirar cable.
-- [Qué más hacemos en obra](/soporte-ti)
+- [Los errores de CRC que aparecen solos](/nuestros-servicios): casi siempre terminan apuntando a una tirada dañada.
+- [Cobertura inalámbrica de la oficina](/nuestros-servicios): dónde va cada antena se decide antes de tirar cable.
+- [Qué más hacemos en obra](/nuestros-servicios)
 
 ## Dónde encaja esto
 

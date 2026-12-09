@@ -74,7 +74,7 @@ Contra ese cálculo, un plan de 300 de bajada con 30 de subida está sobrado por
 
 **No poner techo a lo que no tiene prisa.** Un respaldo o una actualización masiva consumen todo lo disponible por diseño. Sin ventana y sin límite, tu enlace está dimensionado para ellos.
 
-**Comprar megas para tapar un problema que no es de megas.** Si el enlace no pasa del cuarenta por ciento en hora pico y hay quejas, la causa está en el radio, en un puerto mal negociado o en el retardo bajo carga. Cuando las quejas vienen de salas y pasillos, empieza por [wifi administrado](/internet).
+**Comprar megas para tapar un problema que no es de megas.** Si el enlace no pasa del cuarenta por ciento en hora pico y hay quejas, la causa está en el radio, en un puerto mal negociado o en el retardo bajo carga. Cuando las quejas vienen de salas y pasillos, empieza por [wifi administrado](/nuestros-servicios).
 
 ## Cómo lo medimos nosotros
 
@@ -102,7 +102,7 @@ Uno sin cambiar de plan, moviendo ventanas y poniendo límites; otro con el plan
 
 - [Cómo elegir un enlace de fibra](/internet/fibra-optica-para-empresas): arquitecturas de última milla, reparto declarado y contrato.
 - [Instalación y puesta en marcha del enlace](/internet/instalacion-y-puesta-en-marcha-del-enlace): qué se prueba el día del encendido.
-- [Internet empresarial](/internet): el panorama de conectividad.
+- [Internet empresarial](/nuestros-servicios): el panorama de conectividad.
 
 ## Dónde encaja esto
 

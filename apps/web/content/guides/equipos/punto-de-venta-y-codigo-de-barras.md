@@ -102,7 +102,7 @@ El personal de caja recibe el procedimiento de cambio de rollo y el de reinicio.
 ## Lo que sostiene la caja por detrás
 
 - La máquina que corre el programa de caja: [qué formato conviene en un mostrador](/equipos/computadoras-de-escritorio-y-todo-en-uno).
-- Cuando el sistema vive en la nube, cobrar depende del enlace: [internet empresarial](/internet).
-- La red del mostrador no debe ser la de los clientes: [wifi administrado](/internet).
+- Cuando el sistema vive en la nube, cobrar depende del enlace: [internet empresarial](/nuestros-servicios).
+- La red del mostrador no debe ser la de los clientes: [wifi administrado](/nuestros-servicios).
 - Para cambiar las máquinas de caja junto al resto: [cuándo toca reemplazar cada equipo](/equipos/renovacion-del-parque-de-computadoras), o pásalas a [una cuota mensual con reemplazo incluido](/equipos/hardware-como-servicio).
 - Todas las páginas en [soluciones](/guias).

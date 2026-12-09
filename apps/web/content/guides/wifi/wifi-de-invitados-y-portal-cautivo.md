@@ -92,5 +92,5 @@ Una advertencia práctica: activar todo esto en modo estricto de golpe deja fuer
 - [la red interna del personal](/wifi/wifi-para-oficinas-y-salas-de-juntas) tiene otras exigencias de capacidad.
 - [sedes múltiples bajo una misma política](/wifi/roaming-y-wifi-en-varias-sucursales) mantiene un único criterio de acceso.
 - [cobertura fuera del edificio](/wifi/wifi-en-bodegas-patios-y-exteriores) alcanza al transportista que espera en el muelle.
-- [administración del wifi corporativo](/internet) responde quién opera esto el día después.
+- [administración del wifi corporativo](/nuestros-servicios) responde quién opera esto el día después.
 - [el índice general de frentes](/guias) enlaza todo lo demás que hacemos.

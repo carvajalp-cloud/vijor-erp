@@ -6,28 +6,28 @@ import { t } from "@/lib/t";
 
 export function Footer() {
   const c = t.company;
+  const f = t.home2027.pages.siteFooter;
   return (
     <footer className="mt-16 border-t border-line bg-slate-50">
       <Container className="grid gap-10 py-12 md:grid-cols-4">
         <div className="md:col-span-1">
           <Logo className="text-lg" />
-          <p className="mt-3 text-sm text-muted">{t.footer.tagline}</p>
+          <p className="mt-3 text-sm text-muted">{f.tagline}</p>
           <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-brand-dark">{c.slogan}</p>
         </div>
         <div>
-          <h2 className="text-sm font-semibold text-ink">{t.footer.services}</h2>
+          <h2 className="text-sm font-semibold text-ink">{f.pages}</h2>
           <ul className="mt-3 space-y-2 text-sm text-muted">
-            <li><Link href="/internet" className="hover:text-brand">{t.nav.internet}</Link></li>
-            <li><Link href="/soporte-ti" className="hover:text-brand">{t.nav.support}</Link></li>
-            <li><Link href="/equipos-y-licencias" className="hover:text-brand">{t.nav.other}</Link></li>
-            <li><Link href="/guias" className="hover:text-brand">Guías</Link></li>
+            {t.home2027.nav.links.map((l) => (
+              <li key={l.href}><Link href={l.href} className="hover:text-brand">{l.label}</Link></li>
+            ))}
+            <li><Link href="/guias" className="hover:text-brand">{f.guides}</Link></li>
           </ul>
         </div>
         <div>
           <h2 className="text-sm font-semibold text-ink">{t.footer.company}</h2>
           <ul className="mt-3 space-y-2 text-sm text-muted">
-            <li><Link href="/nosotros" className="hover:text-brand">{t.nav.about}</Link></li>
-            <li><Link href="/contacto" className="hover:text-brand">{t.nav.contact}</Link></li>
+            <li><Link href="/cotizar" className="hover:text-brand">{f.quote}</Link></li>
             <li><a href={`tel:${c.phoneIntl}`} className="hover:text-brand">{c.phoneDisplay}</a></li>
             <li><a href={`mailto:${c.email}`} className="hover:text-brand">{c.email}</a></li>
           </ul>

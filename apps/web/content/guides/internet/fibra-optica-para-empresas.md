@@ -66,9 +66,9 @@ Cuando revisamos una oficina que «tiene fibra y va lenta», la causa está tan 
 - **El equipo de borde.** Un cortafuegos con inspección activada tiene un techo de proceso que no sale en su ficha: un enlace de 500 Mbps detrás de un equipo que inspecciona a 200 da 200.
 - **La conexión física.** Un puerto que quedó negociado en 100 Mbps por un latiguillo dañado deja una fibra de gigabit rindiendo como una de 100.
 - **La cola de salida.** Cuando la subida se satura, el retardo del resto del tráfico se dispara y la llamada se corta aunque sobre bajada.
-- **El wifi.** La mayoría de las quejas que llegan como «internet lento» son de radio, y eso lo tratamos en [wifi administrado](/internet).
+- **El wifi.** La mayoría de las quejas que llegan como «internet lento» son de radio, y eso lo tratamos en [wifi administrado](/nuestros-servicios).
 
-Vijor Networks vende equipo Fortinet para el borde y Ubiquiti para conmutación y radio, y los administra junto con el enlace. Cómo encajan las piezas está en [nuestros servicios](/soporte-ti).
+Vijor Networks vende equipo Fortinet para el borde y Ubiquiti para conmutación y radio, y los administra junto con el enlace. Cómo encajan las piezas está en [nuestros servicios](/nuestros-servicios).
 
 ## Qué medimos antes de recomendarte un plan
 

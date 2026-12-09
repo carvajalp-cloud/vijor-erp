@@ -4,7 +4,9 @@ import type { NextConfig } from "next";
  * Permanent (301) redirects of retired URLs. "Otros servicios" and the flat /catalogo became "Equipos y licencias"
  * (2026-11-20); product URLs keep their slug under their line. Old VilmIA index pages point to their closest page.
  */
-const EQ = "/equipos-y-licencias";
+/** 2026 offer pages (support plans, Conecta, equipment catalogue) were retired by the 2027 offer (2026-12-09). */
+const SERVICES = "/nuestros-servicios";
+const EQ = SERVICES;
 const PRODUCT_LINE: Record<string, string> = {
   "ups-respaldo-energia": "redes",
   "telefono-ip-escritorio": "redes",
@@ -20,21 +22,27 @@ const PRODUCT_LINE: Record<string, string> = {
   "punto-de-acceso-wifi": "redes",
 };
 const LEGACY_REDIRECTS: [string, string][] = [
+  ["/soporte-ti", SERVICES],
+  ["/internet", SERVICES],
+  ["/equipos-y-licencias", SERVICES],
+  ["/equipos-y-licencias/:rest*", SERVICES],
+  ["/nosotros", "/"],
+  ["/contacto", "/cotizar"],
   ["/otros-servicios", EQ],
-  ["/otros-servicios/microsoft-365", `${EQ}/microsoft-365`],
-  ["/otros-servicios/equipos", `${EQ}/computadoras`],
-  ["/otros-servicios/camaras", `${EQ}/camaras`],
-  ["/otros-servicios/impresion", `${EQ}/impresoras`],
+  ["/otros-servicios/microsoft-365", SERVICES],
+  ["/otros-servicios/equipos", SERVICES],
+  ["/otros-servicios/camaras", SERVICES],
+  ["/otros-servicios/impresion", SERVICES],
   ["/otros-servicios/:rest*", EQ],
   ["/catalogo", EQ],
-  ...Object.entries(PRODUCT_LINE).map(([slug, line]): [string, string] => [`/catalogo/${slug}`, `${EQ}/${line}/${slug}`]),
+  ...Object.keys(PRODUCT_LINE).map((slug): [string, string] => [`/catalogo/${slug}`, SERVICES]),
   ["/catalogo/:rest*", EQ],
   // VilmIA-era index pages (their guides are restored at the original URLs)
-  ["/internet-empresarial", "/internet"],
-  ["/wifi-administrado", "/internet"],
-  ["/microsoft", `${EQ}/microsoft-365`],
-  ["/equipos", `${EQ}/computadoras`],
-  ["/soluciones-de-impresion", `${EQ}/impresoras`],
+  ["/internet-empresarial", SERVICES],
+  ["/wifi-administrado", SERVICES],
+  ["/microsoft", SERVICES],
+  ["/equipos", SERVICES],
+  ["/soluciones-de-impresion", SERVICES],
   ["/agentes-de-ia", "/"],
   ["/soluciones", "/guias"],
   // the monitoring service moved out of the ERP (2026-11-10); its guide points to the support plans

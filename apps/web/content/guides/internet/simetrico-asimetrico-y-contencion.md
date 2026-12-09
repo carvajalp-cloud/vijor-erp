@@ -86,7 +86,7 @@ Para una descarga es invisible. Para una conversación es letal: por encima de 1
 
 La causa suele estar en la subida, que se satura primero. La cura no es comprar más megas: es que **tu** equipo controle la cola. Se consigue dando forma al tráfico a un valor por debajo de la capacidad real medida, del orden del 85 al 95 por ciento, con valores independientes por sentido. Así la cola se forma en tu equipo, que puede priorizar voz y video.
 
-Es un ajuste de configuración, no una compra. Lo hacemos sobre el cortafuegos Fortinet del borde, y suele ser el cambio con mejor relación entre esfuerzo y resultado de toda la revisión. El resto está en [servicios](/soporte-ti).
+Es un ajuste de configuración, no una compra. Lo hacemos sobre el cortafuegos Fortinet del borde, y suele ser el cambio con mejor relación entre esfuerzo y resultado de toda la revisión. El resto está en [servicios](/nuestros-servicios).
 
 ## Lo que pedimos por escrito en cualquier propuesta de enlace
 

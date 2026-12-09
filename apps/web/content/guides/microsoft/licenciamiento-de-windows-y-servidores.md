@@ -98,7 +98,7 @@ La suscripción de nube es otro contrato y se decide por separado: [qué entra e
 
 La protección del servidor y del punto final tiene su propio esquema, que detallamos en [las tres familias de Defender](/microsoft/defender-y-seguridad-de-identidad).
 
-Los equipos, monitores y accesorios los cotizamos junto con las licencias: mira [servicios](/soporte-ti) y escríbenos por [contacto](/contacto).
+Los equipos, monitores y accesorios los cotizamos junto con las licencias: mira [servicios](/nuestros-servicios) y escríbenos por [contacto](/cotizar).
 
 ## Dónde encaja esto
 

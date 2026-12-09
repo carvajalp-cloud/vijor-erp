@@ -85,10 +85,10 @@ Se empieza por lo que menos duele si falla, normalmente invitados y cámaras, y 
 
 - [Equipos que entienden etiquetas](/redes/switches-administrables-para-empresas): sin eso, este plano no se puede aplicar.
 - [Unir dos oficinas en un solo plano](/redes/enlaces-punto-a-punto-entre-sedes): la razón más común para descubrir que los rangos chocan.
-- [Un ámbito que se llena avisa antes](/soporte-ti): siempre que alguien esté recogiendo ese dato.
+- [Un ámbito que se llena avisa antes](/nuestros-servicios): siempre que alguien esté recogiendo ese dato.
 - [El cableado que sostiene este plano](/redes/cableado-estructurado-y-rack-de-comunicaciones): la capa física sobre la que corre todo lo anterior.
-- [La red de invitados](/internet): el mejor primer segmento para separar del resto.
-- [Lo demás que hacemos](/soporte-ti)
+- [La red de invitados](/nuestros-servicios): el mejor primer segmento para separar del resto.
+- [Lo demás que hacemos](/nuestros-servicios)
 
 ## Dónde encaja esto
 
