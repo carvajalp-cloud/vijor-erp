@@ -2,7 +2,7 @@ import Image from "next/image";
 
 import { Arrow, DISPLAY, Eyebrow, GiftIcon, H2, type HomeCtx, Icon, Section, WRAP, WaIcon } from "./home-ui";
 
-import { GUARANTEE_DAYS, INSTALLMENTS, fill, usd, withItbms } from "@/lib/home";
+import { FOUNDERS, GUARANTEE_DAYS, INSTALLMENTS, fill, usd, withItbms } from "@/lib/home";
 import { t } from "@/lib/t";
 
 const h = t.home2027;
@@ -93,6 +93,7 @@ export function Hero({ ctx }: { ctx: HomeCtx }) {
                 {hero.ctaSecondary}
               </a>
             </div>
+            <p className="mb-0 mt-3 text-[14px] font-semibold text-[#DCE3FF]">{hero.ctaNote}</p>
             <div className="mt-9 flex flex-wrap items-center gap-6">
               {p.vigilado && (
                 <div>
@@ -109,13 +110,15 @@ export function Hero({ ctx }: { ctx: HomeCtx }) {
                   </div>
                 </div>
               )}
-              {f.bono && (
-                <div
-                  data-promise="bono"
-                  className="flex items-center gap-[10px] rounded-[14px] bg-[#FFD84D] px-4 py-3 text-[15px] font-bold text-[#2A1A00]"
-                >
+              {(f.bono || f.fundadores) && (
+                <div className="flex items-center gap-[10px] rounded-[14px] bg-[#FFD84D] px-4 py-3 text-[15px] font-bold text-[#2A1A00]">
                   <GiftIcon />
-                  {fill(hero.bono, { fecha: h.bono.dateShort })}
+                  <div>
+                    {f.bono && <div data-promise="bono">{fill(hero.bono, { fecha: h.bono.dateShort })}</div>}
+                    {f.fundadores && (
+                      <div data-promise="fundadores">{fill(hero.fundadores, { founders: FOUNDERS })}</div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

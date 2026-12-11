@@ -84,9 +84,9 @@ describe("home pricing", () => {
 
 describe("WhatsApp messages", () => {
   it("encodes the prewritten text with encodeURIComponent", () => {
-    const text = "Hola, quiero Internet vigilado y el bono del primer mes gratis";
+    const text = "Hola, tengo un negocio y quiero el diagnóstico gratis de mi internet";
     expect(waLink("50761124242", text)).toBe(
-      "https://wa.me/50761124242?text=Hola%2C%20quiero%20Internet%20vigilado%20y%20el%20bono%20del%20primer%20mes%20gratis",
+      "https://wa.me/50761124242?text=Hola%2C%20tengo%20un%20negocio%20y%20quiero%20el%20diagn%C3%B3stico%20gratis%20de%20mi%20internet",
     );
   });
 

@@ -876,8 +876,7 @@
       "whatsapp": "WhatsApp"
     },
     "wa": {
-      "general": "Hola, quiero Internet vigilado y el bono del primer mes gratis",
-      "generalNoBono": "Hola, quiero Internet vigilado para mi negocio",
+      "diagnostico": "Hola, tengo un negocio y quiero el diagnóstico gratis de mi internet",
       "service": "Hola, me interesa {servicio} para mi negocio",
       "rubro": "Hola, tengo un negocio de {rubro} y quiero saber cuánto pagaría"
     },
@@ -888,16 +887,18 @@
       "askPriceUnit": "el precio por WhatsApp"
     },
     "hero": {
-      "tag": "Para pymes en Panamá · Funciona con tu internet actual",
+      "tag": "Solo negocios · Funciona con tu internet actual",
       "title": "Si tu internet se cae, nosotros reclamamos. Tú sigues cobrando.",
       "subtitle": "Tu internet vigilado, tu red protegida y ayuda a cualquier hora por WhatsApp. No es internet nuevo: cuidamos el que ya pagas. Tú no llamas. Tú no esperas.",
       "subtitleNoAssistant": "Tu internet vigilado, tu red protegida y avisos por WhatsApp. No es internet nuevo: cuidamos el que ya pagas. Tú no llamas. Tú no esperas.",
-      "ctaPrimary": "Escríbenos por WhatsApp →",
+      "ctaPrimary": "Pide tu diagnóstico gratis →",
       "ctaSecondary": "Ver cómo funciona",
+      "ctaNote": "15 minutos en tu local · sin compromiso · solo negocios",
       "withItbms": "{total} con ITBMS · menos de US$1 al día",
       "noSwitch": "Sin cambiar de proveedor",
       "guarantee": "garantía de {days} días",
       "bono": "1er mes GRATIS firmando antes del {fecha}",
+      "fundadores": "+ Instalación GRATIS para los primeros {founders} negocios",
       "imageAlt": "Dueña de un café en Panamá revisando su celular",
       "bubbleFrom": "Vijor Networks · WhatsApp",
       "bubble": "Tu internet se cayó a las 10:42. Ya abrimos el reclamo con tu proveedor. ✓",
@@ -925,7 +926,7 @@
       "label": "Por qué confiar en Vijor",
       "items": [
         "✓ Concesión ASEP N.º 500",
-        "✓ Conectando empresas desde 2010",
+        "✓ Conectando empresas desde 2009",
         "✓ Panamá · Panamá Oeste · Colón"
       ],
       "report": "✓ Reporte mensual de tu red"
@@ -1357,7 +1358,7 @@
       "eyebrow": "Precios claros",
       "title": "Elige tu paquete",
       "lead": "Cada mes pagas solo el servicio. La instalación de {install} se paga una sola vez.",
-      "badge": "MÁS ELEGIDO",
+      "leadFundadores": " Gratis para los primeros {founders} negocios con contrato anual.",
       "vigilado": {
         "title": "Vigilado",
         "text": "Para empezar a dormir tranquilo.",
@@ -1394,6 +1395,11 @@
         ],
         "cta": "Cotizar"
       },
+      "more": {
+        "title": "¿Necesitas más?",
+        "seguro": "Negocio seguro ({price}/mes)",
+        "siempre": "Siempre abierto (+ segundo enlace)"
+      },
       "noteMonthly": "Cada mes:",
       "noteMonthlyText": "lo que pagas por los servicios.",
       "noteOnce": "Una sola vez:",
@@ -1405,6 +1411,7 @@
       "firstYear": "{install} de instalación{quotas} + {paid} meses de {price} (el primero va gratis con el bono) = {total} + ITBMS. Sin cargos escondidos.",
       "firstYearNoBono": "{install} de instalación{quotas} + {paid} meses de {price} = {total} + ITBMS. Sin cargos escondidos.",
       "firstYearQuotas": " (o {n} cuotas de {quota})",
+      "firstYearFundadores": " Si eres de los primeros {founders} negocios, la instalación es gratis: {total} + ITBMS el primer año.",
       "sitesTitle": "¿Tienes 2 o más locales?",
       "sites": "Cada local paga su servicio: 2 locales con Vigilado son {two} al mes, y ves los dos en el mismo reporte.",
       "sitesNoReport": "Cada local paga su servicio: 2 locales con Vigilado son {two} al mes, y los vigilamos a los dos.",
@@ -1430,6 +1437,15 @@
           "value": "212"
         }
       ]
+    },
+    "calc": {
+      "title": "¿Cuánto te cuesta una caída?",
+      "sales": "¿Cuánto vendes en una hora? (US$)",
+      "hours": "¿Cuántas horas se cae al mes?",
+      "result": "Pierdes cerca de {loss} al mes. Vigilado cuesta {price}.",
+      "empty": "Escribe cuánto vendes en una hora.",
+      "note": "Cálculo de ejemplo con tus números.",
+      "cta": "Pide tu diagnóstico gratis →"
     },
     "contract": {
       "eyebrow": "Contrato claro",
@@ -1468,15 +1484,22 @@
     "bono": {
       "eyebrow": "Bono de lanzamiento",
       "title": "Tu primer mes es GRATIS",
+      "fundadores": "Y si eres de los primeros {founders} negocios, también la instalación es GRATIS.",
       "text": "Firmando tu contrato anual antes del {fecha}.",
+      "textDiagnostico": " Antes te hacemos un diagnóstico gratis de 15 minutos en tu local: si te llega la velocidad que pagas y si tu WiFi llega bien a la caja.",
       "textGuarantee": " Y si en {days} días no te convence, cancelas sin penalidad.",
-      "cta": "Aparta tu bono por WhatsApp →",
+      "cta": "Pide tu diagnóstico gratis →",
       "dateShort": "31/01/2027",
       "dateLong": "31 de enero de 2027"
     },
     "faq": {
       "title": "Preguntas frecuentes",
       "items": [
+        {
+          "key": "diagnostico",
+          "q": "¿Qué es el diagnóstico gratis?",
+          "a": "Vamos a tu local, medimos en 15 minutos si te llega la velocidad que pagas, revisamos tu factura y vemos si el WiFi llega bien a la caja. Te mandamos el reporte por WhatsApp ese mismo día. Es gratis y sin compromiso. Solo para negocios."
+        },
         {
           "key": "llamar",
           "q": "¿Por qué no llamo yo a mi proveedor?",
@@ -1492,7 +1515,14 @@
           "key": "instalacion",
           "q": "¿Qué incluye la instalación de {install}?",
           "a": "La visita del técnico y el equipo de monitoreo y seguridad, que te prestamos mientras dure el servicio. Se paga una sola vez, de contado o en {n} cuotas de {quota} sin recargo.",
-          "aNoQuotas": "La visita del técnico y el equipo de monitoreo y seguridad, que te prestamos mientras dure el servicio. Se paga una sola vez."
+          "aNoQuotas": "La visita del técnico y el equipo de monitoreo y seguridad, que te prestamos mientras dure el servicio. Se paga una sola vez.",
+          "fundadores": " Para los primeros {founders} negocios que firmen contrato anual, es gratis."
+        },
+        {
+          "key": "instalacionGratis",
+          "q": "¿La instalación es gratis?",
+          "a": "Para los primeros {founders} negocios que firmen contrato anual, sí. Después cuesta {install} una sola vez, o {n} cuotas sin recargo.",
+          "aNoQuotas": "Para los primeros {founders} negocios que firmen contrato anual, sí. Después cuesta {install} una sola vez."
         },
         {
           "key": "caida",
@@ -1528,6 +1558,7 @@
       "title": "Toma el control de tu red desde hoy",
       "text": "{price} al mes, sin cambiar de proveedor.",
       "textNoPrice": "Sin cambiar de proveedor.",
+      "only": "Solo negocios.",
       "cta": "Escríbenos: {phone}"
     },
     "footer": {
@@ -1627,6 +1658,7 @@
         "metaDescription": "Pide tu cotización por correo. Te respondemos en horas hábiles.",
         "title": "Pide tu cotización",
         "text": "Cuéntanos qué necesitas y te respondemos por correo o WhatsApp.",
+        "diagnostico": "Quiero el diagnóstico gratis",
         "other": "Otro / no estoy seguro",
         "submit": "Enviar solicitud",
         "success": "¡Listo! Recibimos tu solicitud. Te escribimos pronto."

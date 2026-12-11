@@ -20,6 +20,7 @@ export default async function CotizarPage() {
   const ctx = await homeCtx();
   const p = t.home2027.pricing;
   const planOptions = [
+    { code: "diagnostico", name: s.diagnostico },
     { code: "vigilado", name: p.vigilado.title },
     { code: "negocio-seguro", name: p.seguro.title },
     { code: "siempre-abierto", name: p.siempre.title },

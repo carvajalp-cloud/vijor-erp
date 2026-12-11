@@ -25,17 +25,18 @@ interface Item {
  * carrier.
  */
 export async function GET(): Promise<Response> {
-  const [services, bonoFlag, garantia, cuotas, asistente, reporte] = await Promise.all([
+  const [services, bonoFlag, garantia, cuotas, asistente, reporte, fundadores] = await Promise.all([
     getServices(),
     flagOn("bono_primer_mes_2027"),
     flagOn("garantia_30_dias"),
     flagOn("instalacion_3_cuotas"),
     flagOn("asistente_whatsapp_24_7"),
     flagOn("reporte_mensual_automatico"),
+    flagOn("instalacion_gratis_fundadores"),
   ]);
   const bono = bonoOpen(bonoFlag);
   const p = homePrices(services);
-  const ctx: HomeCtx = { p, f: { bono, garantia, cuotas, asistente, reporte }, wa: publicEnv.whatsapp, waGeneral: waLink(publicEnv.whatsapp, h.wa.generalNoBono) };
+  const ctx: HomeCtx = { p, f: { bono, garantia, cuotas, asistente, reporte, fundadores }, wa: publicEnv.whatsapp, waGeneral: waLink(publicEnv.whatsapp, h.wa.diagnostico) };
   const priceFor: Record<string, string | null> = { vigilado: p.vigilado, respaldo: p.respaldo, seguridad: p.seguridad, asistente_365: p.asistente, wifi_resenas: p.wifi };
 
   const lines: string[] = [];

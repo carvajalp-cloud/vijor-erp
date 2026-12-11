@@ -26,20 +26,21 @@ const h = t.home2027;
 
 /** Prices from catalogo and the promise flags, shared by the home page and its section pages. */
 export async function homeCtx(): Promise<HomeCtx> {
-  const [services, bono, garantia, cuotas, asistente, reporte] = await Promise.all([
+  const [services, bono, garantia, cuotas, asistente, reporte, fundadores] = await Promise.all([
     getServices(),
     flagOn("bono_primer_mes_2027"),
     flagOn("garantia_30_dias"),
     flagOn("instalacion_3_cuotas"),
     flagOn("asistente_whatsapp_24_7"),
     flagOn("reporte_mensual_automatico"),
+    flagOn("instalacion_gratis_fundadores"),
   ]);
-  const f = { bono: bonoOpen(bono), garantia, cuotas, asistente, reporte };
+  const f = { bono: bonoOpen(bono), garantia, cuotas, asistente, reporte, fundadores };
   return {
     p: homePrices(services),
     f,
     wa: publicEnv.whatsapp,
-    waGeneral: waLink(publicEnv.whatsapp, f.bono ? h.wa.general : h.wa.generalNoBono),
+    waGeneral: waLink(publicEnv.whatsapp, h.wa.diagnostico),
   };
 }
 

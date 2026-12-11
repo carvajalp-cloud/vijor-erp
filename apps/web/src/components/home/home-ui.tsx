@@ -5,9 +5,9 @@ import type { HomePrices } from "@/lib/home";
 /** What every section of the home page needs: prices from catalogo, promise flags and the WhatsApp number. */
 export interface HomeCtx {
   p: HomePrices;
-  f: { bono: boolean; garantia: boolean; cuotas: boolean; asistente: boolean; reporte: boolean };
+  f: { bono: boolean; garantia: boolean; cuotas: boolean; asistente: boolean; reporte: boolean; fundadores: boolean };
   wa: string;
-  /** the general prewritten message (with or without the bonus) */
+  /** the general prewritten message (the free diagnosis, businesses only) */
   waGeneral: string;
 }
 

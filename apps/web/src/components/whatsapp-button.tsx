@@ -6,7 +6,7 @@ import { t } from "@/lib/t";
 export function WhatsAppButton() {
   return (
     <a
-      href={whatsappLink(publicEnv.whatsapp, t.company.whatsappText)}
+      href={whatsappLink(publicEnv.whatsapp, t.home2027.wa.diagnostico)}
       target="_blank"
       rel="noopener noreferrer"
       aria-label={t.nav.whatsapp}

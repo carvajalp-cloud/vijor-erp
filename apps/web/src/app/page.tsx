@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { Bono, Pricing } from "@/components/home/home-bottom";
+import { Bono, Calculator, Pricing } from "@/components/home/home-bottom";
 import { Explore, HomeShell, homeCtx } from "@/components/home/home-shell";
 import { Hero, Trust } from "@/components/home/home-top";
 import { JsonLd } from "@/components/json-ld";
@@ -23,6 +23,7 @@ export default async function HomePage() {
       <Hero ctx={ctx} />
       <Trust ctx={ctx} />
       <Pricing ctx={ctx} />
+      <Calculator ctx={ctx} />
       {ctx.f.bono && <Bono ctx={ctx} />}
       <Explore />
       <JsonLd data={localBusinessJsonLd()} />

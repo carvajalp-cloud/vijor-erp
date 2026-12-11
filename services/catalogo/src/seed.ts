@@ -199,6 +199,9 @@ await db
     { key: "bono_primer_mes_2027", module: "ventas", implemented: false, createdBy: "seed", updatedBy: "seed" },
     { key: "garantia_30_dias", module: "ventas", implemented: false, createdBy: "seed", updatedBy: "seed" },
     { key: "instalacion_3_cuotas", module: "facturacion", implemented: false, createdBy: "seed", updatedBy: "seed" },
+    // Phase 11 (2026-12-10): free installation for the first 10 businesses with an annual contract — OFF until the
+    // owner switches it on with PUT /flags/instalacion_gratis_fundadores
+    { key: "instalacion_gratis_fundadores", module: "ventas", implemented: false, createdBy: "seed", updatedBy: "seed" },
   ])
   .onConflictDoNothing();
 

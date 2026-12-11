@@ -16,6 +16,9 @@ export const EQUIPMENT_REPLACEMENT = "130.00";
 export const NEGOCIO_SEGURO_USERS = 8;
 /** Launch bonus: first month free for contracts signed by 31/01/2027 23:59 Panamá (UTC-5). Exclusive end. */
 export const BONO_ENDS_AT = new Date("2027-02-01T05:00:00.000Z");
+/** Founding customers (approved by the owner 2026-12-10): free installation for the first this-many businesses
+ * that sign the annual contract, behind the flag `instalacion_gratis_fundadores`. */
+export const FOUNDERS = 10;
 
 /** The 2027 service codes of catalogo (Phase 9, ADR-0018). */
 export const SERVICE_CODES = [
@@ -119,6 +122,12 @@ export function homePrices(services: ServiceLike[]): HomePrices {
 export function negocioSeguro(p: HomePrices): string | null {
   if (!p.vigilado || !p.seguridad || !p.asistente) return null;
   return addAmounts(p.vigilado, p.seguridad, times(p.asistente, NEGOCIO_SEGURO_USERS));
+}
+
+/** First year with Vigilado for a founding customer: the installation is free, only the paid months. */
+export function firstYearFounder(p: HomePrices, bono: boolean): string | null {
+  if (!p.vigilado) return null;
+  return times(p.vigilado, CONTRACT_MONTHS - (bono ? 1 : 0));
 }
 
 /** First year with Vigilado: installation + the paid months (the bonus month is free). */
