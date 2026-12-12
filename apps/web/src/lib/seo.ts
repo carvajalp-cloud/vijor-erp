@@ -23,9 +23,12 @@ const PANAMA = { "@type": "Country", name: "Panamá" };
 /** Countries confirmed by the owner (2026-11-20) for internet and remote support; no offices there. */
 const REGION = ["Costa Rica", "Puerto Rico", "Colombia", "Perú", "Paraguay", "Brasil", "Chile"].map((name) => ({ "@type": "Country", name }));
 
-/** Public profiles of the business (schema.org sameAs). Add the Google Business Profile and LinkedIn URLs once Pablo
- * provides them; never guess one. */
-const SAME_AS = ["https://www.youtube.com/@vijornetworks"] as const;
+/** Public profiles of the business (schema.org sameAs), given by Pablo (2026-12-11): YouTube, Google Business Profile, LinkedIn. */
+const SAME_AS = [
+  "https://www.youtube.com/@vijornetworks",
+  "https://maps.app.goo.gl/txgrnzKCic98nMrr9",
+  "https://www.linkedin.com/company/vijor-networks",
+] as const;
 
 /** The three provinces served (home2027.jsonLd.areas), shared by ProfessionalService and LocalBusiness. */
 function provinces(): Record<string, string>[] {
