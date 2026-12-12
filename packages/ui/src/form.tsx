@@ -4,7 +4,7 @@ import { cn } from "./cn";
 
 /** Phone first (owner, 2026-11-08): 48 px tall and 16 px text on small screens (no iOS zoom), compact from md up. */
 const control =
-  "block w-full rounded-lg border border-line bg-white px-3 py-2.5 min-h-12 text-base md:min-h-0 text-ink placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 disabled:bg-slate-50";
+  "box-border block w-full rounded-lg border border-line bg-white px-3 py-2.5 min-h-12 text-base md:min-h-0 text-ink placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 disabled:bg-slate-50";
 
 export function Input({ className, ...props }: ComponentPropsWithoutRef<"input">) {
   return <input className={cn(control, className)} {...props} />;

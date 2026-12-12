@@ -188,8 +188,9 @@ export function LeadForm(props: LeadFormProps) {
         <label htmlFor="consent" className="text-sm text-muted">
           {f.consent}{" "}
           <a href="/privacidad" className="text-brand underline">
-            ({f.privacyLink})
+            {f.privacyLink}
           </a>
+          .
         </label>
       </div>
       {errors.consent ? <p className="text-sm text-red-600" role="alert">{errors.consent}</p> : null}
