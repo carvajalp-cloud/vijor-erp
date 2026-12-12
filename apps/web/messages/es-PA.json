@@ -535,7 +535,10 @@
     "emailInvalid": "Revisa el correo.",
     "consentRequired": "Necesitamos tu autorización para contactarte.",
     "captcha": "No pudimos verificar que eres una persona. Recarga la página e intenta de nuevo.",
-    "privacyLink": "política de privacidad"
+    "privacyLink": "política de privacidad",
+    "erpDown": "No pudimos recibir tu mensaje en este momento. Escríbenos por WhatsApp y te atendemos enseguida.",
+    "erpDownCta": "Escribir por WhatsApp",
+    "erpDownMessage": "Hola, soy {name} ({company}). Quería dejar mis datos en el sitio: {contact}. {message}"
   },
   "legal": {
     "terms": {

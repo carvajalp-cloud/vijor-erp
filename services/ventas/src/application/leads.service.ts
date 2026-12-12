@@ -40,6 +40,30 @@ export class LeadsService {
     return this.db.transaction((tx) => this.insertLead(tx, body.kind, body, { phone, email }, ctx));
   }
 
+  /**
+   * Phase 13: a lead relayed by the public site's Worker (signature checked by the controller). Idempotent by the
+   * Worker's delivery id through `webhook_inbox` (source `site_leads`) in the same transaction as the lead: a retry
+   * after a timeout stores nothing new.
+   */
+  async createSiteLead(body: CreateLeadBody, ctx: RequestContext, deliveryId: string): Promise<{ id: string; duplicate: false } | { duplicate: true }> {
+    const phone = normalizePhone(body.phone);
+    const email = isValidEmail(body.email) ? body.email : undefined;
+    if (!phone && !email) throw invalidContact("phone", "indica un teléfono o un correo válido");
+    return this.db.transaction(async (tx) => {
+      const claimed = await tx
+        .insert(schema.webhookInbox)
+        .values({ source: "site_leads", externalId: deliveryId, payload: { kind: body.kind } })
+        .onConflictDoNothing()
+        .returning({ id: schema.webhookInbox.externalId });
+      if (claimed.length === 0) return { duplicate: true as const };
+      const out = await this.insertLead(tx, body.kind, body, { phone, email }, ctx);
+      await tx
+        .update(schema.webhookInbox)
+        .set({ processedAt: new Date() })
+        .where(and(eq(schema.webhookInbox.source, "site_leads"), eq(schema.webhookInbox.externalId, deliveryId)));
+      return { id: out.id, duplicate: false as const };
+    });
+  }
   private async insertLead(
     tx: VentasTx,
     kind: FormKind,

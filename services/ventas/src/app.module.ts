@@ -25,6 +25,7 @@ import { ProspectingController } from "./http/prospecting.controller.js";
 import { PublicController } from "./http/public.controller.js";
 import { SalesController } from "./http/sales.controller.js";
 import { ServiceProposalsController } from "./http/service-proposals.controller.js";
+import { SiteLeadsController } from "./http/site-leads.controller.js";
 import * as schema from "./infrastructure/db/index.js";
 import { TurnstileService } from "./infrastructure/turnstile.js";
 
@@ -33,6 +34,8 @@ export const VENTAS_TRUST_PROXY = "loopback, linklocal, uniquelocal";
 
 export const env = loadEnv({
   TURNSTILE_SECRET: z.string().min(1).optional(),
+  /** Phase 13: shared secret with the public site's Worker (POST /site/leads, HMAC). Unset = the route answers 503. */
+  SITE_LEADS_HMAC_SECRET: z.string().min(32).optional(),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(10),
   /** Where the public quote/contract pages live (apps/web). */
   PUBLIC_SITE_URL: z.string().url().default("http://localhost:3100"),
@@ -63,7 +66,7 @@ if (!env.TURNSTILE_SECRET && env.ENV_NAME !== "dev" && env.ENV_NAME !== "test") 
     ServiceExtrasModule.with({ storage: true, pdf: true }),
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: env.THROTTLE_LIMIT }] }),
   ],
-  controllers: [PublicController, SalesController, PresetsController, ProspectingController, ServiceProposalsController],
+  controllers: [PublicController, SiteLeadsController, SalesController, PresetsController, ProspectingController, ServiceProposalsController],
   providers: [LeadsService, ProspectingService, ProposalsService, PipelineService, PresetsService, CatalogRmService, QuotesService, ContractsService, TurnstileService, MesaConsumer, CatalogoConsumer, PipelineConsumer, ServiceCatalogRmService, ServiceContractHooks, ServiceProposalsService, ServiciosConsumer],
 })
 export class AppModule {}

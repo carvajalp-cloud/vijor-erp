@@ -5,6 +5,8 @@ import { type FormEvent, useEffect, useState } from "react";
 
 import { Turnstile } from "@/components/turnstile";
 import { currentAttribution } from "@/lib/attribution";
+import { publicEnv } from "@/lib/env";
+import { whatsappLink } from "@/lib/format";
 import { t } from "@/lib/t";
 
 export type LeadKind = "cobertura" | "planes" | "cotizacion" | "contacto";
@@ -31,7 +33,8 @@ function attribution() {
 
 /** One form for the four public enquiries; posts to the site's own /api/leads, which talks to ventas server-side. */
 export function LeadForm(props: LeadFormProps) {
-  const [status, setStatus] = useState<"idle" | "sending" | "done">("idle");
+  const [status, setStatus] = useState<"idle" | "sending" | "done" | "whatsapp">("idle");
+  const [waText, setWaText] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [token, setToken] = useState<string | null>(null);
   const [planCode, setPlanCode] = useState(props.context?.planCode ?? props.planOptions?.[0]?.code ?? "");
@@ -84,7 +87,13 @@ export function LeadForm(props: LeadFormProps) {
       setStatus("done");
       return;
     }
-    const problem = (await res.json().catch(() => ({}))) as { errors?: { path: string; message: string }[]; detail?: string };
+    const problem = (await res.json().catch(() => ({}))) as { errors?: { path: string; message: string }[]; detail?: string; fallback?: string };
+    // phase 13: the ERP did not answer — nothing was stored; offer WhatsApp with what the visitor typed
+    if (res.status === 503 || problem.fallback === "whatsapp") {
+      setWaText(f.erpDownMessage.replace("{name}", name).replace("{company}", field("company") || "-").replace("{contact}", phone || email).replace("{message}", field("message") || "-"));
+      setStatus("whatsapp");
+      return;
+    }
     const mapped: Errors = {};
     for (const err of problem.errors ?? []) {
       if (err.path === "phone") mapped.phone = f.phoneInvalid;
@@ -94,6 +103,17 @@ export function LeadForm(props: LeadFormProps) {
     if (Object.keys(mapped).length === 0) mapped.form = t.common.errorGeneric;
     setErrors(mapped);
     setStatus("idle");
+  }
+
+  if (status === "whatsapp") {
+    return (
+      <div role="status" className="space-y-4 rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-950" data-testid="lead-whatsapp-fallback">
+        <p>{f.erpDown}</p>
+        <a href={whatsappLink(publicEnv.whatsapp, waText)} className="inline-flex rounded-lg bg-green-600 px-5 py-3 font-semibold text-white hover:bg-green-700" data-testid="lead-whatsapp-link">
+          {f.erpDownCta}
+        </a>
+      </div>
+    );
   }
 
   if (status === "done") {
