@@ -10,11 +10,11 @@ Workers** (OpenNext, `@opennextjs/cloudflare`) and depends on **no ERP service a
 | Forms (`/api/leads`) | the Worker verifies **Turnstile**, signs the lead with **HMAC** and POSTs it to `https://api.vijornetworks.com/leads` (edge allow-list → ventas `POST /api/v1/site/leads`); ERP down → the form offers **WhatsApp** |
 | Quote, contract, invoice, payment method, visit status | moved to **apps/portal** (`portal.vijornetworks.com`); the site answers 301 (pages) / 308 (handlers), keeping `?token=` |
 | `/agenda` (free-visit booking) | retired; 301 to `/cotizar` (the contact page; `/contacto` already 301s there) |
-| `www.vijornetworks.com` | Custom Domain of the same Worker; `worker.ts` answers 301 to the apex |
+| `www.vijornetworks.com` | zone route of the same Worker; `worker.ts` answers 301 to the apex |
 
 ## Files of the Cloudflare part
 - `wrangler.jsonc` — Worker `vijor-web`, `main: worker.ts`, static assets (`.open-next/assets`), Cloudflare Images
-  binding (`IMAGES`, next/image), Custom Domains `vijornetworks.com` and `www.vijornetworks.com`, vars `ENV_NAME`,
+  binding (`IMAGES`, next/image), zone routes `vijornetworks.com/*` and `www.vijornetworks.com/*`, vars `ENV_NAME`,
   `LEADS_ENDPOINT`. Secrets are never in the file.
 - `open-next.config.ts` — static-assets incremental cache (no R2/KV/D1: nothing revalidates at run time).
 - `worker.ts` — wraps `.open-next/worker.js` with the www → apex 301 (`src/lib/canonical.ts`).
@@ -39,8 +39,8 @@ corepack pnpm --filter @vijor/web exec wrangler secret put LEADS_HMAC_SECRET    
 Without `TURNSTILE_SECRET` (outside dev/test) or without `LEADS_HMAC_SECRET`, every form shows WhatsApp: nothing is
 accepted unverified.
 
-Order and checks: `docs/runbooks/cutover-cloudflare.md`. The first deploy of the top-level config attaches the
-Custom Domains (that is the DNS cutover); `wrangler deploy --env check` publishes a copy on workers.dev only.
+Order and checks: `docs/runbooks/cutover-cloudflare.md`. Since 2026-12-12 the top-level config serves the site
+(zone routes, `wrangler deploy --env=""`); `wrangler deploy --env check` publishes a copy on workers.dev only.
 Workers Builds (Git integration, repository `carvajalp-cloud/vijor-erp`): root directory `/`; build command
 `corepack pnpm install --frozen-lockfile --filter @vijor/web... && corepack pnpm --filter @vijor/web run cf:build`;
 deploy command `corepack pnpm --filter @vijor/web exec wrangler deploy`; production branch `main`. Then

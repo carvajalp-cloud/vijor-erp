@@ -23,11 +23,11 @@
       "service": "vijor-web"
     }
   ],
-  // Custom Domains: on the first deploy Cloudflare creates the DNS records of these two names (the zone is already on
-  // Cloudflare) and issues their certificates. That IS the cutover of the apex: run it only with the owner's go.
+  // Zone routes on the existing proxied records (2026-12-12 cutover): the Worker answers every request of both names and
+  // the origin (20.1.179.127) no longer sees them. No DNS record is created or deleted; rollback = delete these routes.
   "routes": [
-    { "pattern": "vijornetworks.com", "custom_domain": true },
-    { "pattern": "www.vijornetworks.com", "custom_domain": true }
+    { "pattern": "vijornetworks.com/*", "zone_name": "vijornetworks.com" },
+    { "pattern": "www.vijornetworks.com/*", "zone_name": "vijornetworks.com" }
   ],
   "workers_dev": false,
   "preview_urls": false,

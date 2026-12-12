@@ -41,10 +41,12 @@ Then Worker → Settings → Builds → Deploy Hooks → Create (branch `main`).
 redeploy `catalogo`. Test: switch a content flag in the ERP and back; within ~2–5 min a new build appears in Workers
 Builds. The URL is a secret: never paste it in a ticket or a log.
 
-## 4. Cutover (the DNS changes here)
-`corepack pnpm --filter @vijor/web run cf:deploy` (or the first Workers Builds build on `main`): the Custom Domains
-in `wrangler.jsonc` are attached, Cloudflare replaces the records and issues the certificates. Check:
-`curl -sI https://vijornetworks.com | grep -i -E 'server|cf-ray'`, `curl -sI https://www.vijornetworks.com` → 301.
+## 4. Cutover (done 2026-12-12 21:25 UTC)
+Custom Domains are refused while the names have DNS records of their own (code 100117) and the Workers token cannot
+delete records, so the Worker takes the names through **zone routes** on the existing proxied records:
+`vijornetworks.com/*` and `www.vijornetworks.com/*` (`wrangler.jsonc` → `routes`). No DNS record changes; the origin
+(20.1.179.127) simply stops receiving those requests. Deploy: `corepack pnpm --filter @vijor/web exec wrangler deploy --env=""`.
+Check: `curl -s https://vijornetworks.com/cotizar | grep -c 'box-border block w-full'` → 1 (Worker build).
 
 ## 5. After
 - Search Console: nothing to change (same URLs). Old document links in sent e-mails and WhatsApp work through the
@@ -55,6 +57,7 @@ in `wrangler.jsonc` are attached, Cloudflare replaces the records and issues the
 Remove the `web` service and the apex/www site blocks from Caddy; keep the `vijor/web:p34-staging` image a month.
 
 ## Rollback
-Remove the two Custom Domains (Worker → Domains & Routes) and restore the apex and `www` A records to the server's
-IP (proxied as before). Caddy still has the site blocks until §6, and `web` still runs, so the site is back as soon
-as DNS answers. The portal pages, `/leads` and the snapshot route can stay: they do not affect the old site.
+Delete the two routes (Workers & Pages → vijor-web → Settings → Domains & Routes, or
+`DELETE /zones/<zone>/workers/routes/<id>`): within seconds Cloudflare sends the requests to the origin again, where
+Caddy and `web:p34-staging` still serve the site until §6. The DNS records were never touched (both names: proxied,
+origin 20.1.179.127).
