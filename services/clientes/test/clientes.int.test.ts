@@ -150,7 +150,7 @@ describe("A1 renewal notice data and the dev lifecycle run (CONTRACT A1 §5.7)",
     await http.post("/api/v1/dev/jobs/lifecycle").send({}).expect(400);
     await http.post("/api/v1/dev/jobs/lifecycle").send({ at, contractId: "no-uuid" }).expect(400);
     const res = await http.post("/api/v1/dev/jobs/lifecycle").send({ at, contractId: soporte.id }).expect(201);
-    expect(res.body).toEqual({ notices: 1, renewals: 0, closedAccounts: 0 });
+    expect(res.body).toEqual({ notices: 1, renewals: 0, expiries: 0, closedAccounts: 0 });
 
     const notices = (await eventsOf(accountId)).filter((r) => r.subject === "clientes.contrato.por_vencer.v1");
     expect(notices).toHaveLength(1);
@@ -162,7 +162,7 @@ describe("A1 renewal notice data and the dev lifecycle run (CONTRACT A1 §5.7)",
     expect(rows.find((c) => c.id === internet.id)?.status).toBe("activo");
 
     // the same instant again → nothing new (the notice is sent once)
-    expect((await http.post("/api/v1/dev/jobs/lifecycle").send({ at, contractId: soporte.id }).expect(201)).body).toEqual({ notices: 0, renewals: 0, closedAccounts: 0 });
+    expect((await http.post("/api/v1/dev/jobs/lifecycle").send({ at, contractId: soporte.id }).expect(201)).body).toEqual({ notices: 0, renewals: 0, expiries: 0, closedAccounts: 0 });
     // the internet row of the same number gets its own event; notificaciones deduplicates by number (D39)
     await http.post("/api/v1/dev/jobs/lifecycle").send({ at, contractId: internet.id }).expect(201);
     const both = (await eventsOf(accountId)).filter((r) => r.subject === "clientes.contrato.por_vencer.v1").map(payloadOf);

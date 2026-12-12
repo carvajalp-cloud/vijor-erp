@@ -43,7 +43,7 @@ jobs:
       - name: generated Dockerfiles match the templates
         run: node tools/docker/gen-dockerfiles.mjs --check
       - name: shell scripts parse
-        run: for f in tools/docker/*.sh tools/e2e/*.sh infra/compose/*.sh infra/deploy/*.sh infra/keycloak/*.sh infra/nats/init.sh; do bash -n "$f" || exit 1; done
+        run: for f in tools/ci/*.sh tools/docker/*.sh tools/e2e/*.sh infra/compose/*.sh infra/deploy/*.sh infra/keycloak/*.sh infra/nats/init.sh; do bash -n "$f" || exit 1; done
       - name: env templates are tracked (critique B3)
         run: for e in staging production rehearsal; do ! git check-ignore -q infra/compose/.env.$e.example || { echo "::error::.env.$e.example is git-ignored"; exit 1; }; done
       - name: create the per-module databases (same script as the compose stack)
@@ -51,10 +51,10 @@ jobs:
           sudo apt-get install -y -q postgresql-client >/dev/null
           export POSTGRES_USER=vijor_admin PGPASSWORD=ci PGHOST=localhost
           bash infra/postgres/init/01-databases.sh
-      - name: start nats with jetstream (service containers cannot pass --jetstream)
-        run: |
-          docker run -d --name nats -p 4222:4222 -p 8222:8222 nats:2.11-alpine --jetstream --http_port=8222
-          for i in $(seq 1 20); do wget -qO- http://localhost:8222/healthz && break; sleep 1; done
+      # NATS with JetStream, Garage (S3: buckets + test key, same init as the stack) and Gotenberg on the ports the
+      # integration tests default to; service containers cannot pass arguments, so a script starts them
+      - name: start nats, garage and gotenberg
+        run: bash tools/ci/test-deps.sh
       - run: pnpm lint
       - run: pnpm typecheck
       - name: migrations are committed (drizzle-kit generate must be a no-op)
@@ -71,6 +71,9 @@ jobs:
           NATS_URL: nats://localhost:4222
           AUTH_DISABLED: "true"
           ENV_NAME: test
+          # test-only key imported into the throwaway Garage by tools/ci/test-deps.sh
+          S3_ACCESS_KEY: GK0123456789abcdef01234567
+          S3_SECRET_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
       # Phase 8 (M2): the content-flag locks of apps/erp (netopsLock, reportLock, server-action re-check) are unit
       # tested without Docker; `pnpm test` already runs them, this step names them in the CI log.
       - name: apps/erp unit (content-flag locks)
