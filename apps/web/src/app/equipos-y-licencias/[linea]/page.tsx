@@ -11,7 +11,6 @@ import { BASE_PATH, LINES, isLine, lineCopy, lineOf, linePath, productPath } fro
 import { pageMetadata } from "@/lib/seo";
 import { t } from "@/lib/t";
 
-export const revalidate = 300;
 export const dynamicParams = false;
 export function generateStaticParams() {
   return LINES.map((linea) => ({ linea }));

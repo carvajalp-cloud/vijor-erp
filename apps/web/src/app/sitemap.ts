@@ -4,7 +4,6 @@ import { CONTENT_UPDATED, contentDate } from "@/lib/content-dates";
 import { publicEnv } from "@/lib/env";
 import { listAllGuides } from "@/lib/guides";
 
-export const revalidate = 3600;
 
 /** lastmod = the date the page's content changed (content-dates.ts, guide frontmatter), never the request time. */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

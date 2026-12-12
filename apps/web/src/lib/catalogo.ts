@@ -1,13 +1,14 @@
 import { cache } from "react";
 import { z } from "zod";
 
-import { serverEnv } from "./env";
+import snapshot from "../generated/catalog-snapshot.json";
+
 import { FLAG_OVERRIDE_COOKIE, applyFlagOverrides, flagOverridesAllowed } from "./flag-overrides";
 
 /**
- * Everything the site reads from catalogo, validated at runtime (the service is
- * the only source of prices, promotions, promise flags and the equipment list).
- * Fetches are cached per request (React cache) and revalidated by ISR.
+ * Everything the site reads from catalogo, validated (the service is the only source of prices, promotions, promise
+ * flags and the equipment list). Phase 13: read from the snapshot taken at build time — no request reaches catalogo
+ * at run time; a change in catalogo triggers a new build through the Workers Builds deploy hook.
  */
 const planSchema = z.object({
   code: z.string(),
@@ -73,27 +74,32 @@ const productSchema = z.object({
 });
 export type Product = z.infer<typeof productSchema>;
 
-async function read<T>(path: string, schema: z.ZodType<T>, fallback: T): Promise<T> {
-  try {
-    const res = await fetch(`${serverEnv.catalogoUrl}/api/v1${path}`, { next: { revalidate: serverEnv.revalidateSeconds, tags: ["catalogo"] } });
-    if (!res.ok) return fallback;
-    return schema.parse(await res.json());
-  } catch (err) {
-    console.error(`[catalogo] ${path}:`, err instanceof Error ? err.message : err);
-    return fallback;
-  }
+/** Phase 13: the snapshot written by scripts/catalog-snapshot.mjs before `next build` (see the module README). */
+type SnapshotKey = "plans" | "promotions" | "addons" | "services" | "products" | "flags";
+
+function fromSnapshot<T>(key: SnapshotKey, schema: z.ZodType<T>, fallback: T, data: Record<string, unknown> = snapshot): T {
+  const parsed = schema.safeParse(data[key]);
+  if (parsed.success) return parsed.data;
+  console.error(`[catalogo] snapshot ${key}: unexpected shape`, parsed.error.issues.slice(0, 3));
+  return fallback;
 }
 
-export const getPlans = cache(() => read("/plans", z.array(planSchema), []));
-export const getPromotions = cache(() => read("/promotions", z.array(promotionSchema), []));
-export const getAddons = cache(() => read("/addons", z.array(addonSchema), []));
-export const getServices = cache(() => read("/services", z.array(serviceSchema), []));
-export const getProducts = cache(() => read("/products", z.array(productSchema), []));
-export const getProduct = cache((slug: string) => read(`/products/${slug}`, productSchema.nullable(), null));
+/** When the snapshot was taken (null = empty snapshot: dev, tests, or a build with CATALOG_SNAPSHOT_OPTIONAL=1). */
+export const snapshotGeneratedAt: string | null = (snapshot as { generatedAt?: string | null }).generatedAt ?? null;
+
+/** Exported for the unit test: a drifted shape gives the fallback, never a broken page. */
+export const readSnapshot = fromSnapshot;
+
+export const getPlans = cache(() => Promise.resolve(fromSnapshot("plans", z.array(planSchema), [])));
+export const getPromotions = cache(() => Promise.resolve(fromSnapshot("promotions", z.array(promotionSchema), [])));
+export const getAddons = cache(() => Promise.resolve(fromSnapshot("addons", z.array(addonSchema), [])));
+export const getServices = cache(() => Promise.resolve(fromSnapshot("services", z.array(serviceSchema), [])));
+export const getProducts = cache(() => Promise.resolve(fromSnapshot("products", z.array(productSchema), [])));
+export const getProduct = cache(async (slug: string) => (await getProducts()).find((p) => p.slug === slug) ?? null);
 
 /** The golden rule: a promise block renders only when its flag is implemented. */
 export const getFlags = cache(async (): Promise<Set<string>> => {
-  const flags = await read("/flags", z.array(flagSchema), []);
+  const flags = fromSnapshot("flags", z.array(flagSchema), []);
   const on = new Set(flags.filter((f) => f.implemented).map((f) => f.key));
   if (!flagOverridesAllowed()) return on;
   // dev|test only (e2e): a cookie switches flags for one browser; production never reads it and stays static

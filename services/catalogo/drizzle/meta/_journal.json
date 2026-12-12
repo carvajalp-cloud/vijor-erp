@@ -36,6 +36,13 @@
       "when": 1796746734350,
       "tag": "0004_curved_shen",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797080954010,
+      "tag": "0005_mighty_micromacro",
+      "breakpoints": true
     }
   ]
 }

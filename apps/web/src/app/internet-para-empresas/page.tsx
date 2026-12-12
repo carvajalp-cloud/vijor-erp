@@ -11,7 +11,6 @@ import { t } from "@/lib/t";
 const s = t.home2027.pages.internetEmpresas;
 
 export const metadata: Metadata = pageMetadata("/internet-para-empresas", s.metaTitle, s.metaDescription);
-export const revalidate = 300;
 
 /**
  * Landing page for "internet para empresas / empresarial / dedicado / simétrico / IP fija" searches (phase 12 SEO).

@@ -10,7 +10,6 @@ import { BASE_PATH, isLine, lineCopy, lineOf, linePath, productPath } from "@/li
 import { pageMetadata } from "@/lib/seo";
 import { t } from "@/lib/t";
 
-export const revalidate = 300;
 export const dynamicParams = true;
 
 export async function generateStaticParams() {

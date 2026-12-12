@@ -212,3 +212,21 @@ export const carriers = pgTable(
 );
 
 export const catalogoSchema = { plans, planPrices, addons, addonPrices, promotions, discountRules, contentFlags, products, services, servicePrices, carriers };
+
+/**
+ * Phase 13: each call to the public site's deploy hook (Workers Builds). The newest `ok` row is the last rebuild the
+ * site received; a `fallo` row delays the retry. `reason` catalogo_cambio | promocion_limite. Append-only log.
+ */
+export const siteRebuilds = pgTable(
+  "site_rebuilds",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    reason: text("reason", { enum: ["catalogo_cambio", "promocion_limite"] }).notNull(),
+    status: text("status", { enum: ["ok", "fallo"] }).notNull(),
+    httpStatus: integer("http_status"),
+    error: text("error"),
+    attemptedAt: timestamp("attempted_at", { withTimezone: true }).notNull(),
+    ...common,
+  },
+  (t) => [index("site_rebuilds_tenant_attempted_idx").on(t.tenantId, t.attemptedAt)],
+);

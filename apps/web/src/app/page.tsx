@@ -10,7 +10,6 @@ import { t } from "@/lib/t";
 const h = t.home2027;
 
 export const metadata: Metadata = pageMetadata("/", h.metaTitle, h.metaDescription);
-export const revalidate = 300;
 
 /**
  * Home page 2027: hero, prices right after it, then cards to the section pages (2026-12-09, Pablo: one page per

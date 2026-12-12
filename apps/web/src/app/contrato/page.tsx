@@ -8,7 +8,6 @@ import { t } from "@/lib/t";
 const s = t.home2027.pages.contrato;
 
 export const metadata: Metadata = pageMetadata("/contrato", s.metaTitle, s.metaDescription);
-export const revalidate = 300;
 
 export default async function ContratoPage() {
   const ctx = await homeCtx();

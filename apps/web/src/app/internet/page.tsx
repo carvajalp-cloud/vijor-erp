@@ -14,7 +14,6 @@ import { pageMetadata, serviceJsonLd } from "@/lib/seo";
 import { t } from "@/lib/t";
 
 export const metadata: Metadata = pageMetadata("/internet", t.internet.metaTitle, t.internet.metaDescription);
-export const revalidate = 300;
 
 export default async function InternetPage() {
   const i = t.internet;

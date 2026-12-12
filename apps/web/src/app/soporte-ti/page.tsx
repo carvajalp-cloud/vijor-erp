@@ -14,7 +14,6 @@ import { pageMetadata, serviceJsonLd } from "@/lib/seo";
 import { t } from "@/lib/t";
 
 export const metadata: Metadata = pageMetadata("/soporte-ti", t.support.metaTitle, t.support.metaDescription);
-export const revalidate = 300;
 
 export default async function SupportPage() {
   const s = t.support;

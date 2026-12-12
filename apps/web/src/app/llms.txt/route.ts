@@ -9,7 +9,7 @@ import { t } from "@/lib/t";
 const h = t.home2027;
 const SITE = "https://vijornetworks.com";
 
-export const revalidate = 300;
+export const dynamic = "force-static";
 
 interface Item {
   code: string;

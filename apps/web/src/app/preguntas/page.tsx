@@ -9,7 +9,6 @@ import { t } from "@/lib/t";
 const s = t.home2027.pages.preguntas;
 
 export const metadata: Metadata = pageMetadata("/preguntas", s.metaTitle, s.metaDescription);
-export const revalidate = 300;
 
 export default async function PreguntasPage() {
   const ctx = await homeCtx();

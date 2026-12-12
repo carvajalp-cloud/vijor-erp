@@ -10,7 +10,6 @@ import { t } from "@/lib/t";
 const s = t.home2027.pages.cotizar;
 
 export const metadata: Metadata = pageMetadata("/cotizar", s.metaTitle, s.metaDescription);
-export const revalidate = 300;
 
 /**
  * Quote by form: the "Lo quiero / Cotizar" buttons offer it next to WhatsApp. Posts to /api/leads → ventas, so the

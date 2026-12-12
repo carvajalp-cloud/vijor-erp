@@ -41,3 +41,10 @@ playwright-report/
 # OS
 .DS_Store
 Thumbs.db
+
+# phase 13: catalogue snapshot written before the web build
+apps/web/src/generated/
+# OpenNext / Wrangler output
+apps/web/.open-next/
+apps/web/.wrangler/
+apps/web/.dev.vars
