@@ -1,14 +1,16 @@
-import { Button, Input } from "@vijor/ui";
+import { Button } from "@vijor/ui";
+import Link from "next/link";
 
+import { auth } from "@/auth";
 import { ActionForm } from "@/components/action-form";
-import { Empty, PageHeader, ServiceProblem } from "@/components/ui";
-import { setFlagAction, updatePlanPriceAction } from "@/lib/actions";
+import { Empty, PageHeader } from "@/components/ui";
+import { setFlagAction } from "@/lib/actions";
 import { apiResult, tryApi } from "@/lib/api";
 import { type ControlsView, type LockStatuses, lockReason } from "@/lib/flags";
-import { ADDON_BILLING, money } from "@/lib/format";
-import type { AddonView, ClientesStatus, FacturacionStatus, NotificacionesStatus, ReportesStatus } from "@/lib/types";
+import { money } from "@/lib/format";
+import type { ServiceRow } from "@/lib/service-actions";
+import type { ClientesStatus, FacturacionStatus, NotificacionesStatus, ReportesStatus } from "@/lib/types";
 
-interface Plan { code: string; name: string; type: string; price: string | null; maxUsers: number; visitsIncluded: number; recommended: boolean; active: boolean; description?: string | null | undefined }
 interface Flag { key: string; module: string; implemented: boolean; note: string | null }
 interface Product { slug: string; category: string; name: string; summary: string; active: boolean }
 
@@ -40,14 +42,21 @@ const FLAG_LABEL: Record<string, string> = {
   aviso_incidentes_seguridad: "Aviso de incidentes de seguridad (72 h)",
   visita_adicional_cotizada: "Visita adicional cotizada antes",
   mfa_cuentas: "Verificación en dos pasos en las cuentas",
+  // A4 (2027)
+  asistente_whatsapp_24_7: "Asistente por WhatsApp 24/7",
+  reporte_mensual_automatico: "Reporte mensual automático",
 };
+/** Promises of the old plans (owner 2026-12-08: no longer offered): listed only while published, so they can be switched off. */
+const OLD_OFFER_FLAGS = new Set(["precios_planes", "instalacion_gratis", "visita_gratis_2h", "combo_10", "visitas_incluidas", "usuario_adicional_automatico", "visita_adicional_cotizada"]);
+const UNIT: Record<string, string> = { sede: "sede", usuario: "usuario", local: "local", enlace: "enlace", unidad: "unidad" };
 
 export default async function CatalogPage() {
-  const [plans, flags, products, addons, controls, facturacion, clientes, reportes, notificaciones] = await Promise.all([
-    tryApi<Plan[]>("catalogo", "/plans", []),
+  const session = await auth();
+  const isAdmin = (session?.roles ?? []).includes("admin");
+  const [services, flags, products, controls, facturacion, clientes, reportes, notificaciones] = await Promise.all([
+    tryApi<Omit<ServiceRow, "internalCost">[]>("catalogo", "/services", []),
     tryApi<Flag[]>("catalogo", "/flags", []),
     tryApi<Product[]>("catalogo", "/products", []),
-    apiResult<AddonView[]>("catalogo", "/addons"),
     apiResult<ControlsView>("integraciones", "/controls"),
     apiResult<FacturacionStatus>("facturacion", "/status"),
     apiResult<ClientesStatus>("clientes", "/status"),
@@ -66,52 +75,38 @@ export default async function CatalogPage() {
   const unmonitored = controls.ok ? controls.data.unmonitoredInternetSites : 0;
   return (
     <div className="space-y-8">
-      <PageHeader title="Catálogo" subtitle="Una sola fuente para el sitio, el cotizador y la facturación. Un precio se cambia aquí y en ningún otro lugar." />
-      <section>
-        <h2 className="mb-3 text-lg font-bold">Planes y precios</h2>
-        {plans.length === 0 ? <Empty text="Sin planes." /> : (
-          <div className="grid gap-4 md:grid-cols-2">
-            {plans.map((p) => (
-              <div key={p.code} className="rounded-xl border border-line bg-white p-4 text-sm" data-testid={`plan-${p.code}`}>
-                <p className="font-bold">{p.name} <span className="font-normal text-muted">· {p.type} · hasta {p.maxUsers} usuarios · {p.visitsIncluded} visita(s)</span></p>
-                {p.description ? <p className="mt-1 text-muted">{p.description}</p> : null}
-                <p className="mt-1 text-2xl font-extrabold text-brand-dark">{money(p.price)}<span className="text-sm font-normal text-muted">/mes</span></p>
-                <ActionForm action={updatePlanPriceAction} submitLabel="Cambiar precio" variant="secondary" className="mt-2">
-                  <input type="hidden" name="code" value={p.code} />
-                  <Input name="price" placeholder="Nuevo precio, ej. 375.00" pattern="\d+\.\d{2}" required className="max-w-40" />
-                </ActionForm>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-      <section>
-        <h2 className="mb-3 text-lg font-bold">Adicionales</h2>
-        {!addons.ok ? (
-          <ServiceProblem what="Catálogo (adicionales)" status={addons.status} />
-        ) : addons.data.length === 0 ? (
-          <Empty text="Sin adicionales." />
-        ) : (
-          <table className="data" data-testid="catalog-addons">
-            <thead><tr><th>Código</th><th>Nombre</th><th>Precio</th><th>Cobro</th></tr></thead>
+      <PageHeader title="Catálogo" subtitle="La oferta 2027: una sola fuente para la propuesta, el contrato y la factura." />
+      <section data-testid="catalog-services">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">Servicios 2027</h2>
+          {isAdmin ? (
+            <span className="flex gap-3 text-sm">
+              <Link href="/servicios/catalogo" className="font-semibold text-brand hover:underline">Cambiar precios</Link>
+              <Link href="/servicios/operadores" className="font-semibold text-brand hover:underline">Operadores</Link>
+            </span>
+          ) : null}
+        </div>
+        {services.length === 0 ? <Empty text="Sin servicios publicados." /> : (
+          <table className="data">
+            <thead><tr><th>Servicio</th><th>Precio</th><th>Cobro</th></tr></thead>
             <tbody>
-              {addons.data.map((a) => (
-                <tr key={a.code}>
-                  <td className="font-mono text-xs">{a.code}</td>
-                  <td>{a.name}</td>
-                  <td>{a.pricing === "cotizado" || a.price === null ? <span className="text-muted">Se cotiza por sede</span> : <>{money(a.price)} <span className="text-xs text-muted">más ITBMS</span></>}</td>
-                  <td>{ADDON_BILLING[a.billing] ?? a.billing}</td>
+              {services.map((s) => (
+                <tr key={s.code}>
+                  <td><p className="font-medium">{s.name}</p><p className="text-xs text-muted">{s.summary}</p></td>
+                  <td>{s.pricing === "costo_mas_margen" ? <span className="text-muted">Según el operador</span> : <>{money(s.price)} <span className="text-xs text-muted">por {UNIT[s.unit] ?? s.unit}, más ITBMS</span></>}</td>
+                  <td>{s.chargeType === "mrc" ? "Mensual" : "Una sola vez"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
+        <p className="mt-2 text-xs text-muted">Los planes anteriores (Básico, Negocio, Empresa y Conecta) ya no se ofrecen; los contratos firmados conservan los suyos.</p>
       </section>
       <section>
         <h2 className="mb-1 text-lg font-bold">Promesas del sitio (regla de oro)</h2>
         <p className="mb-3 text-sm text-muted">Una promesa solo se publica cuando el sistema tiene el control que la mide y la cumple. Enciende un flag cuando su fase está en producción.</p>
         <div className="grid gap-2 md:grid-cols-2">
-          {flags.map((f) => {
+          {flags.filter((f) => !OLD_OFFER_FLAGS.has(f.key) || f.implemented).map((f) => {
             const locked = lockReason(f.key, statuses);
             return (
               <div key={f.key} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-2 text-sm" data-testid={`flag-${f.key}`}>
@@ -120,7 +115,7 @@ export default async function CatalogPage() {
                   <p className="text-xs text-muted">{f.key} · {f.module}</p>
                   {locked ? <p className="mt-1 text-xs text-amber-800">{f.implemented ? `${locked} Conviene apagarla.` : locked}</p> : null}
                   {f.key === "internet_lo_resolvemos" && !f.implemented && unmonitored > 0 ? (
-                    <p className="mt-1 text-xs text-amber-800">Antes de encenderla: hay {unmonitored} sede(s) con Conecta sin monitoreo en Vijor NetOps (ver Integraciones).</p>
+                    <p className="mt-1 text-xs text-amber-800">Antes de encenderla: hay {unmonitored} sede(s) con internet sin monitoreo en Vijor NetOps (ver Integraciones).</p>
                   ) : null}
                 </div>
                 {locked && !f.implemented ? (

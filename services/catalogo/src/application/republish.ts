@@ -9,8 +9,9 @@ import {
 import type { OutboxWriter, Tx } from "@vijor/service-kit";
 
 import { priceAt } from "../domain/pricing.js";
-import { republishServices } from "./services.service.js";
 import * as schema from "../infrastructure/db/index.js";
+
+import { republishServices } from "./services.service.js";
 
 type CatalogoTx = Tx<typeof schema>;
 

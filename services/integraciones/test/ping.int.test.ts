@@ -15,7 +15,7 @@ try {
 process.env["SERVICE_NAME"] ??= "integraciones";
 process.env["ENV_NAME"] = "test";
 process.env["AUTH_DISABLED"] = "true";
-process.env["DATABASE_URL"] ??= "postgresql://integraciones:integraciones_dev_password@127.0.0.1:5433/vijor_integraciones";
+process.env["DATABASE_URL"] ??= "postgresql://integraciones:integraciones_dev_password@localhost:5432/vijor_integraciones";
 process.env["NATS_URL"] ??= "nats://localhost:4222";
 
 let app: INestApplication;

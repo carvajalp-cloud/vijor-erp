@@ -230,7 +230,7 @@ describe("A3: other products and services billed from the signed snapshot (writt
     const lines = await linesOf(b.db, dec!.id);
     expect(amounts(lines)).toEqual(["combo -41.50", "conecta 79.00", "plan 375.00", "productos 125.00", "productos 899.98", "usuarios_contratados 40.00"].sort());
     const laptop = lines.find((l) => l.code === "producto_computadoras");
-    expect(laptop).toMatchObject({ ref: `producto_unico:${s.subscriptionId}:0`, qty: "2", unitPrice: "449.99", amount: "899.98", period: null });
+    expect(laptop).toMatchObject({ ref: `producto_unico:${s.subscriptionId}:0`, qty: "2.0000", unitPrice: "449.99", amount: "899.98", period: null });
     const m365 = lines.find((l) => l.code === "producto_licencias");
     expect(m365).toMatchObject({ amount: "125.00", period: "2026-12", description: "Microsoft 365 y licencias: TEST Microsoft 365 Empresa Estándar — diciembre de 2026" });
     const [sub] = await b.db.select().from(schema.subscriptions).where(eq(schema.subscriptions.id, s.subscriptionId));

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import type { INestApplication } from "@nestjs/common";
-import { DB, type Database, EventBus, type Logger, bootstrapService, loadEnv, outbox } from "@vijor/service-kit";
+import { DB, type Database, EventBus, type Logger, PdfService, StorageService, bootstrapService, loadEnv, outbox } from "@vijor/service-kit";
 import { and, eq, gte, inArray, isNull, like, sql } from "drizzle-orm";
 import request from "supertest";
 import { v7 as uuidv7 } from "uuid";
@@ -144,6 +144,15 @@ beforeAll(async () => {
   app = await bootstrapService({ module: AppModule, env, openapi: { title: "test", description: "" }, listen: false, trustProxy: VENTAS_TRUST_PROXY });
   db = app.get<Database<typeof schema>>(DB);
   quotes = app.get(QuotesService);
+  // no Gotenberg or S3 needed (CI has neither): same stubs as services.int.test.ts
+  const stored = new Map<string, Buffer>();
+  app.get(PdfService).fromHtml = (html: string) => Promise.resolve(Buffer.from(`%PDF-fake ${html.length}`));
+  const storage = app.get(StorageService);
+  storage.put = (_bucket: string, key: string, body: Buffer) => {
+    stored.set(key, body);
+    return Promise.resolve(undefined as never);
+  };
+  storage.get = (_bucket: string, key: string) => Promise.resolve(stored.get(key)!);
   addonSnap = await db.select().from(schema.addonRm).where(eq(schema.addonRm.code, "visita_adicional"));
   await setVisitAddon("40.00", "unico");
   await seedAccount(accountId, "A", true);

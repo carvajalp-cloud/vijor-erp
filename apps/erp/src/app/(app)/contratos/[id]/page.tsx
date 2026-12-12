@@ -124,7 +124,7 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
           <div className="rounded-xl border border-line bg-white p-5 text-sm">
             <h2 className="font-bold">Servicio</h2>
             <dl className="mt-3 grid gap-2 sm:grid-cols-2">
-              <div><dt className="text-muted">Plan</dt><dd>{c.planName} · {c.users} usuarios · {c.visitsIncluded} visita(s)/mes</dd></div>
+              {c.planName ? <div><dt className="text-muted">Plan anterior</dt><dd>{c.planName} · {c.users} usuarios · {c.visitsIncluded} visita(s)/mes</dd></div> : null}
               <div><dt className="text-muted">Mensualidad</dt><dd>{money(c.monthlyTotal)} (ITBMS incluido)</dd></div>
               {c.internet ? <div><dt className="text-muted">Conecta (sedes)</dt><dd>{c.internet.sites.join(", ")}</dd></div> : null}
               {c.promoCode ? <div><dt className="text-muted">Promoción</dt><dd>{c.promoCode}</dd></div> : null}

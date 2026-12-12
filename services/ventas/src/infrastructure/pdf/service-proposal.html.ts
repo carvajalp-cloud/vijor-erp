@@ -75,7 +75,7 @@ export function serviceProposalHtml(v: ServiceProposalView): string {
   const items = serviceLines(v)
     .map((x) => `<li><strong>${esc(x.name)}:</strong> ${esc(x.text)}</li>`)
     .join("");
-  const contact = [v.seller.name, v.seller.phone, v.seller.email].filter(Boolean).map((x) => esc(x!)).join(" · ");
+  const contact = [v.seller.name, v.seller.phone, v.seller.email].filter(Boolean).map((x) => esc(x)).join(" · ");
   return `<!doctype html>
 <html lang="es-PA"><head><meta charset="utf-8"><title>Propuesta ${esc(v.number)}</title>
 <style>

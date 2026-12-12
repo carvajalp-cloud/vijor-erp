@@ -1,10 +1,11 @@
 import "reflect-metadata";
 
 import type { INestApplication } from "@nestjs/common";
-import { bootstrapService, loadEnv } from "@vijor/service-kit";
+import { bootstrapService, connectNats, ensureConsumer, ensureStream, loadEnv } from "@vijor/service-kit";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { DATA_PRODUCERS, durableOf, streamOf } from "../src/application/lag.service.js";
 import { SweepService } from "../src/application/sweep.service.js";
 import { sumLag } from "../src/infrastructure/metrics.js";
 
@@ -43,6 +44,15 @@ beforeAll(async () => {
   process.env["REPORTS_ENABLED"] = "false";
   process.env["METRICS_ENABLED"] = "true";
   const env = loadEnv();
+  // a fresh NATS (CI) has none of the producer streams the data durables read; the stack creates them when those services boot
+  const silent = { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as never;
+  const nc = await connectNats(process.env["NATS_URL"] ?? "nats://localhost:4222", "reportes-metrics-test", silent);
+  const jsm = await nc.jetstreamManager();
+  for (const p of DATA_PRODUCERS) {
+    await ensureStream(jsm, streamOf(p), [`${p}.>`], silent);
+    await ensureConsumer(jsm, streamOf(p), durableOf(p), [`${p}.>`], silent);
+  }
+  await nc.close();
   const { AppModule } = await import("../src/app.module.js");
   app = await bootstrapService({ module: AppModule, env, openapi: { title: "test", description: "" }, listen: false });
   sweep = app.get(SweepService);

@@ -9,7 +9,7 @@ import { LeadPanel, type TeamMember } from "@/components/lead-panel";
 import { QuoteForm } from "@/components/quote-form";
 import { PageHeader, Pill } from "@/components/ui";
 import { ApiError, api, tryApi } from "@/lib/api";
-import { ACTIVITY_KIND, ACTIVITY_OUTCOME, CONTRACT_STATUS, FUNNEL, PRIORITY_LABEL, PROPOSAL_STATUS, PROSPECT_SOURCE, QUOTE_STATUS, STAGES, dateTime, money } from "@/lib/format";
+import { ACTIVITY_KIND, ACTIVITY_OUTCOME, CONTRACT_STATUS, FUNNEL, PRIORITY_LABEL, PROPOSAL_STATUS, NEED_LABEL, PROSPECT_SOURCE, QUOTE_STATUS, STAGES, dateTime, money } from "@/lib/format";
 import type { Preset } from "@/lib/quote-items";
 import servicesCopy from "@/messages/es-PA.json";
 
@@ -28,7 +28,6 @@ interface Lead extends LeadCard {
 }
 type LeadCollections = Pick<Lead, "events" | "visitRequests" | "quotes" | "contracts" | "activities" | "proposals" | "serviceProposals">;
 type LeadResponse = Omit<Lead, keyof LeadCollections> & Partial<LeadCollections>;
-interface Catalog { plans: { code: string; name: string; type: string; price: string; maxUsers: number }[]; addons?: { code: string; name: string; price: string; billing?: "mensual" | "unico" | undefined }[] | undefined; installationPromo: { available: boolean; fallbackPrice: string } | null; comboRule: { percent: string; active: boolean } | null }
 
 const txt = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 
@@ -47,8 +46,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   }
   // a lead without activity may come without the collections — never blank the page for that
   const lead: Lead = { events: [], visitRequests: [], quotes: [], contracts: [], activities: [], proposals: [], serviceProposals: [], ...raw };
-  const [catalog, team, presets] = await Promise.all([
-    tryApi<Catalog>("ventas", "/catalog", { plans: [], addons: [], installationPromo: null, comboRule: null }),
+  const [team, presets] = await Promise.all([
     tryApi<TeamMember[]>("ventas", "/sales-team", []),
     tryApi<Preset[]>("ventas", "/item-presets", []),
   ]);
@@ -102,7 +100,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
           <div className="rounded-xl border border-line bg-white p-5">
             <h2 className="font-bold">Datos</h2>
             <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-              <div><dt className="text-muted">Necesidad</dt><dd>{lead.need}</dd></div>
+              <div><dt className="text-muted">Le interesa</dt><dd>{NEED_LABEL[lead.need] ?? lead.need}</dd></div>
               <div><dt className="text-muted">Origen</dt><dd>{lead.source} · {lead.channel}{lead.prospectSource ? ` · ${PROSPECT_SOURCE[lead.prospectSource]}` : ""}</dd></div>
               <div><dt className="text-muted">Prioridad</dt><dd>{lead.priority ? PRIORITY_LABEL[String(lead.priority)] : "—"}</dd></div>
               <div><dt className="text-muted">Valor estimado</dt><dd>{lead.estimatedValue ? money(lead.estimatedValue) : "—"}</dd></div>
@@ -159,7 +157,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
           ) : null}
 
           <div className="rounded-xl border border-line bg-white p-5">
-            <h2 className="font-bold">Cotizaciones de planes</h2>
+            <h2 className="font-bold">Cotizaciones</h2>
             {lead.quotes.length === 0 ? <p className="mt-2 text-sm text-muted">Sin cotizaciones.</p> : (
               <table className="data mt-2"><thead><tr><th>Número</th><th>Estado</th><th>Mensualidad</th><th>Creada</th></tr></thead>
                 <tbody>{lead.quotes.map((q) => (<tr key={q.id}><td><Link href={`/cotizaciones/${q.id}`} className="text-brand hover:underline">{q.number}</Link></td><td><Pill value={q.status} label={QUOTE_STATUS[q.status]} /></td><td>{money(q.monthlyTotal)}</td><td>{dateTime(q.createdAt)}</td></tr>))}</tbody>
@@ -176,7 +174,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                 <h3 className="font-semibold">Cotización de otros productos y servicios</h3>
                 <p className="text-xs text-muted">Los servicios mensuales se cotizan arriba, con «Nueva propuesta de servicios».</p>
                 {/* owner 2026-12-08 (decision 2): the old plans (Conecta, Básico/Negocio/Empresa) are no longer offered; signed contracts keep theirs */}
-                <QuoteForm presets={presets} leadId={lead.id} plans={[]} promo={catalog.installationPromo} combo={catalog.comboRule} addons={catalog.addons ?? []} defaultUsers={Number(txt(lead.details["users"])) || undefined} defaultPlan={txt(lead.details["planCode"]) || undefined} />
+                <QuoteForm presets={presets} leadId={lead.id} plans={[]} promo={null} combo={null} addons={[]} defaultUsers={Number(txt(lead.details["users"])) || undefined} defaultPlan={txt(lead.details["planCode"]) || undefined} />
               </div>
             ) : null}
           </div>

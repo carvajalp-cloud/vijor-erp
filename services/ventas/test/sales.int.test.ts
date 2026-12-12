@@ -242,7 +242,7 @@ describe("pipeline → quote → acceptance → contract → signature", () => {
     const pub = await http().get(`/api/v1/contracts/${contractId}/public?token=${contractToken}`).expect(200);
     expect(pub.body).toMatchObject({ status: "enviado", company: "Fase Dos, S.A.", channels: { whatsapp: true, email: false }, templateVersion: "2026-11-A3" });
     expect(pub.body.documentSha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(pub.body.declarations.version).toBe("2026-11-A2");
+    expect(pub.body.declarations.version).toBe("2026-11-A3");
     expect(pub.body.declarations.items.map((d: { key: string }) => d.key)).toEqual(["aceptacion", "facultades", "acceso_remoto"]);
     const mail = await http().post(`/api/v1/contracts/${contractId}/public/otp?token=${contractToken}`).send({ channel: "email" }).expect(400);
     expect(mail.body.errors[0]).toEqual({ path: "channel", message: "Para firmar te enviamos el código por WhatsApp. Si no lo recibes, escríbenos y te ayudamos." });
@@ -288,7 +288,7 @@ describe("pipeline → quote → acceptance → contract → signature", () => {
       userAgent: "E2E-A1",
     });
     expect(s.declarations).toHaveLength(3);
-    expect(s.evidence).toMatchObject({ environment: "test", declarationsVersion: "2026-11-A2", attempts: 1, otpId: otpBefore!.id });
+    expect(s.evidence).toMatchObject({ environment: "test", declarationsVersion: "2026-11-A3", attempts: 1, otpId: otpBefore!.id });
     expect(s.evidence).not.toHaveProperty("emailFallback");
     expect(s.pdfSha256).toBe(c.body.pdfSha256);
     expect(s.signedPdfSha256).toMatch(/^[0-9a-f]{64}$/);
@@ -304,7 +304,7 @@ describe("pipeline → quote → acceptance → contract → signature", () => {
     const [ev] = await outboxBy("ventas.contrato.firmado.v1", "contractId", contractId);
     const p = payloadOf<{ link: { url: string }; templateVersion: string; priceTerms: { extraVisitPrice: string }; signature: Record<string, unknown> }>(ev!);
     expect(p.link.url).toContain(`/firma/${contractId}?token=`);
-    expect(p.templateVersion).toBe("2026-11-A2");
+    expect(p.templateVersion).toBe("2026-11-A3");
     expect(p.priceTerms.extraVisitPrice).toBe("40.00");
     expect(p.signature).toMatchObject({ signedPdfSha256: s.signedPdfSha256, pdfSha256: s.pdfSha256, authorityDeclared: true, remoteAccessAuthorized: true, phoneVerified: true, signerRole: "Gerente general", userAgent: "E2E-A1" });
     expect(JSON.stringify(ev!.envelope)).not.toContain("8-123-4567");

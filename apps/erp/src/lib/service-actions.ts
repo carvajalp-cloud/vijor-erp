@@ -19,6 +19,8 @@ export interface ServicesDraft {
   ownSecondLink?: { description: string } | undefined;
   equipment?: { description: string; qty: number; unitCost: string; unitPrice: string }[] | undefined;
   installationPrice?: string | undefined;
+  /** A5: installation paid once (1) or in 3 monthly instalments without surcharge */
+  nrcInstallments?: 1 | 3 | undefined;
   discounts?: { block: "nrc" | "mrc"; amount: string; reason: string }[] | undefined;
 }
 

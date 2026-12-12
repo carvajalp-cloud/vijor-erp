@@ -45,5 +45,5 @@ test("@integraciones-down the NetOps promises stay locked in the catalogue", asy
     await expect(flag.getByRole("button", { name: "Encender" })).toBeDisabled();
   }
   // the rest of the catalogue keeps working
-  await expect(page.getByRole("heading", { name: "Planes y precios" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Servicios 2027" })).toBeVisible();
 });

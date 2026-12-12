@@ -17,7 +17,7 @@ process.env["NETOPS_MODE"] = "simulated";
 process.env["NETOPS_WEBHOOK_SECRET"] = "test-netops-webhook-secret-0123456789";
 delete process.env["NETOPS_API_URL"];
 delete process.env["NETOPS_API_TOKEN"];
-process.env["DATABASE_URL"] ??= "postgresql://integraciones:integraciones_dev_password@127.0.0.1:5433/vijor_integraciones";
+process.env["DATABASE_URL"] ??= "postgresql://integraciones:integraciones_dev_password@localhost:5432/vijor_integraciones";
 process.env["NATS_URL"] ??= "nats://localhost:4222";
 
 export const SECRET = "test-netops-webhook-secret-0123456789";

@@ -94,7 +94,7 @@ export const MODULES: readonly ModuleDef[] = [
   {
     key: "catalogo",
     label: "Catálogo",
-    description: "Planes, precios, promociones y las promesas publicadas en el sitio.",
+    description: "Servicios 2027, precios, equipos y las promesas publicadas en el sitio.",
     pages: [{ href: "/catalogo", label: "Catálogo" }],
   },
 ];

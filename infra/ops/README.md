@@ -13,7 +13,7 @@ docker image inspect vijor/ops:p7 -f 'user={{.Config.User}} size={{.Size}}'
 | Item | Value |
 |---|---|
 | Base | `node:22.23.4-alpine3.24@sha256:0e1754758c2d…` (build and runtime) |
-| Tools (apk, pinned 2026-11-08 with `apk policy`) | `postgresql16-client=16.15-r0` (server is 16.15), `age=1.3.2-r1`, `rclone=1.75.2-r0`; busybox `tar` and `wget` |
+| Tools (apk, pinned 2026-11-08 with `apk policy`) | `postgresql16-client=16.16-r0` (server is 16.15), `age=1.3.2-r1`, `rclone=1.75.2-r0`; busybox `tar` and `wget` |
 | User | `10001:10001`; `/work` (scratch) and `/backups` (local target) owned by it, mode 700; `/obs-config` owned by it, mode 755 (mount point of the `obsconfig` volume that `render-obs` fills and Prometheus/Alertmanager, uid 65534, read) |
 | Entry | `ENTRYPOINT ["node","dist/cli.js"]`, `CMD ["daemon"]` |
 | Health | `wget -qO- http://127.0.0.1:9105/healthz` (scheduler ticked < 120 s ago) |

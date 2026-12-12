@@ -14,7 +14,8 @@ import { type Booted, bootFact, cleanup, cleanupLeftovers, forAccount, invoicesO
 let b: Booted;
 const since = new Date();
 const accounts: string[] = [];
-const T0 = new Date("2026-11-07T15:00:00Z");
+// always in the future: the staff notice evidence is stamped with the real clock and allows suspension 48 h later
+const T0 = new Date(`${new Date().getUTCFullYear() + 1}-11-07T15:00:00Z`);
 const http = () => request(b.app.getHttpServer());
 const H = 3_600_000;
 
@@ -53,7 +54,7 @@ describe("dunning (F5)", () => {
     const v = await outboxPayloads(b.db, "facturacion.factura.vencida.v1", since, forAccount(s.accountId));
     expect(v.map((x) => x["daysOverdue"]).sort()).toEqual([15, 3, 7]);
     const d15 = v.find((x) => x["daysOverdue"] === 15);
-    expect(d15).toMatchObject({ invoiceId: inv.id, serviceInForce: true, suspensionAt: sched.suspension.toISOString(), dueDate: "2026-11-12" });
+    expect(d15).toMatchObject({ invoiceId: inv.id, serviceInForce: true, suspensionAt: sched.suspension.toISOString(), dueDate: `${T0.getUTCFullYear()}-11-12` });
   });
 
   it("no suspension with the notice on one channel only; staff evidence for the other allows it 48 h later; payment reactivates", async () => {

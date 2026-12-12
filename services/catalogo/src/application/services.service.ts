@@ -209,7 +209,7 @@ function toCarrierView(c: typeof schema.carriers.$inferSelect): CarrierView {
 
 /** Republish (seed, admin): every service with a version in force and every carrier. */
 export async function republishServices(tx: CatalogoTx, outbox: OutboxWriter, at: Date): Promise<{ services: number; carriers: number }> {
-  const svc = new ServicesService(tx as unknown as Db, outbox);
+  const svc = new ServicesService(tx, outbox);
   let services = 0;
   for (const r of await tx.query.services.findMany({ with: { prices: true } })) if (await svc.emit(tx, r, at)) services++;
   const carriers = await tx.select().from(schema.carriers);

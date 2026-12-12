@@ -198,6 +198,7 @@ export function QuoteForm({ leadId, getLeadId, plans, promo, combo, addons, defa
   return (
     <div className="mt-3 grid gap-5 md:grid-cols-2" data-testid="quote-form">
       <div className="space-y-4">
+        {support.length > 0 ? (
         <Field label="Plan de soporte" htmlFor="plan">
           {/* A3: a button group, never a drop-down list (phone first) */}
           <Select id="plan" name="plan" buttons="always" value={plan} onChange={(e) => { setPlan(e.target.value); const p = support.find((x) => x.code === e.target.value); if (p) setUsers((u) => Math.max(u, 1) || p.maxUsers); }}>
@@ -207,6 +208,7 @@ export function QuoteForm({ leadId, getLeadId, plans, promo, combo, addons, defa
             ))}
           </Select>
         </Field>
+        ) : null}
         {plan ? (
           <Field label="Usuarios" htmlFor="users" hint={extraUser ? `Por encima del plan se cobra ${money(extraUser.price)} más ITBMS por usuario` : undefined}>
             <Input id="users" type="number" inputMode="numeric" min={1} max={500} value={users} onChange={(e) => setUsers(Number(e.target.value))} />
@@ -376,7 +378,7 @@ export function QuoteForm({ leadId, getLeadId, plans, promo, combo, addons, defa
             {draft.internetLinks && draft.internetLinks.length > 0 ? <p className="mt-2 text-xs text-muted">{linkName}: precio por sede que escribiste, sin descuento combo.</p> : null}
           </>
         ) : (
-          <p className="text-muted">Elige un plan, agrega sedes de Conecta u otros productos y servicios para ver el total.</p>
+          <p className="text-muted">{support.length > 0 || hasInternet ? "Elige un plan, agrega sedes de Conecta u otros productos y servicios para ver el total." : "Agrega productos para ver el total."}</p>
         )}
         {incomplete ? <p className="mt-3 text-amber-700">Completa los datos que faltan antes de crear la cotización.</p> : null}
         <div className="mt-4 flex flex-col gap-2 sm:flex-row">

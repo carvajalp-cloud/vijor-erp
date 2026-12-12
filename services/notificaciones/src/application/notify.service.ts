@@ -4,9 +4,9 @@ import { DB, type Database, ENV, LOGGER, type Logger, OutboxWriter, type Tx } fr
 import { type SQL, and, count, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
+import { inboundText } from "../domain/email-inbound.js";
 import { marketingEmailHeaders, optOutKeyword, suppressionAddress, waTemplateOf } from "../domain/optout.js";
 import { MARKETING_TEMPLATE_CODE, RETIRED_TEMPLATES, TEMPLATES, invoiceLink, render, ticketLink, waId } from "../domain/templates.js";
-import { inboundText } from "../domain/email-inbound.js";
 import { type InboundMessage, type StatusUpdate, samePhone } from "../domain/webhook.js";
 import { type TemplateVars, WINDOW_24H_MS, type WhatsappDelivery, whatsappDelivery } from "../domain/whatsapp.js";
 import { EmailAdapter, type NotificacionesEnv, type SendResult, WhatsappAdapter } from "../infrastructure/adapters.js";

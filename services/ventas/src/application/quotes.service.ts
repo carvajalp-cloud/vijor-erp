@@ -7,7 +7,6 @@ import { and, asc, desc, eq, type SQL } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
 import { normalizeRuc } from "../domain/contract.js";
-import { publicLines } from "../domain/serviceProposal.js";
 import { normalizePhone, randomToken } from "../domain/lead.js";
 import {
   type AddonSnapshot,
@@ -22,6 +21,7 @@ import {
   type QuoteSplit,
   quoteSplit,
 } from "../domain/quote.js";
+import { publicLines } from "../domain/serviceProposal.js";
 import * as schema from "../infrastructure/db/index.js";
 import { dateWithWeekday } from "../infrastructure/pdf/layout.js";
 import { type QuoteView, quoteHtml } from "../infrastructure/pdf/quote.html.js";

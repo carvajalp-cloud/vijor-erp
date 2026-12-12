@@ -45,7 +45,7 @@ export default async function Dashboard() {
     can("contabilidad") ? apiResult<ContabilidadStatus>("contabilidad", "/status") : Promise.resolve(NOT_ASKED),
     can("mercadeo") ? apiResult<MercadeoStatus>("mercadeo", "/status") : Promise.resolve(NOT_ASKED),
     tryApi<Flag[] | null>("catalogo", "/flags", null),
-    tryApi<{ code: string }[] | null>("catalogo", "/plans", null),
+    tryApi<{ code: string }[] | null>("catalogo", "/services", null),
     can("mesa") ? tryApi<ClaimCounts | null>("mesa", "/claims/counts", null) : Promise.resolve(null),
   ]);
 
@@ -240,7 +240,7 @@ export default async function Dashboard() {
           <ModuleCard m={byKey.get("catalogo")!}>
             <Figures>
               <Figure label="Promesas publicadas" value={flags ? `${flags.filter((f) => f.implemented).length} de ${flags.length}` : "—"} hint="una promesa se publica solo con su control" />
-              <Figure label="Planes" value={plans ? plans.length : "—"} />
+              <Figure label="Servicios 2027" value={plans ? plans.length : "—"} />
             </Figures>
           </ModuleCard>
         ) : null}

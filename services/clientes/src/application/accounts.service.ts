@@ -822,19 +822,20 @@ export class AccountsService {
     }));
   }
 
-  list(status?: string, limit = 100) {
-    return this.db.query.accounts.findMany({
+  async list(status?: string, limit = 100) {
+    const rows = await this.db.query.accounts.findMany({
       where: status ? eq(schema.accounts.status, status as "activo" | "suspendido" | "cancelado") : undefined,
       orderBy: [desc(schema.accounts.createdAt)],
       limit,
       with: { contracts: { columns: { id: true, kind: true, planName: true, users: true, status: true, endAt: true, monthlyTotal: true } } },
     });
+    return rows.map((r) => ({ ...r, contracts: r.contracts.map(money2) }));
   }
 
   async get(id: string) {
     const a = await this.db.query.accounts.findFirst({ where: eq(schema.accounts.id, id), with: { contacts: { orderBy: [asc(schema.contacts.createdAt)] }, sites: true, contracts: { orderBy: [asc(schema.contracts.createdAt)] } } });
     if (!a) throw new NotFoundException(`account ${id} not found`);
-    return a;
+    return { ...a, contracts: a.contracts.map(money2) };
   }
 
   listContracts(status?: string) {
@@ -885,4 +886,9 @@ export class AccountsService {
     await this.outbox.enqueue(tx, CuentaActualizada, snapshot.payload, opts);
     return true;
   }
+}
+
+/** numeric(12,2) read through a relational query (`with`) comes back via JSON, so 40.50 → "40.5" and 0.00 → "0": the API keeps 2 decimals. */
+function money2<T extends { monthlyTotal: string }>(c: T): T {
+  return { ...c, monthlyTotal: Number(c.monthlyTotal).toFixed(2) };
 }
