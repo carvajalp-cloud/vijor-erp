@@ -7,8 +7,8 @@
     "paquete": {
       "titulo": "¿Qué necesita tu cliente?",
       "porSede": "{precio} al mes por sede",
-      "aMano": "Armar a mano",
-      "aManoAyuda": "Marca los servicios uno por uno.",
+      "aMano": "O servicios sueltos",
+      "aManoAyuda": "Marca uno o varios. Si cambias uno, deja de ser combo.",
       "presets": {
         "vigilado": { "nombre": "Vigilado", "texto": "Su internet vigilado todo el día." },
         "negocio_seguro": { "nombre": "Negocio seguro", "texto": "Vigilado + seguridad + asistente y Microsoft 365." },
@@ -40,6 +40,9 @@
       "precio": "Precio",
       "quitar": "Quitar",
       "instalacion": "Precio de instalación por sede (solo admin)",
+      "formaPago": "Pago de la instalación",
+      "cuotas": "En 3 cuotas sin recargo",
+      "contado": "De contado",
       "descuento": "Descuento (opcional)",
       "descuentoAyuda": "Va a un solo bloque y la propuesta pasa por Pablo.",
       "bloque": "Bloque",

@@ -23,7 +23,13 @@ const PRESET_SERVICES: Record<PresetCode, string[]> = { vigilado: ["vigilado"], 
  * A4 (Phase 9): the 3-step wizard of the lead card (Paquete, Datos, Resumen). It holds no business rule: ventas prices
  * every step (`/service-proposals/preview`) and says whether Pablo must approve. Real buttons, 48 px, mobile first.
  */
-export function ServicesWizard({ leadId, options, isAdmin }: { leadId: string; options: ServicesOptions; isAdmin: boolean }) {
+export function ServicesWizard({ leadId, getLeadId, options, isAdmin }: {
+  leadId?: string | undefined;
+  /** «Nuevo lead»: the lead is saved only when the proposal is saved (once). */
+  getLeadId?: (() => Promise<{ ok: true; leadId: string } | { ok: false; message: string }>) | undefined;
+  options: ServicesOptions;
+  isAdmin: boolean;
+}) {
   const router = useRouter();
   const [step, setStep] = useState(1);
   const [preset, setPreset] = useState<PresetCode | null>("negocio_seguro");
@@ -35,6 +41,7 @@ export function ServicesWizard({ leadId, options, isAdmin }: { leadId: string; o
   const [links, setLinks] = useState<Record<number, { carrierCode: string; carrierCost: string; second: boolean; secondCode: string; secondCost: string }>>({});
   const [equipment, setEquipment] = useState<{ description: string; qty: string; unitCost: string; unitPrice: string }[]>([]);
   const [installation, setInstallation] = useState("");
+  const [installments, setInstallments] = useState<"3" | "1">("3");
   const [discount, setDiscount] = useState({ block: "mrc" as "mrc" | "nrc", amount: "", reason: "" });
   const [preview, setPreview] = useState<ServicesPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -66,6 +73,7 @@ export function ServicesWizard({ leadId, options, isAdmin }: { leadId: string; o
     ...(needsSecond && ownSecond.trim() ? { ownSecondLink: { description: ownSecond } } : {}),
     equipment: equipment.map((e) => ({ description: e.description, qty: Number(e.qty) || 1, unitCost: e.unitCost || "0", unitPrice: e.unitPrice || "0" })),
     ...(isAdmin && installation.trim() ? { installationPrice: installation } : {}),
+    nrcInstallments: installments === "1" ? 1 : 3,
     ...(Number(discount.amount) > 0 ? { discounts: [{ block: discount.block, amount: discount.amount, reason: discount.reason }] } : {}),
   });
 
@@ -84,7 +92,9 @@ export function ServicesWizard({ leadId, options, isAdmin }: { leadId: string; o
   const submit = (how: "whatsapp" | "email" | "pdf" | "aprobar") =>
     start(async () => {
       setError(null);
-      const r = await saveServicesAction(leadId, draft(), how);
+      const lead = leadId ? { ok: true as const, leadId } : getLeadId ? await getLeadId() : { ok: false as const, message: "Falta el lead." };
+      if (!lead.ok) return setError(lead.message);
+      const r = await saveServicesAction(lead.leadId, draft(), how);
       if (!r.ok) return setError(r.message);
       if (how === "pdf") window.open(`/servicios/${r.id}/pdf`, "_blank", "noopener");
       setDone(T.hecho[how === "email" ? "email" : how]);
@@ -114,20 +124,44 @@ export function ServicesWizard({ leadId, options, isAdmin }: { leadId: string; o
               {p.mrcPerSite ? <span className="mt-1 block text-sm font-semibold">{fill(T.paquete.porSede, { precio: usd(p.mrcPerSite) })}</span> : null}
             </button>
           ))}
-          <button type="button" className={choice(preset === null)} aria-pressed={preset === null} onClick={() => setPreset(null)}>
-            <span className="block font-bold">{T.paquete.aMano}</span>
-            <span className="block text-sm text-muted">{T.paquete.aManoAyuda}</span>
-          </button>
-          {preset === null ? (
-            <fieldset className="space-y-2 rounded-xl border border-line bg-white p-4">
-              {options.services.map((s) => (
-                <label key={s.code} className="flex min-h-12 items-center gap-3">
-                  <input type="checkbox" className="h-5 w-5" checked={picked.includes(s.code)} onChange={(e) => setPicked((x) => (e.target.checked ? [...x, s.code] : x.filter((c) => c !== s.code)))} />
-                  <span><strong>{s.name}</strong> · {usd(s.price)}</span>
-                </label>
-              ))}
-            </fieldset>
-          ) : null}
+          {/* owner 2026-12-08: the combos and the individual services side by side; ticking a service leaves the combo */}
+          <fieldset className="space-y-1 rounded-xl border border-line bg-white p-4" data-testid="services-individual">
+            <legend className="px-1 font-bold">{T.paquete.aMano}</legend>
+            <p className="text-xs text-muted">{T.paquete.aManoAyuda}</p>
+            {options.services.map((s) => (
+              <label key={s.code} className="flex min-h-12 items-center gap-3">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5"
+                  checked={chosen.includes(s.code)}
+                  onChange={(e) => {
+                    const base = preset ? PRESET_SERVICES[preset] : picked;
+                    setPreset(null);
+                    setPicked(e.target.checked ? [...base.filter((c) => c !== s.code), s.code] : base.filter((c) => c !== s.code));
+                  }}
+                  data-testid={`service-${s.code}`}
+                />
+                <span><strong>{s.name}</strong> · {usd(s.price)}<span className="block text-xs text-muted">{s.summary}</span></span>
+              </label>
+            ))}
+            <label className="flex min-h-12 items-center gap-3">
+              <input
+                type="checkbox"
+                className="h-5 w-5"
+                checked={!ownInternet}
+                onChange={(e) => {
+                  setOwnInternet(!e.target.checked);
+                  // Internet Vijor always goes watched: it brings Vigilado along
+                  if (e.target.checked && !chosen.includes("vigilado")) {
+                    setPreset(null);
+                    setPicked([...chosen, "vigilado"]);
+                  }
+                }}
+                data-testid="service-internet_vijor"
+              />
+              <span><strong>Internet Vijor</strong> · según el operador<span className="block text-xs text-muted">Le vendemos el enlace; va con Vigilado.</span></span>
+            </label>
+          </fieldset>
           <Button className={big} disabled={chosen.length === 0} onClick={() => setStep(2)}>{T.botones.siguiente}</Button>
         </section>
       ) : null}
@@ -222,6 +256,13 @@ export function ServicesWizard({ leadId, options, isAdmin }: { leadId: string; o
               <Field label={T.datos.motivo} htmlFor="dreason"><Input id="dreason" value={discount.reason} onChange={(e) => setDiscount((d) => ({ ...d, reason: e.target.value }))} /></Field>
             </div>
           </details>
+
+          <Field label={T.datos.formaPago} htmlFor="cuotas">
+            <select id="cuotas" className="min-h-12 w-full rounded-lg border border-line px-2" value={installments} onChange={(e) => setInstallments(e.target.value as "3" | "1")} data-testid="installments">
+              <option value="3">{T.datos.cuotas}</option>
+              <option value="1">{T.datos.contado}</option>
+            </select>
+          </Field>
 
           {isAdmin ? (
             <Field label={T.datos.instalacion} htmlFor="inst"><Input id="inst" inputMode="decimal" value={installation} onChange={(e) => setInstallation(e.target.value)} placeholder="125.00" /></Field>

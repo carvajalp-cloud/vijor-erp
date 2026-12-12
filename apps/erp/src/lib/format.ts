@@ -26,11 +26,20 @@ export function shortTime(iso: string | Date | null | undefined, now: Date = new
 
 export const STAGES: Record<string, string> = { nuevo: "Nuevo", visita: "Visita", cotizado: "Cotizado", contrato: "Contrato", ganado: "Ganado", perdido: "Perdido" };
 export const QUOTE_STATUS: Record<string, string> = { borrador: "Borrador", enviada: "Enviada", aceptada: "Aceptada", vencida: "Vencida", rechazada: "Rechazada", anulada: "Anulada" };
-/** A1 (§3.4): plan quotes and the automatic one-time quotes of billable extra visits. */
-export const QUOTE_KIND: Record<string, string> = { plan: "Plan", visita_extra: "Visita adicional" };
-/** Kind of a clientes contract row; A3: "productos" = the "Otros productos y servicios" lines. */
+/** A1 (§3.4): regular quotes (2027 services, other products; the old plans only in old ones) and the automatic one-time quotes of billable extra visits. */
+export const QUOTE_KIND: Record<string, string> = { plan: "Servicios y productos", visita_extra: "Visita adicional" };
+/** What a lead is after (ventas `need` values kept; labels follow the 2027 offer, owner 2026-12-08). */
+export const NEED_LABEL: Record<string, string> = {
+  internet: "Internet (vigilado o Internet Vijor)",
+  soporte: "Seguridad, respaldo o Microsoft 365",
+  combo: "Varios servicios",
+  otros: "Otro",
+};
+/** Kind of a clientes contract row; A3: "productos" = the "Otros productos y servicios" lines; A4: "servicios" = 2027. Soporte/Conecta only in old contracts. */
 export function contractKindLabel(kind: string): string {
-  return kind === "soporte" ? "Soporte" : kind === "productos" ? "Otros productos y servicios" : "Conecta";
+  if (kind === "servicios") return "Servicios 2027";
+  if (kind === "productos") return "Otros productos y servicios";
+  return kind === "soporte" ? "Soporte (plan anterior)" : "Conecta (plan anterior)";
 }
 
 export const CONTRACT_STATUS: Record<string, string> = { borrador: "Borrador", enviado: "Enviado para firma", firmado: "Firmado", anulado: "Anulado", activo: "Activo", por_vencer: "Por vencer", renovado: "Renovado", cancelado: "Cancelado" };
