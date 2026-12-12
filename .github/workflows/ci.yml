@@ -169,57 +169,26 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
-  # apps/web inlines NEXT_PUBLIC_* at build time: one image per environment (critique M6). Without the repository
-  # variables the job proves the build with the rehearsal values and pushes nothing; a Cloudflare test site key is
-  # refused for staging/prod (same rule as tools/docker/build-images.sh).
-  web-image:
+  # Phase 13: apps/web runs on Cloudflare Workers (OpenNext), no Docker image. The Worker is built with the fixture
+  # catalogue snapshot and checked with a wrangler dry run (size, bindings); nothing is deployed from CI.
+  web-worker:
     needs: verify
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [staging, prod]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          fetch-depth: 0
-      - name: public values for ${{ matrix.variant }}
-        id: pub
+          node-version: ${{ env.NODE_VERSION }}
+      - run: corepack enable && corepack prepare pnpm@10.28.0 --activate
+      - run: pnpm install --frozen-lockfile --filter @vijor/web...
+      - name: OpenNext build (fixture snapshot)
         env:
-          SITE_STAGING: ${{ vars.NEXT_PUBLIC_SITE_URL_STAGING }}
-          SITE_PROD: ${{ vars.NEXT_PUBLIC_SITE_URL_PROD }}
-          KEY_STAGING: ${{ vars.TURNSTILE_SITE_KEY_STAGING }}
-          KEY_PROD: ${{ vars.TURNSTILE_SITE_KEY_PROD }}
+          NEXT_TELEMETRY_DISABLED: "1"
+          CATALOG_SNAPSHOT_FIXTURE: e2e/fixtures/catalog-snapshot.json
+          NEXT_PUBLIC_SITE_URL: https://vijornetworks.com
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+        run: pnpm --filter @vijor/web run cf:build
+      - name: wrangler dry run (production config and the workers.dev check copy)
         run: |
-          if [ "${{ matrix.variant }}" = prod ]; then site="$SITE_PROD"; key="$KEY_PROD"; else site="$SITE_STAGING"; key="$KEY_STAGING"; fi
-          if [ -z "$site" ] || [ -z "$key" ]; then
-            echo "::notice::web ${{ matrix.variant }}: repository variables not set — building with the rehearsal values, not pushing"
-            site=https://rehearsal.vijor.test; key=1x00000000000000000000AA; push=false; tag=ci-rehearsal
-          else
-            case "$key" in 1x*|2x*|3x*) echo "::error::Cloudflare test site key refused for ${{ matrix.variant }}"; exit 1 ;; esac
-            push=${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}; tag=${{ matrix.variant }}
-          fi
-          { echo "site=$site"; echo "key=$key"; echo "push=$push"; echo "tag=$tag"; echo "describe=$(git describe --always --dirty)"; } >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        if: steps.pub.outputs.push == 'true'
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: apps/web/Dockerfile
-          push: ${{ steps.pub.outputs.push == 'true' }}
-          build-args: |
-            GIT_SHA=${{ steps.pub.outputs.describe }}
-            NEXT_PUBLIC_SITE_URL=${{ steps.pub.outputs.site }}
-            NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ steps.pub.outputs.key }}
-          tags: |
-            ${{ env.IMAGE_PREFIX }}/web:${{ github.sha }}-${{ steps.pub.outputs.tag }}
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,mode=max,scope=web
+          pnpm --filter @vijor/web exec wrangler deploy --dry-run --outdir /tmp/worker
+          pnpm --filter @vijor/web exec wrangler deploy --dry-run --env check --outdir /tmp/worker-check

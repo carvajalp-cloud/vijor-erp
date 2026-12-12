@@ -11,6 +11,7 @@
     "start": "next start -p 3100",
     "pretypecheck": "node scripts/catalog-snapshot.mjs --ensure",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prelint": "node scripts/catalog-snapshot.mjs --ensure",
     "lint": "eslint .",
     "pretest": "node scripts/catalog-snapshot.mjs --ensure",
     "test": "vitest run",
