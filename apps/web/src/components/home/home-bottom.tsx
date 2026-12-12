@@ -508,6 +508,11 @@ export function HomeFooter() {
             </a>
           </div>
           <div className="mt-2">
+            <Link href="/internet-para-empresas" className={link}>
+              {s.internetEmpresas}
+            </Link>
+          </div>
+          <div>
             <Link href="/terminos" className={link}>
               {s.terms}
             </Link>

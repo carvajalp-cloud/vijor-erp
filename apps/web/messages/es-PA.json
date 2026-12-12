@@ -1578,7 +1578,8 @@
         "href": "https://www.facebook.com/vijornetworkspanama"
       },
       "terms": "Términos",
-      "privacy": "Privacidad"
+      "privacy": "Privacidad",
+      "internetEmpresas": "Internet para empresas"
     },
     "jsonLd": {
       "name": "Vijor Networks",
@@ -1625,37 +1626,37 @@
         ]
       },
       "comoFunciona": {
-        "metaTitle": "Cómo funciona | Vijor Networks",
+        "metaTitle": "Cómo vigilamos el internet de tu negocio",
         "metaDescription": "Vigilamos tu internet y tu red día y noche, reclamamos a tu proveedor y te avisamos por WhatsApp.",
         "title": "Cómo funciona",
         "text": "Vigilamos tu red día y noche y te avisamos por WhatsApp."
       },
       "servicios": {
-        "metaTitle": "Servicios | Vijor Networks",
+        "metaTitle": "Internet, respaldo y seguridad para empresas en Panamá",
         "metaDescription": "Internet vigilado, respaldo, seguridad, asistente, wifi con portal e internet Vijor para pymes en Panamá.",
-        "title": "Servicios",
+        "title": "Servicios de internet y red para negocios",
         "text": "Elige lo que necesitas. Todo con precio claro."
       },
       "tuNegocio": {
-        "metaTitle": "Para tu negocio | Vijor Networks",
+        "metaTitle": "Internet y redes para oficinas, comercios y restaurantes",
         "metaDescription": "Soluciones de red y soporte para oficinas, comercios, restaurantes y hoteles en Panamá.",
-        "title": "Para tu negocio",
+        "title": "Soluciones para tu tipo de negocio",
         "text": "Lo que resolvemos según tu tipo de negocio."
       },
       "contrato": {
-        "metaTitle": "Contrato | Vijor Networks",
+        "metaTitle": "Contrato",
         "metaDescription": "Plazo, pagos, instalación, garantía y cancelación del servicio, explicados en claro.",
         "title": "Contrato claro",
         "text": "Todo lo que firmas, explicado en simple."
       },
       "preguntas": {
-        "metaTitle": "Preguntas frecuentes | Vijor Networks",
+        "metaTitle": "Preguntas sobre internet para empresas en Panamá",
         "metaDescription": "Respuestas sobre precios, instalación, contrato y soporte de Vijor Networks.",
         "title": "Preguntas frecuentes"
       },
       "cotizar": {
-        "metaTitle": "Cotizar | Vijor Networks",
-        "metaDescription": "Pide tu cotización por correo. Te respondemos en horas hábiles.",
+        "metaTitle": "Cotiza internet y soporte para tu empresa",
+        "metaDescription": "Pide tu diagnóstico gratis o una cotización de internet, respaldo y seguridad para tu negocio. Te respondemos en horas hábiles.",
         "title": "Pide tu cotización",
         "text": "Cuéntanos qué necesitas y te respondemos por correo o WhatsApp.",
         "diagnostico": "Quiero el diagnóstico gratis",
@@ -1673,6 +1674,85 @@
         "pages": "Conoce más",
         "guides": "Guías",
         "quote": "Cotizar"
+      },
+      "internetEmpresas": {
+        "metaTitle": "Internet para empresas en Panamá: dedicado, simétrico y con IP fija",
+        "metaDescription": "Internet para empresas en Panamá: te recomendamos la conexión que tu zona permite, la instalamos y la vigilamos día y noche. Una sola factura. Solo negocios.",
+        "title": "Internet para empresas en Panamá",
+        "text": "Te damos el internet de tu negocio, lo instalamos y lo vigilamos desde el primer día. Un solo contacto y una sola factura.",
+        "cta": "Pide tu diagnóstico gratis",
+        "ctaNote": "Solo negocios. Te respondemos por WhatsApp.",
+        "sections": [
+          {
+            "title": "¿Qué incluye el internet Vijor?",
+            "text": "Revisamos qué conexión llega a tu local y te recomendamos la que mejor sirve a tu negocio. La instalamos, la dejamos vigilada desde el primer día y te llega todo en una sola factura. El precio depende de tu zona y de la velocidad, por eso lo cotizamos.",
+            "bullets": [
+              "Te recomendamos la conexión que tu zona permite.",
+              "La instalamos y queda vigilada desde el primer día.",
+              "Un solo contacto y una sola factura para todo.",
+              "¿Prefieres quedarte con tu proveedor? Nuestros servicios funcionan igual."
+            ]
+          },
+          {
+            "title": "Dedicado y simétrico: qué significa",
+            "text": "Simétrico quiere decir que subes tan rápido como bajas: importa si tu negocio manda archivos, usa cámaras en la nube o hace videollamadas. Dedicado quiere decir que la capacidad es solo tuya y no se reparte con otros clientes en las horas de más uso. No todos los negocios lo necesitan. En el diagnóstico medimos cómo usas tu internet y te decimos si te conviene, antes de que pagues de más. Si lo necesitas, revisamos si llega a tu zona y lo cotizamos.",
+            "bullets": []
+          },
+          {
+            "title": "IP fija",
+            "text": "Una IP fija es una dirección de internet que no cambia. La necesitas si entras a tu negocio desde afuera: cámaras, un servidor, acceso remoto o un sistema que te pide siempre la misma dirección. Pídela en tu diagnóstico: revisamos si la conexión de tu zona la permite y la incluimos en tu cotización.",
+            "bullets": []
+          },
+          {
+            "title": "Respaldo si la conexión cae",
+            "text": "Con «Siempre en línea» sumamos una segunda conexión de otro proveedor. Si la principal cae, tu negocio cambia sola a la otra: tu caja, tu POS y tus llamadas siguen funcionando. Cuando vuelve la principal, regresa sola.",
+            "bullets": []
+          },
+          {
+            "title": "Vigilancia 24/7 incluida",
+            "text": "Un equipo en tu local mide tu conexión de verdad, día y noche. Si se cae o se pone lenta, te avisamos por WhatsApp cuando falla y cuando vuelve, y nos encargamos del reclamo.",
+            "bullets": []
+          }
+        ],
+        "backupPrice": "Siempre en línea: {price} al mes + la segunda conexión, + ITBMS.",
+        "guidesTitle": "Para leer con calma",
+        "guides": [
+          {
+            "href": "/internet/simetrico-asimetrico-y-contencion",
+            "label": "Internet simétrico, asimétrico y contención"
+          },
+          {
+            "href": "/internet/fibra-optica-para-empresas",
+            "label": "Fibra óptica para empresas en Panamá"
+          },
+          {
+            "href": "/internet/enlace-de-respaldo-y-failover",
+            "label": "Enlace de respaldo y failover para empresas"
+          },
+          {
+            "href": "/internet/cuanto-ancho-de-banda-necesita-mi-empresa",
+            "label": "Cuánto ancho de banda necesita mi empresa"
+          }
+        ],
+        "faqTitle": "Preguntas frecuentes",
+        "faq": [
+          {
+            "q": "¿Cuánto cuesta el internet para empresas?",
+            "a": "Depende de tu zona y de la velocidad que necesites. Pide tu diagnóstico gratis: vemos qué conexión llega a tu local y te mandamos la cotización."
+          },
+          {
+            "q": "¿Tengo que cambiar de proveedor?",
+            "a": "No. Si estás contento con tu proveedor, vigilamos el internet que ya tienes y nuestros servicios funcionan igual. Si prefieres que te demos el internet, te llega todo en una sola factura."
+          },
+          {
+            "q": "¿Mi negocio necesita internet dedicado y simétrico?",
+            "a": "Solo si subes mucho (archivos, cámaras en la nube, videollamadas) o si no puedes tolerar que el internet se ponga lento en las horas de más uso. En el diagnóstico medimos cómo lo usas y te lo decimos."
+          },
+          {
+            "q": "¿Puedo tener IP fija?",
+            "a": "Pídela en tu diagnóstico: revisamos si la conexión de tu zona la permite y la incluimos en tu cotización."
+          }
+        ]
       }
     }
   }

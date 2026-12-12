@@ -2,7 +2,7 @@
 title: "Enlace de respaldo y failover para empresas"
 heading: "Enlace de respaldo y failover: que el corte dure segundos, no la mañana"
 description: "Enlace de respaldo con conmutación automática: sondas, métricas de ruta, qué sesiones sobreviven al corte y cómo se prueba el failover con reloj en mano."
-updated: "2026-11-20"
+updated: "2026-12-11"
 source: "/internet/enlace-de-respaldo-y-failover"
 faq:
   - q: "¿Cuánto tarda en conmutar un enlace bien configurado?"
@@ -107,4 +107,4 @@ El respaldo tampoco iguala al principal: basta con que sostenga lo esencial unas
 
 ## Dónde encaja esto
 
-«Enlace de respaldo y failover» es una de las seis piezas sobre internet empresarial; el resto, [Soluciones](/guias).
+«Enlace de respaldo y failover» es una de las seis piezas sobre internet empresarial; el resto, [Soluciones](/guias). Si buscas contratar, mira [internet para empresas en Panamá](/internet-para-empresas).

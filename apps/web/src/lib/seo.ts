@@ -8,7 +8,8 @@ export const SITE_NAME = "Vijor Networks";
 export function pageMetadata(path: string, title: string, description: string): Metadata {
   const url = `${publicEnv.siteUrl}${path}`;
   return {
-    title,
+    // the layout's template adds "| Vijor Networks"; the home title already carries the brand, so it is absolute
+    title: path === "/" ? { absolute: title } : title,
     description,
     alternates: { canonical: url },
     openGraph: { title, description, url, siteName: SITE_NAME, locale: "es_PA", type: "website" },
@@ -21,6 +22,15 @@ export const ORG_ID = () => `${publicEnv.siteUrl}/#org`;
 const PANAMA = { "@type": "Country", name: "Panamá" };
 /** Countries confirmed by the owner (2026-11-20) for internet and remote support; no offices there. */
 const REGION = ["Costa Rica", "Puerto Rico", "Colombia", "Perú", "Paraguay", "Brasil", "Chile"].map((name) => ({ "@type": "Country", name }));
+
+/** Public profiles of the business (schema.org sameAs). Add the Google Business Profile and LinkedIn URLs once Pablo
+ * provides them; never guess one. */
+const SAME_AS = ["https://www.youtube.com/@vijornetworks"] as const;
+
+/** The three provinces served (home2027.jsonLd.areas), shared by ProfessionalService and LocalBusiness. */
+function provinces(): Record<string, string>[] {
+  return t.home2027.jsonLd.areas.map((name) => ({ "@type": "AdministrativeArea", name }));
+}
 
 /** schema.org ProfessionalService (not Store) — one node, referenced by @id from every Service. */
 export function organizationJsonLd(): Record<string, unknown> {
@@ -37,14 +47,14 @@ export function organizationJsonLd(): Record<string, unknown> {
     foundingDate: c.foundingYear,
     founder: { "@type": "Person", name: t.about.founder.name, jobTitle: t.about.founder.role },
     slogan: c.slogan,
-    description: t.home.hero.subtitle,
-    areaServed: PANAMA,
+    description: t.home2027.metaDescription,
+    areaServed: provinces(),
     address: { "@type": "PostalAddress", addressLocality: c.address, addressRegion: "Panamá", addressCountry: "PA" },
     openingHoursSpecification: [
       { "@type": "OpeningHoursSpecification", dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], opens: "08:00", closes: "18:00" },
       { "@type": "OpeningHoursSpecification", dayOfWeek: ["Saturday"], opens: "08:00", closes: "12:00" },
     ],
-    sameAs: [],
+    sameAs: [...SAME_AS],
   };
 }
 
@@ -104,7 +114,7 @@ export function localBusinessJsonLd(): Record<string, unknown> {
     image: `${publicEnv.siteUrl}/img/hero.jpg`,
     logo: `${publicEnv.siteUrl}/img/logo-color.png`,
     address: { "@type": "PostalAddress", streetAddress: j.streetAddress, addressLocality: j.locality, addressRegion: "Panamá", addressCountry: "PA" },
-    areaServed: j.areas.map((name) => ({ "@type": "AdministrativeArea", name })),
+    areaServed: provinces(),
     parentOrganization: { "@id": ORG_ID() },
   };
 }

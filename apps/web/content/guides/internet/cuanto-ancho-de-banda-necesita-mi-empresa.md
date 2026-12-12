@@ -2,7 +2,7 @@
 title: "Cuánto ancho de banda necesita mi empresa"
 heading: "Cuánto ancho de banda necesita mi empresa: el cálculo que sí funciona"
 description: "Cuánto ancho de banda necesita tu empresa: se calcula por concurrencia en la hora pico, no por cantidad de empleados. Método, cifras por aplicación y margen."
-updated: "2026-11-20"
+updated: "2026-12-11"
 source: "/internet/cuanto-ancho-de-banda-necesita-mi-empresa"
 faq:
   - q: "¿Cuántos megas por empleado debo calcular?"
@@ -106,4 +106,4 @@ Uno sin cambiar de plan, moviendo ventanas y poniendo límites; otro con el plan
 
 ## Dónde encaja esto
 
-«Cuánto ancho de banda necesita mi empresa» forma parte de nuestro bloque de internet empresarial: ahí está [Soluciones](/guias).
+«Cuánto ancho de banda necesita mi empresa» forma parte de nuestro bloque de internet empresarial: ahí está [Soluciones](/guias). Si buscas contratar, mira [internet para empresas en Panamá](/internet-para-empresas).

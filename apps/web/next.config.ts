@@ -38,7 +38,7 @@ const LEGACY_REDIRECTS: [string, string][] = [
   ...Object.keys(PRODUCT_LINE).map((slug): [string, string] => [`/catalogo/${slug}`, SERVICES]),
   ["/catalogo/:rest*", EQ],
   // VilmIA-era index pages (their guides are restored at the original URLs)
-  ["/internet-empresarial", SERVICES],
+  ["/internet-empresarial", "/internet-para-empresas"],
   ["/wifi-administrado", SERVICES],
   ["/microsoft", SERVICES],
   ["/equipos", SERVICES],

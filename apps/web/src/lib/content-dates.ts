@@ -3,13 +3,14 @@
  * Update the entry in the same commit that changes the page's copy. Guides carry their own `updated` frontmatter.
  */
 export const CONTENT_UPDATED: Record<string, string> = {
-  "/": "2026-12-09",
-  "/como-funciona": "2026-12-09",
-  "/nuestros-servicios": "2026-12-09",
-  "/tu-negocio": "2026-12-09",
-  "/contrato": "2026-12-09",
-  "/preguntas": "2026-12-09",
-  "/cotizar": "2026-12-09",
+  "/": "2026-12-11",
+  "/como-funciona": "2026-12-11",
+  "/nuestros-servicios": "2026-12-11",
+  "/tu-negocio": "2026-12-11",
+  "/contrato": "2026-12-11",
+  "/preguntas": "2026-12-11",
+  "/cotizar": "2026-12-11",
+  "/internet-para-empresas": "2026-12-11",
   "/terminos": "2026-11-20",
   "/privacidad": "2026-11-20",
   "/cookies": "2026-11-20",

@@ -2,7 +2,7 @@
 title: "Fibra óptica para empresas en Panamá"
 heading: "Fibra óptica para empresas: qué contratas realmente"
 description: "Fibra óptica para empresas en Panamá: GPON contra fibra dedicada, simetría, contención y última milla. Qué preguntar antes de firmar el contrato."
-updated: "2026-11-20"
+updated: "2026-12-11"
 source: "/internet/fibra-optica-para-empresas"
 faq:
   - q: "¿Qué diferencia hay entre la fibra de la casa y la fibra empresarial?"
@@ -87,4 +87,4 @@ Vijor Networks vende equipo Fortinet para el borde y Ubiquiti para conmutación 
 
 ## Dónde encaja esto
 
-«Fibra óptica para empresas» cae dentro de internet empresarial, y ese bloque cuelga de [Soluciones](/guias).
+«Fibra óptica para empresas» cae dentro de internet empresarial, y ese bloque cuelga de [Soluciones](/guias). Si buscas contratar, mira [internet para empresas en Panamá](/internet-para-empresas).

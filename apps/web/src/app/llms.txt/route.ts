@@ -79,6 +79,7 @@ export async function GET(): Promise<Response> {
   lines.push(
     `- [Inicio: servicios 2027 y precios](${SITE}/)`,
     `- [Servicios, paso a paso y con su precio](${SITE}/nuestros-servicios)`,
+    `- [Internet para empresas en Panamá](${SITE}/internet-para-empresas)`,
     `- [Cómo funciona](${SITE}/como-funciona)`,
     `- [Según tu tipo de negocio](${SITE}/tu-negocio)`,
     `- [Contrato: plazo, pagos, garantía y cancelación](${SITE}/contrato)`,

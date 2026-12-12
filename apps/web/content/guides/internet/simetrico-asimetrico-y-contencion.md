@@ -2,7 +2,7 @@
 title: "Internet simétrico, asimétrico y contención"
 heading: "Simétrico, asimétrico y contención: las tres letras pequeñas del plan"
 description: "Internet simétrico o asimétrico y qué significa la contención: cómo se declara el reparto de capacidad, cómo detectarlo midiendo y qué arreglar sin subir el plan."
-updated: "2026-11-20"
+updated: "2026-12-11"
 source: "/internet/simetrico-asimetrico-y-contencion"
 faq:
   - q: "¿Qué significa exactamente una contención de 20:1?"
@@ -98,4 +98,4 @@ Es un ajuste de configuración, no una compra. Lo hacemos sobre el cortafuegos F
 
 ## Dónde encaja esto
 
-«Simétrico, asimétrico y contención» vive en internet empresarial. El recorrido entero empieza en [Soluciones](/guias).
+«Simétrico, asimétrico y contención» vive en internet empresarial. El recorrido entero empieza en [Soluciones](/guias). Si buscas contratar, mira [internet para empresas en Panamá](/internet-para-empresas).
