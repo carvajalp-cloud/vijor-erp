@@ -4,7 +4,7 @@ import { publicEnv } from "@/lib/env";
 
 /**
  * Every crawler is welcome, AI and search alike (named explicitly so a future default rule never shuts them out).
- * /agenda (the public booking page, in the sitemap) is allowed; only the per-visit token pages under /agenda/ are not.
+ * The tokenized document paths now answer a 301 to the portal (phase 13); they stay disallowed so no token is crawled.
  */
 const BOTS = ["*", "GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "PerplexityBot", "Google-Extended", "Googlebot", "Bingbot"];
 
@@ -13,7 +13,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: BOTS,
-        allow: ["/", "/agenda$"],
+        allow: ["/"],
         disallow: ["/api/", "/agenda/", "/cotizacion/", "/firma/", "/factura/", "/cobro-automatico/"],
       },
     ],

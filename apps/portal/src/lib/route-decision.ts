@@ -59,8 +59,22 @@ function usable(session: SessionLike | null | undefined): boolean {
 
 const OPEN_PREFIXES = ["/login", "/sin-acceso", "/api/auth"];
 
+/**
+ * Phase 13: the public document pages moved from apps/web (tokenized links sent by WhatsApp or e-mail; the token is
+ * checked by ventas or facturacion). They need no session. `/api/facturas/<id>` (tokenized) is public, while the
+ * customer's `/api/facturas/<id>/pdf` stays behind the session, so the API rules match whole paths.
+ */
+const PUBLIC_DOCUMENT_PAGES = /^\/(cotizacion|firma|factura|cobro-automatico|agenda)\/[^/]+$/;
+const PUBLIC_DOCUMENT_API = /^\/api\/(cotizaciones|contratos|facturas|cobro-automatico|visitas)\/[^/]+$|^\/api\/(visitas|disponibilidad)$/;
+
+/** True for the public document pages and their route handlers (no session, no redirect to /login). */
+export function isPublicDocument(pathname: string): boolean {
+  return PUBLIC_DOCUMENT_PAGES.test(pathname) || PUBLIC_DOCUMENT_API.test(pathname);
+}
+
 export function routeDecision(pathname: string, search: string, session: SessionLike | null | undefined, opts?: RouteOptions): RouteDecision {
   if (OPEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return { kind: "pass" };
+  if (isPublicDocument(pathname)) return { kind: "pass" };
   const enforced = opts?.mfaEnforced === true;
   if (pathname === "/api" || pathname.startsWith("/api/")) {
     if (!usable(session)) return { kind: "unauthorized" };

@@ -96,7 +96,7 @@ export default async function SupportPage() {
           <Container className="rounded-2xl bg-brand-dark px-6 py-12 text-center text-white sm:px-12">
             <h2 className="text-2xl font-bold sm:text-3xl">{s.bookingCta.title}</h2>
             <p className="mx-auto mt-3 max-w-2xl text-white/80">{s.bookingCta.text}</p>
-            <Link href="/agenda" className={buttonClasses("primary", "lg", "mt-8 bg-white text-brand-dark hover:bg-brand-soft")} data-testid="booking-cta">
+            <Link href="/cotizar" className={buttonClasses("primary", "lg", "mt-8 bg-white text-brand-dark hover:bg-brand-soft")} data-testid="booking-cta">
               {s.bookingCta.button}
             </Link>
           </Container>

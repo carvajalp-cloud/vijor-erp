@@ -49,6 +49,23 @@ const LEGACY_REDIRECTS: [string, string][] = [
   ["/redes/monitoreo-de-red-y-network-guardian", "/soporte-ti"],
 ];
 
+/**
+ * Phase 13: the public booking page /agenda was retired (its menu entry and sitemap line with it): it goes to the
+ * contact form (/cotizar is the contact page; /contacto itself 301s there, so pointing at it would chain two hops).
+ * The tokenized document pages moved to the portal (they need the ERP services; the site runs on Cloudflare Workers
+ * without a private network). Old links in sent WhatsApp messages and e-mails keep working: the query string (the
+ * token) is kept by the redirect. Pages answer 301; the route handlers 308, which keeps the method and the body.
+ */
+const PORTAL_URL = (process.env["PORTAL_URL"] ?? "https://portal.vijornetworks.com").replace(/\/+$/, "");
+const MOVED_PAGES = ["/agenda/:id", "/cotizacion/:id", "/factura/:id", "/cobro-automatico/:id", "/firma/:id"];
+const MOVED_API = ["/api/cotizaciones/:id", "/api/contratos/:id", "/api/facturas/:id", "/api/cobro-automatico/:id", "/api/visitas/:id", "/api/visitas", "/api/disponibilidad"];
+
+export const PHASE13_REDIRECTS: { source: string; destination: string; statusCode: 301 | 308 }[] = [
+  { source: "/agenda", destination: "/cotizar", statusCode: 301 },
+  ...MOVED_PAGES.map((source) => ({ source, destination: `${PORTAL_URL}${source}`, statusCode: 301 as const })),
+  ...MOVED_API.map((source) => ({ source, destination: `${PORTAL_URL}${source}`, statusCode: 308 as const })),
+];
+
 const nextConfig: NextConfig = {
   output: "standalone",
   transpilePackages: ["@vijor/ui"],
@@ -56,7 +73,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   images: { formats: ["image/webp"] },
   redirects() {
-    return Promise.resolve(LEGACY_REDIRECTS.map(([source, destination]) => ({ source, destination, statusCode: 301 as const })));
+    return Promise.resolve([...PHASE13_REDIRECTS, ...LEGACY_REDIRECTS.map(([source, destination]) => ({ source, destination, statusCode: 301 as const }))]);
   },
   headers() {
     return Promise.resolve([
