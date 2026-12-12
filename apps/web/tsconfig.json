@@ -15,5 +15,5 @@
     "types": ["node"]
   },
   "include": ["next-env.d.ts", "src/**/*.ts", "src/**/*.tsx", "e2e/**/*.ts", "*.ts", "*.mts", ".next/types/**/*.ts"],
-  "exclude": ["node_modules", ".next"]
+  "exclude": ["node_modules", ".next", ".open-next", ".wrangler", "worker.ts"]
 }

@@ -1,0 +1,56 @@
+// Phase 13 — apps/web on Cloudflare Workers through OpenNext (@opennextjs/cloudflare). Nothing here is deployed by
+// the repository: `corepack pnpm --filter @vijor/web cf:deploy` (or Workers Builds) runs only after the owner's
+// "aprobado". See apps/web/README.md § Cloudflare.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vijor-web",
+  "main": "worker.ts",
+  // keep at or before the workerd version bundled with the pinned wrangler (4.173.1)
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  // next/image optimization through Cloudflare Images (OpenNext uses this binding by itself)
+  "images": {
+    "binding": "IMAGES"
+  },
+  // OpenNext calls the Worker itself for some cache paths
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "vijor-web"
+    }
+  ],
+  // Custom Domains: on the first deploy Cloudflare creates the DNS records of these two names (the zone is already on
+  // Cloudflare) and issues their certificates. That IS the cutover of the apex: run it only with the owner's go.
+  "routes": [
+    { "pattern": "vijornetworks.com", "custom_domain": true },
+    { "pattern": "www.vijornetworks.com", "custom_domain": true }
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "ENV_NAME": "prod",
+    "LEADS_ENDPOINT": "https://api.vijornetworks.com/leads"
+  },
+  // secrets (never in this file): wrangler secret put TURNSTILE_SECRET · wrangler secret put LEADS_HMAC_SECRET
+  "observability": {
+    "enabled": true
+  },
+  "env": {
+    // a check copy before the cutover: Worker "vijor-web-check" on <account>.workers.dev, no Custom Domain, DNS untouched
+    //   corepack pnpm --filter @vijor/web exec wrangler deploy --env check   (secrets: wrangler secret put … --env check)
+    "check": {
+      "routes": [],
+      "workers_dev": true,
+      "images": { "binding": "IMAGES" },
+      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "vijor-web-check" }],
+      "vars": {
+        "ENV_NAME": "prod",
+        "LEADS_ENDPOINT": "https://api.vijornetworks.com/leads"
+      }
+    }
+  }
+}

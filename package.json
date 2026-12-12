@@ -33,6 +33,7 @@
     "demo:phase7": "node tools/demo/phase7.mjs",
     "demo:phase8": "node tools/demo/phase8.mjs",
     "demo:servicios": "node tools/demo/servicios.mjs",
+    "demo:phase13": "bash tools/demo/phase13-web-cf.sh",
     "images:build": "bash tools/docker/build-images.sh",
     "compose:check": "bash tools/docker/compose-check.sh",
     "e2e": "bash tools/e2e/run-e2e.sh",

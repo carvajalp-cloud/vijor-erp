@@ -1,0 +1,5 @@
+# apps/web — values for `corepack pnpm --filter @vijor/web cf:preview` (wrangler reads .dev.vars; never commit it).
+ENV_NAME=test
+TURNSTILE_SECRET=
+LEADS_HMAC_SECRET=local-preview-secret-0123456789abcdef
+LEADS_ENDPOINT=http://127.0.0.1:18790/leads

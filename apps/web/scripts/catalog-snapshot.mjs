@@ -7,6 +7,7 @@
  *                                                     or CATALOGO_URL + /api/v1; a failure stops the build (the live site stays as it is)
  *   node scripts/catalog-snapshot.mjs --ensure        write an empty snapshot only when none exists (typecheck, unit tests)
  *   node scripts/catalog-snapshot.mjs --fixture <f>   copy a fixture (e2e against the Worker preview)
+ *   CATALOG_SNAPSHOT_FIXTURE=<f>                      same as --fixture, for builds started by OpenNext (e2e, demo)
  *   CATALOG_SNAPSHOT_OPTIONAL=1                       on a fetch failure write an empty snapshot instead of failing
  *                                                     (fail-closed: no price, no promise is shown)
  *
@@ -57,8 +58,9 @@ async function main(argv) {
     return 0;
   }
   const fx = argv.indexOf("--fixture");
-  if (fx !== -1) {
-    const file = argv[fx + 1];
+  const envFixture = process.env.CATALOG_SNAPSHOT_FIXTURE?.trim();
+  if (fx !== -1 || envFixture) {
+    const file = fx !== -1 ? argv[fx + 1] : envFixture;
     if (!file) throw new Error("--fixture needs a file");
     write({ ...JSON.parse(readFileSync(resolve(file), "utf8")), source: "fixture" });
     console.log(`[catalog-snapshot] fixture ${file}`);

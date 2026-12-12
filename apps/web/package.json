@@ -14,7 +14,11 @@
     "lint": "eslint .",
     "pretest": "node scripts/catalog-snapshot.mjs --ensure",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "opennextjs-cloudflare preview",
+    "cf:deploy": "opennextjs-cloudflare deploy",
+    "cf:typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
     "@vijor/ui": "workspace:*",
@@ -27,6 +31,7 @@
     "zod": "^3.24.4"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "1.21.0",
     "@playwright/test": "1.52.0",
     "@tailwindcss/postcss": "^4.1.7",
     "@types/node": "^22.15.3",
@@ -37,6 +42,7 @@
     "postcss": "^8.5.3",
     "tailwindcss": "^4.1.7",
     "typescript": "^5.8.3",
-    "vitest": "^3.1.3"
+    "vitest": "^3.1.3",
+    "wrangler": "4.173.1"
   }
 }
