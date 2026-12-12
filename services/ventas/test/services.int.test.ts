@@ -2,7 +2,7 @@ import "reflect-metadata";
 
 import type { INestApplication } from "@nestjs/common";
 import { DB, type Database, DEV_USER_HEADER, encodeDevUser, PdfService, StorageService, bootstrapService, loadEnv, outbox } from "@vijor/service-kit";
-import { and, eq, gte, inArray, isNull, like } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, like, notExists } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -78,7 +78,13 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  const ids = (await db.select({ id: schema.leads.id }).from(schema.leads).where(like(schema.leads.contactName, "TEST %"))).map((l) => l.id);
+  const ids = (
+    await db
+      .select({ id: schema.leads.id })
+      .from(schema.leads)
+      // leads with contracts belong to sales.int.test.ts (it cleans them in its own order): another file's run order must not matter
+      .where(and(like(schema.leads.contactName, "TEST %"), notExists(db.select({ x: schema.contracts.id }).from(schema.contracts).where(eq(schema.contracts.leadId, schema.leads.id)))))
+  ).map((l) => l.id);
   if (ids.length > 0) {
     const quoteIds = (await db.select({ id: schema.quotes.id }).from(schema.quotes).where(inArray(schema.quotes.leadId, ids))).map((q) => q.id);
     await db.delete(schema.serviceProposals).where(inArray(schema.serviceProposals.leadId, ids));
