@@ -22,9 +22,10 @@ RUN pnpm --filter @vijor/ops build \
 FROM ${NODE_IMAGE} AS runtime
 ARG GIT_SHA=unknown
 LABEL org.opencontainers.image.title="vijor-ops" org.opencontainers.image.revision="${GIT_SHA}"
-# Exact versions resolved with `apk policy` in the pinned image on 2026-11-08 (Alpine 3.24.4).
-# The server is Postgres 16.15: pg_dump/pg_restore must be 16.x.
-RUN apk add --no-cache postgresql16-client=16.15-r0 age=1.3.2-r1 rclone=1.75.2-r0 \
+# Exact versions resolved with `apk policy` in the pinned image (2026-11-08; postgresql16-client 16.16-r0 on 2026-12-12,
+# 16.15-r0 left the Alpine repository).
+# The server is Postgres 16.x (16.15 on 2026-12-12): pg_dump/pg_restore must be 16.x, same or newer minor.
+RUN apk add --no-cache postgresql16-client=16.16-r0 age=1.3.2-r1 rclone=1.75.2-r0 \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg \
  && addgroup -S -g 10001 app && adduser -S -u 10001 -G app app \
  && mkdir -p /work /backups /obs-config \
