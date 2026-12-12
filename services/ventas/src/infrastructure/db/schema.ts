@@ -2,11 +2,11 @@ import type { PriceTerms } from "@vijor/events";
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
-import type { Declaration } from "../../domain/contract.js";
 import { COMMISSION_STATUSES } from "../../domain/commission.js";
+import type { Declaration } from "../../domain/contract.js";
 import { PROPOSAL_STATUSES, type ProposalLine } from "../../domain/proposal.js";
-import type { ServiceProposalInput, ServiceProposalResult } from "../../domain/serviceProposal.js";
 import { ACTIVITY_KINDS, ACTIVITY_OUTCOMES, FUNNEL_STEPS, PROSPECT_SOURCES } from "../../domain/prospecting.js";
+import type { ServiceProposalInput, ServiceProposalResult } from "../../domain/serviceProposal.js";
 
 // Kit tables (outbox, inbox, webhook_inbox, audit_log) migrate with this module's tables (ADR-0004).
 export * from "@vijor/service-kit/schema";

@@ -72,8 +72,8 @@ beforeAll(async () => {
     for (const [code, unit, chargeType, pricing, price, internalCost, params] of SERVICES) {
       await rm.applyService(tx, { serviceCode: code, name: `Nombre ${code}`, summary: `Resumen ${code}.`, unit, chargeType, pricing, price: { amount: price, currency: "USD" }, internalCost: { amount: internalCost, currency: "USD" }, minQty: 1, params, sort: 0, active: true, itbmsRate: "0.07", effectiveFrom: "2026-01-01T00:00:00.000Z" } as never);
     }
-    await rm.applyCarrier(tx, { carrierCode: CARRIER, name: CARRIER_NAME, resaleAgreementInForce: true, agreementRef: "TEST", expiresOn: null, active: true } as never);
-    await rm.applyCarrier(tx, { carrierCode: `${CARRIER}_sin`, name: `${CARRIER_NAME} sin convenio`, resaleAgreementInForce: false, agreementRef: null, expiresOn: null, active: true } as never);
+    await rm.applyCarrier(tx, { carrierCode: CARRIER, name: CARRIER_NAME, resaleAgreementInForce: true, agreementRef: "TEST", expiresOn: null, active: true });
+    await rm.applyCarrier(tx, { carrierCode: `${CARRIER}_sin`, name: `${CARRIER_NAME} sin convenio`, resaleAgreementInForce: false, agreementRef: null, expiresOn: null, active: true });
   });
 });
 

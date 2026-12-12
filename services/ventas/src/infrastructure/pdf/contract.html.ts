@@ -1,9 +1,9 @@
 import { ITEM_KIND_LABEL, type PriceTerms, type ServicesTerms } from "@vijor/events";
 
 import { CONTRACT_TEMPLATE_VERSION } from "../../domain/contract.js";
-import { installmentAmount } from "../../domain/serviceProposal.js";
 import { SUBPROCESSORS, SUBPROCESSORS_VERSION, SUBPROCESSOR_COUNTRY_PENDING, SUBPROCESSOR_PROVIDER_PENDING } from "../../domain/legal.js";
 import { type QuoteLine, itemsOf } from "../../domain/quote.js";
+import { installmentAmount } from "../../domain/serviceProposal.js";
 
 import { dateLong, esc, money, page, pctOf, usdMoney } from "./layout.js";
 
