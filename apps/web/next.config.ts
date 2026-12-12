@@ -21,7 +21,7 @@ const PRODUCT_LINE: Record<string, string> = {
   "switch-administrable-24-puertos": "redes",
   "punto-de-acceso-wifi": "redes",
 };
-const LEGACY_REDIRECTS: [string, string][] = [
+export const LEGACY_REDIRECTS: [string, string][] = [
   ["/soporte-ti", SERVICES],
   ["/internet", SERVICES],
   ["/equipos-y-licencias", SERVICES],
@@ -46,7 +46,19 @@ const LEGACY_REDIRECTS: [string, string][] = [
   ["/agentes-de-ia", "/"],
   ["/soluciones", "/guias"],
   // the monitoring service moved out of the ERP (2026-11-10); its guide points to the support plans
-  ["/redes/monitoreo-de-red-y-network-guardian", "/soporte-ti"],
+  ["/redes/monitoreo-de-red-y-network-guardian", SERVICES],
+  // Phase 13: the legacy redirects Caddy served (infra/caddy/legacy-redirects.csv) now live here, straight to the final page
+  ["/legal/privacidad", "/privacidad"],
+  ["/legal/terminos", "/terminos"],
+  ["/legal/cookies", "/cookies"],
+  ["/agentes", "/"],
+  ["/agentes/:rest*", "/"],
+  ["/plataforma", "/"],
+  ["/servicios", SERVICES],
+  ["/soporte", SERVICES],
+  ["/planes", SERVICES],
+  ["/precios", SERVICES],
+  ["/index.html", "/"],
 ];
 
 /**

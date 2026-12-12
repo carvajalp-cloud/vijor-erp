@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
-import { PHASE13_REDIRECTS } from "../../next.config";
+import { LEGACY_REDIRECTS, PHASE13_REDIRECTS } from "../../next.config";
 
 /** Phase 13: /agenda retired, tokenized document pages and their route handlers moved to the portal. */
 describe("phase 13 redirects", () => {
@@ -24,5 +26,21 @@ describe("phase 13 redirects", () => {
 
   it("never redirects the lead form handler, which stays on the site", () => {
     expect(PHASE13_REDIRECTS.some((r) => r.source.startsWith("/api/leads"))).toBe(false);
+  });
+});
+
+/** Phase 13: Caddy no longer fronts the site, so every legacy redirect it served must exist in next.config. */
+describe("legacy redirects formerly served by Caddy", () => {
+  const csv = readFileSync(new URL("../../../../infra/caddy/legacy-redirects.csv", import.meta.url), "utf8")
+    .split("\n")
+    .slice(1)
+    .filter((l) => l.trim())
+    .map((l) => l.split(",")[0]!.replace(/\/\*$/, "/:rest*"));
+  const sources = new Set(LEGACY_REDIRECTS.map(([s]) => s));
+  it.each(csv)("%s is redirected by the site itself", (from) => {
+    expect(sources.has(from)).toBe(true);
+  });
+  it("no legacy redirect points to another redirected path (one hop only)", () => {
+    for (const [, to] of LEGACY_REDIRECTS) expect(sources.has(to)).toBe(false);
   });
 });
