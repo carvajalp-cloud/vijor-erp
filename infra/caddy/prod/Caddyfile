@@ -74,17 +74,19 @@ http://:8081 {
 	}
 }
 
-# Customer portal (BFF, ADR-0013).
+# Customer portal (BFF, ADR-0013). Phase 13: also the public document pages (quote, contract, invoice, payment
+# method, visit), with Turnstile on the quote acceptance (csp_portal) and the form rate limit on their POSTs.
 {$SITE_SCHEME}portal.{$APEX} {
 	import access_log
 	import security_headers DENY "camera=(), microphone=(), geolocation=(), payment=()"
 	import error_pages DENY "camera=(), microphone=(), geolocation=(), payment=()"
-	import csp_app
+	import csp_portal
 	encode zstd gzip
 	route {
 		import block_internal
 		import no_service_routes
 		import rl_auth portal
+		import rl_forms portal
 		import rl_general portal 1200
 		request_body {
 			max_size 10MB
@@ -142,7 +144,9 @@ http://:8081 {
 	}
 }
 
-# Webhooks only (allow-list): WhatsApp, Vijor NetOps (Phase 8), payment gateways, PAC. Everything else 404. No CSP (JSON).
+# Allow-list: webhooks (WhatsApp, Vijor NetOps (Phase 8), payment gateways, PAC) and, since phase 13, the two paths of
+# the public site on Cloudflare Workers: POST /leads (HMAC-signed by the Worker, verified by ventas) and the read-only
+# public catalogue GETs its build snapshots. Everything else 404. No CSP (JSON).
 {$SITE_SCHEME}api.{$APEX} {
 	import access_log
 	import security_headers DENY "camera=(), microphone=(), geolocation=(), payment=()"
@@ -150,6 +154,8 @@ http://:8081 {
 	route {
 		import block_internal
 		import rl_webhooks
+		import rl_site_leads
+		import rl_catalog_snapshot
 		@wh_whatsapp {
 			path /notificaciones/v1/webhooks/whatsapp
 			method GET POST
@@ -194,6 +200,27 @@ http://:8081 {
 			}
 			rewrite * /api/v1/webhooks/pac?{query}
 			reverse_proxy facturacion:3000
+		}
+		@site_leads {
+			path /leads
+			method POST
+		}
+		@catalog_snapshot {
+			path_regexp catalog ^/catalogo/v1/(plans|addons|promotions|services|flags|products|products/[a-z0-9-]{1,80})$
+			method GET
+		}
+		handle @site_leads {
+			# HMAC over the raw body (X-Vijor-Signature, ventas SITE_LEADS_HMAC_SECRET); the body is passed through untouched
+			request_body {
+				max_size 64KB
+			}
+			rewrite * /api/v1/site/leads
+			reverse_proxy ventas:3000
+		}
+		handle @catalog_snapshot {
+			# public data only (the same answers the site always rendered): prices, flags, products — never costs
+			rewrite * /api/v1/{re.catalog.1}
+			reverse_proxy catalogo:3000
 		}
 		handle /healthz {
 			respond "ok" 200

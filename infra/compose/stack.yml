@@ -282,6 +282,10 @@ services:
       <<: *svc_env
       SERVICE_NAME: catalogo
       DATABASE_URL: postgres://catalogo:${PG_PASS_CATALOGO:?set PG_PASS_CATALOGO}@postgres:5432/vijor_catalogo
+      # phase 13: Workers Builds deploy hook of the public site (a secret URL); empty = no automatic rebuild
+      SITE_DEPLOY_HOOK_URL: ${SITE_DEPLOY_HOOK_URL:-}
+      SITE_DEPLOY_HOOK_QUIET_MS: ${SITE_DEPLOY_HOOK_QUIET_MS:-120000}
+    networks: { data: {}, backend: {}, edge: {} }     # phase 13: public catalogue GETs /catalogo/v1/* on api.<apex>
 
   ventas:
     image: ${VIJOR_REGISTRY:-vijor}/ventas:${TAG_VENTAS:-${VIJOR_TAG:?set VIJOR_TAG}}
@@ -291,11 +295,14 @@ services:
       SERVICE_NAME: ventas
       DATABASE_URL: postgres://ventas:${PG_PASS_VENTAS:?set PG_PASS_VENTAS}@postgres:5432/vijor_ventas
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:?set TURNSTILE_SECRET}
+      # phase 13: leads relayed by the site on Cloudflare Workers (POST /leads on api.<apex>); empty = route answers 503
+      SITE_LEADS_HMAC_SECRET: ${SITE_LEADS_HMAC_SECRET:-}
       THROTTLE_LIMIT: ${THROTTLE_LIMIT:-10}
       PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?set PUBLIC_SITE_URL}
       GOTENBERG_URL: http://gotenberg:3000
       SIGN_OTP_CHANNELS: ${SIGN_OTP_CHANNELS:-whatsapp}
       EXTRA_VISIT_ACCEPT_LEAD_MIN: ${EXTRA_VISIT_ACCEPT_LEAD_MIN:-120}
+    networks: { data: {}, backend: {}, edge: {} }     # phase 13: POST /leads on api.<apex> (HMAC from the site's Worker)
     depends_on:
       <<: *svc_deps
       garage-init: { condition: service_completed_successfully }
@@ -583,6 +590,11 @@ services:
       FACTURACION_URL: http://facturacion:3000
       REPORTES_URL: http://reportes:3000
       MERCADEO_URL: http://mercadeo:3000
+      # phase 13: public document pages moved from apps/web (quote, contract, invoice, payment method, visit)
+      VENTAS_URL: http://ventas:3000
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}            # the public site key; set it before the portal serves quotes
+      WHATSAPP_NUMBER: ${WHATSAPP_NUMBER:-50761124242}
+      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?set PUBLIC_SITE_URL}
       PORTAL_MFA_ENFORCED: ${PORTAL_MFA_ENFORCED:-false}
       # PORTAL_DEV_IDENTITY is never set outside dev
     depends_on:

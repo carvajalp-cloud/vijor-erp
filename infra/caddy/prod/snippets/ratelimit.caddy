@@ -18,6 +18,39 @@
 	}
 }
 
+# Phase 13: the public site on Cloudflare Workers relays leads to api.{$APEX}/leads (signed with HMAC): 30 / minute per
+# client IP (all Worker requests may share few egress IPs, and Turnstile was already checked there).
+# usage: import rl_site_leads
+(rl_site_leads) {
+	@rl_site_leads {
+		method POST
+		path /leads
+	}
+	rate_limit @rl_site_leads {
+		zone site_leads {
+			key {client_ip}
+			events 30
+			window 1m
+		}
+	}
+}
+
+# Phase 13: the build of the public site reads the public catalogue: 120 GETs / minute per client IP.
+# usage: import rl_catalog_snapshot
+(rl_catalog_snapshot) {
+	@rl_catalog_snapshot {
+		method GET
+		path /catalogo/v1/*
+	}
+	rate_limit @rl_catalog_snapshot {
+		zone catalog_snapshot {
+			key {client_ip}
+			events 120
+			window 1m
+		}
+	}
+}
+
 # Auth.js sign-in POSTs and the OIDC callback: 30 / minute / IP. Never GET /api/auth/session (Auth.js calls it on
 # every navigation and focus; an office behind one NAT IP would be signed out — critique M3).
 # usage: import rl_auth <host>
