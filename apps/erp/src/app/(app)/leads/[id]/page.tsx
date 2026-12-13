@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { ActivityForm, TaskActions } from "@/components/activity-forms";
 import { LeadAttributionPanel } from "@/components/lead-attribution";
 import { type LeadCard, LeadCardForm } from "@/components/lead-card";
+import { type Diagnostic, LeadDiagnostics } from "@/components/lead-diagnostics";
 import { LeadPanel, type TeamMember } from "@/components/lead-panel";
 import { QuoteForm } from "@/components/quote-form";
 import { PageHeader, Pill } from "@/components/ui";
@@ -31,7 +32,7 @@ type LeadResponse = Omit<Lead, keyof LeadCollections> & Partial<LeadCollections>
 
 const txt = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 
-const KIND: Record<string, string> = { creado: "Lead creado", etapa: "Cambio de etapa", asignado: "Asignado", nota: "Nota", visita_solicitada: "Visita solicitada", visita_confirmada: "Visita confirmada", visita_rechazada: "Visita sin cupo", visita_cancelada: "Visita cancelada", cotizacion_creada: "Cotización creada", cotizacion_enviada: "Cotización enviada", cotizacion_aceptada: "Cotización aceptada", contrato_enviado: "Contrato enviado a firma", contrato_reenviado: "Enlace reenviado", contrato_firmado: "Contrato firmado", ganado: "Cliente creado", whatsapp_recibido: "WhatsApp recibido", correo_recibido: "Correo recibido", firma_correo_habilitada: "Código por correo habilitado", embudo: "Avance en el embudo", propuesta_creada: "Propuesta creada", propuesta_por_aprobar: "Propuesta enviada a aprobación", propuesta_aprobada: "Propuesta aprobada", propuesta_borrador: "Propuesta devuelta", propuesta_enviada: "Propuesta enviada", propuesta_aceptada: "Propuesta aceptada", propuesta_rechazada: "Propuesta rechazada", propuesta_anulada: "Propuesta anulada" };
+const KIND: Record<string, string> = { creado: "Lead creado", etapa: "Cambio de etapa", asignado: "Asignado", nota: "Nota", visita_solicitada: "Visita solicitada", visita_confirmada: "Visita confirmada", visita_rechazada: "Visita sin cupo", visita_cancelada: "Visita cancelada", cotizacion_creada: "Cotización creada", cotizacion_enviada: "Cotización enviada", cotizacion_aceptada: "Cotización aceptada", contrato_enviado: "Contrato enviado a firma", contrato_reenviado: "Enlace reenviado", contrato_firmado: "Contrato firmado", ganado: "Cliente creado", whatsapp_recibido: "WhatsApp recibido", correo_recibido: "Correo recibido", firma_correo_habilitada: "Código por correo habilitado", embudo: "Avance en el embudo", propuesta_creada: "Propuesta creada", propuesta_por_aprobar: "Propuesta enviada a aprobación", propuesta_aprobada: "Propuesta aprobada", propuesta_borrador: "Propuesta devuelta", propuesta_enviada: "Propuesta enviada", propuesta_aceptada: "Propuesta aceptada", propuesta_rechazada: "Propuesta rechazada", propuesta_anulada: "Propuesta anulada", diagnostico: "Autodiagnóstico" };
 
 export default async function LeadPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const createdAccount = (await searchParams)["cliente"];
@@ -46,9 +47,10 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   }
   // a lead without activity may come without the collections — never blank the page for that
   const lead: Lead = { events: [], visitRequests: [], quotes: [], contracts: [], activities: [], proposals: [], serviceProposals: [], ...raw };
-  const [team, presets] = await Promise.all([
+  const [team, presets, diagnostics] = await Promise.all([
     tryApi<TeamMember[]>("ventas", "/sales-team", []),
     tryApi<Preset[]>("ventas", "/item-presets", []),
+    tryApi<Diagnostic[]>("ventas", `/leads/${id}/diagnosticos`, []),
   ]);
   const open = !["ganado", "perdido", "spam"].includes(lead.stage);
   const pending = lead.activities.filter((a) => !a.doneAt && a.dueAt).sort((a, b) => a.dueAt!.localeCompare(b.dueAt!));
@@ -118,6 +120,8 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
               <LeadCardForm lead={lead} />
             </details>
           </div>
+
+          <LeadDiagnostics leadId={lead.id} name={lead.contactName} phone={lead.phone} items={diagnostics} open={open} />
 
           <div className="rounded-xl border border-line bg-white p-5" data-testid="lead-services">
             <div className="flex flex-wrap items-center justify-between gap-2">

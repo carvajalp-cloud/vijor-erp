@@ -297,6 +297,8 @@ services:
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:?set TURNSTILE_SECRET}
       # phase 13: leads relayed by the site on Cloudflare Workers (POST /leads on api.<apex>); empty = route answers 503
       SITE_LEADS_HMAC_SECRET: ${SITE_LEADS_HMAC_SECRET:-}
+      SITE_DIAG_HMAC_SECRET: ${SITE_DIAG_HMAC_SECRET:-}
+      DIAG_LINK_SECRET: ${DIAG_LINK_SECRET:-}
       THROTTLE_LIMIT: ${THROTTLE_LIMIT:-10}
       PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?set PUBLIC_SITE_URL}
       GOTENBERG_URL: http://gotenberg:3000

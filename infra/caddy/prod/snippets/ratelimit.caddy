@@ -106,3 +106,19 @@
 		}
 	}
 }
+
+# Phase O3: the self-diagnosis Worker relays to api.{$APEX}/diagnosticos (HMAC): 10 / minute per client IP.
+# usage: import rl_site_diag
+(rl_site_diag) {
+	@rl_site_diag {
+		method POST
+		path /diagnosticos
+	}
+	rate_limit @rl_site_diag {
+		zone site_diag {
+			key {client_ip}
+			events 10
+			window 1m
+		}
+	}
+}

@@ -367,6 +367,28 @@ export class ProspectingService {
     await this.refreshNext(tx, leadId);
   }
 
+  /**
+   * Phase O3: a finished self-diagnosis is logged as done (funnel → diagnostico_hecho); an unfinished one becomes a
+   * WhatsApp task due now for the owner (or «Sin asignar»). Keyed `diagnostico:<id>`: a replay never doubles it.
+   */
+  async recordDiagnostic(tx: VentasTx, leadId: string, diagnosticId: string, outcome: "completo" | "fallido", summary: string, at: Date) {
+    const lead = await tx.query.leads.findFirst({ where: eq(schema.leads.id, leadId) });
+    if (!lead) return;
+    const autoKey = `diagnostico:${diagnosticId}`;
+    if (outcome === "completo") {
+      const by = { id: "system", name: "Autodiagnóstico" };
+      await tx
+        .insert(schema.leadActivities)
+        .values({ id: uuidv7(), leadId, kind: "tarea", outcome: "diagnostico_hecho", subject: summary, doneAt: at, ownerId: by.id, ownerName: by.name, autoKey, createdBy: by.id, updatedBy: by.id })
+        .onConflictDoNothing();
+      await this.afterTouch(tx, lead, "tarea", "diagnostico_hecho", at, by);
+    } else {
+      const owner = { id: lead.ownerId ?? UNASSIGNED, name: lead.ownerName ?? (lead.ownerId ? null : "Sin asignar") };
+      await this.insertTask(tx, leadId, "whatsapp", at, `${summary}. Escribirle por WhatsApp y ayudarle a terminar`, owner, autoKey);
+    }
+    await this.refreshNext(tx, leadId);
+  }
+
   // ── "Mis pendientes" ────────────────────────────────────────────────────────
 
   async pending(q: PendingQuery, actor: AuthUser | undefined, now = new Date()) {
