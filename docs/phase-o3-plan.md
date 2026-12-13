@@ -8,7 +8,8 @@ Spec del 12-12-2026: §3 (flujos, paso 3 «autodiagnóstico desde la caja» y pa
 - Puerta mTLS (O2): tunnel → apps `127.0.0.1:8080` → núcleo `:8443`.
 
 ## Decisiones
-- **Token por app = cliente confidencial de Keycloak con service account** y un rol propio de permiso mínimo (`app_diagnostico`, `app_agente`). Los servicios ya saben validarlo; no hace falta otra pieza. El secreto vive solo en la bóveda (Worker secret o archivo de secretos del contenedor).
+- **Apps en Cloudflare (web, autodiagnóstico): un secreto HMAC propio por app** (`SITE_LEADS_HMAC_SECRET`, `SITE_DIAG_HMAC_SECRET`), con firma, Turnstile y límite por IP en el borde.
+- **Apps en contenedor (agente): cliente confidencial de Keycloak con service account** y un rol propio de permiso mínimo (`app_diagnostico`, `app_agente`). Los servicios ya saben validarlo; no hace falta otra pieza. El secreto vive solo en la bóveda (Worker secret o archivo de secretos del contenedor).
 - **Fotos de facturas en el Garage de Oracle** (ya existe, cifrado, dentro de lo gratis). Se borran a los 90 días si el lead no cierra. R2 queda para después.
 - **El agente no toca la base**: corre como contenedor en la VM de apps, sin puertos abiertos, y solo habla con la puerta (con su token) y con el proveedor de IA.
 - **Nada se enciende sin credenciales**: el agente y el envío real arrancan en modo simulado, como `notificaciones`.
@@ -17,8 +18,8 @@ Spec del 12-12-2026: §3 (flujos, paso 3 «autodiagnóstico desde la caja» y pa
 | # | Qué | Dónde | Necesita de Pablo |
 |---|---|---|---|
 | O3.1 | Tokens por app: clientes `app-diagnostico` y `app-agente`, roles mínimos, guardas en los endpoints | Keycloak, service-kit | — |
-| O3.2 | `POST /diagnosticos` en ventas: respuestas, resultado de la prueba de conexión, foto de la factura; queda en la ficha del lead; si falla, tarea a la vendedora | ventas, ERP | — |
-| O3.3 | App de autodiagnóstico: enlace firmado por lead, prueba de conexión propia contra el Worker, foto de la factura, 5 preguntas; Turnstile y límite por IP | Worker en Cloudflare | aprobado de deploy |
+| O3.2 ✓ | `POST /diagnosticos` en ventas: respuestas, resultado de la prueba de conexión, foto de la factura; queda en la ficha del lead; si falla, tarea a la vendedora | ventas, ERP | — |
+| O3.3 ✓ (sin desplegar) | App de autodiagnóstico: enlace firmado por lead, prueba de conexión propia contra el Worker, foto de la factura, 5 preguntas; Turnstile y límite por IP | Worker en Cloudflare | aprobado de deploy |
 | O3.4 | Endpoints del agente: `GET /clientes/{telefono}`, `POST /citas`, `POST /tickets`, `GET /servicios/{cliente}/estado` | clientes, mesa, ventas | — |
 | O3.5 | Agente: lee la conversación, responde con IA dentro de reglas fijas (no promete velocidad, SLA ni 24/7; nunca nombra al carrier), pide RUC, manda el enlace del autodiagnóstico, agenda y abre tickets; lo que no sabe pasa a la vendedora o a Pablo | contenedor en apps | llave del proveedor de IA y tope mensual |
 | O3.6 | WhatsApp real: número, app de Meta y plantillas aprobadas | Meta, bóveda | número y credenciales de Meta |
