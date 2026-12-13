@@ -19,6 +19,16 @@ export function LeadPanel({ id, stage, ownerId, ownerName, funnelStep, open, tea
   const known = team.filter((t) => t.active);
   return (
     <div className="space-y-6">
+      {stage === "spam" ? (
+        <div className="rounded-xl border border-line bg-white p-5">
+          <h2 className="font-bold">Marcado como spam</h2>
+          <p className="mt-1 text-sm text-muted">No aparece en la lista ni en los números.</p>
+          <ActionForm action={updateLeadAction} submitLabel="No es spam" variant="secondary" className="mt-3">
+            <input type="hidden" name="id" value={id} />
+            <input type="hidden" name="stage" value="nuevo" />
+          </ActionForm>
+        </div>
+      ) : null}
       {open ? (
         <div className="rounded-xl border border-line bg-white p-5">
           <h2 className="font-bold">Pipeline</h2>
@@ -70,11 +80,10 @@ export function LeadPanel({ id, stage, ownerId, ownerName, funnelStep, open, tea
               </>
             ) : null}
           </ActionForm>
-          <ActionForm action={updateLeadAction} submitLabel="Es spam" variant="ghost" className="mt-3" confirm="¿Marcar como spam? Se cierra y no vuelve a entrar correo de ese remitente.">
+          <ActionForm action={updateLeadAction} submitLabel="Es spam" variant="secondary" className="mt-4 border-t border-line pt-4" confirm="¿Es spam? Sale de la lista y de los números, y no vuelve a entrar correo de ese remitente.">
             <input type="hidden" name="id" value={id} />
-            <input type="hidden" name="stage" value="perdido" />
-            <input type="hidden" name="lostReasonCode" value="spam" />
-            <p className="text-xs text-muted">Lo cierra y no vuelve a entrar correo de ese remitente.</p>
+            <input type="hidden" name="stage" value="spam" />
+            <p className="text-xs text-muted">Sale de la lista y de los números. No cuenta como perdido.</p>
           </ActionForm>
         </div>
       ) : null}

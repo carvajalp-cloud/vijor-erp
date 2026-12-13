@@ -4,7 +4,7 @@ import { defineEvent, moneySchema } from "./envelope.js";
 
 export const leadSourceSchema = z.enum(["web", "whatsapp", "email", "manual"]);
 export const leadNeedSchema = z.enum(["internet", "soporte", "combo", "otros"]);
-export const leadStageSchema = z.enum(["nuevo", "visita", "cotizado", "contrato", "ganado", "perdido"]);
+export const leadStageSchema = z.enum(["nuevo", "visita", "cotizado", "contrato", "ganado", "perdido", "spam"]);
 
 export const contactSchema = z.object({
   name: z.string().min(1),

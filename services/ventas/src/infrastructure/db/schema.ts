@@ -21,7 +21,7 @@ const common = {
   updatedBy: text("updated_by"),
 };
 
-export const LEAD_STAGES = ["nuevo", "visita", "cotizado", "contrato", "ganado", "perdido"] as const;
+export const LEAD_STAGES = ["nuevo", "visita", "cotizado", "contrato", "ganado", "perdido", "spam"] as const;
 
 export const leads = pgTable(
   "leads",

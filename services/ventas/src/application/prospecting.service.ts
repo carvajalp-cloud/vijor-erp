@@ -74,7 +74,8 @@ export class ProspectingService {
 
   listLeads(q: ListLeadsQuery, actor: AuthUser | undefined) {
     const conds: SQL[] = [];
-    if (q.stage) conds.push(eq(schema.leads.stage, q.stage));
+    // spam is out of every list and count unless explicitly asked for (stage=spam)
+    conds.push(q.stage ? eq(schema.leads.stage, q.stage) : ne(schema.leads.stage, "spam"));
     if (q.funnelStep) conds.push(eq(schema.leads.funnelStep, q.funnelStep));
     if (q.priority) conds.push(eq(schema.leads.priority, q.priority));
     if (q.owner === "me") conds.push(eq(schema.leads.ownerId, actor?.sub ?? "-"));

@@ -50,7 +50,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
     tryApi<TeamMember[]>("ventas", "/sales-team", []),
     tryApi<Preset[]>("ventas", "/item-presets", []),
   ]);
-  const open = !["ganado", "perdido"].includes(lead.stage);
+  const open = !["ganado", "perdido", "spam"].includes(lead.stage);
   const pending = lead.activities.filter((a) => !a.doneAt && a.dueAt).sort((a, b) => a.dueAt!.localeCompare(b.dueAt!));
   const done = lead.activities.filter((a) => a.doneAt);
 

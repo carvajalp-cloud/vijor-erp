@@ -72,7 +72,7 @@ export const cancelBody = z.object({ reason: z.string().trim().max(500).optional
 
 export const listLeadsQuery = z
   .object({
-    stage: z.enum(["nuevo", "visita", "cotizado", "contrato", "ganado", "perdido"]).optional(),
+    stage: z.enum(["nuevo", "visita", "cotizado", "contrato", "ganado", "perdido", "spam"]).optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
     // Phase 8 filters
     funnelStep: z.enum(FUNNEL_STEPS).optional(),
@@ -106,7 +106,7 @@ export type ManualLeadBody = z.infer<typeof manualLeadBody>;
 
 export const updateLeadBody = z
   .object({
-    stage: z.enum(["nuevo", "visita", "cotizado", "contrato", "ganado", "perdido"]).optional(),
+    stage: z.enum(["nuevo", "visita", "cotizado", "contrato", "ganado", "perdido", "spam"]).optional(),
     ownerId: z.string().max(120).nullable().optional(),
     lostReason: z.string().trim().max(500).optional(),
     company: z.string().trim().max(160).optional(),

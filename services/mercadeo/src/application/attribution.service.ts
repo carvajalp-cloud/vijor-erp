@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { Touch } from "@vijor/events";
 import { DB, ENV } from "@vijor/service-kit";
-import { and, eq, gte, inArray, lt } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, ne } from "drizzle-orm";
 
 import {
   ATTRIBUTION_CSV_HEADERS,
@@ -122,7 +122,7 @@ export class AttributionService {
     const leads = await this.db
       .select()
       .from(schema.leadRm)
-      .where(and(eq(schema.leadRm.tenantId, this.env.TENANT_ID), gte(schema.leadRm.leadCreatedAt, start), lt(schema.leadRm.leadCreatedAt, end)));
+      .where(and(eq(schema.leadRm.tenantId, this.env.TENANT_ID), gte(schema.leadRm.leadCreatedAt, start), lt(schema.leadRm.leadCreatedAt, end), ne(schema.leadRm.stage, "spam")));
     const facts = await this.facts(leads);
     const camps = await this.db.select({ code: schema.campaigns.code, name: schema.campaigns.name }).from(schema.campaigns).where(eq(schema.campaigns.tenantId, this.env.TENANT_ID));
     const report = attributionReport(facts, q.model, q.by, new Map(camps.map((c) => [c.code.toLowerCase(), c.name])));

@@ -260,4 +260,24 @@ describe("Phase 8 · project proposals", () => {
     expect(detail.body.proposals[0]).toMatchObject({ id, status: "aceptada" });
     expect(detail.body.activities.some((a: { outcome: string }) => a.outcome === "propuesta_enviada")).toBe(true);
   });
+
+  it("spam leaves every list, keeps the sender's mail out and can be undone", async () => {
+    const email = `spam.${stamp}@test.vijor`;
+    const r = await http().post("/api/v1/leads/manual").send({ name: `TEST Spam ${stamp}`, email }).expect(201);
+    const id: string = r.body.id;
+    await http().patch(`/api/v1/leads/${id}`).send({ stage: "spam" }).expect(200);
+    const ids = (body: { id: string }[]) => body.map((l) => l.id);
+    expect(ids((await http().get(`/api/v1/leads?q=${stamp}&limit=200`).expect(200)).body)).not.toContain(id);
+    expect(ids((await http().get(`/api/v1/leads?stage=spam&q=${stamp}&limit=200`).expect(200)).body)).toContain(id);
+    // new mail from that sender (any case) opens no lead and lands on no timeline
+    const pipeline = app.get(PipelineService);
+    await db.transaction((tx) => pipeline.applyEmailInbound(tx as never, { messageId: `m-${stamp}`, from: email.toUpperCase(), subject: "oferta", text: "x", receivedAt: new Date().toISOString() }));
+    const same = await db.select({ id: schema.leads.id }).from(schema.leads).where(sql`lower(${schema.leads.email}) = ${email}`);
+    expect(same).toHaveLength(1);
+    const mail = await db.select().from(schema.leadEvents).where(and(eq(schema.leadEvents.leadId, id), eq(schema.leadEvents.kind, "correo_recibido")));
+    expect(mail).toHaveLength(0);
+    // "No es spam": back in the pipeline
+    await http().patch(`/api/v1/leads/${id}`).send({ stage: "nuevo" }).expect(200);
+    expect(ids((await http().get(`/api/v1/leads?q=${stamp}&limit=200`).expect(200)).body)).toContain(id);
+  });
 });

@@ -5,7 +5,7 @@ import type { ChannelKey, LeadSource } from "./touch.js";
  * Campaign segments (CONTRACT §5.2 `SegmentDef`, §8.2.4) evaluated over the read models. Date bounds are
  * inclusive Panamá dates; `companyPrefix` is a case-insensitive startsWith; cancelled accounts never match.
  */
-export type LeadStage = "nuevo" | "visita" | "cotizado" | "contrato" | "ganado" | "perdido";
+export type LeadStage = "nuevo" | "visita" | "cotizado" | "contrato" | "ganado" | "perdido" | "spam";
 export type LeadNeed = "internet" | "soporte" | "combo" | "otros";
 export type AccountStatus = "activo" | "suspendido" | "cancelado";
 
