@@ -1,0 +1,1 @@
+# EDGE_MTLS unset or off: no mTLS listener (T1, T2, rehearsal). See mtls-on.caddy.

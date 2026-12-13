@@ -372,13 +372,18 @@ export const serviceProposalBody = z
     users: z.number().int().min(0).max(10_000),
     usesOwnInternet: z.boolean(),
     internetLinks: z
-      .array(z.object({ site: z.number().int().min(1).max(50), role: z.enum(["principal", "segundo"]), carrierCode: z.string().trim().min(1).max(40), carrierCost: money2, price: money2.optional() }).strict())
+      .array(z.object({ site: z.number().int().min(1).max(50), role: z.enum(["principal", "segundo"]), carrierCode: z.string().trim().min(1).max(40), carrierCost: money2, price: money2.optional(), dedicated: z.boolean().optional() }).strict())
       .max(100)
       .optional(),
     ownSecondLink: z.object({ description: z.string().trim().min(2).max(200) }).strict().optional(),
     equipment: z
       .array(z.object({ description: z.string().trim().min(2).max(200), qty: z.number().int().min(1).max(1000), unitCost: money2, unitPrice: money2 }).strict())
       .max(30)
+      .optional(),
+    /** O2: Microsoft 365 licences (monthly) */
+    licenses: z
+      .array(z.object({ description: z.string().trim().min(2).max(200), qty: z.number().int().min(1).max(10_000), unitCost: money2, unitPrice: money2 }).strict())
+      .max(10)
       .optional(),
     installationPrice: money2.optional(),
     /** A5: the one-time block paid once (1) or in 3 monthly instalments (default) */

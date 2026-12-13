@@ -38,8 +38,9 @@ export function ServicesWizard({ leadId, getLeadId, options, isAdmin }: {
   const [users, setUsers] = useState("1");
   const [ownInternet, setOwnInternet] = useState(true);
   const [ownSecond, setOwnSecond] = useState("");
-  const [links, setLinks] = useState<Record<number, { carrierCode: string; carrierCost: string; second: boolean; secondCode: string; secondCost: string }>>({});
+  const [links, setLinks] = useState<Record<number, { carrierCode: string; carrierCost: string; dedicated: boolean; second: boolean; secondCode: string; secondCost: string }>>({});
   const [equipment, setEquipment] = useState<{ description: string; qty: string; unitCost: string; unitPrice: string }[]>([]);
+  const [licenses, setLicenses] = useState<{ description: string; qty: string; unitCost: string; unitPrice: string }[]>([]);
   const [installation, setInstallation] = useState("");
   const [installments, setInstallments] = useState<"3" | "1">("3");
   const [discount, setDiscount] = useState({ block: "mrc" as "mrc" | "nrc", amount: "", reason: "" });
@@ -65,13 +66,14 @@ export function ServicesWizard({ leadId, getLeadId, options, isAdmin }: {
           internetLinks: Array.from({ length: nSites }, (_, i) => i + 1).flatMap((site) => {
             const l = links[site];
             if (!l?.carrierCode) return [];
-            const out: NonNullable<ServicesDraft["internetLinks"]> = [{ site, role: "principal", carrierCode: l.carrierCode, carrierCost: l.carrierCost || "0" }];
+            const out: NonNullable<ServicesDraft["internetLinks"]> = [{ site, role: "principal", carrierCode: l.carrierCode, carrierCost: l.carrierCost || "0", ...(l.dedicated ? { dedicated: true } : {}) }];
             if (l.second && l.secondCode) out.push({ site, role: "segundo", carrierCode: l.secondCode, carrierCost: l.secondCost || "0" });
             return out;
           }),
         }),
     ...(needsSecond && ownSecond.trim() ? { ownSecondLink: { description: ownSecond } } : {}),
     equipment: equipment.map((e) => ({ description: e.description, qty: Number(e.qty) || 1, unitCost: e.unitCost || "0", unitPrice: e.unitPrice || "0" })),
+    ...(licenses.length > 0 ? { licenses: licenses.map((e) => ({ description: e.description, qty: Number(e.qty) || 1, unitCost: e.unitCost || "0", unitPrice: e.unitPrice || "0" })) } : {}),
     ...(isAdmin && installation.trim() ? { installationPrice: installation } : {}),
     nrcInstallments: installments === "1" ? 1 : 3,
     ...(Number(discount.amount) > 0 ? { discounts: [{ block: discount.block, amount: discount.amount, reason: discount.reason }] } : {}),
@@ -190,7 +192,7 @@ export function ServicesWizard({ leadId, getLeadId, options, isAdmin }: {
                 <div className="space-y-3">
                   <h3 className="font-semibold">{T.datos.enlaces}</h3>
                   {Array.from({ length: nSites }, (_, i) => i + 1).map((site) => {
-                    const l = links[site] ?? { carrierCode: "", carrierCost: "", second: false, secondCode: "", secondCost: "" };
+                    const l = links[site] ?? { carrierCode: "", carrierCost: "", dedicated: false, second: false, secondCode: "", secondCost: "" };
                     const set = (patch: Partial<typeof l>) => setLinks((x) => ({ ...x, [site]: { ...l, ...patch } }));
                     return (
                       <div key={site} className="grid gap-2 rounded-lg border border-line p-3 sm:grid-cols-2">
@@ -202,6 +204,7 @@ export function ServicesWizard({ leadId, getLeadId, options, isAdmin }: {
                           </select>
                         </Field>
                         <Field label={T.datos.costoOperador} htmlFor={`cost-${site}`}><Input id={`cost-${site}`} inputMode="decimal" value={l.carrierCost} onChange={(e) => set({ carrierCost: e.target.value })} /></Field>
+                        <label className="flex min-h-12 items-center gap-3 sm:col-span-2"><input type="checkbox" className="h-5 w-5" checked={l.dedicated} onChange={(e) => set({ dedicated: e.target.checked })} data-testid={`dedicated-${site}`} /> {T.datos.dedicado}</label>
                         {needsSecond ? (
                           <label className="flex min-h-12 items-center gap-3 sm:col-span-2"><input type="checkbox" className="h-5 w-5" checked={l.second} onChange={(e) => set({ second: e.target.checked })} /> {T.datos.segundo}</label>
                         ) : null}
@@ -240,6 +243,24 @@ export function ServicesWizard({ leadId, getLeadId, options, isAdmin }: {
               );
             })}
             <Button variant="ghost" className="mt-2 min-h-12" onClick={() => setEquipment((x) => [...x, { description: "", qty: "1", unitCost: "", unitPrice: "" }])}>{T.datos.agregarEquipo}</Button>
+          </details>
+
+          <details className="rounded-xl border border-line bg-white p-4" data-testid="services-licenses">
+            <summary className="min-h-12 cursor-pointer font-semibold">{T.datos.licencias}</summary>
+            <p className="text-xs text-muted">{T.datos.licenciasAyuda}</p>
+            {licenses.map((e, i) => {
+              const set = (patch: Partial<typeof e>) => setLicenses((x) => x.map((y, n) => (n === i ? { ...y, ...patch } : y)));
+              return (
+                <div key={i} className="mt-2 grid gap-2 sm:grid-cols-12">
+                  <Input className="sm:col-span-5" placeholder={T.datos.licencia} aria-label={T.datos.licencia} value={e.description} onChange={(ev) => set({ description: ev.target.value })} />
+                  <Input className="sm:col-span-2" placeholder={T.datos.cantidad} aria-label={T.datos.cantidad} inputMode="numeric" value={e.qty} onChange={(ev) => set({ qty: ev.target.value })} />
+                  <Input className="sm:col-span-2" placeholder={T.datos.costo} aria-label={T.datos.costo} inputMode="decimal" value={e.unitCost} onChange={(ev) => set({ unitCost: ev.target.value })} />
+                  <Input className="sm:col-span-2" placeholder={T.datos.precio} aria-label={T.datos.precio} inputMode="decimal" value={e.unitPrice} onChange={(ev) => set({ unitPrice: ev.target.value })} />
+                  <Button variant="ghost" className="sm:col-span-1" onClick={() => setLicenses((x) => x.filter((_, n) => n !== i))}>{T.datos.quitar}</Button>
+                </div>
+              );
+            })}
+            <Button variant="ghost" className="mt-2 min-h-12" onClick={() => setLicenses((x) => [...x, { description: "", qty: "1", unitCost: "", unitPrice: "" }])}>{T.datos.agregarLicencia}</Button>
           </details>
 
           <details className="rounded-xl border border-line bg-white p-4">

@@ -15,9 +15,11 @@ export interface ServicesDraft {
   sites: number;
   users: number;
   usesOwnInternet: boolean;
-  internetLinks?: { site: number; role: "principal" | "segundo"; carrierCode: string; carrierCost: string }[] | undefined;
+  internetLinks?: { site: number; role: "principal" | "segundo"; carrierCode: string; carrierCost: string; dedicated?: boolean | undefined }[] | undefined;
   ownSecondLink?: { description: string } | undefined;
   equipment?: { description: string; qty: number; unitCost: string; unitPrice: string }[] | undefined;
+  /** O2: Microsoft 365 licences, monthly */
+  licenses?: { description: string; qty: number; unitCost: string; unitPrice: string }[] | undefined;
   installationPrice?: string | undefined;
   /** A5: installation paid once (1) or in 3 monthly instalments without surcharge */
   nrcInstallments?: 1 | 3 | undefined;
@@ -59,6 +61,7 @@ const failOf = (err: unknown): Fail => {
 const clean = (d: ServicesDraft): ServicesDraft => ({
   ...d,
   equipment: d.equipment?.filter((e) => e.description.trim()).map((e) => ({ ...e, description: e.description.trim() })),
+  licenses: d.licenses?.filter((e) => e.description.trim()).map((e) => ({ ...e, description: e.description.trim() })),
   discounts: d.discounts?.filter((x) => Number(x.amount) > 0),
   installationPrice: d.installationPrice?.trim() || undefined,
   ownSecondLink: d.ownSecondLink?.description.trim() ? { description: d.ownSecondLink.description.trim() } : undefined,

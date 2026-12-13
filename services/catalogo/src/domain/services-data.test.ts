@@ -5,13 +5,16 @@ import { SERVICES_2027, checkServiceParams, serviceListPrice, serviceVersionChan
 describe("A4 services 2027 catalogue", () => {
   it("has the owner's prices, units, charge types and internal costs", () => {
     const by = Object.fromEntries(SERVICES_2027.map((s) => [s.code, s]));
-    expect(Object.keys(by)).toEqual(["vigilado", "respaldo", "seguridad", "asistente_365", "wifi_resenas", "internet_vijor", "instalacion"]);
+    expect(Object.keys(by)).toEqual(["vigilado", "respaldo", "seguridad", "asistente_365", "wifi_resenas", "internet_vijor", "instalacion", "internet_empresarial", "microsoft_365", "equipo"]);
+    expect(by.internet_empresarial).toMatchObject({ pricing: "costo_mas_margen", chargeType: "mrc", params: { INTERNET_MIN_MARKUP: "0.35" } });
+    expect(by.microsoft_365).toMatchObject({ pricing: "costo_mas_margen", chargeType: "mrc", unit: "usuario" });
+    expect(by.equipo).toMatchObject({ pricing: "costo_mas_margen", chargeType: "nrc", unit: "unidad" });
     expect([by.vigilado?.price, by.respaldo?.price, by.seguridad?.price, by.asistente_365?.price, by.wifi_resenas?.price, by.instalacion?.price]).toEqual(["25.00", "20.00", "35.00", "7.00", "39.00", "125.00"]);
     expect([by.vigilado?.internalCost, by.respaldo?.internalCost, by.seguridad?.internalCost, by.asistente_365?.internalCost, by.wifi_resenas?.internalCost]).toEqual(["1.00", "0.00", "8.25", "3.00", "1.00"]);
     expect(by.instalacion).toMatchObject({ chargeType: "nrc", internalCost: "171.93", params: { INSTALLATION_FLOOR: "111.00", GATEWAY_COST: "121.93", INSTALLER_COST: "50.00", EARLY_CANCELLATION_FEE: "150.00" } });
     expect(by.internet_vijor).toMatchObject({ pricing: "costo_mas_margen", params: { INTERNET_MIN_MARKUP: "0.35" } });
     expect(by.asistente_365?.unit).toBe("usuario");
-    expect(SERVICES_2027.filter((s) => s.code !== "instalacion").every((s) => s.chargeType === "mrc")).toBe(true);
+    expect(SERVICES_2027.filter((s) => s.code !== "instalacion" && s.code !== "equipo").every((s) => s.chargeType === "mrc")).toBe(true);
     for (const s of SERVICES_2027) expect(checkServiceParams(s.code, s.params)).toBeNull();
   });
 
@@ -35,6 +38,7 @@ describe("A4 services 2027 catalogue", () => {
     expect(checkServiceParams("x", { bad_key: "1" })).toMatch(/parámetro/);
     expect(checkServiceParams("x", { OK: "-1" })).toMatch(/valor/);
     expect(checkServiceParams("internet_vijor", {})).toMatch(/INTERNET_MIN_MARKUP/);
+    expect(checkServiceParams("internet_empresarial", {})).toMatch(/INTERNET_MIN_MARKUP/);
     expect(checkServiceParams("instalacion", {})).toMatch(/INSTALLATION_FLOOR/);
   });
 });

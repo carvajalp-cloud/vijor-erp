@@ -93,7 +93,7 @@ export default async function CatalogPage() {
               {services.map((s) => (
                 <tr key={s.code}>
                   <td><p className="font-medium">{s.name}</p><p className="text-xs text-muted">{s.summary}</p></td>
-                  <td>{s.pricing === "costo_mas_margen" ? <span className="text-muted">Según el operador</span> : <>{money(s.price)} <span className="text-xs text-muted">por {UNIT[s.unit] ?? s.unit}, más ITBMS</span></>}</td>
+                  <td>{s.pricing === "costo_mas_margen" ? <span className="text-muted">{s.code === "internet_vijor" || s.code === "internet_empresarial" ? "Según el operador" : "Se cotiza"}</span> : <>{money(s.price)} <span className="text-xs text-muted">por {UNIT[s.unit] ?? s.unit}, más ITBMS</span></>}</td>
                   <td>{s.chargeType === "mrc" ? "Mensual" : "Una sola vez"}</td>
                 </tr>
               ))}

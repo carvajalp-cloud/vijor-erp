@@ -108,7 +108,7 @@ export const ProductoActualizado = defineEvent({
   }),
 });
 
-/** A4 (Phase 9, ADR-0018): how a 2027 service is priced. `costo_mas_margen` = Internet Vijor (carrier cost × (1 + markup)). */
+/** A4 (Phase 9, ADR-0018): how a 2027 service is priced. `costo_mas_margen` = quoted: cost × (1 + markup) (Internet Vijor and empresarial: carrier; Microsoft 365: Partner Center; equipment: Intcomex). */
 export const servicePricingSchema = z.enum(["lista", "costo_mas_margen"]);
 
 export const ServicioActualizado = defineEvent({

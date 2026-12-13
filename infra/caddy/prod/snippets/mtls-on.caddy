@@ -1,0 +1,15 @@
+# O2 (spec 2026-12-12 §6, §8): with EDGE_MTLS=on this is the only door into the núcleo VM. TLS with a client
+# certificate signed by the Vijor CA (require_and_verify; the server name is nucleo.vijor.internal for every
+# hostname, so strict SNI = Host is off on this listener only, see mode-behind_host.caddy); the request then goes,
+# Host and X-Forwarded-For untouched (the apps VM is a private, trusted proxy), to this same Caddy's behind_host
+# listener, so every hostname keeps its routes, headers and limits. Certificates are Docker
+# secrets (infra/compose/topology-t3.yml), never in the repository or the image.
+https://:8443 {
+	tls /run/secrets/edge_mtls_server_crt /run/secrets/edge_mtls_server_key {
+		client_auth {
+			mode require_and_verify
+			trust_pool file /run/secrets/edge_mtls_ca_crt
+		}
+	}
+	reverse_proxy 127.0.0.1:8088
+}

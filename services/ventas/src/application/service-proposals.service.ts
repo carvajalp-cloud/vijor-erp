@@ -91,7 +91,7 @@ export class ServiceProposalsService {
   async presets(now = new Date()) {
     const cat = await this.catalog.catalogue(now);
     return {
-      services: cat.services.filter((s) => s.active && s.code !== "internet_vijor" && s.code !== "instalacion").map((s) => ({ code: s.code, name: s.name, summary: s.summary, unit: s.unit, price: s.price })),
+      services: cat.services.filter((s) => s.active && s.pricing === "lista" && s.code !== "instalacion").map((s) => ({ code: s.code, name: s.name, summary: s.summary, unit: s.unit, price: s.price })),
       carriers: cat.carriers.filter((c) => c.active).map((c) => ({ code: c.code, name: c.name, inForce: c.resaleAgreementInForce })),
       presets: SERVICE_PRESETS.map((preset) => {
         try {

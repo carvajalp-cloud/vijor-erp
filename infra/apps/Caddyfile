@@ -1,0 +1,26 @@
+# vijor puerta — the apps VM's door to the núcleo (O2, spec 2026-12-12 §6, §8). cloudflared (host network) hands
+# every hostname of the tunnel to 127.0.0.1:8080; this Caddy forwards it to the edge of the núcleo VM over the
+# private network with mTLS: it presents the client certificate of the Vijor CA and checks the edge's certificate
+# (SAN nucleo.vijor.internal) against that same CA. One pooled connection carries every hostname.
+# Host and X-Forwarded-For pass untouched (cloudflared on loopback is trusted). Env: NUCLEO_MTLS_ADDR, e.g.
+# 10.20.1.182:8443. Certificates: Docker secrets (compose.yml), never in the repository.
+{
+	admin off
+	auto_https off
+	servers {
+		trusted_proxies static 127.0.0.1/32
+		client_ip_headers X-Forwarded-For
+		protocols h1 h2
+	}
+}
+
+http://:8080 {
+	bind 127.0.0.1
+	reverse_proxy https://{$NUCLEO_MTLS_ADDR} {
+		transport http {
+			tls_client_auth /run/secrets/puerta_client_crt /run/secrets/puerta_client_key
+			tls_trust_pool file /run/secrets/puerta_ca_crt
+			tls_server_name nucleo.vijor.internal
+		}
+	}
+}

@@ -15,7 +15,9 @@ import {
   type ServiceUnit,
   type ServicesTerms,
   SERVICE_EQUIPMENT_CODE,
+  SERVICE_LICENSE_CODE,
   SERVICES_TERM_MONTHS,
+  isResoldInternet,
 } from "@vijor/events";
 import { Decimal } from "decimal.js";
 
@@ -49,6 +51,7 @@ export const A5_NOTICE_DAYS = 30;
 export const A5_EQUIPMENT_REPLACEMENT_FEE = "130.00";
 export const A5_BONO_ENDS_AT = new Date("2027-02-01T05:00:00Z");
 export const MAX_EQUIPMENT_LINES = 30;
+export const MAX_LICENSE_LINES = 10;
 
 export interface ServiceCatalogueEntry {
   code: ServiceCode;
@@ -91,6 +94,8 @@ export interface InternetLinkInput {
   carrierCost: string;
   /** optional higher monthly price; never below cost × (1 + markup) */
   price?: string | undefined;
+  /** O2: a dedicated link for a company (Internet empresarial), same carrier and markup rules */
+  dedicated?: boolean | undefined;
 }
 
 export interface EquipmentInput {
@@ -117,6 +122,8 @@ export interface ServiceProposalInput {
   /** the customer's own second link (enables `respaldo` on every site) */
   ownSecondLink?: { description: string } | undefined;
   equipment?: readonly EquipmentInput[] | undefined;
+  /** O2: Microsoft 365 licences, monthly; cost = Partner Center, the price never below it */
+  licenses?: readonly EquipmentInput[] | undefined;
   /** admin only below the list price; never below the floor */
   installationPrice?: string | undefined;
   /** A5: the one-time block paid once (1) or in A5_INSTALLMENTS monthly instalments (default) */
@@ -142,6 +149,7 @@ export type ServiceProposalErrorCode =
   | "instalacion_bajo_piso"
   | "instalacion_solo_admin"
   | "equipo_invalido"
+  | "licencia_invalida"
   | "descuento_invalido"
   | "descuento_excede"
   | "descuento_bajo_piso";
@@ -165,9 +173,9 @@ export interface ChargeBlock {
 
 /** A priced line plus its internal cost (never printed, never in the snapshot). */
 export interface ServiceProposalLine extends ServiceLineTerms {
-  /** internal: cost of the line (carrier cost for Internet Vijor) */
+  /** internal: cost of the line (carrier cost for a resold link) */
   lineCost: string;
-  /** internal: carrier code of an Internet Vijor line */
+  /** internal: carrier code of a resold link */
   carrierCode?: string | undefined;
 }
 
@@ -290,9 +298,10 @@ export function computeServiceProposal(input: ServiceProposalInput, cat: Service
   const seen = new Set<string>();
   let internetCost = d(0);
   if (links.length > 0) {
-    const e = entryOf(cat, "internet_vijor");
-    const markup = param(e, PARAM_INTERNET_MIN_MARKUP, "0.35").toFixed();
     for (const l of links) {
+      const code = l.dedicated ? "internet_empresarial" : "internet_vijor";
+      const e = entryOf(cat, code);
+      const markup = param(e, PARAM_INTERNET_MIN_MARKUP, "0.35").toFixed();
       if (!Number.isInteger(l.site) || l.site < 1 || l.site > sites) fail("sede_invalida", `El enlace es de una sede que no está en la propuesta (${l.site}).`);
       const key = `${l.site}:${l.role}`;
       if (seen.has(key)) fail("enlace_duplicado", `La sede ${l.site} ya tiene un enlace ${l.role === "principal" ? "principal" : "de respaldo"}.`);
@@ -306,10 +315,10 @@ export function computeServiceProposal(input: ServiceProposalInput, cat: Service
       const price = l.price !== undefined ? fix(d(l.price)) : min;
       internetCost = internetCost.add(d(l.carrierCost));
       push({
-        code: "internet_vijor",
+        code,
         description: `${e.name} — sede ${l.site}${l.role === "segundo" ? " (segundo enlace)" : ""}`,
         chargeType: e.chargeType as ChargeType,
-        unit: "enlace",
+        unit: e.unit,
         qty: 1,
         unitPrice: price,
         lineTotal: price,
@@ -371,6 +380,31 @@ export function computeServiceProposal(input: ServiceProposalInput, cat: Service
     });
   }
 
+  // Microsoft 365 licences (MRC): the catalogue gives the name; the cost and the price are typed per proposal
+  const licenses = input.licenses ?? [];
+  if (licenses.length > MAX_LICENSE_LINES) fail("licencia_invalida", `Hasta ${MAX_LICENSE_LINES} líneas de licencias.`);
+  if (licenses.length > 0) {
+    const e = entryOf(cat, SERVICE_LICENSE_CODE);
+    for (const [i, q] of licenses.entries()) {
+      const text = q.description.trim();
+      if (text.length === 0 || text.length > 200) fail("licencia_invalida", `Licencia ${i + 1}: escribe cuál es.`);
+      if (!Number.isInteger(q.qty) || q.qty < 1 || q.qty > 10_000) fail("licencia_invalida", `Licencia ${i + 1}: la cantidad es un número entero mayor que 0.`);
+      if (!MONEY_RE.test(q.unitCost) || !MONEY_RE.test(q.unitPrice) || !d(q.unitPrice).gt(0)) fail("licencia_invalida", `Licencia ${i + 1}: costo y precio con hasta 2 decimales, precio mayor que 0.`);
+      if (d(q.unitPrice).lt(q.unitCost)) fail("licencia_invalida", `Licencia ${i + 1}: el precio no puede quedar por debajo del costo.`);
+      const unit = money(d(q.unitPrice));
+      push({
+        code: SERVICE_LICENSE_CODE,
+        description: `${e.name} — ${text} (${plural(q.qty, "usuario")})`,
+        chargeType: e.chargeType as ChargeType,
+        unit: "usuario",
+        qty: q.qty,
+        unitPrice: unit.toFixed(2),
+        lineTotal: fix(unit.mul(q.qty)),
+        lineCost: fix(d(q.unitCost).mul(q.qty)),
+      });
+    }
+  }
+
   // discounts: one per block, never "on the total"
   const disc: Record<ChargeType, Decimal> = { nrc: d(0), mrc: d(0) };
   const blocksSeen = new Set<ChargeType>();
@@ -382,7 +416,7 @@ export function computeServiceProposal(input: ServiceProposalInput, cat: Service
     if (x.reason.trim().length === 0) fail("descuento_invalido", "Escribe el motivo del descuento.");
     disc[x.block] = money(d(x.amount));
   }
-  const mrcNonInternet = lines.filter((l) => l.chargeType === "mrc" && l.code !== "internet_vijor").reduce((a, l) => a.add(l.lineTotal), d(0));
+  const mrcNonInternet = lines.filter((l) => l.chargeType === "mrc" && !isResoldInternet(l.code)).reduce((a, l) => a.add(l.lineTotal), d(0));
   if (disc.mrc.gt(mrcNonInternet)) fail("descuento_excede", "El descuento mensual no puede tocar el precio mínimo del internet.");
   const installationRoom = instPrice.sub(floor).mul(sites);
   if (disc.nrc.gt(installationRoom)) fail("descuento_bajo_piso", `Con ese descuento la instalación queda por debajo de US$${fix(floor)} por sede.`);

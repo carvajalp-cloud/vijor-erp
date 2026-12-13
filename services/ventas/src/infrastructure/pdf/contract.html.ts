@@ -1,4 +1,4 @@
-import { ITEM_KIND_LABEL, type PriceTerms, type ServicesTerms } from "@vijor/events";
+import { ITEM_KIND_LABEL, type PriceTerms, type ServicesTerms, isResoldInternet } from "@vijor/events";
 
 import { CONTRACT_TEMPLATE_VERSION } from "../../domain/contract.js";
 import { SUBPROCESSORS, SUBPROCESSORS_VERSION, SUBPROCESSOR_COUNTRY_PENDING, SUBPROCESSOR_PROVIDER_PENDING } from "../../domain/legal.js";
@@ -204,8 +204,8 @@ function itemClauses(c: ContractView, t: PriceTerms | null): Clause[] {
  * Vijor links are named here (and only here); no speed, no SLA credit, no time promise.
  */
 function servicesClauses(c: ContractView, s: ServicesTerms): Clause[] {
-  const links = s.lines.filter((l) => l.code === "internet_vijor" && l.link);
-  const services = s.lines.filter((l) => l.chargeType === "mrc" && l.code !== "internet_vijor");
+  const links = s.lines.filter((l) => isResoldInternet(l.code) && l.link);
+  const services = s.lines.filter((l) => l.chargeType === "mrc" && !isResoldInternet(l.code));
   const has = (code: string) => s.lines.some((l) => l.code === code);
   // A5 (Phase 10, template 2027-01-A5): the conditions of the 2027 page
   const k = s.conditions;
@@ -234,7 +234,7 @@ function servicesClauses(c: ContractView, s: ServicesTerms): Clause[] {
     ),
   );
   if (links.length > 0) {
-    const detail = links.map((l) => `sede ${l.site}${l.link?.role === "segundo" ? " (segundo enlace)" : ""}, operador ${esc(l.link?.carrier ?? "")}, ${esc(usdMoney(l.unitPrice))} mensuales más ITBMS`).join("; ");
+    const detail = links.map((l) => `sede ${l.site}${l.code === "internet_empresarial" ? " (enlace dedicado, Internet empresarial)" : ""}${l.link?.role === "segundo" ? " (segundo enlace)" : ""}, operador ${esc(l.link?.carrier ?? "")}, ${esc(usdMoney(l.unitPrice))} mensuales más ITBMS`).join("; ");
     out.push(
       clause(
         "internet_vijor",

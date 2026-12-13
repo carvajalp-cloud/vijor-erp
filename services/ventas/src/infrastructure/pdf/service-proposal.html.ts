@@ -37,7 +37,7 @@ export const legalTexts = (s: Pick<ServicesTerms, "termMonths" | "earlyCancellat
         plazo: `Contrato de ${s.termMonths} meses.`,
       };
 
-const ORDER = ["vigilado", "respaldo", "seguridad", "asistente_365", "wifi_resenas", "internet_vijor", "instalacion"];
+const ORDER = ["vigilado", "respaldo", "seguridad", "asistente_365", "microsoft_365", "wifi_resenas", "internet_vijor", "internet_empresarial", "instalacion", "equipo"];
 
 /** What the customer gets with each service, in one line (time promises only with their flag ON). */
 export function serviceLines(v: Pick<ServiceProposalView, "services" | "summaries" | "flags">): { name: string; text: string }[] {

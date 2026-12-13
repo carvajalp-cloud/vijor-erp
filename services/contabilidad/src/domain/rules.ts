@@ -25,9 +25,9 @@ export const REVENUE_ROLE: Readonly<Partial<Record<InvoiceLineSource, Role>>> = 
   servicios: "ingreso_servicios",
 };
 
-/** A4: the revenue role of a positive line; Internet Vijor (concession ASEP No. 500) is Conecta revenue. */
+/** A4: the revenue role of a positive line; resold internet (Vijor and empresarial, concession ASEP No. 500) is Conecta revenue. */
 export function revenueRoleOf(l: { source: InvoiceLineSource; code?: string | undefined }): Role | undefined {
-  if (l.source === "servicios" && l.code === "internet_vijor") return "ingreso_conecta";
+  if (l.source === "servicios" && (l.code === "internet_vijor" || l.code === "internet_empresarial")) return "ingreso_conecta";
   return REVENUE_ROLE[l.source];
 }
 

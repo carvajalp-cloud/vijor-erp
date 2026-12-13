@@ -9,3 +9,12 @@ servers {
 	client_ip_headers X-Forwarded-For
 	protocols h1 h2
 }
+# T3 with EDGE_MTLS=on (snippets/mtls-on.caddy): the apps VM's door asks for nucleo.vijor.internal over one pooled
+# connection for every hostname, so Host ≠ SNI by design; the client certificate is what admits it. No listener on
+# :8443 without EDGE_MTLS=on, and then these options apply to nothing.
+servers :8443 {
+	trusted_proxies static private_ranges
+	client_ip_headers X-Forwarded-For
+	protocols h1 h2
+	strict_sni_host insecure_off
+}

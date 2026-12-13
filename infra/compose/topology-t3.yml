@@ -1,11 +1,28 @@
 # Topology T3 (Oracle, 2026-12): no host Caddy. Cloudflare Tunnel (cloudflared on the apps VM) terminates TLS and
-# forwards erp/portal/tecnico/id/api to the edge over the private network. The edge runs in behind_host mode (plain
-# http on 8088, trusted_proxies private_ranges) and is published only on the VM's private IP (EDGE_HTTP_PUBLISH,
-# e.g. 10.20.1.182:8088:8088); the cloud firewall admits it only from the apps VM. No extra_hosts: components that
-# fetch https://*.<apex> go through Cloudflare like any client.
+# hands erp/portal/tecnico/id/api to the apps VM's door (infra/apps: a Caddy that presents the client certificate),
+# which reaches the edge over the private network with mTLS (O2, spec 2026-12-12 §6): EDGE_MTLS_PUBLISH, e.g.
+# 10.20.1.182:8443:8443, is the only port of the núcleo the cloud firewall admits, and only from the apps VM.
+# The edge keeps its behind_host listener (plain http 8088, trusted_proxies private_ranges) behind that door;
+# EDGE_HTTP_PUBLISH publishes it only for the switch-over (10.20.1.182:8088:8088) and then on loopback
+# (127.0.0.1:8088:8088). No extra_hosts: components that fetch https://*.<apex> go through Cloudflare like any client.
 services:
   edge:
     ports: !override
-      - "${EDGE_HTTP_PUBLISH:?set EDGE_HTTP_PUBLISH (T3: <private-ip>:8088:8088)}"
+      - "${EDGE_MTLS_PUBLISH:?set EDGE_MTLS_PUBLISH (T3: <private-ip>:8443:8443)}"
+      - "${EDGE_HTTP_PUBLISH:?set EDGE_HTTP_PUBLISH (T3: 127.0.0.1:8088:8088 once mTLS is live)}"
     environment:
       CADDY_MODE: behind_host
+      EDGE_MTLS: "on"
+    secrets:
+      - edge_mtls_ca_crt
+      - edge_mtls_server_crt
+      - edge_mtls_server_key
+
+# Readable by the edge user (10001), mode 400; made by infra/apps/mtls-certs.sh. The CA key never stays on a server.
+secrets:
+  edge_mtls_ca_crt:
+    file: ./secrets/${ENV_NAME}/edge_mtls_ca.crt
+  edge_mtls_server_crt:
+    file: ./secrets/${ENV_NAME}/edge_mtls_server.crt
+  edge_mtls_server_key:
+    file: ./secrets/${ENV_NAME}/edge_mtls_server.key

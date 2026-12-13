@@ -157,10 +157,27 @@ const itemTermsSchema = z.object({
  * equipment) or every month (`mrc`, services and Internet Vijor). The two blocks carry their own ITBMS; nothing here is
  * a loose "total". The carrier of an Internet Vijor line is internal: only the contract prints it.
  */
-export const SERVICE_CODES = ["vigilado", "respaldo", "seguridad", "asistente_365", "wifi_resenas", "internet_vijor", "instalacion"] as const;
+export const SERVICE_CODES = [
+  "vigilado",
+  "respaldo",
+  "seguridad",
+  "asistente_365",
+  "wifi_resenas",
+  "internet_vijor",
+  "instalacion",
+  // O2 (spec 2026-12-12): the 9 services; these three are quoted (cost + margin), never listed
+  "internet_empresarial",
+  "microsoft_365",
+  "equipo",
+] as const;
 export type ServiceCode = (typeof SERVICE_CODES)[number];
 /** Line code of an equipment line of a service proposal (always `nrc`). */
 export const SERVICE_EQUIPMENT_CODE = "equipo";
+/** Line code of a Microsoft 365 licence line of a service proposal (always `mrc`). */
+export const SERVICE_LICENSE_CODE = "microsoft_365";
+/** Links Vijor resells (the carrier is internal: only the contract prints it). */
+export const RESOLD_INTERNET_CODES = ["internet_vijor", "internet_empresarial"] as const;
+export const isResoldInternet = (code: string): boolean => (RESOLD_INTERNET_CODES as readonly string[]).includes(code);
 export const chargeTypeSchema = z.enum(["nrc", "mrc"]);
 export type ChargeType = z.infer<typeof chargeTypeSchema>;
 export const serviceUnitSchema = z.enum(["sede", "usuario", "local", "enlace", "unidad"]);
@@ -185,7 +202,7 @@ const serviceLineTermsSchema = z.object({
   lineTotal: decimal2,
   /** 1-based site number when the line belongs to one site */
   site: z.number().int().positive().max(50).optional(),
-  /** Internet Vijor only: role of the link and its carrier (internal; contract only) */
+  /** Internet Vijor / empresarial only: role of the link and its carrier (internal; contract only) */
   link: z.object({ role: linkRoleSchema, carrier: z.string().min(1).max(80) }).optional(),
 });
 const chargeBlockSchema = z.object({ subtotal: decimal2, discount: decimal2, taxable: decimal2, itbms: decimal2, total: decimal2 });

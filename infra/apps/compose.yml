@@ -1,0 +1,40 @@
+# Apps VM (Oracle, topology T3): the door to the núcleo. cloudflared runs beside it as its own container
+# (host network, token in ~/tunnel/tunnel.token, remotely managed tunnel; see infra/apps/README.md).
+# Start: docker compose -f infra/apps/compose.yml up -d    (from a checkout on the apps VM)
+name: vijor-apps
+services:
+  puerta:
+    image: caddy:2.10.2-alpine
+    user: "10001:10001"
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    environment:
+      NUCLEO_MTLS_ADDR: ${NUCLEO_MTLS_ADDR:?set NUCLEO_MTLS_ADDR (e.g. 10.20.1.182:8443)}
+      XDG_DATA_HOME: /tmp/data
+      XDG_CONFIG_HOME: /tmp/config
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    tmpfs:
+      - /tmp
+    secrets:
+      - puerta_ca_crt
+      - puerta_client_crt
+      - puerta_client_key
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "--header", "Host: api.vijornetworks.com", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+# Readable by uid 10001, mode 400; made by infra/apps/mtls-certs.sh. Kept outside the checkout.
+secrets:
+  puerta_ca_crt:
+    file: ${PUERTA_SECRETS_DIR:-/home/ubuntu/puerta-secrets}/ca.crt
+  puerta_client_crt:
+    file: ${PUERTA_SECRETS_DIR:-/home/ubuntu/puerta-secrets}/client.crt
+  puerta_client_key:
+    file: ${PUERTA_SECRETS_DIR:-/home/ubuntu/puerta-secrets}/client.key

@@ -266,7 +266,7 @@ export class AccountsService {
     const svc = p.planCode === SERVICES_PLAN_CODE ? p.priceTerms?.services : undefined;
     if (svc) {
       const names = p.account.sites.map((s) => s.name);
-      const resold = [...new Set(svc.lines.filter((l) => l.code === "internet_vijor" && l.site).map((l) => names[l.site! - 1]).filter((n): n is string => !!n))];
+      const resold = [...new Set(svc.lines.filter((l) => (l.code === "internet_vijor" || l.code === "internet_empresarial") && l.site).map((l) => names[l.site! - 1]).filter((n): n is string => !!n))];
       kinds.push({ kind: "servicios", planCode: SERVICES_PLAN_CODE, planName: SERVICES_PLAN_NAME, users: p.users, visitsIncluded: 0, sites: names, resoldLinkSites: resold, monthlyTotal: p.monthlyTotal.amount, autoRenew: true });
     } else if (p.planCode !== "conecta" && p.planCode !== ITEMS_PLAN_CODE) {
       kinds.push({ kind: "soporte", planCode: p.planCode, planName: p.planName, users: p.users, visitsIncluded: p.visitsIncluded, sites: [], resoldLinkSites: [], monthlyTotal: p.monthlyTotal.amount, autoRenew: true });

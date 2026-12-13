@@ -441,6 +441,8 @@ describe("A4 services revenue", () => {
     expect(revenueRoleOf({ source: "servicios", code: "vigilado" })).toBe("ingreso_servicios");
     expect(revenueRoleOf({ source: "servicios", code: "instalacion" })).toBe("ingreso_servicios");
     expect(revenueRoleOf({ source: "servicios", code: "internet_vijor" })).toBe("ingreso_conecta");
+    expect(revenueRoleOf({ source: "servicios", code: "internet_empresarial" })).toBe("ingreso_conecta");
+    expect(revenueRoleOf({ source: "servicios", code: "microsoft_365" })).toBe("ingreso_servicios");
     expect(revenueRoleOf({ source: "conecta", code: "internet_vijor" })).toBe("ingreso_conecta");
     expect(revenueRoleOf({ source: "combo", code: "combo" })).toBeUndefined();
   });

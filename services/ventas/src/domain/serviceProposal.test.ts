@@ -44,6 +44,8 @@ const NAMES: Record<string, string> = {
   asistente_365: "Asistente por WhatsApp + Microsoft 365 administrado",
   wifi_resenas: "Wifi de clientes con reseñas",
   internet_vijor: "Internet Vijor",
+  internet_empresarial: "Internet empresarial",
+  microsoft_365: "Microsoft 365",
   instalacion: "Instalación con equipo incluido",
 };
 
@@ -57,6 +59,8 @@ const CAT: ServiceCatalogue = {
     svc("asistente_365", "usuario", "7.00", "3.00"),
     svc("wifi_resenas", "local", "39.00", "1.00"),
     svc("internet_vijor", "enlace", "0.00", "0.00", { pricing: "costo_mas_margen", params: { INTERNET_MIN_MARKUP: "0.35" } }),
+    svc("internet_empresarial", "enlace", "0.00", "0.00", { pricing: "costo_mas_margen", params: { INTERNET_MIN_MARKUP: "0.40" } }),
+    svc("microsoft_365", "usuario", "0.00", "0.00", { pricing: "costo_mas_margen" }),
     svc("instalacion", "sede", "125.00", "171.93", {
       chargeType: "nrc",
       params: { INSTALLATION_FLOOR: "111.00", GATEWAY_COST: "121.93", INSTALLER_COST: "50.00", EARLY_CANCELLATION_FEE: "150.00" },
@@ -262,8 +266,40 @@ describe("equipment", () => {
   });
 });
 
-describe("discounts (one block, never the total; approved by the owner)", () => {
-  it("an MRC discount lowers only the MRC and needs approval", () => {
+describe("O2: Internet empresarial and Microsoft 365 licences", () => {
+  const link = (x: Record<string, unknown> = {}) => ({ site: 1, role: "principal" as const, carrierCode: "op_a", carrierCost: "100.00", ...x });
+  const lic = (x: Record<string, unknown> = {}) => ({ description: "Business Standard", qty: 5, unitCost: "12.50", unitPrice: "14.00", ...x });
+
+  it("a dedicated link is Internet empresarial, with its own markup, carrier rule and the main-link check", () => {
+    const r = run({ usesOwnInternet: false, internetLinks: [link({ dedicated: true })] });
+    const l = r.lines.find((x) => x.code === "internet_empresarial");
+    expect(l).toMatchObject({ unitPrice: "140.00", lineCost: "100.00", carrierCode: "op_a", description: "Internet empresarial — sede 1", chargeType: "mrc" });
+    expect(r.lines.some((x) => x.code === "internet_vijor")).toBe(false);
+    expect(codeOf(() => run({ usesOwnInternet: false, internetLinks: [link({ dedicated: true, price: "139.99" })] }))).toBe("margen_internet_minimo");
+    expect(codeOf(() => run({ usesOwnInternet: false, internetLinks: [link({ dedicated: true, carrierCode: "op_b" })] }))).toBe("operador_sin_convenio");
+    const off = { ...CAT, services: CAT.services.filter((s) => s.code !== "internet_empresarial") };
+    expect(codeOf(() => run({ usesOwnInternet: false, internetLinks: [link({ dedicated: true })] }, off))).toBe("servicio_no_disponible");
+  });
+
+  it("the monthly discount never touches a resold link", () => {
+    expect(codeOf(() => run({ usesOwnInternet: false, internetLinks: [link({ dedicated: true })], discounts: [{ block: "mrc", amount: "26.00", reason: "cliente grande" }] }))).toBe("descuento_excede");
+  });
+
+  it("licences are monthly lines, never below their cost, capped at 10 lines", () => {
+    const r = run({ licenses: [lic()] });
+    expect(r.lines.find((x) => x.code === "microsoft_365")).toMatchObject({ chargeType: "mrc", unit: "usuario", qty: 5, unitPrice: "14.00", lineTotal: "70.00", lineCost: "62.50", description: "Microsoft 365 — Business Standard (5 usuarios)" });
+    expect(r.mrc.subtotal).toBe("95.00");
+    expect(r.needsApproval).toBe(false);
+    expect(codeOf(() => run({ licenses: [lic({ unitPrice: "12.49" })] }))).toBe("licencia_invalida");
+    expect(codeOf(() => run({ licenses: [lic({ qty: 0 })] }))).toBe("licencia_invalida");
+    expect(codeOf(() => run({ licenses: [lic({ description: " " })] }))).toBe("licencia_invalida");
+    expect(codeOf(() => run({ licenses: Array.from({ length: 11 }, () => lic()) }))).toBe("licencia_invalida");
+    const off = { ...CAT, services: CAT.services.filter((s) => s.code !== "microsoft_365") };
+    expect(codeOf(() => run({ licenses: [lic()] }, off))).toBe("servicio_no_disponible");
+  });
+});
+
+describe("discounts (one block, never the total; approved by the owner)", () => {  it("an MRC discount lowers only the MRC and needs approval", () => {
     const r = run({ preset: "negocio_seguro", users: 8, discounts: [{ block: "mrc", amount: "16.00", reason: "Cliente referido" }] });
     expect(r.mrc).toEqual({ subtotal: "116.00", discount: "16.00", taxable: "100.00", itbms: "7.00", total: "107.00" });
     expect(r.nrc.total).toBe("133.75");

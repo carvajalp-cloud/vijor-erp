@@ -17,6 +17,8 @@ import snippets/security.caddy
 import snippets/ratelimit.caddy
 import snippets/allowlist.caddy
 import snippets/legacy-redirects.caddy
+# O2: the mTLS door of topology T3 (EDGE_MTLS=on); an empty file otherwise
+import snippets/mtls-{$EDGE_MTLS:off}.caddy
 
 # Internal health listener (image HEALTHCHECK); never published.
 http://:8081 {

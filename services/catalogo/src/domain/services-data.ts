@@ -116,6 +116,46 @@ export const SERVICES_2027: readonly ServiceSeed[] = [
     params: { INSTALLATION_FLOOR: "111.00", GATEWAY_COST: "121.93", INSTALLER_COST: "50.00", EARLY_CANCELLATION_FEE: "150.00" },
     sortOrder: 70,
   },
+  // O2 (spec 2026-12-12): the three quoted services, so the web and the ERP show the same 9
+  {
+    code: "internet_empresarial",
+    name: "Internet empresarial",
+    summary: "Enlace dedicado para tu empresa, a la medida, a nombre de Vijor y en una sola factura.",
+    unit: "enlace",
+    chargeType: "mrc",
+    pricing: "costo_mas_margen",
+    price: "0.00",
+    internalCost: "0.00",
+    minQty: 1,
+    params: { INTERNET_MIN_MARKUP: "0.35" },
+    sortOrder: 65,
+  },
+  {
+    code: "microsoft_365",
+    name: "Microsoft 365",
+    summary: "Licencias de Microsoft 365 para tu equipo, compradas y administradas por Vijor.",
+    unit: "usuario",
+    chargeType: "mrc",
+    pricing: "costo_mas_margen",
+    price: "0.00",
+    internalCost: "0.00",
+    minQty: 1,
+    params: {},
+    sortOrder: 45,
+  },
+  {
+    code: "equipo",
+    name: "Venta de equipos",
+    summary: "Equipos del catálogo de Intcomex, cotizados con su garantía y entregados en tu local.",
+    unit: "unidad",
+    chargeType: "nrc",
+    pricing: "costo_mas_margen",
+    price: "0.00",
+    internalCost: "0.00",
+    minQty: 1,
+    params: {},
+    sortOrder: 80,
+  },
 ];
 
 export interface ServiceVersionValues {
@@ -149,7 +189,7 @@ export function checkServiceParams(code: string, params: Record<string, string>)
     if (!/^[A-Z][A-Z0-9_]{1,40}$/.test(k)) return `parámetro inválido: ${k}`;
     if (!/^\d+(\.\d{1,4})?$/.test(v)) return `valor inválido para ${k}`;
   }
-  if (code === "internet_vijor" && params["INTERNET_MIN_MARKUP"] === undefined) return "Internet Vijor necesita INTERNET_MIN_MARKUP";
+  if ((code === "internet_vijor" || code === "internet_empresarial") && params["INTERNET_MIN_MARKUP"] === undefined) return "el internet revendido necesita INTERNET_MIN_MARKUP";
   if (code === "instalacion" && params["INSTALLATION_FLOOR"] === undefined) return "la instalación necesita INSTALLATION_FLOOR";
   return null;
 }
