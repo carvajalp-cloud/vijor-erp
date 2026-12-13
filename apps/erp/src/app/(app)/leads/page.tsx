@@ -91,7 +91,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                 <td>{l.funnelStep ? FUNNEL[l.funnelStep] : "—"}</td>
                 <td>{l.priority ?? "—"}</td>
                 <td>{l.ownerName ?? (l.ownerId ? "—" : "Sin asignar")}</td>
-                <td>{l.nextActionAt ? dateTime(l.nextActionAt) : ["ganado", "perdido"].includes(l.stage) ? "—" : <span className="text-red-600">Sin próximo paso</span>}</td>
+                <td>{l.nextActionAt ? dateTime(l.nextActionAt) : ["ganado", "perdido", "spam"].includes(l.stage) ? "—" : <span className="text-red-600">Sin próximo paso</span>}</td>
                 <td><Pill value={l.stage} label={STAGES[l.stage]} /></td>
                 <td>{dateTime(l.createdAt)}</td>
               </tr>

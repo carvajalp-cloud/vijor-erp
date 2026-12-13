@@ -24,7 +24,7 @@ export function shortTime(iso: string | Date | null | undefined, now: Date = new
   return dayKey.format(at) === dayKey.format(now) ? hm.format(at) : dayHm.format(at);
 }
 
-export const STAGES: Record<string, string> = { nuevo: "Nuevo", visita: "Visita", cotizado: "Cotizado", contrato: "Contrato", ganado: "Ganado", perdido: "Perdido" };
+export const STAGES: Record<string, string> = { nuevo: "Nuevo", visita: "Visita", cotizado: "Cotizado", contrato: "Contrato", ganado: "Ganado", perdido: "Perdido", spam: "Spam" };
 export const QUOTE_STATUS: Record<string, string> = { borrador: "Borrador", enviada: "Enviada", aceptada: "Aceptada", vencida: "Vencida", rechazada: "Rechazada", anulada: "Anulada" };
 /** A1 (§3.4): regular quotes (2027 services, other products; the old plans only in old ones) and the automatic one-time quotes of billable extra visits. */
 export const QUOTE_KIND: Record<string, string> = { plan: "Servicios y productos", visita_extra: "Visita adicional" };

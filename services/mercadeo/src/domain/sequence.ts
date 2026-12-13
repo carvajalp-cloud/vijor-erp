@@ -13,6 +13,7 @@ export type StopReason =
   | "cotizacion_aceptada"
   | "ganado"
   | "perdido"
+  | "spam"
   | "respondio"
   | "baja"
   | "vencida"
@@ -27,6 +28,7 @@ export const STOP_REASONS: readonly StopReason[] = [
   "cotizacion_aceptada",
   "ganado",
   "perdido",
+  "spam",
   "respondio",
   "baja",
   "vencida",
@@ -76,7 +78,7 @@ export function exitReason(e: ExitInput): StopReason | null {
   if (e.optedOut) return "baja";
   if (!e.sequenceActive) return "secuencia_inactiva";
   if (e.replied) return "respondio";
-  if (e.stage === "ganado" || e.stage === "perdido") return e.stage;
+  if (e.stage === "ganado" || e.stage === "perdido" || e.stage === "spam") return e.stage;
   if (e.trigger === "lead_nuevo" && e.visitRequested) return "visita_solicitada";
   if (e.trigger === "lead_nuevo" && e.stage !== "nuevo") return "etapa_avanzada";
   if (e.trigger === "cotizacion_enviada" && e.quoteAccepted) return "cotizacion_aceptada";

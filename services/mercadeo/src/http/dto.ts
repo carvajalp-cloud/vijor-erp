@@ -17,7 +17,7 @@ export const channelKeySchema = z.enum(CHANNEL_KEYS);
 const leadSegment = z
   .object({
     kind: z.literal("leads"),
-    stages: z.array(z.enum(["nuevo", "visita", "cotizado", "contrato", "ganado", "perdido"])).max(6).optional(),
+    stages: z.array(z.enum(["nuevo", "visita", "cotizado", "contrato", "ganado", "perdido", "spam"])).max(7).optional(),
     needs: z.array(z.enum(["internet", "soporte", "combo", "otros"])).max(4).optional(),
     sources: z.array(z.enum(["web", "whatsapp", "email", "manual"])).max(4).optional(),
     createdFrom: z.string().date().optional(),

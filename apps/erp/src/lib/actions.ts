@@ -335,7 +335,7 @@ export async function quoteLeadAction(input: { kind: "lead" | "cliente"; id: str
     if (!isUuid(input.id)) return { ok: false, message: "Referencia inválida: recarga la página e intenta de nuevo." };
     if (input.kind === "lead") {
       const l = await api<LeadLite>("ventas", `/leads/${input.id}`);
-      if (!["ganado", "perdido"].includes(l.stage)) return { ok: true, leadId: l.id };
+      if (!["ganado", "perdido", "spam"].includes(l.stage)) return { ok: true, leadId: l.id };
       const users = Number(l.details?.["users"]);
       const leadId = await newManualLead({ name: l.contactName, company: l.company ?? undefined, phone: l.phone ?? undefined, email: l.email ?? undefined, need: l.need, users: users > 0 ? users : undefined, message: "Nueva cotización (lead anterior cerrado)." });
       return { ok: true, leadId };

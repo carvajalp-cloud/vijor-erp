@@ -51,6 +51,7 @@ export const STOP_REASON: Record<string, string> = {
   cotizacion_aceptada: "Aceptó la cotización",
   ganado: "Se hizo cliente",
   perdido: "Lead perdido",
+  spam: "Marcado como spam",
   respondio: "Respondió",
   baja: "Pidió no recibir mensajes",
   vencida: "Terminó el plazo",
@@ -76,7 +77,7 @@ export const ATTR_CHANNEL: Record<string, string> = {
 };
 export const LEAD_SOURCE: Record<string, string> = { web: "Sitio web", whatsapp: "WhatsApp", email: "Correo", manual: "Registrado en el ERP" };
 export const NEED: Record<string, string> = { internet: "Internet", soporte: "Seguridad, respaldo o 365", combo: "Varios servicios", otros: "Otro" };
-export const LEAD_STAGE: Record<string, string> = { nuevo: "Nuevo", visita: "Visita", cotizado: "Cotizado", contrato: "Contrato", ganado: "Ganado", perdido: "Perdido" };
+export const LEAD_STAGE: Record<string, string> = { nuevo: "Nuevo", visita: "Visita", cotizado: "Cotizado", contrato: "Contrato", ganado: "Ganado", perdido: "Perdido", spam: "Spam" };
 export const ACCOUNT_STATUS: Record<string, string> = { activo: "Activo", suspendido: "Suspendido" };
 
 export const HINT_PLACEHOLDERS = "Puedes usar {{nombre}} y {{empresa}}. El pie con la opción de baja se agrega solo.";

@@ -1,7 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { type CorreoRecibido, type CuentaCreada, type EventOf, LeadActualizado, LeadCreado, type WhatsappRecibido } from "@vijor/events";
 import { type AuthUser, DB, type Database, LOGGER, type Logger, OutboxWriter } from "@vijor/service-kit";
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
 import { isValidEmail, normalizePhone } from "../domain/lead.js";
@@ -117,6 +117,11 @@ export class PipelineService {
         );
       }
       if (moved && updated!.stage === "ganado") await this.prospecting.scheduleWonFollowUp(tx, id, new Date());
+      // spam leaves the pipeline: its pending tasks go away so they do not show up in anyone's day
+      if (moved && updated!.stage === "spam") {
+        await tx.delete(schema.leadActivities).where(and(eq(schema.leadActivities.leadId, id), isNull(schema.leadActivities.doneAt)));
+        await tx.update(schema.leads).set({ nextActionAt: null }).where(eq(schema.leads.id, id));
+      }
       if (moved && updated!.stage === "perdido" && (updated!.lostReason ?? "").startsWith(NO_RESPONSE_REASON)) await this.prospecting.scheduleLostRetry(tx, id, new Date());
       if (body.funnelStep !== undefined && body.funnelStep !== lead.funnelStep && !moved) {
         await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: id, kind: "embudo", data: { from: lead.funnelStep, to: body.funnelStep, by } });
@@ -135,7 +140,7 @@ export class PipelineService {
   /** Stage moves driven by the system (quote sent, contract sent/signed). Runs in the caller's transaction. */
   async moveStage(tx: VentasTx, leadId: string, stage: (typeof schema.LEAD_STAGES)[number], data: Record<string, unknown>) {
     const lead = await tx.query.leads.findFirst({ where: eq(schema.leads.id, leadId), columns: { stage: true, ownerId: true } });
-    if (!lead || lead.stage === stage || lead.stage === "ganado" || lead.stage === "perdido") return;
+    if (!lead || lead.stage === stage || lead.stage === "ganado" || lead.stage === "perdido" || lead.stage === "spam") return;
     await tx.update(schema.leads).set({ stage, updatedAt: new Date(), updatedBy: "system" }).where(eq(schema.leads.id, leadId));
     await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId, kind: "etapa", data: { from: lead.stage, to: stage, ...data } });
     await this.outbox.enqueue(tx, LeadActualizado, { leadId, stage, ...(lead.ownerId ? { ownerId: lead.ownerId } : {}) });
@@ -199,7 +204,7 @@ export class PipelineService {
     if (p.matchedAccountId) return;
     const email = p.from.toLowerCase();
     const spam = await tx.query.leads.findFirst({
-      where: and(sql`lower(${schema.leads.email}) = ${email}`, eq(schema.leads.stage, "perdido"), sql`(${schema.leads.lostReason} = ${SPAM_REASON} or ${schema.leads.lostReason} like ${`${SPAM_REASON}:%`})`),
+      where: and(sql`lower(${schema.leads.email}) = ${email}`, or(eq(schema.leads.stage, "spam"), and(eq(schema.leads.stage, "perdido"), sql`(${schema.leads.lostReason} = ${SPAM_REASON} or ${schema.leads.lostReason} like ${`${SPAM_REASON}:%`})`))),
       columns: { id: true },
     });
     if (spam) {

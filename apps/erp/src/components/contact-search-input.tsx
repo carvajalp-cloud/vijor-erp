@@ -5,7 +5,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import type { ContactMatch } from "@/lib/contact-search";
 
-const STAGE: Record<string, string> = { nuevo: "Lead nuevo", visita: "Lead con visita", cotizado: "Lead cotizado", contrato: "Lead en contrato", ganado: "Lead ganado", perdido: "Lead perdido" };
+const STAGE: Record<string, string> = { nuevo: "Lead nuevo", visita: "Lead con visita", cotizado: "Lead cotizado", contrato: "Lead en contrato", ganado: "Lead ganado", perdido: "Lead perdido", spam: "Spam" };
 const ACCOUNT: Record<string, string> = { activo: "Cliente activo", suspendido: "Cliente suspendido", cancelado: "Cliente cancelado" };
 
 /** Suggestions while typing: waits 250 ms after the last key, cancels the previous search. */
