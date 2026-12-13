@@ -7,7 +7,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { callbackUrl, error } = await searchParams;
   const session = await auth();
   const target = callbackUrl && callbackUrl.startsWith("/") ? callbackUrl : "/";
-  if (session?.roles.length) redirect(target);
+  if (session?.roles.length && !session.error) redirect(target);
   return (
     <main className="flex min-h-screen items-center justify-center p-6">
       <Card className="w-full max-w-sm text-center">

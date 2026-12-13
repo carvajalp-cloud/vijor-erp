@@ -7,7 +7,7 @@ import { pageMetadata } from "@/lib/seo";
 
 /** Phase O3 — reached from the link the vendedora or the agent sends (`?e=`); kept out of search results. */
 export const metadata: Metadata = {
-  ...pageMetadata("/autodiagnostico", "Autodiagnóstico gratis | Vijor Networks", "Revisa la conexión de tu negocio en 3 minutos desde tu celular."),
+  ...pageMetadata("/autodiagnostico", "Autodiagnóstico gratis", "Revisa la conexión de tu negocio en 3 minutos desde tu celular."),
   robots: { index: false, follow: false },
 };
 
