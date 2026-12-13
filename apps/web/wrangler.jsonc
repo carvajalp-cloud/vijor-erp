@@ -33,7 +33,9 @@
   "preview_urls": false,
   "vars": {
     "ENV_NAME": "prod",
-    "LEADS_ENDPOINT": "https://api.vijornetworks.com/leads"
+    "LEADS_ENDPOINT": "https://api.vijornetworks.com/leads",
+    // O3: the self-diagnosis relay (secret: wrangler secret put DIAG_HMAC_SECRET)
+    "DIAG_ENDPOINT": "https://api.vijornetworks.com/diagnosticos"
   },
   // secrets (never in this file): wrangler secret put TURNSTILE_SECRET · wrangler secret put LEADS_HMAC_SECRET
   "observability": {
@@ -49,7 +51,9 @@
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "vijor-web-check" }],
       "vars": {
         "ENV_NAME": "prod",
-        "LEADS_ENDPOINT": "https://api.vijornetworks.com/leads"
+        "LEADS_ENDPOINT": "https://api.vijornetworks.com/leads",
+        // O3: the self-diagnosis relay (secret: wrangler secret put DIAG_HMAC_SECRET)
+        "DIAG_ENDPOINT": "https://api.vijornetworks.com/diagnosticos"
       }
     }
   }
