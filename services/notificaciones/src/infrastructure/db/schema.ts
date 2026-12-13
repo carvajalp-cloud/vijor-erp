@@ -61,7 +61,7 @@ export const messages = pgTable(
     variables: jsonb("variables"),
     subject: text("subject"),
     body: text("body").notNull(),
-    status: text("status", { enum: ["queued", "sent", "delivered", "read", "failed", "received"] }).notNull(),
+    status: text("status", { enum: ["queued", "held", "sent", "delivered", "read", "failed", "received"] }).notNull(),
     providerId: text("provider_id"),
     error: text("error"),
     attempts: integer("attempts").notNull().default(0),

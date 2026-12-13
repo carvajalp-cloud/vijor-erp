@@ -118,3 +118,16 @@ export function whatsappDelivery(template: WaTemplateSource | undefined, vars: T
   }
   return { kind: "failed", reason: OUT_OF_WINDOW_NO_TEMPLATE };
 }
+
+/** Pablo's rule (2026-12-13): the reason a held WhatsApp waits; an admin authorizes or discards it in the ERP. */
+export const FIRST_CONTACT_HELD = "primer_contacto_por_autorizar";
+
+/**
+ * Pablo's rule (2026-12-13): a real WhatsApp may answer a customer who wrote in the last 24 hours; when Vijor would
+ * write first (no inbound from that number in 24 h) it waits for an admin's authorization (`waApprovedAt`).
+ */
+export function needsFirstContactApproval(input: { real: boolean; channel: string; lastInboundAt: Date | undefined; approvedAt: unknown; now: Date }): boolean {
+  if (!input.real || input.channel !== "whatsapp") return false;
+  if (typeof input.approvedAt === "string" && input.approvedAt.length > 0) return false;
+  return !(input.lastInboundAt && input.lastInboundAt.getTime() >= input.now.getTime() - WINDOW_24H_MS);
+}

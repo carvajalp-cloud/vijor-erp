@@ -1,3 +1,4 @@
+import { type HeldMessage, HeldWhatsapp } from "@/components/held-whatsapp";
 import { Empty, PageHeader, Pill } from "@/components/ui";
 import { tryApi } from "@/lib/api";
 import { MSG_STATUS, dateTime } from "@/lib/format";
@@ -23,13 +24,16 @@ function subtitle(status: NotifStatus | null, messages: Message[]): string {
 
 export default async function MessagesPage() {
   // notificaciones' query DTO is strict: only `limit`, never an empty parameter (CONTRACT §4.5)
-  const [messages, status] = await Promise.all([
+  const [messages, status, held] = await Promise.all([
     tryApi<Message[]>("notificaciones", "/messages?limit=200", []),
     tryApi<NotifStatus | null>("notificaciones", "/status", null),
+    // admin only (403 for the rest → none shown)
+    tryApi<HeldMessage[]>("notificaciones", "/whatsapp/retenidos", []),
   ]);
   return (
     <div>
       <PageHeader title="Mensajes" subtitle={subtitle(status, messages)} />
+      <HeldWhatsapp messages={held} />
       {messages.length === 0 ? <Empty text="Sin mensajes todavía." /> : (
         <div className="space-y-2" data-testid="messages">
           {messages.map((m) => (

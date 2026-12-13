@@ -43,7 +43,7 @@ export function contractKindLabel(kind: string): string {
 }
 
 export const CONTRACT_STATUS: Record<string, string> = { borrador: "Borrador", enviado: "Enviado para firma", firmado: "Firmado", anulado: "Anulado", activo: "Activo", por_vencer: "Por vencer", renovado: "Renovado", cancelado: "Cancelado" };
-export const MSG_STATUS: Record<string, string> = { queued: "En cola", sent: "Enviado", delivered: "Entregado", read: "Leído", failed: "Falló", received: "Recibido" };
+export const MSG_STATUS: Record<string, string> = { queued: "En cola", held: "Por autorizar", sent: "Enviado", delivered: "Entregado", read: "Leído", failed: "Falló", received: "Recibido" };
 
 // ── Phase 3: help desk and monitoring (CONTRACT §9.2) ───────────────────────
 export const TICKET_STATUS: Record<string, string> = { nuevo: "Nuevo", asignado: "Asignado", en_proceso: "En proceso", esperando_cliente: "Esperando al cliente", en_sitio: "En sitio", resuelto: "Resuelto", cerrado: "Cerrado" };

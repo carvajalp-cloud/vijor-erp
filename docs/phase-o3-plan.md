@@ -31,3 +31,15 @@ O3.1, O3.2 y O3.4 no esperan a nadie. O3.3 espera el aprobado de deploy, O3.5 la
 - El carrier nunca aparece en un mensaje.
 - Máximo de turnos de IA por conversación y por día; al pasarse, la conversación pasa a una persona.
 - El costo por conversación se registra para la métrica de los 3 meses.
+
+## Reglas de WhatsApp de Pablo (13-12-2026)
+
+- Si el cliente escribió en las últimas 24 h, se le puede contestar. Si Vijor escribe primero, el mensaje queda
+  **retenido** (`held`) hasta que un admin lo autorice en ERP → Mensajes («Enviar» / «Descartar»). Hecho en notificaciones.
+- Agente IA (O3.5), obligatorio:
+  - Solo ayuda sobre Vijor Networks (servicios, citas, tickets, estado del servicio, facturas). Cualquier otro tema:
+    respuesta fija corta y no gasta IA.
+  - Límites contra abuso por número: máx. 20 mensajes del cliente atendidos por la IA cada 24 h y 6 por 10 minutos;
+    respuestas de máx. ~500 caracteres; al pasar el límite, pasa a una persona y la IA calla hasta el día siguiente.
+  - Tope total US$10/mes (AGENT_MONTHLY_CAP_USD); al llegar, todo pasa a persona.
+  - Nunca escribe primero: solo contesta dentro de la ventana de 24 h.

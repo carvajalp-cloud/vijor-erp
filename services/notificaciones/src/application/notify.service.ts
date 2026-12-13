@@ -8,7 +8,7 @@ import { inboundText } from "../domain/email-inbound.js";
 import { marketingEmailHeaders, optOutKeyword, suppressionAddress, waTemplateOf } from "../domain/optout.js";
 import { MARKETING_TEMPLATE_CODE, RETIRED_TEMPLATES, TEMPLATES, invoiceLink, render, ticketLink, waId } from "../domain/templates.js";
 import { type InboundMessage, type StatusUpdate, samePhone } from "../domain/webhook.js";
-import { type TemplateVars, WINDOW_24H_MS, type WhatsappDelivery, whatsappDelivery } from "../domain/whatsapp.js";
+import { FIRST_CONTACT_HELD, type TemplateVars, WINDOW_24H_MS, type WhatsappDelivery, needsFirstContactApproval, whatsappDelivery } from "../domain/whatsapp.js";
 import { EmailAdapter, type NotificacionesEnv, type SendResult, WhatsappAdapter } from "../infrastructure/adapters.js";
 import * as schema from "../infrastructure/db/index.js";
 import type { InboxMessage } from "../infrastructure/graph-mail.js";
@@ -377,6 +377,15 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
         .limit(20);
       for (const m of rows) {
         try {
+          // Pablo's rule (2026-12-13): Vijor never writes first on WhatsApp without an admin's authorization in the ERP
+          if (m.channel === "whatsapp" && !this.whatsapp.simulated) {
+            const approvedAt = ((m.variables ?? {}) as Record<string, unknown>)["waApprovedAt"];
+            if (needsFirstContactApproval({ real: true, channel: m.channel, lastInboundAt: await this.lastInboundAt(m.toAddr), approvedAt, now: new Date() })) {
+              await this.db.update(schema.messages).set({ status: "held", error: FIRST_CONTACT_HELD }).where(and(eq(schema.messages.id, m.id), eq(schema.messages.status, "queued")));
+              this.log.info({ id: m.id, template: m.templateCode }, "whatsapp first contact held for authorization");
+              continue;
+            }
+          }
           // Phase 6 (§6): a mercadeo message is checked again right before it leaves (an opt-out may have arrived after it was queued)
           const refusal = m.templateCode === MARKETING_TEMPLATE_CODE ? await this.db.transaction((tx) => this.marketingRefusal(tx, m)) : undefined;
           if (refusal) {
@@ -480,6 +489,17 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
    * (name, registered body, parameter order) is the code definition in `TEMPLATES`, never the stored row (the
    * stored row only renders the free text). Public so the integration tests can assert the decision in simulated mode.
    */
+  /** The last inbound WhatsApp of a number in the last 24 hours (undefined: none). */
+  private async lastInboundAt(addr: string, now = new Date()): Promise<Date | undefined> {
+    const [inbound] = await this.db
+      .select({ at: schema.messages.at })
+      .from(schema.messages)
+      .where(and(eq(schema.messages.direction, "in"), eq(schema.messages.channel, "whatsapp"), eq(schema.messages.fromAddr, addr), gte(schema.messages.at, new Date(now.getTime() - WINDOW_24H_MS))))
+      .orderBy(desc(schema.messages.at))
+      .limit(1);
+    return inbound?.at;
+  }
+
   async whatsappDeliveryOf(m: Pick<MessageRow, "toAddr" | "templateCode" | "variables">, now = new Date()): Promise<WhatsappDelivery> {
     const [inbound] = await this.db
       .select({ at: schema.messages.at })
@@ -735,6 +755,38 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       .where(where.length > 0 ? and(...where) : undefined)
       .orderBy(desc(schema.messages.at))
       .limit(q.limit);
+  }
+
+  /** WhatsApp first contacts waiting for an admin (Pablo's rule), newest first. */
+  listHeld() {
+    return this.db
+      .select()
+      .from(schema.messages)
+      .where(and(eq(schema.messages.direction, "out"), eq(schema.messages.status, "held")))
+      .orderBy(desc(schema.messages.at))
+      .limit(100);
+  }
+
+  /** An admin authorizes a held WhatsApp: back to the queue, marked so the rule lets it go. False if not held. */
+  async authorizeHeld(id: string, by: string): Promise<boolean> {
+    const [m] = await this.db.select().from(schema.messages).where(and(eq(schema.messages.id, id), eq(schema.messages.status, "held")));
+    if (!m) return false;
+    const variables = { ...((m.variables ?? {}) as Record<string, unknown>), waApprovedAt: new Date().toISOString(), waApprovedBy: by };
+    const r = await this.db.update(schema.messages).set({ status: "queued", error: null, variables }).where(and(eq(schema.messages.id, id), eq(schema.messages.status, "held"))).returning({ id: schema.messages.id });
+    if (r.length > 0) this.log.info({ id, by }, "held whatsapp authorized");
+    return r.length > 0;
+  }
+
+  /** An admin discards a held WhatsApp: it never leaves (`failed`, `mensaje.fallido`). False if not held. */
+  async discardHeld(id: string, by: string): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const r = await tx.update(schema.messages).set({ status: "failed", error: "descartado_por_admin" }).where(and(eq(schema.messages.id, id), eq(schema.messages.status, "held"))).returning();
+      const m = r[0];
+      if (!m) return false;
+      await this.outbox.enqueue(tx, MensajeFallido, { messageId: m.id, channel: m.channel, to: m.toAddr, error: "descartado_por_admin", correlation: m.correlation });
+      this.log.info({ id, by }, "held whatsapp discarded");
+      return true;
+    });
   }
 
   listConversations(limit = 100) {

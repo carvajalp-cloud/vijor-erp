@@ -1,6 +1,6 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, Post, Query } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { CustomerData, DB, type Database, ENV, Public, Roles, ZodValidationPipe } from "@vijor/service-kit";
+import { type AuthUser, CurrentUser, CustomerData, DB, type Database, ENV, Public, Roles, ZodValidationPipe } from "@vijor/service-kit";
 import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
 
@@ -99,6 +99,31 @@ export class MessagesController {
   @Get("conversations")
   conversations(@Query("limit", new ZodValidationPipe(limitQuery)) limit: number) {
     return this.notify.listConversations(limit);
+  }
+
+  @Roles("admin")
+  @Get("whatsapp/retenidos")
+  @ApiOperation({ summary: "WhatsApp first contacts waiting for an admin's authorization (Vijor never writes first without it)" })
+  held() {
+    return this.notify.listHeld();
+  }
+
+  @Roles("admin")
+  @Post("whatsapp/retenidos/:id/autorizar")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Authorize one held WhatsApp: it goes back to the queue and leaves" })
+  async authorize(@Param("id", ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser | undefined) {
+    if (!(await this.notify.authorizeHeld(id, user?.name ?? user?.sub ?? "admin"))) throw new NotFoundException({ message: "El mensaje ya no está retenido" });
+    return { ok: true };
+  }
+
+  @Roles("admin")
+  @Post("whatsapp/retenidos/:id/descartar")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Discard one held WhatsApp: it never leaves" })
+  async discard(@Param("id", ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser | undefined) {
+    if (!(await this.notify.discardHeld(id, user?.name ?? user?.sub ?? "admin"))) throw new NotFoundException({ message: "El mensaje ya no está retenido" });
+    return { ok: true };
   }
 
   @Roles("admin")
