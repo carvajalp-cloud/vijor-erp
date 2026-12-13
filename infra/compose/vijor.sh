@@ -68,7 +68,8 @@ TOPOLOGY="$(envval TOPOLOGY)"
 case "${TOPOLOGY:-T1}" in
   T1) TOPO=topology-t1.yml ;;
   T2) TOPO=topology-t2.yml ;;
-  *) die "TOPOLOGY must be T1 or T2 (got '$TOPOLOGY')" ;;
+  T3) TOPO=topology-t3.yml ;;
+  *) die "TOPOLOGY must be T1, T2 or T3 (got '$TOPOLOGY')" ;;
 esac
 
 ARGS=(-f "$DIR/stack.yml" -f "$DIR/$OVERLAY" -f "$DIR/$TOPO" --env-file "$ENVFILE")

@@ -1,0 +1,11 @@
+# Topology T3 (Oracle, 2026-12): no host Caddy. Cloudflare Tunnel (cloudflared on the apps VM) terminates TLS and
+# forwards erp/portal/tecnico/id/api to the edge over the private network. The edge runs in behind_host mode (plain
+# http on 8088, trusted_proxies private_ranges) and is published only on the VM's private IP (EDGE_HTTP_PUBLISH,
+# e.g. 10.20.1.182:8088:8088); the cloud firewall admits it only from the apps VM. No extra_hosts: components that
+# fetch https://*.<apex> go through Cloudflare like any client.
+services:
+  edge:
+    ports: !override
+      - "${EDGE_HTTP_PUBLISH:?set EDGE_HTTP_PUBLISH (T3: <private-ip>:8088:8088)}"
+    environment:
+      CADDY_MODE: behind_host
