@@ -64,14 +64,21 @@ export class LeadsService {
       return { id: out.id, duplicate: false as const };
     });
   }
+  /** Phase O3: a site lead created inside another module transaction (the self-diagnosis without a link). */
+  insertLeadTx(tx: VentasTx, kind: FormKind, body: CreateLeadBody, contact: { phone: string | undefined; email: string | undefined }, ctx: RequestContext, channel?: string) {
+    return this.insertLead(tx, kind, body, contact, ctx, channel);
+  }
+
   private async insertLead(
     tx: VentasTx,
     kind: FormKind,
     body: CreateLeadBody | VisitRequestBody,
     contact: { phone: string | undefined; email: string | undefined },
     ctx: RequestContext,
+    channelOverride?: string,
   ): Promise<{ id: string }> {
     const id = uuidv7();
+    const channel = channelOverride ?? channelFor(kind);
     const need = body.need ?? defaultNeed(kind);
     // Phase 6 (D29): flat last touch + clickIdKind/at + firstTouch, sanitized; stored as is (jsonb) and carried by lead.creado.
     const attribution: Attribution | undefined = cleanAttribution(body.attribution);
@@ -83,7 +90,7 @@ export class LeadsService {
     await tx.insert(schema.leads).values({
       id,
       source: "web",
-      channel: channelFor(kind),
+      channel,
       company: body.company ?? null,
       contactName: body.name,
       phone: contact.phone ?? null,
@@ -96,11 +103,11 @@ export class LeadsService {
       createdBy: "web",
       updatedBy: "web",
     });
-    await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: id, kind: "creado", data: { channel: channelFor(kind) } });
+    await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: id, kind: "creado", data: { channel } });
     await this.outbox.enqueue(tx, LeadCreado, {
       leadId: id,
       source: "web",
-      channel: channelFor(kind),
+      channel,
       contact: { name: body.name, ...(contact.phone ? { phone: contact.phone } : {}), ...(contact.email ? { email: contact.email } : {}) },
       ...(body.company ? { company: body.company } : {}),
       need,

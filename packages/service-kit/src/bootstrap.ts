@@ -17,6 +17,8 @@ export interface BootstrapOptions {
   listen?: boolean;
   /** Express "trust proxy" (e.g. "loopback, linklocal, uniquelocal"); unset keeps Express' default (no proxy trusted). */
   trustProxy?: boolean | number | string | undefined;
+  /** JSON body limit (Express default 100kb); the raw body for HMAC checks is kept. */
+  jsonLimit?: string | undefined;
 }
 
 /**
@@ -30,6 +32,7 @@ export async function bootstrapService(opts: BootstrapOptions): Promise<INestApp
   if (opts.trustProxy !== undefined) {
     (app.getHttpAdapter().getInstance() as { set(setting: string, value: unknown): void }).set("trust proxy", opts.trustProxy);
   }
+  if (opts.jsonLimit) (app as unknown as { useBodyParser(type: string, options: { limit: string }): void }).useBodyParser("json", { limit: opts.jsonLimit });
   const log = app.get<Logger>(LOGGER);
   app.useLogger(new PinoNestLogger(log));
   app.setGlobalPrefix("api", { exclude: ["health/live", "health/ready", "metrics"] });

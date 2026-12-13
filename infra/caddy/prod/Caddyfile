@@ -157,6 +157,7 @@ http://:8081 {
 		import block_internal
 		import rl_webhooks
 		import rl_site_leads
+		import rl_site_diag
 		import rl_catalog_snapshot
 		@wh_whatsapp {
 			path /notificaciones/v1/webhooks/whatsapp
@@ -207,6 +208,10 @@ http://:8081 {
 			path /leads
 			method POST
 		}
+		@site_diag {
+			path /diagnosticos
+			method POST
+		}
 		@catalog_snapshot {
 			path_regexp catalog ^/catalogo/v1/(plans|addons|promotions|services|flags|products|products/[a-z0-9-]{1,80})$
 			method GET
@@ -217,6 +222,14 @@ http://:8081 {
 				max_size 64KB
 			}
 			rewrite * /api/v1/site/leads
+			reverse_proxy ventas:3000
+		}
+		handle @site_diag {
+			# O3: the self-diagnosis Worker (HMAC X-Vijor-Signature, ventas SITE_DIAG_HMAC_SECRET); carries the bill photo
+			request_body {
+				max_size 2MB
+			}
+			rewrite * /api/v1/site/diagnosticos
 			reverse_proxy ventas:3000
 		}
 		handle @catalog_snapshot {

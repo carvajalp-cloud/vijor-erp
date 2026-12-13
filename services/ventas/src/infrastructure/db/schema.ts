@@ -4,6 +4,7 @@ import { boolean, index, integer, jsonb, numeric, pgTable, primaryKey, text, tim
 
 import { COMMISSION_STATUSES } from "../../domain/commission.js";
 import type { Declaration } from "../../domain/contract.js";
+import { type ConnectionResult, DIAG_STEPS, type DiagnosticAnswers } from "../../domain/diagnostic.js";
 import { PROPOSAL_STATUSES, type ProposalLine } from "../../domain/proposal.js";
 import { ACTIVITY_KINDS, ACTIVITY_OUTCOMES, FUNNEL_STEPS, PROSPECT_SOURCES } from "../../domain/prospecting.js";
 import type { ServiceProposalInput, ServiceProposalResult } from "../../domain/serviceProposal.js";
@@ -541,3 +542,23 @@ export const invoiceRm = pgTable(
 );
 
 export const ventasSchema = { leads, leadEvents, visitRequests, slotRm, planRm, addonRm, promoRm, discountRm, counters, quotes, contracts, signatureEvents, otpCodes, itemPresets, leadActivities, importBatches, projectProposals, salesTeam, serviceRm, carrierRm, serviceProposals, commissions, invoiceRm };
+
+/** Phase O3: self-diagnoses from the Worker (answers, connection test, the bill photo's key in the `fotos` bucket). */
+export const diagnostics = pgTable(
+  "diagnostics",
+  {
+    id: uuid("id").primaryKey(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    outcome: text("outcome", { enum: ["completo", "fallido"] }).notNull(),
+    step: text("step", { enum: DIAG_STEPS }).notNull(),
+    answers: jsonb("answers").$type<DiagnosticAnswers>(),
+    connection: jsonb("connection").$type<ConnectionResult>(),
+    billKey: text("bill_key"),
+    billType: text("bill_type"),
+    client: jsonb("client").notNull().default({}),
+    ...common,
+  },
+  (t) => [index("diagnostics_lead_idx").on(t.leadId, t.createdAt)],
+);

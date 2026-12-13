@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { CatalogRmService } from "./application/catalog-rm.service.js";
 import { ContractsService } from "./application/contracts.service.js";
+import { DiagnosticsService } from "./application/diagnostics.service.js";
 import { LeadsService } from "./application/leads.service.js";
 import { PipelineService } from "./application/pipeline.service.js";
 import { PresetsService } from "./application/presets.service.js";
@@ -20,6 +21,7 @@ import { CatalogoConsumer } from "./events/catalogo.consumer.js";
 import { PipelineConsumer } from "./events/clientes.consumer.js";
 import { MesaConsumer } from "./events/mesa.consumer.js";
 import { ServiciosConsumer } from "./events/servicios.consumer.js";
+import { DiagnosticsController } from "./http/diagnostics.controller.js";
 import { PresetsController } from "./http/presets.controller.js";
 import { ProspectingController } from "./http/prospecting.controller.js";
 import { PublicController } from "./http/public.controller.js";
@@ -36,6 +38,11 @@ export const env = loadEnv({
   TURNSTILE_SECRET: z.string().min(1).optional(),
   /** Phase 13: shared secret with the public site's Worker (POST /site/leads, HMAC). Unset = the route answers 503. */
   SITE_LEADS_HMAC_SECRET: z.string().min(32).optional(),
+  /** Phase O3: shared with the self-diagnosis Worker (POST /site/diagnosticos, HMAC). Unset = the route answers 503. */
+  SITE_DIAG_HMAC_SECRET: z.string().min(32).optional(),
+  /** Phase O3: signs the self-diagnosis links the vendedora and the agent send; never leaves ventas. */
+  DIAG_LINK_SECRET: z.string().min(32).optional(),
+  DIAGNOSTIC_URL: z.string().url().default("https://vijornetworks.com/autodiagnostico"),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(10),
   /** Where the public quote/contract pages live (apps/web). */
   PUBLIC_SITE_URL: z.string().url().default("http://localhost:3100"),
@@ -66,7 +73,7 @@ if (!env.TURNSTILE_SECRET && env.ENV_NAME !== "dev" && env.ENV_NAME !== "test") 
     ServiceExtrasModule.with({ storage: true, pdf: true }),
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: env.THROTTLE_LIMIT }] }),
   ],
-  controllers: [PublicController, SiteLeadsController, SalesController, PresetsController, ProspectingController, ServiceProposalsController],
-  providers: [LeadsService, ProspectingService, ProposalsService, PipelineService, PresetsService, CatalogRmService, QuotesService, ContractsService, TurnstileService, MesaConsumer, CatalogoConsumer, PipelineConsumer, ServiceCatalogRmService, ServiceContractHooks, ServiceProposalsService, ServiciosConsumer],
+  controllers: [PublicController, SiteLeadsController, SalesController, PresetsController, ProspectingController, ServiceProposalsController, DiagnosticsController],
+  providers: [LeadsService, ProspectingService, ProposalsService, PipelineService, PresetsService, CatalogRmService, QuotesService, ContractsService, TurnstileService, MesaConsumer, CatalogoConsumer, PipelineConsumer, ServiceCatalogRmService, ServiceContractHooks, ServiceProposalsService, ServiciosConsumer, DiagnosticsService],
 })
 export class AppModule {}

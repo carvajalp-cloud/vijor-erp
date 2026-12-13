@@ -43,6 +43,13 @@
       "when": 1796747518040,
       "tag": "0005_overrated_ultimatum",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797186084415,
+      "tag": "0006_diagnostics",
+      "breakpoints": true
     }
   ]
 }
