@@ -674,7 +674,8 @@ const P5_SAMPLES: Record<string, Record<string, string | number>> = {
  * list (83 → 74); the 74 remaining rows are byte-equal to the Phase-7 definitions.
  */
 const PRE_PHASE5_COUNT = 74;
-const PRE_PHASE5_SHA256 = "a32281ab452d845653952f99fc970639c4144659f2fae53defb0907e81483d9a";
+// 2026-12-13: bienvenida_portal Meta body without the user (Meta rejected it as utility).
+const PRE_PHASE5_SHA256 = "08967d9404308b11a0d55eaeb54a60401cf89f8483a93757719d9146cfd63675";
 
 describe("Phase-5 report templates (CONTRACT §11)", () => {
   const p5codes: readonly string[] = [...REPORT_CUSTOMER_CODES, ...REPORT_INTERNAL_CODES];

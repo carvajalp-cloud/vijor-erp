@@ -28,9 +28,9 @@ export interface TemplateDef {
 export const TICKET_REPLY_WA_BODY =
   "Hola, {{name}}: tenemos una respuesta de {{agent}}, de Vijor Networks, a tu ticket {{number}}: «{{excerpt}}». Puedes contestar por este chat.";
 
-/** Meta body of bienvenida_portal (2026-11-10): the temporary password never travels in a template parameter; it goes by e-mail (always sent first). */
+/** Meta body of bienvenida_portal (2026-12-13): no access data in a template parameter (Meta rejects it as utility); user and password go by e-mail. */
 export const PORTAL_WELCOME_WA_BODY =
-  "Hola, {{name}}: ya está listo tu acceso al portal del cliente de Vijor Networks. Usuario: {{email}}. Entra aquí: {{portalUrl}}\nLa contraseña temporal te la enviamos por correo; al entrar por primera vez te pediremos cambiarla. No compartas este mensaje.";
+  "Hola {{name}}, ya está listo tu acceso al portal del cliente de Vijor Networks en este enlace: {{portalUrl}}\n\nTu usuario y la contraseña temporal te llegan por correo.";
 
 /**
  * Phase 2. Every business-initiated WhatsApp carries its Meta template name since 2026-11-10 (version bumped so the seed
