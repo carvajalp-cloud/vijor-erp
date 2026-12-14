@@ -92,6 +92,13 @@ export const MODULES: readonly ModuleDef[] = [
     pages: [{ href: "/mensajes", label: "Mensajes" }],
   },
   {
+    key: "equipo",
+    label: "Equipo",
+    description: "Técnicos que entran a la app y vendedores.",
+    pages: [{ href: "/equipo", label: "Equipo" }],
+    roles: ["admin"],
+  },
+  {
     key: "catalogo",
     label: "Catálogo",
     description: "Servicios 2027, precios, equipos y las promesas publicadas en el sitio.",
