@@ -14,3 +14,19 @@ export async function diagnosticLinkAction(leadId: string): Promise<{ ok: true; 
     return { ok: false, message: "No se pudo crear el enlace; intenta de nuevo" };
   }
 }
+
+/** Phase O3: mint the lead's link and send it from Vijor's WhatsApp (first contacts wait for Pablo in Mensajes). */
+export async function sendDiagnosticWhatsappAction(leadId: string, phone: string, name: string): Promise<{ ok: true; held: boolean } | { ok: false; message: string }> {
+  if (!isUuid(leadId)) return { ok: false, message: "Lead inválido" };
+  const link = await diagnosticLinkAction(leadId);
+  if (!link.ok) return link;
+  try {
+    const r = await api<{ messageId: string; needsApproval: boolean }>("notificaciones", "/whatsapp/enviar", {
+      method: "POST",
+      body: JSON.stringify({ to: phone, templateCode: "autodiagnostico_enlace", variables: { name, link: link.url }, leadId }),
+    });
+    return { ok: true, held: r.needsApproval };
+  } catch {
+    return { ok: false, message: "No se pudo enviar por WhatsApp; intenta de nuevo o copia el enlace" };
+  }
+}

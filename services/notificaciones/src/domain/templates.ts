@@ -694,7 +694,17 @@ export const A4_SERVICES_TEMPLATES: TemplateDef[] = [
   },
 ];
 
-export const TEMPLATES: TemplateDef[] = [...PHASE2_TEMPLATES, ...PHASE3_TEMPLATES, ...A1_TEMPLATES, ...PHASE4_TEMPLATES, ...PHASE5_TEMPLATES, ...PHASE6_TEMPLATES, ...A2_CLAIM_TEMPLATES, ...A4_SERVICES_TEMPLATES];
+/** Phase O3: the self-diagnosis link, sent from the ERP through Vijor's WhatsApp (never the salesperson's phone). */
+const O3_TEMPLATES: TemplateDef[] = [
+  {
+    code: "autodiagnostico_enlace",
+    channel: "whatsapp",
+    waTemplateName: "vijor_autodiagnostico",
+    body: "Hola {{name}}, te compartimos el autodiagnóstico gratis de Vijor Networks: revisa la conexión de tu negocio en 3 minutos desde tu celular. {{link}}",
+  },
+];
+
+export const TEMPLATES: TemplateDef[] = [...PHASE2_TEMPLATES, ...PHASE3_TEMPLATES, ...A1_TEMPLATES, ...PHASE4_TEMPLATES, ...PHASE5_TEMPLATES, ...PHASE6_TEMPLATES, ...A2_CLAIM_TEMPLATES, ...A4_SERVICES_TEMPLATES, ...O3_TEMPLATES];
 
 /** A template row retired by the boot seed: `active = false` at `version` (the last shipped version + 1). */
 export interface RetiredTemplate {

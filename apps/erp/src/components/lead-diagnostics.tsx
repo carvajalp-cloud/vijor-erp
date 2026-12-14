@@ -3,8 +3,7 @@
 import { buttonClasses } from "@vijor/ui";
 import { useState, useTransition } from "react";
 
-import { waNumber } from "@/components/quote-share";
-import { diagnosticLinkAction } from "@/lib/diagnostic-actions";
+import { diagnosticLinkAction, sendDiagnosticWhatsappAction } from "@/lib/diagnostic-actions";
 
 export interface Diagnostic {
   id: string;
@@ -21,15 +20,14 @@ const STEP: Record<string, string> = { preguntas: "en las preguntas", prueba: "e
 const num = (v: number | null | undefined, unit: string) => (v === null || v === undefined ? "—" : `${Math.round(v * 10) / 10} ${unit}`);
 const when = (iso: string) => new Date(iso).toLocaleString("es-PA", { timeZone: "America/Panama", dateStyle: "medium", timeStyle: "short" });
 
-/** Phase O3: the lead's self-diagnoses and the link to send (WhatsApp from the vendedora's phone while the ERP's is simulated). */
+/** Phase O3: the lead's self-diagnoses and the link to send (sent from Vijor's WhatsApp; first contacts wait for Pablo). */
 export function LeadDiagnostics({ leadId, name, phone, items, open }: { leadId: string; name: string; phone: string | null; items: Diagnostic[]; open: boolean }) {
   const [link, setLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const first = name.split(" ")[0] ?? name;
-  const wa = waNumber(phone);
-  const text = link ? `Hola ${first}, para prepararte la propuesta abre este enlace con tu celular junto al módem de tu local (toma unos 3 minutos): ${link}` : "";
 
   return (
     <div className="rounded-xl border border-line bg-white p-5" data-testid="lead-diagnostics">
@@ -63,11 +61,33 @@ export function LeadDiagnostics({ leadId, name, phone, items, open }: { leadId: 
       </ul>
       {open ? (
         <div className="mt-3 space-y-2">
+          {phone ? (
+            <button
+              type="button"
+              disabled={pending || !!sent}
+              className={`${buttonClasses("primary", "md")} min-h-12 w-full justify-center`}
+              data-testid="diagnostic-wa"
+              onClick={() =>
+                start(async () => {
+                  const r = await sendDiagnosticWhatsappAction(leadId, phone, first);
+                  if (r.ok) {
+                    setSent(r.held ? "Quedó en Mensajes esperando autorización: el cliente no ha escrito en 24 h." : "Enviado desde el WhatsApp de Vijor.");
+                    setError(null);
+                  } else setError(r.message);
+                })
+              }
+            >
+              {pending ? "Enviando…" : sent ? "Enviado" : "Enviar por WhatsApp de Vijor"}
+            </button>
+          ) : (
+            <p className="text-xs text-muted">El lead no tiene teléfono: copia el enlace.</p>
+          )}
+          {sent ? <p className="text-sm text-emerald-700" role="status">{sent}</p> : null}
           {!link ? (
             <button
               type="button"
               disabled={pending}
-              className={`${buttonClasses("secondary", "md")} min-h-12 w-full justify-center`}
+              className={`${buttonClasses("ghost", "md")} min-h-12 w-full justify-center`}
               data-testid="diagnostic-link"
               onClick={() =>
                 start(async () => {
@@ -75,27 +95,23 @@ export function LeadDiagnostics({ leadId, name, phone, items, open }: { leadId: 
                   if (r.ok) {
                     setLink(r.url);
                     setError(null);
+                    void navigator.clipboard?.writeText(r.url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
                   } else setError(r.message);
                 })
               }
             >
-              {pending ? "Preparando…" : "Enlace de autodiagnóstico"}
+              Copiar enlace
             </button>
           ) : (
-            <>
-              <a href={`https://wa.me/${wa ?? ""}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener" className={`${buttonClasses("primary", "md")} min-h-12 w-full justify-center`} data-testid="diagnostic-wa">
-                {wa ? "Mandar por WhatsApp" : "Mandar por WhatsApp (elige el chat)"}
-              </a>
-              <button
-                type="button"
-                className={`${buttonClasses("ghost", "md")} min-h-12 w-full justify-center`}
-                onClick={() => void navigator.clipboard?.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })}
-              >
-                {copied ? "¡Enlace copiado!" : "Copiar enlace"}
-              </button>
-              <p className="text-xs text-muted">Vale 14 días.</p>
-            </>
+            <button
+              type="button"
+              className={`${buttonClasses("ghost", "md")} min-h-12 w-full justify-center`}
+              onClick={() => void navigator.clipboard?.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })}
+            >
+              {copied ? "¡Enlace copiado!" : "Copiar enlace"}
+            </button>
           )}
+          <p className="text-xs text-muted">El enlace vale 14 días.</p>
           {error ? <p className="text-sm text-red-600" role="alert">{error}</p> : null}
         </div>
       ) : null}

@@ -60,7 +60,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
             <div className="rounded-xl border border-line bg-white p-5">
               <ActionForm action={sendQuoteAction} submitLabel={q.status === "borrador" ? "Enviar al cliente" : "Reenviar"}>
                 <input type="hidden" name="id" value={q.id} />
-                <p className="text-xs text-muted">Genera el PDF; después compártela por WhatsApp.</p>
+                <p className="text-xs text-muted">Genera el PDF y la manda por el WhatsApp de Vijor y por correo.</p>
               </ActionForm>
               <ActionForm action={voidQuoteAction} submitLabel="Anular cotización" variant="ghost" confirm="¿Anular esta cotización? No se puede deshacer." className="mt-3">
                 <input type="hidden" name="id" value={q.id} />
@@ -69,7 +69,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
           ) : null}
           {q.status !== "borrador" ? (
             <>
-              <QuoteShare link={link} phone={q.lead.phone} name={q.lead.contactName} number={q.number} total={q.total} monthly={q.monthlyTotal} />
+              <QuoteShare link={link} />
               <div className="rounded-xl border border-line bg-white p-5 text-sm">
                 <p className="font-semibold">Enlace público</p>
                 <a href={link} target="_blank" rel="noopener" className="break-all text-brand hover:underline" data-testid="quote-link">{link}</a>

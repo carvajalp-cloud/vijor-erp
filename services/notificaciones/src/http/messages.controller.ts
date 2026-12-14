@@ -62,6 +62,17 @@ function assertDev(env: NotificacionesEnv): void {
   }
 }
 
+/** Phase O3: what the ERP may send through Vijor's WhatsApp (never free text). */
+export const ERP_SEND_TEMPLATES = ["autodiagnostico_enlace"] as const;
+export const erpSendBody = z
+  .object({
+    to: z.string().regex(/^\+?[\d\s-]{7,20}$/),
+    templateCode: z.enum(ERP_SEND_TEMPLATES),
+    variables: z.record(z.string().max(500)),
+    leadId: z.string().uuid().optional(),
+  })
+  .strict();
+
 @ApiTags("notificaciones")
 @ApiBearerAuth()
 @Controller()
@@ -108,6 +119,14 @@ export class MessagesController {
   @Get("conversations")
   conversations(@Query("limit", new ZodValidationPipe(limitQuery)) limit: number) {
     return this.notify.listConversations(limit);
+  }
+
+  @Roles("admin", "ventas")
+  @Post("whatsapp/enviar")
+  @HttpCode(201)
+  @ApiOperation({ summary: "Send an allow-listed template to a customer through Vijor's WhatsApp (first contacts wait for an admin)" })
+  async erpSend(@Body(new ZodValidationPipe(erpSendBody)) body: z.infer<typeof erpSendBody>, @CurrentUser() user: AuthUser | undefined) {
+    return this.notify.sendFromErp({ ...body, by: user?.name ?? user?.sub ?? "erp" });
   }
 
   @Roles("admin")

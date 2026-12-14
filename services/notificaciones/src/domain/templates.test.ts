@@ -74,7 +74,9 @@ import {
 
 /** The historic checks below pin the catalogue up to Phase 8; the A2 claim rows are pinned in their own describe. */
 const A2_CODES: ReadonlySet<string> = new Set(A2_CLAIM_TEMPLATES.map((t) => t.code));
-const TEMPLATES = ALL_TEMPLATES.filter((t) => !A2_CODES.has(t.code));
+/** Phase O3 rows (autodiagnostico_enlace) are pinned in their own describe too. */
+const O3_CODES: ReadonlySet<string> = new Set(["autodiagnostico_enlace"]);
+const TEMPLATES = ALL_TEMPLATES.filter((t) => !A2_CODES.has(t.code) && !O3_CODES.has(t.code));
 
 /** ICU may use no-break spaces in time formats; compare single-line texts with plain spaces. */
 const plain = (s: string): string => s.replace(/[^\S\n]/g, " ");
@@ -972,7 +974,7 @@ describe("A2 customer-claim alerts (internal, Meta template names)", () => {
     ]);
     for (const t of A2_CLAIM_TEMPLATES) expect(ALL_TEMPLATES).toContain(t);
     expect(new Set(ALL_TEMPLATES.map((t) => `${t.code}/${t.channel}`)).size).toBe(ALL_TEMPLATES.length);
-    expect(ALL_TEMPLATES).toHaveLength(TEMPLATES.length + 4);
+    expect(ALL_TEMPLATES).toHaveLength(TEMPLATES.length + 4 + 1);
   });
 
   it("renders the exact texts", () => {
@@ -1006,5 +1008,14 @@ describe("A4 propuesta_servicios", () => {
       expect(text.indexOf("https://vijor.test/c/x"), t.channel).toBeGreaterThan(nrc);
       expect(text).not.toMatch(/\{\{|undefined|usted/);
     }
+  });
+});
+describe("O3 autodiagnostico_enlace", () => {
+  it("one WhatsApp row with its Meta template name and both placeholders", () => {
+    const rows = ALL_TEMPLATES.filter((t) => t.code === "autodiagnostico_enlace");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ channel: "whatsapp", waTemplateName: "vijor_autodiagnostico" });
+    expect(rows[0]?.body).toContain("{{name}}");
+    expect(rows[0]?.body).toContain("{{link}}");
   });
 });

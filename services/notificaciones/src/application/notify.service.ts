@@ -766,6 +766,21 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       .limit(q.limit);
   }
 
+  /**
+   * Phase O3: a staff send from the ERP through Vijor's WhatsApp (allow-listed codes only). Queued like any message:
+   * inside the customer's 24-hour window it leaves; otherwise it waits for an admin's authorization (Pablo's rule).
+   */
+  async sendFromErp(input: { to: string; templateCode: string; variables: Record<string, string>; leadId?: string | undefined; by: string }): Promise<{ messageId: string; needsApproval: boolean }> {
+    const to = waId(input.to);
+    const minute = new Date().toISOString().slice(0, 16);
+    const messageId = await this.db.transaction((tx) =>
+      this.queue(tx, { channel: "whatsapp", to, templateCode: input.templateCode, variables: input.variables, correlation: input.leadId ? { leadId: input.leadId } : {}, dedupeKey: `erp:${input.templateCode}:${input.leadId ?? to}:${minute}` }),
+    );
+    const needsApproval = !this.whatsapp.simulated && !this.isStaffNumber(to) && needsFirstContactApproval({ real: true, channel: "whatsapp", lastInboundAt: await this.lastInboundAt(to), approvedAt: undefined, now: new Date() });
+    this.log.info({ messageId, template: input.templateCode, by: input.by, needsApproval }, "erp whatsapp send queued");
+    return { messageId, needsApproval };
+  }
+
   /** WhatsApp first contacts waiting for an admin (Pablo's rule), newest first. */
   listHeld() {
     return this.db
