@@ -50,6 +50,17 @@ export const notificacionesEnvSchema = {
   /** A2: the owner's WhatsApp (digits) and mailbox for the overdue customer-claim alert. Unset → only the team gets it (warn). */
   NOTIF_OWNER_WHATSAPP: optionalString(),
   NOTIF_OWNER_EMAIL: optionalString(),
+  /** Phase O3.5: the WhatsApp AI agent. `off` (default) never calls the model; `on` answers inbound text. */
+  AGENT_MODE: z.enum(["off", "on"]).default("off"),
+  ANTHROPIC_API_KEY: optionalString(),
+  AGENT_MODEL: z.string().default("claude-haiku-5-5"),
+  /** Monthly spend cap of the agent in USD; at the cap every conversation goes to a person. */
+  AGENT_MONTHLY_CAP_USD: z.coerce.number().min(0).default(10),
+  /** Words the agent must never write (comma list: carrier names). Kept in the vault, never in the repo. */
+  AGENT_BLOCKED_TERMS: z.string().default(""),
+  /** Same secret as ventas: the agent signs the lead's self-diagnosis link itself. Unset → the plain page link. */
+  DIAG_LINK_SECRET: optionalString(),
+  DIAGNOSTIC_URL: z.string().url().default("https://vijornetworks.com/autodiagnostico"),
 };
 export type NotificacionesEnv = BaseEnv & {
   WHATSAPP_MODE: "real" | "simulated";
@@ -78,6 +89,13 @@ export type NotificacionesEnv = BaseEnv & {
   OPS_ALERT_WEBHOOK_SECRET?: string | undefined;
   NOTIF_OWNER_WHATSAPP?: string | undefined;
   NOTIF_OWNER_EMAIL?: string | undefined;
+  AGENT_MODE: "off" | "on";
+  ANTHROPIC_API_KEY?: string | undefined;
+  AGENT_MODEL: string;
+  AGENT_MONTHLY_CAP_USD: number;
+  AGENT_BLOCKED_TERMS: string;
+  DIAG_LINK_SECRET?: string | undefined;
+  DIAGNOSTIC_URL: string;
 };
 
 export interface SendResult {

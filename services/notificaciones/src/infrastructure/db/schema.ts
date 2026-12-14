@@ -135,3 +135,44 @@ export const marketingSuppressions = pgTable(
 );
 
 export const notificacionesSchema = { templates, conversations, messages, leadRm, accountRm, settings, marketingSuppressions };
+
+/** Phase O3.5: one inbound WhatsApp text waiting for the AI agent (idempotent by Meta message id). */
+export const agentJobs = pgTable(
+  "agent_jobs",
+  {
+    id: uuid("id").primaryKey(),
+    messageId: text("message_id").notNull(),
+    waId: text("wa_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    text: text("text"),
+    status: text("status", { enum: ["pending", "done", "skipped", "failed"] }).notNull().default("pending"),
+    outcome: text("outcome"),
+    attempts: integer("attempts").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("agent_jobs_message_uq").on(t.messageId), index("agent_jobs_status_idx").on(t.status, t.createdAt)],
+);
+
+/** Phase O3.5: what each agent turn did and cost (micro-dollars), for the limits and the 3-month metric. */
+export const agentTurns = pgTable(
+  "agent_turns",
+  {
+    id: uuid("id").primaryKey(),
+    waId: text("wa_id").notNull(),
+    messageId: text("message_id").notNull(),
+    action: text("action").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    costMicros: integer("cost_micros").notNull().default(0),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("agent_turns_wa_idx").on(t.waId, t.at), index("agent_turns_at_idx").on(t.at)],
+);
+
+/** Phase O3.5: a number handed to a person; the agent stays quiet until `until`. */
+export const agentHandoffs = pgTable("agent_handoffs", {
+  waId: text("wa_id").primaryKey(),
+  until: timestamp("until", { withTimezone: true }).notNull(),
+  reason: text("reason").notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+});

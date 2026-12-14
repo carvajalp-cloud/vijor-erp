@@ -4,6 +4,7 @@ import { type AuthUser, CurrentUser, CustomerData, DB, type Database, ENV, Publi
 import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
 
+import { AgentService } from "../application/agent.service.js";
 import { NotifyService } from "../application/notify.service.js";
 import { waId } from "../domain/templates.js";
 import type { NotificacionesEnv } from "../infrastructure/adapters.js";
@@ -69,7 +70,15 @@ export class MessagesController {
     @Inject(DB) private readonly db: Database<typeof schema>,
     @Inject(NotifyService) private readonly notify: NotifyService,
     @Inject(ENV) private readonly env: NotificacionesEnv,
+    @Inject(AgentService) private readonly agent: AgentService,
   ) {}
+
+  @Roles("admin")
+  @Get("agente/resumen")
+  @ApiOperation({ summary: "WhatsApp AI agent: on/off, monthly cap, this month's turns and spend" })
+  agentSummary() {
+    return this.agent.summary();
+  }
 
   @Roles("admin", "ventas", "coordinador", "tecnico")
   @CustomerData({ resource: "mensajes", account: "query:accountId" })

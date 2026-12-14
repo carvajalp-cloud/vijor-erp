@@ -6,6 +6,7 @@ import { and, eq, gte, inArray, isNull, or } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { AgentService } from "../src/application/agent.service.js";
 import { NotifyService } from "../src/application/notify.service.js";
 import { waId } from "../src/domain/templates.js";
 import { DEV_OUTBOX_SUBJECTS, MessagesController, devOutboxQuery } from "../src/http/messages.controller.js";
@@ -110,7 +111,7 @@ describe("GET /dev/outbox (CONTRACT §5.4, B2)", () => {
   it("D3 403 dev_only outside dev|test (and the simulated inbound too)", async () => {
     const env = app.get<NotificacionesEnv>(ENV);
     for (const envName of ["prod", "staging"]) {
-      const controller = new MessagesController(db, app.get(NotifyService), { ...env, ENV_NAME: envName } as NotificacionesEnv);
+      const controller = new MessagesController(db, app.get(NotifyService), { ...env, ENV_NAME: envName } as NotificacionesEnv, app.get(AgentService));
       await expect(controller.devOutbox({ limit: 10 })).rejects.toBeInstanceOf(ForbiddenException);
       await expect(controller.devInbound({ from: "50760000000", text: "BAJA" })).rejects.toBeInstanceOf(ForbiddenException);
       const err = await controller.devOutbox({ limit: 10 }).catch((e: unknown) => e);

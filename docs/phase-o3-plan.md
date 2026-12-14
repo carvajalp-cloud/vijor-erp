@@ -43,3 +43,15 @@ O3.1, O3.2 y O3.4 no esperan a nadie. O3.3 espera el aprobado de deploy, O3.5 la
     respuestas de máx. ~500 caracteres; al pasar el límite, pasa a una persona y la IA calla hasta el día siguiente.
   - Tope total US$10/mes (AGENT_MONTHLY_CAP_USD); al llegar, todo pasa a persona.
   - Nunca escribe primero: solo contesta dentro de la ventana de 24 h.
+
+## O3.5 hecho (14-12-2026)
+
+- El agente vive en `notificaciones` (AgentService + AgentModel con el SDK oficial, `claude-haiku-5-5`, salida JSON):
+  ya recibe el WhatsApp, guarda clientes y leads, y firma el enlace del autodiagnóstico con `DIAG_LINK_SECRET`. No hizo
+  falta servicio nuevo ni token entre servicios. Llega apagado (`AGENT_MODE=off`).
+- Atiende prospectos y números desconocidos. Los clientes siguen con el ticket de mesa y su respuesta automática.
+- Por mensaje: límites por número (20/24 h, 6/10 min), tope mensual, filtro de salida (velocidad, SLA, 24/7, crédito y
+  `AGENT_BLOCKED_TERMS` = nombres del carrier, en la bóveda), respuesta de máx. 500 caracteres. Fuera de tema → texto fijo.
+  Si pide persona, falla la IA o se pasa un límite → avisa al cliente y calla 24 h; la conversación queda en ERP → Mensajes.
+- Tablas `agent_jobs`, `agent_turns` (costo en micro-dólares), `agent_handoffs`. ERP → Mensajes muestra modo y gasto del mes.
+- Los avisos internos al número del equipo no quedan retenidos por la regla de primer contacto.

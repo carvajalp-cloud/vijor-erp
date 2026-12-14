@@ -4,6 +4,7 @@ import { Module } from "@nestjs/common";
 import { ServiceExtrasModule, ServiceKitModule, loadEnv } from "@vijor/service-kit";
 
 import { AccountingNotifier } from "./application/accounting.notifier.js";
+import { AgentService } from "./application/agent.service.js";
 import { BillingNotifier } from "./application/billing.notifier.js";
 import { EmailInbox } from "./application/email-inbox.service.js";
 import { HelpdeskNotifier } from "./application/helpdesk.notifier.js";
@@ -20,6 +21,7 @@ import { MessagesController } from "./http/messages.controller.js";
 import { OpsAlertsController } from "./http/ops-alerts.controller.js";
 import { WebhooksController } from "./http/webhooks.controller.js";
 import { EmailAdapter, WhatsappAdapter, notificacionesEnvSchema } from "./infrastructure/adapters.js";
+import { AgentModel } from "./infrastructure/agent-model.js";
 import * as schema from "./infrastructure/db/index.js";
 import { GraphMail } from "./infrastructure/graph-mail.js";
 import { NotifMetrics } from "./infrastructure/metrics.js";
@@ -50,6 +52,8 @@ if ((env.WHATSAPP_MODE === "simulated" || env.EMAIL_MODE === "simulated") && env
     ContabilidadConsumer,
     OpsAlertsService,
     NotifMetrics,
+    AgentModel,
+    AgentService,
   ],
 })
 export class AppModule {}

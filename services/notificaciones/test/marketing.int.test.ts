@@ -419,6 +419,8 @@ describe("real-mode dispatch rules with stubbed adapters (CONTRACT §6, D26)", (
     await inTx((t) => marketing.onMessageRequested(t, p, meta()));
     const [row] = await rowsByKey(`mercadeo:${p.sendId}:${p.channel}`);
     expect(row?.status).toBe("queued");
+    // Pablo's rule (2026-12-13): a mercadeo WhatsApp is a first contact; these rules apply once an admin authorized it
+    if (row && p.channel === "whatsapp") await db.execute(sql`update messages set variables = coalesce(variables, '{}'::jsonb) || jsonb_build_object('waApprovedAt', now()::text) where id = ${row.id}`);
     return row?.id ?? "";
   }
 

@@ -22,6 +22,13 @@
       "when": 1794108831860,
       "tag": "0002_melted_hex",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797211524974,
+      "tag": "0003_agent",
+      "breakpoints": true
     }
   ]
 }

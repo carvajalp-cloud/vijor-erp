@@ -378,7 +378,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       for (const m of rows) {
         try {
           // Pablo's rule (2026-12-13): Vijor never writes first on WhatsApp without an admin's authorization in the ERP
-          if (m.channel === "whatsapp" && !this.whatsapp.simulated) {
+          if (m.channel === "whatsapp" && !this.whatsapp.simulated && !this.isStaffNumber(m.toAddr)) {
             const approvedAt = ((m.variables ?? {}) as Record<string, unknown>)["waApprovedAt"];
             if (needsFirstContactApproval({ real: true, channel: m.channel, lastInboundAt: await this.lastInboundAt(m.toAddr), approvedAt, now: new Date() })) {
               await this.db.update(schema.messages).set({ status: "held", error: FIRST_CONTACT_HELD }).where(and(eq(schema.messages.id, m.id), eq(schema.messages.status, "queued")));
@@ -489,6 +489,11 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
    * (name, registered body, parameter order) is the code definition in `TEMPLATES`, never the stored row (the
    * stored row only renders the free text). Public so the integration tests can assert the decision in simulated mode.
    */
+  /** Vijor's own staff numbers (internal alerts): not customers, never held by the first-contact rule. */
+  private isStaffNumber(addr: string): boolean {
+    return [this.env.NOTIF_INTERNAL_WHATSAPP, this.env.NOTIF_OWNER_WHATSAPP].some((n) => !!n && samePhone(n, addr));
+  }
+
   /** The last inbound WhatsApp of a number in the last 24 hours (undefined: none). */
   private async lastInboundAt(addr: string, now = new Date()): Promise<Date | undefined> {
     const [inbound] = await this.db
@@ -645,6 +650,10 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       }
       // a customer: "Baja" may mean "cancel my service"; mesa opens or updates the ticket as for any message
       this.log.info({ messageId: m.messageId, keyword, accountId: account.accountId }, "whatsapp opt-out keyword from a customer; forwarded to support");
+    }
+    // Phase O3.5: the AI agent answers prospects and unknown numbers (customers keep the mesa ticket flow and its reply)
+    if (this.env.AGENT_MODE === "on" && !account && !keyword && !this.isStaffNumber(from)) {
+      await tx.insert(schema.agentJobs).values({ id: uuidv7(), messageId: m.messageId, waId: from, conversationId, text: m.text ?? null }).onConflictDoNothing();
     }
     await this.outbox.enqueue(tx, WhatsappRecibido, {
       messageId: m.messageId,

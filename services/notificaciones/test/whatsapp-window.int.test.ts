@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import type { INestApplication } from "@nestjs/common";
 import { DB, type Database, ENV, LOGGER, type Logger, OutboxWriter, bootstrapService, loadEnv, outbox } from "@vijor/service-kit";
-import { and, desc, eq, gte, inArray, isNull, like, or } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, like, or , sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -51,7 +51,20 @@ async function lastEvent(subject: string, match: (payload: Record<string, unknow
 async function queue(templateCode: string, variables: Record<string, string | number>): Promise<string> {
   const key = `TEST-wa-${templateCode}-${uuidv7()}`;
   dedupeKeys.push(key);
+  return authorized(await inTx((t) => notify.queue(t, { channel: "whatsapp", to: PHONE, templateCode, variables, dedupeKey: key })));
+}
+
+/** Not authorized: the row as the notifiers leave it. */
+async function queueFirstContact(templateCode: string, variables: Record<string, string | number>): Promise<string> {
+  const key = `TEST-wa-${templateCode}-${uuidv7()}`;
+  dedupeKeys.push(key);
   return inTx((t) => notify.queue(t, { channel: "whatsapp", to: PHONE, templateCode, variables, dedupeKey: key }));
+}
+
+/** Pablo's rule (2026-12-13): a first contact leaves only once an admin authorized it; these tests start from there. */
+async function authorized(id: string): Promise<string> {
+  await db.execute(sql`update messages set variables = coalesce(variables, '{}'::jsonb) || jsonb_build_object('waApprovedAt', now()::text) where id = ${id}`);
+  return id;
 }
 
 /** The customer's last WhatsApp to the business number, `at` the given instant (the window the dispatcher reads). */
@@ -181,6 +194,17 @@ describe("real-mode dispatch with stubbed adapters", () => {
 
   it("R1 outside the window a code with a Meta name → sendTemplate(name, es, params, []); row sent + mensaje.enviado", async () => {
     await setInboundAt(new Date(Date.now() - 25 * H));
+    // Pablo's rule: Vijor writing first (no message from the customer in 24 h) is held until an admin authorizes it
+    await setInboundAt(new Date(Date.now() - 25 * 60 * 60 * 1000));
+    const heldId = await queueFirstContact("ticket_abierto", { name: "Ana Ventana", number: `TK-2026-${RUN}`, hoursNote: "" });
+    await real.tick([heldId]);
+    const [heldRow] = await db.select().from(schema.messages).where(eq(schema.messages.id, heldId));
+    expect(heldRow).toMatchObject({ status: "held", error: "primer_contacto_por_autorizar", providerId: null });
+    expect(await real.authorizeHeld(heldId, "test-admin")).toBe(true);
+    await real.tick([heldId]);
+    expect((await db.select().from(schema.messages).where(eq(schema.messages.id, heldId)))[0]?.status).toBe("sent");
+    expect(await real.discardHeld(heldId, "test-admin")).toBe(false);
+    calls.length = 0;
     const id = await queue("ticket_abierto", { name: "Ana Ventana", number: `TK-2026-${RUN}`, hoursNote: "" });
     calls.length = 0;
     await real.tick([id]);

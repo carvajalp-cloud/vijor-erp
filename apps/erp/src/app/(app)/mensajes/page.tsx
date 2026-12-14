@@ -30,9 +30,16 @@ export default async function MessagesPage() {
     // admin only (403 for the rest → none shown)
     tryApi<HeldMessage[]>("notificaciones", "/whatsapp/retenidos", []),
   ]);
+  // admin only (403 for the rest → hidden)
+  const agent = await tryApi<{ mode: "on" | "off"; capUsd: number; monthTurns: number; monthCostUsd: number } | null>("notificaciones", "/agente/resumen", null);
   return (
     <div>
       <PageHeader title="Mensajes" subtitle={subtitle(status, messages)} />
+      {agent ? (
+        <p className="mb-4 text-xs text-muted" data-testid="agent-summary">
+          Asistente IA de WhatsApp: {agent.mode === "on" ? "encendido" : "apagado"} · este mes {agent.monthTurns} respuestas, US${agent.monthCostUsd.toFixed(2)} de US${agent.capUsd}
+        </p>
+      ) : null}
       <HeldWhatsapp messages={held} />
       {messages.length === 0 ? <Empty text="Sin mensajes todavía." /> : (
         <div className="space-y-2" data-testid="messages">
