@@ -139,7 +139,8 @@
       "voided": "Esta visita se canceló, así que la cotización ya no aplica.",
       "expired": "Ya pasó el plazo para aceptar esta visita. Si todavía la necesitas, escríbenos por WhatsApp y la agendamos de nuevo.",
       "ticketFallback": "de soporte"
-    }
+    },
+    "unitPrice": "Precio unit."
   },
   "signing": {
     "metaTitle": "Firma tu contrato",

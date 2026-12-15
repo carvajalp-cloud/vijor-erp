@@ -11,7 +11,7 @@ import { QUOTE_KIND, QUOTE_STATUS, dateTime, money } from "@/lib/format";
 
 interface Quote {
   id: string; number: string; status: string; token: string; subtotal: string; discount: string; itbms: string; total: string; monthlyTotal: string; promoApplied: string | null; validUntil: string; sentAt: string | null; acceptedAt: string | null; pdfKey: string | null;
-  lines: { description: string; qty: number; lineTotal: string; recurring: boolean }[];
+  lines: { description: string; qty: number; unitPrice: string; lineTotal: string; recurring: boolean }[];
   lead: { id: string; contactName: string; company: string | null; phone: string | null; email: string | null };
   contract: { id: string; number: string; status: string } | null;
   // A1 (§3.12)
@@ -34,8 +34,8 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
       <PageHeader title={`Cotización ${q.number}`} subtitle={`${q.lead.company ?? q.lead.contactName} · ${q.lead.phone ?? ""} ${q.lead.email ?? ""}`} actions={<Pill value={q.status} label={QUOTE_STATUS[q.status]} />} />
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="rounded-xl border border-line bg-white p-5 lg:col-span-2">
-          <table className="data"><thead><tr><th>Concepto</th><th>Cant.</th><th>Total</th><th>Cobro</th></tr></thead>
-            <tbody>{q.lines.map((l, i) => (<tr key={i}><td>{l.description}</td><td>{l.qty}</td><td>{money(l.lineTotal)}</td><td>{l.recurring ? "mensual" : "único"}</td></tr>))}</tbody>
+          <table className="data"><thead><tr><th>Concepto</th><th>Cant.</th><th>Precio unit.</th><th>Total</th><th>Cobro</th></tr></thead>
+            <tbody>{q.lines.map((l, i) => (<tr key={i}><td>{l.description}</td><td>{l.qty}</td><td>{money(l.unitPrice)}</td><td>{money(l.lineTotal)}</td><td>{l.recurring ? "mensual" : "único"}</td></tr>))}</tbody>
           </table>
           <dl className="ml-auto mt-4 max-w-xs space-y-1 text-sm">
             <div className="flex justify-between"><dt>Subtotal</dt><dd>{money(q.subtotal)}</dd></div>

@@ -23,6 +23,7 @@ function Lines({ quote }: { quote: QuotePublic }) {
         <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
           <th className="py-2">{q.line}</th>
           <th className="py-2 text-right">{q.qty}</th>
+          <th className="py-2 text-right">{q.unitPrice}</th>
           <th className="py-2 text-right">{q.total}</th>
         </tr>
       </thead>
@@ -34,6 +35,7 @@ function Lines({ quote }: { quote: QuotePublic }) {
               <span className="block text-xs text-muted">{l.recurring ? q.monthly : q.oneTime}</span>
             </td>
             <td className="py-3 text-right">{l.qty}</td>
+            <td className="py-3 text-right">{money(l.unitPrice)}</td>
             <td className="py-3 text-right">{money(l.lineTotal)}</td>
           </tr>
         ))}
@@ -79,7 +81,13 @@ function ServicesBlocks({ s }: { s: NonNullable<QuotePublic["services"]> }) {
         <h2 className="text-base font-bold text-ink">{type === "mrc" ? q.mrc : q.nrc}</h2>
         <ul className="mt-2 space-y-1">
           {lines.map((l, i) => (
-            <li key={i} className="flex justify-between gap-4"><span>{l.description} × {l.qty}</span><span>{usd(l.lineTotal)}</span></li>
+            <li key={i} className="flex justify-between gap-4">
+              <span>
+                {l.description}
+                <span className="block text-xs text-muted">{l.qty} × {usd(l.unitPrice)}</span>
+              </span>
+              <span>{usd(l.lineTotal)}</span>
+            </li>
           ))}
         </ul>
         <dl className="mt-3 space-y-1 border-t border-line pt-2">
