@@ -55,7 +55,14 @@ export class GraphMail {
   }
 
   /** Plain-text e-mail from the mailbox. Graph only takes custom `x-` headers; `Reply-To` goes in `replyTo`. */
-  async send(m: { to: string; subject: string; text: string; replyTo?: string | undefined; headers?: Record<string, string> | undefined }): Promise<void> {
+  async send(m: {
+    to: string;
+    subject: string;
+    text: string;
+    replyTo?: string | undefined;
+    headers?: Record<string, string> | undefined;
+    attachments?: { filename: string; contentType: string; content: Buffer }[] | undefined;
+  }): Promise<void> {
     const xHeaders = Object.entries(m.headers ?? {})
       .filter(([name]) => /^x-/i.test(name))
       .map(([name, value]) => ({ name, value }));
@@ -65,6 +72,10 @@ export class GraphMail {
       toRecipients: [{ emailAddress: { address: m.to } }],
       ...(m.replyTo ? { replyTo: [{ emailAddress: { address: m.replyTo } }] } : {}),
       ...(xHeaders.length > 0 ? { internetMessageHeaders: xHeaders } : {}),
+      // O4: Graph takes file attachments below 3 MB inline (mesa keeps the service form under 2.8 MB)
+      ...(m.attachments?.length
+        ? { attachments: m.attachments.map((a) => ({ "@odata.type": "#microsoft.graph.fileAttachment", name: a.filename, contentType: a.contentType, contentBytes: a.content.toString("base64") })) }
+        : {}),
     };
     const res = await this.call("POST", `/users/${encodeURIComponent(this.mailbox)}/sendMail`, { message, saveToSentItems: true });
     if (res.status !== 202) throw new Error(`graph sendMail ${res.status} ${await errorCode(res)}`);

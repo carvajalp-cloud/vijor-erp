@@ -348,9 +348,11 @@ services:
       MESA_DEFAULT_TECHNICIAN_EMAIL: ${MESA_DEFAULT_TECHNICIAN_EMAIL:-}
       MESA_CHECKIN_GRACE_MIN: ${MESA_CHECKIN_GRACE_MIN:-15}
       MESA_PHOTO_MAX_BYTES: ${MESA_PHOTO_MAX_BYTES:-5242880}
+      GOTENBERG_URL: http://gotenberg:3000     # O4: service forms (PDF)
     depends_on:
       <<: *svc_redis_deps
       garage-init: { condition: service_completed_successfully }
+      gotenberg: { condition: service_healthy }
 
   integraciones:
     # Phase 8 (ADR-0016): the only module that talks to Vijor NetOps. Runs in every environment; with
@@ -382,7 +384,7 @@ services:
     <<: *svc
     networks: { data: {}, backend: {}, edge: {} }     # webhook /notificaciones/v1/webhooks/whatsapp on api.<apex>
     environment:
-      <<: *svc_env
+      <<: [*svc_env, *s3_env]                  # O4: attaches the service-form PDFs (bucket reportes)
       SERVICE_NAME: notificaciones
       DATABASE_URL: postgres://notificaciones:${PG_PASS_NOTIFICACIONES:?set PG_PASS_NOTIFICACIONES}@postgres:5432/vijor_notificaciones
       REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/3

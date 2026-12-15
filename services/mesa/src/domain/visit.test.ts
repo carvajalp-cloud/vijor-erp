@@ -46,7 +46,7 @@ describe("visitTransition (§6.5)", () => {
   });
 
   it("vocabularies", () => {
-    expect(VISIT_KINDS).toEqual(["preventa", "soporte", "preventiva"]);
+    expect(VISIT_KINDS).toEqual(["preventa", "soporte", "preventiva", "instalacion"]);
     expect(CLIENT_COMMAND_OPS).toContain("equipment_update");
     expect(CLIENT_COMMAND_OPS).toHaveLength(10);
   });

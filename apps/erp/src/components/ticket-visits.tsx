@@ -55,7 +55,14 @@ export function TicketVisits({ visits, ticketId, canCancel, canQuote }: { visits
                 {dateTime(v.checkoutAt)}
                 {v.summary ? <span className="block whitespace-pre-wrap text-xs">{v.summary}</span> : null}
               </td>
-              <td>{v.photos.length === 0 ? "—" : `${v.photos.length} foto${v.photos.length === 1 ? "" : "s"}`}</td>
+              <td>
+                {v.photos.length === 0 ? "—" : `${v.photos.length} foto${v.photos.length === 1 ? "" : "s"}`}
+                {v.status === "hecha" ? (
+                  <a href={`/visitas/${v.id}/formulario`} target="_blank" rel="noopener" className="mt-1 block text-xs text-brand hover:underline">
+                    Formulario de atención (PDF)
+                  </a>
+                ) : null}
+              </td>
             </tr>
           ))}
         </tbody>

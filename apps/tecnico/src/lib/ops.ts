@@ -25,7 +25,13 @@ export function isId(value: string): boolean {
 }
 
 export const checkinBody = z.object({ clientEventId: uuid, at: iso, sentAt: iso.optional(), geo: geo.optional() });
-export const checkoutBody = checkinBody.extend({ summary: z.string().trim().max(2000).optional() });
+/** O4: the customer's signature on the service form (PNG data URL, ≤ 300 kB) or the "customer absent" mark. */
+export const signatureBody = z.object({
+  name: z.string().trim().min(2).max(120),
+  idNumber: z.string().trim().max(30).optional(),
+  image: z.string().max(400_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/),
+});
+export const checkoutBody = checkinBody.extend({ summary: z.string().trim().max(2000).optional(), signature: signatureBody.optional(), customerAbsent: z.boolean().optional() });
 export const noShowBody = z.object({ clientEventId: uuid, at: iso, sentAt: iso.optional(), note: z.string().trim().max(500).optional() });
 export const visitNoteBody = z.object({ clientEventId: uuid, body: z.string().trim().min(1).max(2000) });
 

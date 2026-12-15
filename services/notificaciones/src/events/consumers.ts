@@ -20,6 +20,7 @@ import {
   TicketResuelto,
   VisitaCancelada,
   VisitaConfirmada,
+  VisitaFormularioListo,
   VisitaExtraAnulada,
   VisitaSinCheckin,
 } from "@vijor/events";
@@ -31,6 +32,13 @@ import { type Correlation, type NotifTx, NotifyService, contactsOf } from "../ap
 import { deadlineText, firstText, fmtDate, fmtDay, fmtRange, fmtWhen } from "../domain/templates.js";
 import type { NotificacionesEnv } from "../infrastructure/adapters.js";
 import { safely } from "../infrastructure/jobs.js";
+
+const SERVICE_LABEL: Record<string, string> = { instalacion: "instalación nueva", soporte: "soporte en sitio", preventiva: "mantenimiento preventivo", preventa: "visita técnica" };
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function firstEmail(...values: (string | null | undefined)[]): string | undefined {
+  for (const v of values) if (v && EMAIL.test(v.trim())) return v.trim();
+  return undefined;
+}
 
 const CHANNEL_LABEL: Record<string, string> = {
   formulario_cobertura: " para Conecta (gestión de tu internet)",
@@ -172,6 +180,30 @@ export class Consumers implements OnModuleInit {
 
     this.bus.subscribe(SlaIncumplido, async (e, { tx }) => {
       await this.helpdesk.onBreached(tx as unknown as NotifTx, e.payload, metaOf(e));
+    });
+
+    // O4: the service form of a finished visit, attached, to the customer's e-mail (requester, contact, billing or lead)
+    this.bus.subscribe(VisitaFormularioListo, async (e, { tx, log }) => {
+      const p = e.payload;
+      const t = tx as unknown as NotifTx;
+      const account = p.accountId ? await this.notify.account(t, p.accountId) : undefined;
+      const lead = p.leadId ? await this.notify.lead(p.leadId) : undefined;
+      const contacts = contactsOf(account?.contacts);
+      const to = firstEmail(p.customerEmail, ...contacts.map((c) => (c as { email?: string | null }).email), account?.billingEmail, lead?.email);
+      if (!to) {
+        log.warn({ visitId: p.visitId }, "service form ready but the customer has no e-mail; nothing sent");
+        return;
+      }
+      const name = firstText(contacts[0]?.name, p.customerName, lead?.name) ?? "cliente";
+      await this.notify.queue(t, {
+        channel: "email",
+        to,
+        templateCode: "visita_formulario",
+        variables: { name, day: fmtDay(p.at), service: SERVICE_LABEL[p.kind] ?? "servicio", technician: p.technicianName, number: p.ticketNumber ?? p.filename.replace(/^formulario-atencion-|\.pdf$/g, "") },
+        extra: { attachment: { bucket: "reportes", key: p.pdfKey, filename: p.filename, contentType: "application/pdf" } },
+        correlation: { visitId: p.visitId, ...(p.accountId ? { accountId: p.accountId } : {}), ...(p.ticketId ? { ticketId: p.ticketId } : {}), ...(p.leadId ? { leadId: p.leadId } : {}) },
+        dedupeKey: `visita_formulario:${p.visitId}`,
+      });
     });
 
     this.bus.subscribe(VisitaSinCheckin, async (e, { tx }) => {

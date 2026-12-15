@@ -1,6 +1,6 @@
-import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit, Optional } from "@nestjs/common";
 import { CorreoRecibido, type CuentaActualizada, MensajeEnviado, MensajeFallido, type PayloadOf, PreferenciaCambiada, WhatsappRecibido, correlationRefsSchema } from "@vijor/events";
-import { DB, type Database, ENV, LOGGER, type Logger, OutboxWriter, type Tx } from "@vijor/service-kit";
+import { type Bucket, DB, type Database, ENV, LOGGER, type Logger, OutboxWriter, StorageService, type Tx } from "@vijor/service-kit";
 import { type SQL, and, count, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
@@ -25,6 +25,20 @@ export type Correlation = Partial<
     string
   >
 >;
+
+/** O4: a stored file attached to an e-mail row (`variables.attachment`). */
+export interface StoredFile {
+  bucket: Bucket;
+  key: string;
+  filename: string;
+  contentType: string;
+}
+const ATTACHABLE: ReadonlySet<string> = new Set(["reportes"]);
+export function attachmentOf(v: Record<string, unknown>): StoredFile | undefined {
+  const a = v["attachment"] as Partial<StoredFile> | undefined;
+  if (!a || typeof a !== "object" || typeof a.key !== "string" || typeof a.filename !== "string" || !ATTACHABLE.has(String(a.bucket))) return undefined;
+  return { bucket: a.bucket as Bucket, key: a.key, filename: a.filename, contentType: typeof a.contentType === "string" ? a.contentType : "application/pdf" };
+}
 
 export interface QueueInput {
   channel: "whatsapp" | "email";
@@ -93,6 +107,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     @Inject(ENV) private readonly env: NotificacionesEnv,
     @Inject(WhatsappAdapter) private readonly whatsapp: WhatsappAdapter,
     @Inject(EmailAdapter) private readonly email: EmailAdapter,
+    @Optional() @Inject(StorageService) private readonly storage?: StorageService,
   ) {}
 
   async onModuleInit() {
@@ -460,6 +475,14 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
    * marketing e-mail headers; every other real WhatsApp follows `delivery` (`whatsappDeliveryOf`); simulated mode and
    * e-mail send the rendered text as always.
    */
+  /** O4: an e-mail whose row carries `variables.attachment` (bucket, key, filename): the file is read at send time. */
+  private async sendWithFile(to: string, subject: string, body: string, file: StoredFile): Promise<SendResult> {
+    if (this.email.simulated) return this.email.send(to, subject, body);
+    if (!this.storage) throw new Error("storage is required to attach files");
+    const content = await this.storage.get(file.bucket, file.key);
+    return this.email.send(to, subject, body, undefined, [{ filename: file.filename, contentType: file.contentType, content }]);
+  }
+
   private send(m: MessageRow, delivery?: WhatsappDelivery): Promise<SendResult> {
     const marketing = m.templateCode === MARKETING_TEMPLATE_CODE;
     const v = (m.variables ?? {}) as Record<string, unknown>;
@@ -473,6 +496,8 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       return this.whatsapp.sendText(m.toAddr, m.body);
     }
     const subject = m.subject ?? "Vijor Networks";
+    const file = attachmentOf(v);
+    if (file) return this.sendWithFile(m.toAddr, subject, m.body, file);
     if (!marketing) return this.email.send(m.toAddr, subject, m.body);
     const unsubscribeUrl = typeof v["unsubscribeUrl"] === "string" ? v["unsubscribeUrl"] : undefined;
     return this.email.send(m.toAddr, subject, m.body, marketingEmailHeaders(unsubscribeUrl, this.marketingReplyTo()));

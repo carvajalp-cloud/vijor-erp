@@ -1116,7 +1116,13 @@ export async function scheduleVisitAction(_prev: ActionResult | null, fd: FormDa
   try {
     const r = await api<ScheduleVisitResult>("mesa", `/tickets/${id}/visits`, {
       method: "POST",
-      body: { siteId: opt(str(fd, "siteId")), address: opt(str(fd, "address")), wantedAt: panamaInputToIso(str(fd, "wantedAt")), customerRequested: checked(fd, "customerRequested") },
+      body: {
+        siteId: opt(str(fd, "siteId")),
+        address: opt(str(fd, "address")),
+        wantedAt: panamaInputToIso(str(fd, "wantedAt")),
+        customerRequested: checked(fd, "customerRequested"),
+        kind: str(fd, "kind") === "instalacion" ? "instalacion" : "soporte",
+      },
     });
     revalidateTicket(id);
     revalidatePath("/agenda");

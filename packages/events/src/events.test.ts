@@ -164,8 +164,11 @@ const CORREO_NEW_SUBJECTS: readonly string[] = ["notificaciones.correo.recibido.
 /** The 2 subjects added by A4 (Phase 9, ADR-0018): the 2027 services and the carriers. */
 const A4_NEW_SUBJECTS: readonly string[] = ["catalogo.servicio.actualizado.v1", "catalogo.operador.actualizado.v1"];
 
+/** O4 (2026-12-15): the signed service form of a finished visit. */
+const O4_NEW_SUBJECTS: readonly string[] = ["mesa.visita.formulario.v1"];
+
 /** Everything added after Phase 8 (the historic count checks exclude it). */
-const AFTER_P8_SUBJECTS: readonly string[] = [...P8_NEW_SUBJECTS, ...A2_NEW_SUBJECTS, ...CORREO_NEW_SUBJECTS, ...A4_NEW_SUBJECTS];
+const AFTER_P8_SUBJECTS: readonly string[] = [...P8_NEW_SUBJECTS, ...A2_NEW_SUBJECTS, ...CORREO_NEW_SUBJECTS, ...A4_NEW_SUBJECTS, ...O4_NEW_SUBJECTS];
 
 /** Everything added after Phase 4 (the Phase-3 and Phase-4 count checks exclude it). */
 const AFTER_P4_SUBJECTS: readonly string[] = [...P5_NEW_SUBJECTS, ...P6_NEW_SUBJECTS, ...AFTER_P8_SUBJECTS];
@@ -990,7 +993,7 @@ describe("Phase 5 catalogue", () => {
     expect([count("catalogo"), count("ventas"), count("clientes"), count("mesa"), count("monitoreo"), count("notificaciones"), count("facturacion"), count("reportes")]).toEqual([7, 11, 9, 17, 0, 4, 12, 2]);
     expect(Object.keys(clientesEvents)).toHaveLength(9);
     // A2 added mesa.reclamo.aviso and facturacion.costo_operador.absorbido after Phase 8
-    expect(Object.keys(mesaEvents)).toHaveLength(18);
+    expect(Object.keys(mesaEvents)).toHaveLength(18 + O4_NEW_SUBJECTS.length); // O4: mesa.visita.formulario
     expect(Object.keys(facturacionEvents)).toHaveLength(13);
     expect(Object.values(notificacionesEvents).filter((e) => !P6_NEW_SUBJECTS.includes(e.subject) && !AFTER_P8_SUBJECTS.includes(e.subject))).toHaveLength(4);
     expect(Object.keys(reportesEvents)).toHaveLength(2);
@@ -1455,7 +1458,7 @@ function p8(subject: string): Record<string, unknown> {
 
 describe("inbound e-mail (info@)", () => {
   it("adds notificaciones.correo.recibido: 77 events, 6 of notificaciones", () => {
-    expect(ALL_EVENTS.filter((e) => !A4_NEW_SUBJECTS.includes(e.subject))).toHaveLength(77);
+    expect(ALL_EVENTS.filter((e) => !A4_NEW_SUBJECTS.includes(e.subject) && !O4_NEW_SUBJECTS.includes(e.subject))).toHaveLength(77);
     expect(Object.keys(notificacionesEvents)).toHaveLength(6);
     expect(EVENTS_BY_SUBJECT.has("notificaciones.correo.recibido.v1")).toBe(true);
   });
@@ -1463,9 +1466,9 @@ describe("inbound e-mail (info@)", () => {
 
 describe("Phase 8 catalogue", () => {
   it("knows 76 events: 80 − 12 monitoreo + 6 integraciones + 2 of A2 (costo_operador.absorbido, reclamo.aviso), with the per-module table", () => {
-    const upToA2 = ALL_EVENTS.filter((e) => !CORREO_NEW_SUBJECTS.includes(e.subject) && !A4_NEW_SUBJECTS.includes(e.subject));
+    const upToA2 = ALL_EVENTS.filter((e) => !CORREO_NEW_SUBJECTS.includes(e.subject) && !A4_NEW_SUBJECTS.includes(e.subject) && !O4_NEW_SUBJECTS.includes(e.subject));
     expect(upToA2).toHaveLength(76);
-    expect(EVENTS_BY_SUBJECT.size).toBe(76 + CORREO_NEW_SUBJECTS.length + A4_NEW_SUBJECTS.length);
+    expect(EVENTS_BY_SUBJECT.size).toBe(76 + CORREO_NEW_SUBJECTS.length + A4_NEW_SUBJECTS.length + O4_NEW_SUBJECTS.length);
     const count = (m: string) => upToA2.filter((e) => e.producer === m).length;
     const table = {
       catalogo: count("catalogo"),

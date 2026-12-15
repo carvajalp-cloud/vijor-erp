@@ -52,6 +52,7 @@ export type ErrorCode =
   | "account_unknown"
   | "not_your_visit"
   | "not_technician"
+  | "form_not_ready"
   | "forbidden_field"
   | "dev_only"
   | "payload_too_large"
@@ -96,6 +97,7 @@ const MESSAGES: Readonly<Record<ErrorCode, string>> = {
   account_unknown: "No encontramos esa cuenta",
   not_your_visit: "Esa visita está asignada a otro técnico",
   not_technician: "Tu usuario no está registrado como técnico",
+  form_not_ready: "El formulario de atención todavía no está listo",
   forbidden_field: "No tienes permiso para cambiar ese dato",
   dev_only: "solo en desarrollo",
   payload_too_large: "foto demasiado grande",

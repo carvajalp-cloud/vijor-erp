@@ -71,6 +71,7 @@ const EXPECTED_SUBJECTS = [
   "mesa.sla.escalado.v1",
   "mesa.sla.incumplido.v1",
   "mesa.visita.sin_checkin.v1",
+  "mesa.visita.formulario.v1",
   "clientes.cuenta.actualizada.v1",
   // (the three Phase-3 monitoreo subjects were retired in Phase 8, ADR-0016)
   // A1 (CONTRACT A1 §5.6)

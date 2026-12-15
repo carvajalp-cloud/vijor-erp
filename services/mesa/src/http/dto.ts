@@ -140,6 +140,8 @@ export const scheduleVisitBody = z
     wantedAt: z.coerce.date().optional(),
     customerRequested: z.boolean().default(false),
     note: z.string().trim().max(500).optional(),
+    /** O4: "instalacion" = new service, outside the included-visit quota and without an active contract yet. */
+    kind: z.enum(["soporte", "instalacion"]).optional(),
   })
   .strict()
   .refine((b) => b.siteId !== undefined || b.address !== undefined, { message: "siteId o address", path: ["siteId"] });
@@ -162,7 +164,17 @@ export type MeVisitsQuery = z.infer<typeof meVisitsQuery>;
 
 export const checkinBody = z.object({ ...deviceOp, geo: geoBody.optional() }).strict();
 export type CheckinBody = z.infer<typeof checkinBody>;
-export const checkoutBody = z.object({ ...deviceOp, geo: geoBody.optional(), summary: z.string().trim().max(2000).optional() }).strict();
+/** O4: the customer's signature on the service form (PNG data URL from the técnico app, ≤ 300 kB). */
+export const signatureBody = z
+  .object({
+    name: z.string().trim().min(2).max(120),
+    idNumber: z.string().trim().max(30).optional(),
+    image: z.string().max(400_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/),
+  })
+  .strict();
+export const checkoutBody = z
+  .object({ ...deviceOp, geo: geoBody.optional(), summary: z.string().trim().max(2000).optional(), signature: signatureBody.optional(), customerAbsent: z.boolean().optional() })
+  .strict();
 export type CheckoutBody = z.infer<typeof checkoutBody>;
 export const noShowBody = z.object({ ...deviceOp, note: z.string().trim().max(500).optional() }).strict();
 export type NoShowBody = z.infer<typeof noShowBody>;

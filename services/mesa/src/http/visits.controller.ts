@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 
 import type { MesaEnv } from "../app.module.js";
 import { type MesaDb, fail } from "../application/support.js";
+import { VisitFormService } from "../application/visit-form.service.js";
 import { PHOTO_TYPES, VisitsService } from "../application/visits.service.js";
 import { quotaPeriod } from "../domain/quota.js";
 import * as schema from "../infrastructure/db/index.js";
@@ -42,6 +43,7 @@ export class VisitsController {
   constructor(
     @Inject(DB) private readonly db: MesaDb,
     @Inject(VisitsService) private readonly visits: VisitsService,
+    @Inject(VisitFormService) private readonly forms: VisitFormService,
     @Inject(ENV) private readonly env: MesaEnv,
     @Inject(AccessRecorder) private readonly access: AccessRecorder,
   ) {}
@@ -140,6 +142,17 @@ export class VisitsController {
     if (visit?.accountId) void this.access.record(user, { accountId: visit.accountId, resource: "visita", resourceId: id, action: "descarga" });
     res.setHeader("cache-control", "private, max-age=300");
     return new StreamableFile(file.body, { type: file.contentType, length: file.body.length });
+  }
+
+  @Roles("admin", "coordinador", "tecnico")
+  @Get("visits/:id/form")
+  @ApiOperation({ summary: "O4: the signed service form (PDF) of a finished visit; 404 until it is rendered" })
+  async form(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @Res({ passthrough: true }) res: ReplyHeaders): Promise<StreamableFile> {
+    const file = await this.forms.file(id);
+    if (!file) throw fail.notFound("form_not_ready");
+    res.setHeader("content-disposition", `inline; filename="${file.filename}"`);
+    res.setHeader("cache-control", "private, max-age=60");
+    return new StreamableFile(file.body, { type: "application/pdf", length: file.body.length });
   }
 
   @Roles("admin", "coordinador")

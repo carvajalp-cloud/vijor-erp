@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import { Module } from "@nestjs/common";
-import { ServiceExtrasModule, ServiceKitModule, type StorageEnv, loadEnv, optionalString, storageEnvSchema } from "@vijor/service-kit";
+import { ServiceExtrasModule, ServiceKitModule, type StorageEnv, loadEnv, optionalString, pdfEnvSchema, storageEnvSchema } from "@vijor/service-kit";
 import { z } from "zod";
 
 import { AgendaService } from "./application/agenda.service.js";
@@ -20,6 +20,7 @@ import { SettingsService } from "./application/settings.service.js";
 import { SlaService } from "./application/sla.service.js";
 import { TechniciansService } from "./application/technicians.service.js";
 import { TicketsService } from "./application/tickets.service.js";
+import { VisitFormService } from "./application/visit-form.service.js";
 import { VisitsService } from "./application/visits.service.js";
 import { ClientesConsumer } from "./events/clientes.consumer.js";
 import { IntegracionesConsumer } from "./events/integraciones.consumer.js";
@@ -46,6 +47,7 @@ export const envSchema = {
   MESA_CHECKIN_GRACE_MIN: z.coerce.number().int().positive().default(15),
   MESA_PHOTO_MAX_BYTES: z.coerce.number().int().positive().default(5_242_880),
   ...storageEnvSchema,
+  ...pdfEnvSchema,
 };
 export const env = loadEnv(envSchema);
 export type MesaEnv = StorageEnv & {
@@ -53,12 +55,13 @@ export type MesaEnv = StorageEnv & {
   MESA_DEFAULT_TECHNICIAN_EMAIL?: string | undefined;
   MESA_CHECKIN_GRACE_MIN: number;
   MESA_PHOTO_MAX_BYTES: number;
+  GOTENBERG_URL: string;
 };
 
 @Module({
   imports: [
     ServiceKitModule.forRoot({ env, schema, migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) }),
-    ServiceExtrasModule.with({ jobs: true, storage: true }),
+    ServiceExtrasModule.with({ jobs: true, storage: true, pdf: true }),
   ],
   controllers: [AgendaController, TicketsController, VisitsController, MeController, EquipmentController, AdminController, DevController, StatsController, PortalController, ClaimsController],
   providers: [
@@ -72,6 +75,7 @@ export type MesaEnv = StorageEnv & {
     CalendarService,
     TicketsService,
     VisitsService,
+    VisitFormService,
     SecurityService,
     ClaimsService,
     KpiService,

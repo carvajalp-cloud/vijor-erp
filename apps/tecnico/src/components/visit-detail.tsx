@@ -1,10 +1,11 @@
 "use client";
 
-import { Button, Field, Textarea, buttonClasses } from "@vijor/ui";
+import { Button, Field, Input, Textarea, buttonClasses } from "@vijor/ui";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { EquipmentSection } from "@/components/equipment-section";
+import { SignaturePad } from "@/components/signature-pad";
 import { pendingVisitText } from "@/components/today-view";
 import { ExtraQuoteBadge, Loading, Notice, type NoticeTone, Panel, Pill } from "@/components/ui";
 import { formatDateTime, mapLink, telLink, waLink } from "@/lib/format";
@@ -83,6 +84,11 @@ export function VisitDetail() {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<Message>(null);
   const [summary, setSummary] = useState("");
+  const [signerName, setSignerName] = useState("");
+  const [signerId, setSignerId] = useState("");
+  const [signature, setSignature] = useState<string | null>(null);
+  const [absent, setAbsent] = useState(false);
+  const [padKey, setPadKey] = useState(0);
   const [note, setNote] = useState("");
   const [noShowNote, setNoShowNote] = useState("");
 
@@ -131,8 +137,18 @@ export function VisitDetail() {
     });
   const checkout = () =>
     act("checkout", async () => {
-      await queueCheckout(v.id, { summary });
+      if (!absent && !signature) return { tone: "error", text: t.visit.signMissing };
+      if (!absent && signerName.trim().length < 2) return { tone: "error", text: t.visit.signerMissing };
+      await queueCheckout(v.id, {
+        summary,
+        ...(absent ? { customerAbsent: true } : { signature: { name: signerName.trim(), idNumber: signerId.trim() || undefined, image: signature! } }),
+      });
       setSummary("");
+      setSignerName("");
+      setSignerId("");
+      setSignature(null);
+      setAbsent(false);
+      setPadKey((k) => k + 1);
       return { tone: "ok", text: t.visit.queued };
     });
   const noShow = () => {
@@ -219,6 +235,27 @@ export function VisitDetail() {
           <Field label={t.visit.summary} htmlFor="visit-summary">
             <Textarea id="visit-summary" value={summary} maxLength={2000} disabled={!canCheckout} onChange={(e) => setSummary(e.target.value)} />
           </Field>
+          {canCheckout ? (
+            <div className="space-y-3 rounded-lg border border-line p-3">
+              <p className="text-sm font-semibold text-ink">{t.visit.signTitle}</p>
+              <p className="text-xs text-muted">{t.visit.signHint}</p>
+              <label className="flex min-h-12 items-center gap-2 text-sm">
+                <input type="checkbox" className="h-5 w-5" checked={absent} onChange={(e) => setAbsent(e.target.checked)} />
+                {t.visit.customerAbsent}
+              </label>
+              {absent ? null : (
+                <>
+                  <SignaturePad key={padKey} onChange={setSignature} />
+                  <Field label={t.visit.signerName} htmlFor="visit-signer">
+                    <Input id="visit-signer" value={signerName} maxLength={120} autoComplete="off" onChange={(e) => setSignerName(e.target.value)} />
+                  </Field>
+                  <Field label={t.visit.signerId} htmlFor="visit-signer-id">
+                    <Input id="visit-signer-id" value={signerId} maxLength={30} inputMode="text" autoComplete="off" onChange={(e) => setSignerId(e.target.value)} />
+                  </Field>
+                </>
+              )}
+            </div>
+          ) : null}
           <Button data-testid="checkout" size="lg" className="w-full" disabled={!canCheckout || !idle} onClick={() => void checkout()}>
             {t.visit.checkout}
           </Button>

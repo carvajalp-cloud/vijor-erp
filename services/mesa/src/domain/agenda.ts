@@ -13,7 +13,7 @@ import { addDays, fromPanama, panamaDay, parseHHMM, toPanama } from "./time.js";
 export const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
 /** tech_slots.kind / tech_slots.status (inline enums in schema.ts, C11). */
-export const SLOT_KINDS = ["preventa", "soporte", "preventiva", "bloqueo"] as const;
+export const SLOT_KINDS = ["preventa", "soporte", "preventiva", "instalacion", "bloqueo"] as const;
 export const SLOT_STATUSES = ["reservado", "hecho", "bloqueado"] as const;
 /** Warn (boot log, GET /calendar, /status) when fewer days of holidays than this remain (decision 26). */
 export const HOLIDAY_WARNING_DAYS = 183;

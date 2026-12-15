@@ -17,7 +17,7 @@ export type SecurityPersonalData = "si" | "no" | "por_determinar";
 export type TicketChannel = "whatsapp" | "email" | "portal" | "rmm" | "manual" | "monitor";
 export type TicketPriority = "baja" | "media" | "alta" | "critica";
 export type VisitStatus = "confirmada" | "en_camino" | "en_sitio" | "hecha" | "no_show" | "cancelada";
-export type VisitKind = "preventa" | "soporte" | "preventiva";
+export type VisitKind = "preventa" | "soporte" | "preventiva" | "instalacion";
 export type EquipmentType = "computadora" | "laptop" | "servidor" | "router" | "switch" | "ap" | "impresora" | "ups" | "camara" | "otro";
 export type SlaDisplayState = "exento" | "en_curso" | "en_riesgo" | "pausado" | "cumplido" | "incumplido";
 

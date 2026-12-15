@@ -124,8 +124,9 @@ export class VisitsService {
     if (site && !site.onsiteCoverage) throw fail.conflict("fuera_de_cobertura");
     const address = site?.address ?? body.address;
     if (!address) throw fail.badRequest("site_not_in_account");
-    const contract = await this.readModel.activeContract(tx, account.accountId, now);
-    if (!contract) throw fail.conflict("sin_contrato_activo");
+    const install = body.kind === "instalacion";
+    const contract = install ? null : await this.readModel.activeContract(tx, account.accountId, now);
+    if (!install && !contract) throw fail.conflict("sin_contrato_activo");
     const cal = await this.sla.calendar(tx);
     const earliest = earliestOnsiteStart("soporte", now, cal);
     const contactName = t.requesterName ?? account.contacts[0]?.name;
@@ -143,12 +144,13 @@ export class VisitsService {
       }
       if (!candidate) return this.noSlot(tx, t, earliest, now);
       const period = quotaPeriod(candidate);
-      const q = await this.quota.lockForBooking(tx, account.accountId, period, candidate, now);
-      const billableExtra = isExtraVisit(q.committed, q.row.included);
+      // O4: an installation never uses nor counts toward the included visits
+      const q = install ? null : await this.quota.lockForBooking(tx, account.accountId, period, candidate, now);
+      const billableExtra = q ? isExtraVisit(q.committed, q.row.included) : false;
       const r = await this.agenda.reserve(
         tx,
         {
-          kind: "soporte",
+          kind: install ? "instalacion" : "soporte",
           ticketId: t.id,
           ticketNumber: t.number,
           accountId: account.accountId,
@@ -160,7 +162,7 @@ export class VisitsService {
           address,
           durationMin: cal.cfg.visitDurationMin,
           billableExtra,
-          period,
+          ...(install ? {} : { period }),
           correlationId: t.correlationId,
         },
         now,
@@ -181,7 +183,7 @@ export class VisitsService {
         { visitId: r.visitId, scheduledAt: r.startAt, billableExtra, customerRequested: body.customerRequested, user },
         now,
       );
-      if (billableExtra) {
+      if (billableExtra && q) {
         if (q.row.contractId) {
           await this.outbox.enqueue(
             tx,
@@ -313,6 +315,15 @@ export class VisitsService {
     });
   }
 
+  /** O4: the customer's signature (PNG in bucket `firmas`) or the "customer absent" mark of the service form. */
+  private async signatureColumns(visitId: string, body: CheckoutBody): Promise<Partial<typeof schema.visits.$inferInsert>> {
+    if (!body.signature) return body.customerAbsent ? { customerAbsent: true } : {};
+    const png = Buffer.from(body.signature.image.slice(body.signature.image.indexOf(",") + 1), "base64");
+    const key = `visitas/${visitId}/firma.png`;
+    await this.storage.put("firmas", key, png, "image/png");
+    return { signerName: body.signature.name, signerIdNumber: body.signature.idNumber ?? null, signatureKey: key, customerAbsent: false };
+  }
+
   checkout(
     tx: MesaTx,
     visitId: string,
@@ -352,6 +363,7 @@ export class VisitsService {
           checkoutReceivedAt: receivedAt,
           checkoutGeo: body.geo ?? null,
           ...(body.summary ? { summary: body.summary } : {}),
+          ...(await this.signatureColumns(visitId, body)),
           updatedAt: receivedAt,
           updatedBy: user?.sub ?? "system",
         })

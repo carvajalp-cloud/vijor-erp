@@ -7,7 +7,8 @@ const uuid = z.string().uuid();
 const dt = z.string().datetime({ offset: true });
 
 // ── shared vocabulary of the help desk (docs/data-model.md § mesa) ───────────
-export const visitKindSchema = z.enum(["preventa", "soporte", "preventiva"]);
+/** O4 (2026-12-15): "instalacion" — a new service installed on site (no included-visit quota). */
+export const visitKindSchema = z.enum(["preventa", "soporte", "preventiva", "instalacion"]);
 export const ticketChannelSchema = z.enum(["whatsapp", "email", "portal", "rmm", "manual", "monitor"]);
 /** A1 widening (D27): "incidente_seguridad" — consumer-first (notificaciones before mesa). */
 export const ticketKindSchema = z.enum(["incidente", "solicitud", "mantenimiento", "alerta_rmm", "enlace", "incidente_seguridad"]);
@@ -342,7 +343,7 @@ export const VisitaSinCheckin = defineEvent({
     ticketNumber: z.string().min(1).optional(),
     accountId: uuid.optional(),
     company: z.string().min(1).optional(),
-    kind: z.enum(["soporte", "preventiva"]),
+    kind: z.enum(["soporte", "preventiva", "instalacion"]),
     technicianId: uuid,
     technicianName: z.string().min(1),
     expectedAt: dt,
@@ -459,6 +460,28 @@ export const ReclamoAviso = defineEvent({
   }),
 });
 
+/** O4: the signed service form (PDF) of a finished visit is stored; notificaciones e-mails it to the customer. */
+export const VisitaFormularioListo = defineEvent({
+  type: "mesa.visita.formulario",
+  version: 1,
+  description: "O4: the service form of a finished visit (work done, photos, customer signature) was rendered to PDF and stored.",
+  payload: z.object({
+    visitId: uuid,
+    ticketId: uuid.optional(),
+    ticketNumber: z.string().min(1).max(40).optional(),
+    accountId: uuid.optional(),
+    leadId: uuid.optional(),
+    kind: visitKindSchema,
+    at: dt,
+    technicianName: z.string().min(1).max(120),
+    signerName: z.string().min(1).max(120).optional(),
+    customerName: z.string().min(1).max(200).optional(),
+    customerEmail: z.string().email().max(200).optional(),
+    pdfKey: z.string().min(1).max(300),
+    filename: z.string().min(1).max(120),
+  }),
+});
+
 export const MesaConsultaRegistrada = defineEvent({
   type: "mesa.consulta.registrada",
   version: 1,
@@ -488,4 +511,6 @@ export const mesaEvents = {
   MesaConsultaRegistrada,
   // A2 customer claims (17 → 18)
   ReclamoAviso,
+  // O4 (18 → 19)
+  VisitaFormularioListo,
 } as const;

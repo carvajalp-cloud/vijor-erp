@@ -702,6 +702,13 @@ const O3_TEMPLATES: TemplateDef[] = [
     waTemplateName: "vijor_autodiagnostico",
     body: "Hola {{name}}, te compartimos el autodiagnóstico gratis de Vijor Networks: revisa la conexión de tu negocio en 3 minutos desde tu celular. {{link}}",
   },
+  {
+    // O4: the signed service form of a finished visit goes attached (PDF); the row's variables.attachment names the file
+    code: "visita_formulario",
+    channel: "email",
+    subject: "Formulario de atención de tu visita · Vijor Networks",
+    body: "Hola {{name}},\n\nTe enviamos adjunto el formulario de atención de la visita del {{day}} ({{service}}), atendida por {{technician}}. Incluye el trabajo realizado y la evidencia de la visita.\n\nReferencia: {{number}}\n\nSi tienes alguna duda, responde a este correo.\n\nVijor Networks",
+  },
 ];
 
 export const TEMPLATES: TemplateDef[] = [...PHASE2_TEMPLATES, ...PHASE3_TEMPLATES, ...A1_TEMPLATES, ...PHASE4_TEMPLATES, ...PHASE5_TEMPLATES, ...PHASE6_TEMPLATES, ...A2_CLAIM_TEMPLATES, ...A4_SERVICES_TEMPLATES, ...O3_TEMPLATES];

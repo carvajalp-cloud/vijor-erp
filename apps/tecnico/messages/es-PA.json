@@ -80,7 +80,15 @@
     "pendingCheckout": "Salida guardada, pendiente de envío",
     "pendingNoShow": "Cliente ausente guardado, pendiente de envío",
     "pendingChanges": "Cambios guardados, pendientes de envío",
-    "noGeo": "No pudimos obtener tu ubicación; marcamos la llegada sin ella."
+    "noGeo": "No pudimos obtener tu ubicación; marcamos la llegada sin ella.",
+    "signTitle": "Firma del cliente",
+    "signHint": "El cliente firma con el dedo dentro del recuadro. Le llega el formulario por correo.",
+    "signerName": "Nombre de quien firma",
+    "signerId": "Cédula (opcional)",
+    "signClear": "Borrar firma",
+    "customerAbsent": "El cliente no está presente",
+    "signMissing": "Falta la firma del cliente, o marca que no está presente.",
+    "signerMissing": "Escribe el nombre de quien firma."
   },
   "visitStatus": {
     "confirmada": "Confirmada",
@@ -93,7 +101,8 @@
   "visitKind": {
     "preventa": "Visita de evaluación",
     "soporte": "Soporte",
-    "preventiva": "Mantenimiento preventivo"
+    "preventiva": "Mantenimiento preventivo",
+    "instalacion": "Instalación nueva"
   },
   "equipment": {
     "type": "Tipo",

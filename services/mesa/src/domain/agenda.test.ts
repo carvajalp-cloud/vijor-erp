@@ -172,7 +172,7 @@ describe("holidaysToSeed (decision 26: a deleted holiday stays deleted)", () => 
 
 describe("vocabularies and parsing", () => {
   it("slot kinds include the admin block", () => {
-    expect(SLOT_KINDS).toEqual(["preventa", "soporte", "preventiva", "bloqueo"]);
+    expect(SLOT_KINDS).toEqual(["preventa", "soporte", "preventiva", "instalacion", "bloqueo"]);
   });
 
   it("rejects malformed HH:MM", () => {

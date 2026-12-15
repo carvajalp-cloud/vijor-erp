@@ -327,6 +327,12 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
               ) : (
                 <ActionForm action={scheduleVisitAction} submitLabel="Agendar visita en sitio" className="mt-3 space-y-3">
                   <input type="hidden" name="id" value={t.id} />
+                  <Field label="Tipo de visita" htmlFor="visit-kind">
+                    <Select id="visit-kind" name="kind" defaultValue="soporte">
+                      <option value="soporte">Soporte en sitio</option>
+                      <option value="instalacion">Instalación nueva</option>
+                    </Select>
+                  </Field>
                   <Field label="Sede" htmlFor="visit-site">
                     <Select id="visit-site" name="siteId" defaultValue={defaultSiteId}>
                       {coveredSites.map((s) => (

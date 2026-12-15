@@ -53,7 +53,7 @@ export interface TicketRow {
 
 export interface VisitRow {
   visitId: string;
-  kind: "preventa" | "soporte" | "preventiva";
+  kind: "preventa" | "soporte" | "preventiva" | "instalacion";
   checkinAt: Date | null;
   checkoutAt: Date | null;
   onsiteDueAt: Date | null;

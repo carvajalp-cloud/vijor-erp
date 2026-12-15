@@ -32,7 +32,7 @@ if ((env.WHATSAPP_MODE === "simulated" || env.EMAIL_MODE === "simulated") && env
 }
 
 @Module({
-  imports: [ServiceKitModule.forRoot({ env, schema, migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) }), ServiceExtrasModule.with({ jobs: true })],
+  imports: [ServiceKitModule.forRoot({ env, schema, migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) }), ServiceExtrasModule.with({ jobs: true, storage: true })],
   controllers: [WebhooksController, MessagesController, OpsAlertsController],
   providers: [
     WhatsappAdapter,

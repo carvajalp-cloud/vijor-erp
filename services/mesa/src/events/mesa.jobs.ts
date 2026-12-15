@@ -7,6 +7,7 @@ import { MaintenanceService } from "../application/maintenance.service.js";
 import { PreventiveService } from "../application/preventive.service.js";
 import { SlaService } from "../application/sla.service.js";
 import type { MesaDb } from "../application/support.js";
+import { VisitFormService } from "../application/visit-form.service.js";
 import { VisitsService } from "../application/visits.service.js";
 import { quotaPeriod } from "../domain/quota.js";
 
@@ -24,6 +25,7 @@ const MAINTENANCE_EVERY_MS = 3_600_000;
 export class MesaJobs implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy {
   private sweepTimer: NodeJS.Timeout | undefined;
   private maintenanceTimer: NodeJS.Timeout | undefined;
+  private formTimer: NodeJS.Timeout | undefined;
 
   constructor(
     @Inject(DB) private readonly db: MesaDb,
@@ -33,6 +35,7 @@ export class MesaJobs implements OnModuleInit, OnApplicationBootstrap, OnModuleD
     @Inject(PreventiveService) private readonly preventive: PreventiveService,
     @Inject(MaintenanceService) private readonly maintenance: MaintenanceService,
     @Inject(ClaimsService) private readonly claims: ClaimsService,
+    @Inject(VisitFormService) private readonly forms: VisitFormService,
     @Inject(ENV) private readonly env: MesaEnv,
     @Inject(LOGGER) private readonly log: Logger,
   ) {}
@@ -65,11 +68,15 @@ export class MesaJobs implements OnModuleInit, OnApplicationBootstrap, OnModuleD
     this.sweepTimer.unref();
     this.maintenanceTimer = setInterval(() => void this.maintenance.hourly(), MAINTENANCE_EVERY_MS);
     this.maintenanceTimer.unref();
+    // O4: service forms of finished visits (20 s: the customer gets it while the technician is still there)
+    this.formTimer = setInterval(() => void this.forms.sweep().catch((err: unknown) => this.log.error({ err }, "service form sweep failed")), 20_000);
+    this.formTimer.unref();
     void this.maintenance.boot().catch((err: unknown) => this.log.error({ err }, "boot maintenance failed"));
   }
 
   onModuleDestroy(): void {
     if (this.sweepTimer) clearInterval(this.sweepTimer);
     if (this.maintenanceTimer) clearInterval(this.maintenanceTimer);
+    if (this.formTimer) clearInterval(this.formTimer);
   }
 }

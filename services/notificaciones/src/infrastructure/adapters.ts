@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { Inject, Injectable } from "@nestjs/common";
-import { type BaseEnv, ENV, LOGGER, type Logger, optionalString } from "@vijor/service-kit";
+import { type BaseEnv, ENV, LOGGER, type Logger, type StorageEnv, optionalString, storageEnvSchema } from "@vijor/service-kit";
 import nodemailer, { type Transporter } from "nodemailer";
 import { z } from "zod";
 
@@ -10,6 +10,8 @@ import { type TemplateButtonParams, sanitizeTemplateParam } from "../domain/what
 import { GraphMail } from "./graph-mail.js";
 
 export const notificacionesEnvSchema = {
+  /** O4: the service-form PDFs are read from bucket `reportes` to attach them. */
+  ...storageEnvSchema,
   WHATSAPP_MODE: z.enum(["real", "simulated"]).default("simulated"),
   WHATSAPP_TOKEN: optionalString(),
   WHATSAPP_PHONE_NUMBER_ID: optionalString(),
@@ -62,7 +64,8 @@ export const notificacionesEnvSchema = {
   DIAG_LINK_SECRET: optionalString(),
   DIAGNOSTIC_URL: z.string().url().default("https://vijornetworks.com/autodiagnostico"),
 };
-export type NotificacionesEnv = BaseEnv & {
+export type NotificacionesEnv = BaseEnv &
+  Omit<StorageEnv, keyof BaseEnv> & {
   WHATSAPP_MODE: "real" | "simulated";
   WHATSAPP_TOKEN?: string | undefined;
   WHATSAPP_PHONE_NUMBER_ID?: string | undefined;
@@ -153,6 +156,13 @@ export class WhatsappAdapter {
   }
 }
 
+/** O4: a file attached to an e-mail (the service form PDF). */
+export interface MailAttachment {
+  filename: string;
+  contentType: string;
+  content: Buffer;
+}
+
 /** Transactional email over SMTP (nodemailer) or Microsoft Graph (EMAIL_TRANSPORT=graph). `simulated` logs only. */
 @Injectable()
 export class EmailAdapter {
@@ -172,20 +182,27 @@ export class EmailAdapter {
    * `headers` (Phase 6, CONTRACT §6): extra e-mail headers (List-Unsubscribe, List-Unsubscribe-Post, Reply-To) passed to
    * nodemailer; simulated ignores them (the message row keeps them in `variables.headers`).
    */
-  async send(to: string, subject: string, text: string, headers?: Record<string, string>): Promise<SendResult> {
+  async send(to: string, subject: string, text: string, headers?: Record<string, string>, attachments?: MailAttachment[]): Promise<SendResult> {
     if (this.simulated) return { providerId: `sim-mail-${randomUUID()}`, simulated: true };
     if (this.env.EMAIL_TRANSPORT === "graph") {
       if (!this.graph?.configured) throw new Error("MAIL_GRAPH_* are required with EMAIL_TRANSPORT=graph");
       // Graph takes no List-Unsubscribe header (only x- ones); Reply-To becomes the message replyTo
       const replyTo = Object.entries(headers ?? {}).find(([k]) => k.toLowerCase() === "reply-to")?.[1];
-      await this.graph.send({ to, subject, text, replyTo, headers });
+      await this.graph.send({ to, subject, text, replyTo, headers, attachments });
       const providerId = `graph-${randomUUID()}`;
       this.log.debug({ to, providerId }, "email sent (graph)");
       return { providerId, simulated: false };
     }
     if (!this.env.SMTP_URL) throw new Error("SMTP_URL is required in real mode");
     this.transporter ??= nodemailer.createTransport(this.env.SMTP_URL);
-    const info = (await this.transporter.sendMail({ from: this.env.EMAIL_FROM, to, subject, text, ...(headers && Object.keys(headers).length > 0 ? { headers } : {}) })) as {
+    const info = (await this.transporter.sendMail({
+      from: this.env.EMAIL_FROM,
+      to,
+      subject,
+      text,
+      ...(headers && Object.keys(headers).length > 0 ? { headers } : {}),
+      ...(attachments?.length ? { attachments: attachments.map((a) => ({ filename: a.filename, content: a.content, contentType: a.contentType })) } : {}),
+    })) as {
       messageId: string;
     };
     this.log.debug({ to, messageId: info.messageId }, "email sent");

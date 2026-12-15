@@ -75,7 +75,7 @@ import {
 /** The historic checks below pin the catalogue up to Phase 8; the A2 claim rows are pinned in their own describe. */
 const A2_CODES: ReadonlySet<string> = new Set(A2_CLAIM_TEMPLATES.map((t) => t.code));
 /** Phase O3 rows (autodiagnostico_enlace) are pinned in their own describe too. */
-const O3_CODES: ReadonlySet<string> = new Set(["autodiagnostico_enlace"]);
+const O3_CODES: ReadonlySet<string> = new Set(["autodiagnostico_enlace", "visita_formulario"]);
 const TEMPLATES = ALL_TEMPLATES.filter((t) => !A2_CODES.has(t.code) && !O3_CODES.has(t.code));
 
 /** ICU may use no-break spaces in time formats; compare single-line texts with plain spaces. */
@@ -975,7 +975,7 @@ describe("A2 customer-claim alerts (internal, Meta template names)", () => {
     ]);
     for (const t of A2_CLAIM_TEMPLATES) expect(ALL_TEMPLATES).toContain(t);
     expect(new Set(ALL_TEMPLATES.map((t) => `${t.code}/${t.channel}`)).size).toBe(ALL_TEMPLATES.length);
-    expect(ALL_TEMPLATES).toHaveLength(TEMPLATES.length + 4 + 1);
+    expect(ALL_TEMPLATES).toHaveLength(TEMPLATES.length + 4 + O3_CODES.size);
   });
 
   it("renders the exact texts", () => {

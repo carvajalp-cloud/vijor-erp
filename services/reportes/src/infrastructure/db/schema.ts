@@ -92,7 +92,7 @@ export const visitRm = pgTable(
     visitId: uuid("visit_id").primaryKey(),
     accountId: uuid("account_id").notNull(),
     ticketId: uuid("ticket_id"),
-    kind: text("kind", { enum: ["preventa", "soporte", "preventiva"] }).notNull(),
+    kind: text("kind", { enum: ["preventa", "soporte", "preventiva", "instalacion"] }).notNull(),
     /** Upserted by visita.checkin (§19 M9) and visita.checkout; a visit counts as done only with checkout. */
     checkinAt: ts("checkin_at"),
     checkoutAt: ts("checkout_at"),
