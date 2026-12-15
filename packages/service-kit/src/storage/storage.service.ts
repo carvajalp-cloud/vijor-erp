@@ -1,4 +1,4 @@
-import { GetObjectCommand, HeadBucketCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Inject, Injectable } from "@nestjs/common";
 import { z } from "zod";
@@ -42,6 +42,11 @@ export class StorageService {
     await this.s3().send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }));
     this.log.debug({ bucket, key, bytes: body.length }, "object stored");
     return { bucket, key };
+  }
+
+  /** Removes an object (S3 answers 204 also when it was already gone). */
+  async remove(bucket: Bucket, key: string): Promise<void> {
+    await this.s3().send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
   }
 
   async get(bucket: Bucket, key: string): Promise<Buffer> {

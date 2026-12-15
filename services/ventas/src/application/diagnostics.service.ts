@@ -1,6 +1,6 @@
-import { BadRequestException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, Inject, Injectable, NotFoundException, type OnApplicationBootstrap, type OnModuleDestroy, ServiceUnavailableException } from "@nestjs/common";
 import { DB, type Database, ENV, LOGGER, type Logger, StorageService } from "@vijor/service-kit";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull, lt } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
 import { type SiteDiagnosticEnvelope, decodeBill, diagnosticOutcome, diagnosticSummary, signDiagnosticLink, verifyDiagnosticLink } from "../domain/diagnostic.js";
@@ -21,8 +21,14 @@ export interface DiagnosticsEnv {
 const fail = (path: string, message: string) => new BadRequestException({ message: "validation failed", errors: [{ path, message }] });
 
 /** Phase O3: self-diagnoses received from the Worker, the signed links the vendedora sends, and the ERP's view. */
+/** Bill photos of the self-diagnosis are kept 90 days (privacy promise of the page), then removed with their link. */
+export const BILL_RETENTION_DAYS = 90;
+const BILL_PURGE_EVERY_MS = 6 * 3600 * 1000;
+
 @Injectable()
-export class DiagnosticsService {
+export class DiagnosticsService implements OnApplicationBootstrap, OnModuleDestroy {
+  private purgeTimer: NodeJS.Timeout | undefined;
+
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(LeadsService) private readonly leads: LeadsService,
@@ -31,6 +37,41 @@ export class DiagnosticsService {
     @Inject(ENV) private readonly env: DiagnosticsEnv,
     @Inject(LOGGER) private readonly log: Logger,
   ) {}
+
+  onApplicationBootstrap(): void {
+    if ((this.env as { ENV_NAME?: string }).ENV_NAME === "test") return;
+    const run = () => void this.purgeBills().catch((err: unknown) => this.log.error({ err }, "bill photo purge failed"));
+    this.purgeTimer = setInterval(run, BILL_PURGE_EVERY_MS);
+    this.purgeTimer.unref();
+    run();
+  }
+
+  onModuleDestroy(): void {
+    if (this.purgeTimer) clearInterval(this.purgeTimer);
+  }
+
+  /** Removes the bill photos older than 90 days (object and key); returns how many. */
+  async purgeBills(now = new Date()): Promise<number> {
+    const cutoff = new Date(now.getTime() - BILL_RETENTION_DAYS * 24 * 3600 * 1000);
+    const old = await this.db
+      .select({ id: schema.diagnostics.id, key: schema.diagnostics.billKey })
+      .from(schema.diagnostics)
+      .where(and(isNotNull(schema.diagnostics.billKey), lt(schema.diagnostics.createdAt, cutoff)))
+      .limit(200);
+    let removed = 0;
+    for (const r of old) {
+      if (!r.key) continue;
+      try {
+        await this.storage.remove("fotos", r.key);
+        await this.db.update(schema.diagnostics).set({ billKey: null, billType: null, updatedAt: now }).where(eq(schema.diagnostics.id, r.id));
+        removed++;
+      } catch (err) {
+        this.log.warn({ err, diagnosticId: r.id }, "bill photo not removed; retried next run");
+      }
+    }
+    if (removed > 0) this.log.info({ removed }, "bill photos older than 90 days removed");
+    return removed;
+  }
 
   /**
    * Stores one diagnosis, idempotent by the Worker's delivery id (`webhook_inbox`, source `diagnosticos`). With a link

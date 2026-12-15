@@ -1,11 +1,12 @@
 import "reflect-metadata";
 import type { INestApplication } from "@nestjs/common";
-import { DB, type Database, bootstrapService, loadEnv } from "@vijor/service-kit";
+import { DB, type Database, StorageService, bootstrapService, loadEnv } from "@vijor/service-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import request from "supertest";
 import { v4 as uuidv4 } from "uuid";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { DiagnosticsService } from "../src/application/diagnostics.service.js";
 import { siteSignatureHeader } from "../src/domain/site-lead.js";
 import * as schema from "../src/infrastructure/db/index.js";
 
@@ -99,6 +100,22 @@ describe("POST /site/diagnosticos", () => {
     expect(list.body).toHaveLength(3);
     expect(list.body[0].billUrl).toMatch(/^https?:\/\//);
     expect(list.body[0].billType).toBe("image/jpeg");
+  });
+
+  it("removes bill photos older than 90 days (object and key), keeps the newer ones", async () => {
+    const remove = vi.spyOn(app.get(StorageService), "remove").mockResolvedValue();
+    const [first] = await db.select().from(schema.diagnostics).where(eq(schema.diagnostics.leadId, leadId)).limit(1);
+    const key = `diagnosticos/${first!.id}/factura.jpg`;
+    await db.update(schema.diagnostics).set({ billKey: key, billType: "image/jpeg" }).where(eq(schema.diagnostics.id, first!.id));
+    const row = { id: first!.id, billKey: key };
+    const svc = app.get(DiagnosticsService);
+    expect(await svc.purgeBills(new Date())).toBe(0);
+    await db.update(schema.diagnostics).set({ createdAt: new Date(Date.now() - 91 * 24 * 3600 * 1000) }).where(eq(schema.diagnostics.id, row.id));
+    expect(await svc.purgeBills(new Date())).toBeGreaterThanOrEqual(1);
+    expect(remove).toHaveBeenCalledWith("fotos", row.billKey);
+    const [after] = await db.select().from(schema.diagnostics).where(eq(schema.diagnostics.id, row.id));
+    expect(after?.billKey).toBeNull();
+    remove.mockRestore();
   });
 
   it("refuses a bad signature, a forged link and a lying photo", async () => {
