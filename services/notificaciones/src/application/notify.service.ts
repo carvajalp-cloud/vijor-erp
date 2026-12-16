@@ -531,7 +531,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     return inbound?.at;
   }
 
-  async whatsappDeliveryOf(m: Pick<MessageRow, "toAddr" | "templateCode" | "variables">, now = new Date()): Promise<WhatsappDelivery> {
+  async whatsappDeliveryOf(m: Pick<MessageRow, "toAddr" | "templateCode" | "variables"> & { body?: string }, now = new Date()): Promise<WhatsappDelivery> {
     const [inbound] = await this.db
       .select({ at: schema.messages.at })
       .from(schema.messages)
@@ -539,7 +539,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       .orderBy(desc(schema.messages.at))
       .limit(1);
     const template = m.templateCode ? TEMPLATES.find((t) => t.code === m.templateCode && t.channel === "whatsapp") : undefined;
-    return whatsappDelivery(template, (m.variables ?? {}) as TemplateVars, inbound?.at, now);
+    return whatsappDelivery(template, (m.variables ?? {}) as TemplateVars, inbound?.at, now, m.body !== undefined && this.isStaffNumber(m.toAddr) ? m.body : undefined);
   }
 
   /**

@@ -13,6 +13,9 @@ export const WA_TEMPLATE_LANGUAGE = "es";
 export const WINDOW_24H_MS = 24 * 60 * 60 * 1000;
 /** `messages.error` of a WhatsApp refused in real mode: outside the window and the code has no Meta template. */
 export const OUT_OF_WINDOW_NO_TEMPLATE = "fuera_de_ventana_sin_plantilla";
+/** O12 (Pablo, 16-12): every internal alert to a staff number that has no template of its own goes through this one. */
+export const STAFF_WA_TEMPLATE_NAME = "vijor_aviso_interno";
+const STAFF_PARAM_MAX = 900;
 /** Meta refuses a text parameter longer than this. */
 export const WA_PARAM_MAX_LENGTH = 1024;
 /** Meta refuses an empty parameter: an empty segment variable (hoursNote, periodText, testNote…) goes as a dash. */
@@ -101,7 +104,7 @@ export function replyExcerpt(text: string | undefined, max = REPLY_EXCERPT_MAX):
  * 3. Outside it, a code with a Meta name → that template with its positional parameters.
  * 4. Outside it, no Meta name → `failed` with `fuera_de_ventana_sin_plantilla`; free text is never attempted.
  */
-export function whatsappDelivery(template: WaTemplateSource | undefined, vars: TemplateVars, lastInboundAt: Date | undefined, now: Date): WhatsappDelivery {
+export function whatsappDelivery(template: WaTemplateSource | undefined, vars: TemplateVars, lastInboundAt: Date | undefined, now: Date, staffBody?: string): WhatsappDelivery {
   if (template?.code === OTP_TEMPLATE_CODE) {
     const code = sanitizeTemplateParam(vars["code"]);
     return {
@@ -115,6 +118,11 @@ export function whatsappDelivery(template: WaTemplateSource | undefined, vars: T
   if (withinWindow(lastInboundAt, now)) return { kind: "text" };
   if (template?.waTemplateName) {
     return { kind: "template", name: template.waTemplateName, language: WA_TEMPLATE_LANGUAGE, params: templateParams(metaBodyOf(template), vars), buttons: [] };
+  }
+  // 5. A staff number (internal alert) without a template of its own → the generic internal template with the text
+  if (staffBody !== undefined) {
+    const text = sanitizeTemplateParam(staffBody);
+    return { kind: "template", name: STAFF_WA_TEMPLATE_NAME, language: WA_TEMPLATE_LANGUAGE, params: [text.length > STAFF_PARAM_MAX ? `${text.slice(0, STAFF_PARAM_MAX - 1).trimEnd()}…` : text], buttons: [] };
   }
   return { kind: "failed", reason: OUT_OF_WINDOW_NO_TEMPLATE };
 }

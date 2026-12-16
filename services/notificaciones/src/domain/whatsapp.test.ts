@@ -71,6 +71,12 @@ describe("whatsappDelivery", () => {
     expect(whatsappDelivery(def("ticket_escalado"), { number: "TK-1" }, ago(25 * H), NOW)).toEqual({ kind: "failed", reason: OUT_OF_WINDOW_NO_TEMPLATE });
     expect(whatsappDelivery(def("ticket_abierto_suspendida"), { name: "Ana", number: "TK-1" }, undefined, NOW)).toEqual({ kind: "failed", reason: "fuera_de_ventana_sin_plantilla" });
     expect(whatsappDelivery(undefined, {}, undefined, NOW)).toEqual({ kind: "failed", reason: OUT_OF_WINDOW_NO_TEMPLATE });
+    // O12: a staff number gets the generic internal template with the flattened text
+    expect(whatsappDelivery(def("ticket_escalado"), { number: "TK-1" }, ago(25 * H), NOW, "Ticket TK-1\nescalado")).toMatchObject({
+      kind: "template",
+      name: "vijor_aviso_interno",
+      params: [expect.stringContaining("TK-1")],
+    });
   });
 
   it("firma_otp → always the AUTHENTICATION template: body parameter + copy-code button, inside and outside the window", () => {
