@@ -6,6 +6,7 @@
 
 export type QueueOp =
   | "checkin"
+  | "depart"
   | "checkout"
   | "no_show"
   | "visit_note"
@@ -68,7 +69,7 @@ export interface ReplayResult {
 export const SEND_TIMEOUT_MS = 15_000;
 export const MAX_BACKOFF_SEC = 300;
 /** One queued check-in / check-out / no-show per visit (its button is disabled after the tap). */
-export const DEDUPED_OPS: ReadonlySet<QueueOp> = new Set<QueueOp>(["checkin", "checkout", "no_show"]);
+export const DEDUPED_OPS: ReadonlySet<QueueOp> = new Set<QueueOp>(["checkin", "depart", "checkout", "no_show"]);
 /** 409 codes meaning "an earlier change is not there yet": the item waits and is retried next round. */
 const BLOCKING_CODES: ReadonlySet<string> = new Set(["checkin_required", "dependency_pending"]);
 /** 4xx statuses that describe a passing condition: retried with backoff like a 5xx. */

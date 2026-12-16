@@ -70,7 +70,7 @@ export default async function PendientesPage({ searchParams }: { searchParams: P
                               {" · "}
                               <a href={`tel:${t.lead.phone}`} className="text-brand">{t.lead.phone}</a>
                               {" · "}
-                              <a href={`https://wa.me/${t.lead.phone.replace(/\D/g, "")}`} className="text-brand" target="_blank" rel="noreferrer">WhatsApp</a>
+                              <a href={`https://wa.me/${t.lead.phone.replace(/\D/g, "")}`} className="text-brand" target="_blank" rel="noreferrer">WhatsApp</a> · <a href={`/mensajes?n=${t.lead.phone.replace(/\D/g, "")}`} className="text-brand">Ver chat</a>
                             </>
                           ) : null}
                           {t.lead.linkedinUrl ? <> · <a href={t.lead.linkedinUrl} className="text-brand" target="_blank" rel="noreferrer">LinkedIn</a></> : null}

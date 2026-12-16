@@ -26,6 +26,7 @@ const MATRIX: Record<VisitOp, Record<VisitStatus, string>> = {
   checkin: { confirmada: "en_sitio", en_camino: "en_sitio", en_sitio: "already_done", hecha: "already_done", no_show: "visit_closed", cancelada: "visit_closed" },
   checkout: { confirmada: "checkin_required", en_camino: "checkin_required", en_sitio: "hecha", hecha: "already_done", no_show: "visit_closed", cancelada: "visit_closed" },
   no_show: { confirmada: "no_show", en_camino: "no_show", en_sitio: "visit_closed", hecha: "visit_closed", no_show: "already_done", cancelada: "visit_closed" },
+  depart: { confirmada: "en_camino", en_camino: "already_done", en_sitio: "already_done", hecha: "already_done", no_show: "visit_closed", cancelada: "visit_closed" },
   cancel: { confirmada: "cancelada", en_camino: "cancelada", en_sitio: "visit_closed", hecha: "visit_closed", no_show: "visit_closed", cancelada: "already_done" },
 };
 
@@ -48,7 +49,7 @@ describe("visitTransition (§6.5)", () => {
   it("vocabularies", () => {
     expect(VISIT_KINDS).toEqual(["preventa", "soporte", "preventiva", "instalacion"]);
     expect(CLIENT_COMMAND_OPS).toContain("equipment_update");
-    expect(CLIENT_COMMAND_OPS).toHaveLength(10);
+    expect(CLIENT_COMMAND_OPS).toHaveLength(11);
   });
 });
 

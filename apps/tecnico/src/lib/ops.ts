@@ -36,7 +36,7 @@ export const noShowBody = z.object({ clientEventId: uuid, at: iso, sentAt: iso.o
 export const visitNoteBody = z.object({ clientEventId: uuid, body: z.string().trim().min(1).max(2000) });
 
 /** `POST /api/sync/visits/[id]/[op]` → mesa `POST /visits/:id/<op>`. */
-export const visitOps = { checkin: checkinBody, checkout: checkoutBody, "no-show": noShowBody, notes: visitNoteBody } as const;
+export const visitOps = { checkin: checkinBody, depart: checkinBody, checkout: checkoutBody, "no-show": noShowBody, notes: visitNoteBody } as const;
 export type VisitOpPath = keyof typeof visitOps;
 export function isVisitOp(op: string): op is VisitOpPath {
   return Object.hasOwn(visitOps, op);

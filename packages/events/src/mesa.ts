@@ -461,6 +461,25 @@ export const ReclamoAviso = defineEvent({
 });
 
 /** O4: the signed service form (PDF) of a finished visit is stored; notificaciones e-mails it to the customer. */
+/** O12: the technician tapped "Voy en camino" (the customer gets a WhatsApp; the visit goes to en_camino). */
+export const VisitaEnCamino = defineEvent({
+  type: "mesa.visita.en_camino",
+  version: 1,
+  description: "The technician left for a confirmed visit.",
+  payload: z.object({
+    visitId: z.string().uuid(),
+    ticketId: z.string().uuid().optional(),
+    ticketNumber: z.string().min(1).optional(),
+    accountId: z.string().uuid().optional(),
+    leadId: z.string().uuid().optional(),
+    kind: visitKindSchema,
+    technicianName: z.string().min(1),
+    address: z.string().min(1),
+    scheduledAt: z.string().datetime({ offset: true }),
+    at: z.string().datetime({ offset: true }),
+  }),
+});
+
 export const VisitaFormularioListo = defineEvent({
   type: "mesa.visita.formulario",
   version: 1,
@@ -512,5 +531,5 @@ export const mesaEvents = {
   // A2 customer claims (17 → 18)
   ReclamoAviso,
   // O4 (18 → 19)
-  VisitaFormularioListo,
+  VisitaFormularioListo, VisitaEnCamino,
 } as const;

@@ -4,6 +4,7 @@ import {
   type CotizacionEnviada,
   type PayloadOf,
   VisitaCheckin,
+  VisitaEnCamino,
   VisitaCheckout,
   VisitaExtraRequerida,
   type VisitaExtraRechazada,
@@ -312,6 +313,43 @@ export class VisitsService {
       );
       this.cancelWatch(visitId);
       return { body: await this.commandResult(tx, visit, ticket), technicianId: tech?.id ?? null };
+    });
+  }
+
+  /** O12: "Voy en camino": confirmada → en_camino and the customer's WhatsApp (sent without authorization, Pablo 15-12). */
+  depart(tx: MesaTx, visitId: string, body: CheckinBody, user: AuthUser | undefined, receivedAt = new Date()): Promise<CommandOutcome<VisitCommandResult>> {
+    const claim = { clientEventId: body.clientEventId, op: "depart" as const, targetId: visitId, actorSub: user?.sub, deviceAt: body.at, receivedAt };
+    return this.commands.run(tx, claim, 200, async () => {
+      const v = await this.lockVisit(tx, visitId);
+      const tech = await this.technicians.assertVisitAccess(tx, user, v.technicianId);
+      const step = visitTransition(v.status, "depart");
+      if (!step.ok) throw fail.conflict(step.code);
+      const [u] = await tx
+        .update(schema.visits)
+        .set({ status: step.to, updatedAt: receivedAt, updatedBy: user?.sub ?? "system" })
+        .where(eq(schema.visits.id, visitId))
+        .returning();
+      const visit = u!;
+      const technician = await this.technicianOf(tx, visit);
+      const [ticket] = visit.ticketId ? await tx.select().from(schema.tickets).where(eq(schema.tickets.id, visit.ticketId)) : [];
+      await this.outbox.enqueue(
+        tx,
+        VisitaEnCamino,
+        {
+          visitId,
+          ...(visit.ticketId ? { ticketId: visit.ticketId } : {}),
+          ...(ticket ? { ticketNumber: ticket.number } : {}),
+          ...(visit.accountId ? { accountId: visit.accountId } : {}),
+          ...(visit.leadId ? { leadId: visit.leadId } : {}),
+          kind: visit.kind,
+          technicianName: technician.name,
+          address: visit.address,
+          scheduledAt: visit.scheduledAt.toISOString(),
+          at: receivedAt.toISOString(),
+        },
+        ticket ? { correlationId: ticket.correlationId } : {},
+      );
+      return { body: await this.commandResult(tx, visit, ticket ?? null), technicianId: tech?.id ?? null };
     });
   }
 

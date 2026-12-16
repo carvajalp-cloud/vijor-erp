@@ -11,6 +11,7 @@ import {
   type TicketCreado,
   type TicketResuelto,
   type VisitaConfirmada,
+  type VisitaEnCamino,
   type VisitaSinCheckin,
 } from "@vijor/events";
 import { ENV, LOGGER, type Logger } from "@vijor/service-kit";
@@ -225,6 +226,33 @@ export class HelpdeskNotifier {
       variables: preventive ? vars : { ...vars, number: firstText(p.ticketNumber) ?? "—" },
       correlation: { visitId: p.visitId, accountId: p.accountId, ...(p.ticketId ? { ticketId: p.ticketId } : {}) },
       dedupeKey: `visita_confirmada:${p.visitId}`,
+    });
+  }
+
+  /** O12: "Voy en camino" → the customer's WhatsApp (account or lead), sent without authorization (VISIT_AUTO_CODES). */
+  async onVisitEnRoute(tx: NotifTx, p: PayloadOf<typeof VisitaEnCamino>, _meta: EventMeta): Promise<void> {
+    let to: string | undefined;
+    let name = "cliente";
+    if (p.accountId) {
+      const account = await this.notify.account(tx, p.accountId);
+      to = firstText(account?.whatsapp ?? undefined);
+      name = this.customerName(undefined, account, undefined);
+    } else if (p.leadId) {
+      const lead = await this.notify.lead(p.leadId);
+      to = firstText(lead?.phone ?? undefined);
+      name = firstText(lead?.name ?? undefined) ?? name;
+    }
+    if (!to) {
+      this.log.warn({ visitId: p.visitId }, "technician on the way but the customer has no WhatsApp; nothing sent");
+      return;
+    }
+    await this.notify.queue(tx, {
+      channel: "whatsapp",
+      to,
+      templateCode: "visita_en_camino",
+      variables: { name, technician: p.technicianName, address: p.address },
+      correlation: { visitId: p.visitId, ...(p.accountId ? { accountId: p.accountId } : {}), ...(p.leadId ? { leadId: p.leadId } : {}), ...(p.ticketId ? { ticketId: p.ticketId } : {}) },
+      dedupeKey: `visita_en_camino:${p.visitId}`,
     });
   }
 

@@ -20,6 +20,7 @@ import {
   TicketResuelto,
   VisitaCancelada,
   VisitaConfirmada,
+  VisitaEnCamino,
   VisitaFormularioListo,
   VisitaExtraAnulada,
   VisitaSinCheckin,
@@ -108,6 +109,10 @@ export class Consumers implements OnModuleInit {
       const remindAt = new Date(new Date(p.at).getTime() - 24 * 3600 * 1000);
       const reminder = { visitId: p.visitId, to: lead.phone, day: vars.day, range: vars.range, address: p.address, leadId: p.leadId };
       if (remindAt > new Date()) safely(log, "visit-reminder", () => this.jobs.schedule("visit-reminder", reminder, remindAt, `reminder:${p.visitRequestId ?? p.visitId}`));
+    });
+
+    this.bus.subscribe(VisitaEnCamino, async (e, { tx }) => {
+      await this.helpdesk.onVisitEnRoute(tx as unknown as NotifTx, e.payload, metaOf(e));
     });
 
     this.bus.subscribe(VisitaCancelada, (e, { log }) => {

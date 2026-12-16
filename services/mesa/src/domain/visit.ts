@@ -21,9 +21,10 @@ export const CLIENT_COMMAND_OPS = [
   "ticket_event",
   "equipment_create",
   "equipment_update",
+  "depart",
 ] as const;
 export type ClientCommandOp = (typeof CLIENT_COMMAND_OPS)[number];
-export type VisitOp = "checkin" | "checkout" | "no_show" | "cancel";
+export type VisitOp = "checkin" | "checkout" | "no_show" | "cancel" | "depart";
 export type VisitTransition = { ok: true; to: VisitStatus } | { ok: false; code: "already_done" | "checkin_required" | "visit_closed" };
 
 /** A check-in more than this before the scheduled start is flagged `early` (N34: still accepted). */
@@ -34,6 +35,15 @@ const go = (to: VisitStatus): VisitTransition => ({ ok: true, to });
 const no = (code: "already_done" | "checkin_required" | "visit_closed"): VisitTransition => ({ ok: false, code });
 
 const TRANSITIONS: Readonly<Record<VisitOp, Readonly<Record<VisitStatus, VisitTransition>>>> = {
+  // O12: "Voy en camino" (only from confirmada; once on the way or later it is a no-op)
+  depart: {
+    confirmada: go("en_camino"),
+    en_camino: no("already_done"),
+    en_sitio: no("already_done"),
+    hecha: no("already_done"),
+    no_show: no("visit_closed"),
+    cancelada: no("visit_closed"),
+  },
   checkin: {
     confirmada: go("en_sitio"),
     en_camino: go("en_sitio"),

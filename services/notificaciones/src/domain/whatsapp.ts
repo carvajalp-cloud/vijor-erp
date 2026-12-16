@@ -126,6 +126,19 @@ export const FIRST_CONTACT_HELD = "primer_contacto_por_autorizar";
  * Pablo's rule (2026-12-13): a real WhatsApp may answer a customer who wrote in the last 24 hours; when Vijor would
  * write first (no inbound from that number in 24 h) it waits for an admin's authorization (`waApprovedAt`).
  */
+/**
+ * Pablo (2026-12-15, option 1): visit messages leave without authorization (approved Meta templates; the customer
+ * booked the visit). Everything else that writes first still waits for an admin.
+ */
+export const VISIT_AUTO_CODES: ReadonlySet<string> = new Set([
+  "visita_confirmada",
+  "visita_recordatorio",
+  "visita_soporte_confirmada",
+  "visita_preventiva_agendada",
+  "visita_extra_no_aceptada",
+  "visita_en_camino",
+]);
+
 export function needsFirstContactApproval(input: { real: boolean; channel: string; lastInboundAt: Date | undefined; approvedAt: unknown; now: Date }): boolean {
   if (!input.real || input.channel !== "whatsapp") return false;
   if (typeof input.approvedAt === "string" && input.approvedAt.length > 0) return false;

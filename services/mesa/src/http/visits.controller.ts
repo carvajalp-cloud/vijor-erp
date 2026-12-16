@@ -69,6 +69,19 @@ export class VisitsController {
   }
 
   @Roles("admin", "coordinador", "tecnico")
+  @Post("visits/:id/depart")
+  @HttpCode(200)
+  @ApiOperation({ summary: "O12: the technician is on the way (the customer gets a WhatsApp)" })
+  async depart(
+    @Param("id", new ZodValidationPipe(uuidParam)) id: string,
+    @Body(new ZodValidationPipe(checkinBody)) body: CheckinBody,
+    @CurrentUser() user: AuthUser | undefined,
+    @Res({ passthrough: true }) res: ReplyHeaders,
+  ): Promise<unknown> {
+    return respond(res, await this.db.transaction((tx) => this.visits.depart(tx, id, body, user)));
+  }
+
+  @Roles("admin", "coordinador", "tecnico")
   @Post("visits/:id/checkout")
   @HttpCode(200)
   @ApiOperation({ summary: "Departure: quota recomputed, an early check-out frees the slot (N32)" })

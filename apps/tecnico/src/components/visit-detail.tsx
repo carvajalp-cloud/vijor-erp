@@ -14,6 +14,7 @@ import {
   findVisit,
   ownItems,
   queueCheckin,
+  queueDepart,
   queueCheckout,
   queueNoShow,
   queuePhoto,
@@ -111,6 +112,7 @@ export function VisitDetail() {
   const ended = v.checkoutAt !== null || ops.includes("checkout") || ops.includes("no_show");
   const arrived = v.checkinAt !== null || ops.includes("checkin");
   const canCheckin = !closed && !arrived && !ops.includes("no_show");
+  const canDepart = v.status === "confirmada" && !arrived && !ops.includes("depart") && !ops.includes("no_show");
   const canCheckout = !closed && arrived && !ended;
   const canNoShow = !closed && !arrived && !ended;
   const queuedPhotos = ownItems(s).filter((i) => i.scope === scopes.visit(v.id) && i.op === "photo").length;
@@ -134,6 +136,11 @@ export function VisitDetail() {
       const geo = await captureGeo();
       await queueCheckin(v.id, geo);
       return geo ? { tone: "ok", text: t.visit.queued } : { tone: "warn", text: t.visit.noGeo };
+    });
+  const depart = () =>
+    act("depart", async () => {
+      await queueDepart(v.id);
+      return { tone: "ok", text: t.visit.departDone };
     });
   const checkout = () =>
     act("checkout", async () => {
@@ -229,6 +236,13 @@ export function VisitDetail() {
           </div>
         </dl>
         <div className="space-y-3">
+          {canDepart ? (
+            <Button data-testid="depart" size="lg" variant="secondary" className="w-full" disabled={!idle} onClick={() => void depart()}>
+              {t.visit.depart}
+            </Button>
+          ) : v.status === "en_camino" || ops.includes("depart") ? (
+            <p className="text-center text-sm text-muted">{t.visit.onTheWay}</p>
+          ) : null}
           <Button data-testid="checkin" size="lg" className="w-full" disabled={!canCheckin || !idle} onClick={() => void checkin()}>
             {busy === "checkin" ? t.visit.locating : t.visit.checkin}
           </Button>

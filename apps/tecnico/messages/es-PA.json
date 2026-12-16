@@ -55,6 +55,9 @@
     "checkoutAt": "Salida",
     "notYet": "Sin registrar",
     "checkin": "Marcar llegada",
+    "depart": "Voy en camino",
+    "departDone": "Listo: le avisamos al cliente por WhatsApp que vas en camino.",
+    "onTheWay": "El cliente ya sabe que vas en camino.",
     "locating": "Buscando tu ubicación…",
     "checkout": "Terminar visita",
     "noShow": "Cliente ausente",
@@ -224,6 +227,7 @@
     },
     "ops": {
       "checkin": "Llegada",
+      "depart": "En camino",
       "checkout": "Salida",
       "no_show": "Cliente ausente",
       "visit_note": "Nota de visita",

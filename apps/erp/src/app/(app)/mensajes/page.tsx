@@ -1,5 +1,8 @@
+import Link from "next/link";
+
 import { type HeldMessage, HeldWhatsapp } from "@/components/held-whatsapp";
 import { Empty, PageHeader, Pill } from "@/components/ui";
+import { WhatsappLive } from "@/components/whatsapp-live";
 import { tryApi } from "@/lib/api";
 import { MSG_STATUS, dateTime } from "@/lib/format";
 
@@ -22,10 +25,12 @@ function subtitle(status: NotifStatus | null, messages: Message[]): string {
   return "WhatsApp y correo enviados por el sistema, y lo que responden los clientes";
 }
 
-export default async function MessagesPage() {
-  // notificaciones' query DTO is strict: only `limit`, never an empty parameter (CONTRACT §4.5)
+export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ canal?: string; n?: string }> }) {
+  const sp = await searchParams;
+  // O12: WhatsApp (live, by conversation) and e-mail in separate tabs
+  const email = sp.canal === "correo";
   const [messages, status, held] = await Promise.all([
-    tryApi<Message[]>("notificaciones", "/messages?limit=200", []),
+    tryApi<Message[]>("notificaciones", `/messages?limit=${email ? 200 : 300}&channel=${email ? "email" : "whatsapp"}`, []),
     tryApi<NotifStatus | null>("notificaciones", "/status", null),
     // admin only (403 for the rest → none shown)
     tryApi<HeldMessage[]>("notificaciones", "/whatsapp/retenidos", []),
@@ -40,8 +45,16 @@ export default async function MessagesPage() {
           Asistente IA de WhatsApp: {agent.mode === "on" ? "encendido" : "apagado"} · este mes {agent.monthTurns} respuestas, US${agent.monthCostUsd.toFixed(2)} de US${agent.capUsd}
         </p>
       ) : null}
-      <HeldWhatsapp messages={held} />
-      {messages.length === 0 ? <Empty text="Sin mensajes todavía." /> : (
+      <nav className="mb-4 flex gap-2" aria-label="Canal">
+        <Link href="/mensajes" className={`rounded-full px-4 py-2 text-sm font-medium ${email ? "border border-line bg-white" : "bg-brand text-white"}`}>
+          WhatsApp
+        </Link>
+        <Link href="/mensajes?canal=correo" className={`rounded-full px-4 py-2 text-sm font-medium ${email ? "bg-brand text-white" : "border border-line bg-white"}`}>
+          Correo
+        </Link>
+      </nav>
+      {email ? null : <HeldWhatsapp messages={held} />}
+      {!email ? <WhatsappLive initial={messages} open={sp.n} /> : messages.length === 0 ? <Empty text="Sin mensajes todavía." /> : (
         <div className="space-y-2" data-testid="messages">
           {messages.map((m) => (
             <details key={m.id} className="rounded-xl border border-line bg-white px-4 py-3 text-sm">

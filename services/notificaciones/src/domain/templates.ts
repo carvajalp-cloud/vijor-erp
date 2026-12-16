@@ -203,6 +203,12 @@ const PHASE3_TEMPLATES: TemplateDef[] = [
     body: "Listo, {{name}}: agendamos la visita de soporte de tu ticket {{number}} para el {{day}}, de {{range}}, en {{address}}. Te visitará {{technician}}. Si necesitas cambiarla, respóndenos por aquí.",
   },
   {
+    code: "visita_en_camino",
+    channel: "whatsapp",
+    waTemplateName: "vijor_visita_en_camino",
+    body: "Hola, {{name}}: {{technician}} de Vijor Networks va en camino a tu visita en {{address}}. Si necesitas algo, respóndenos por aquí.",
+  },
+  {
     code: "visita_preventiva_agendada",
     channel: "whatsapp",
     waTemplateName: "vijor_visita_preventiva",

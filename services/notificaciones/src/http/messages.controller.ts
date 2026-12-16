@@ -19,6 +19,7 @@ export const messagesQuery = z
     accountId: z.string().uuid().optional(),
     templateCode: z.string().max(60).optional(),
     direction: z.enum(["in", "out"]).optional(),
+    channel: z.enum(["whatsapp", "email"]).optional(),
   })
   .strict();
 export type MessagesQuery = z.infer<typeof messagesQuery>;

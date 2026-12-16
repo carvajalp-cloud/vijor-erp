@@ -8,7 +8,7 @@ import { inboundText } from "../domain/email-inbound.js";
 import { marketingEmailHeaders, optOutKeyword, suppressionAddress, waTemplateOf } from "../domain/optout.js";
 import { MARKETING_TEMPLATE_CODE, RETIRED_TEMPLATES, TEMPLATES, invoiceLink, render, ticketLink, waId } from "../domain/templates.js";
 import { type InboundMessage, type StatusUpdate, samePhone } from "../domain/webhook.js";
-import { FIRST_CONTACT_HELD, type TemplateVars, WINDOW_24H_MS, type WhatsappDelivery, needsFirstContactApproval, whatsappDelivery } from "../domain/whatsapp.js";
+import { FIRST_CONTACT_HELD, type TemplateVars, WINDOW_24H_MS, type WhatsappDelivery, VISIT_AUTO_CODES, needsFirstContactApproval, whatsappDelivery } from "../domain/whatsapp.js";
 import { EmailAdapter, type NotificacionesEnv, type SendResult, WhatsappAdapter } from "../infrastructure/adapters.js";
 import * as schema from "../infrastructure/db/index.js";
 import type { InboxMessage } from "../infrastructure/graph-mail.js";
@@ -73,6 +73,7 @@ export interface MessageQuery {
   accountId?: string | undefined;
   templateCode?: string | undefined;
   direction?: "in" | "out" | undefined;
+  channel?: "whatsapp" | "email" | undefined;
 }
 
 /** A contact as stored in account_rm.contacts (this service writes the jsonb). */
@@ -393,7 +394,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       for (const m of rows) {
         try {
           // Pablo's rule (2026-12-13): Vijor never writes first on WhatsApp without an admin's authorization in the ERP
-          if (m.channel === "whatsapp" && !this.whatsapp.simulated && !this.isStaffNumber(m.toAddr)) {
+          if (m.channel === "whatsapp" && !this.whatsapp.simulated && !this.isStaffNumber(m.toAddr) && !VISIT_AUTO_CODES.has(m.templateCode ?? "")) {
             const approvedAt = ((m.variables ?? {}) as Record<string, unknown>)["waApprovedAt"];
             if (needsFirstContactApproval({ real: true, channel: m.channel, lastInboundAt: await this.lastInboundAt(m.toAddr), approvedAt, now: new Date() })) {
               await this.db.update(schema.messages).set({ status: "held", error: FIRST_CONTACT_HELD }).where(and(eq(schema.messages.id, m.id), eq(schema.messages.status, "queued")));
@@ -783,6 +784,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     if (q.accountId) where.push(sql`${schema.messages.correlation}->>'accountId' = ${q.accountId}`);
     if (q.templateCode) where.push(eq(schema.messages.templateCode, q.templateCode));
     if (q.direction) where.push(eq(schema.messages.direction, q.direction));
+    if (q.channel) where.push(eq(schema.messages.channel, q.channel));
     return this.db
       .select()
       .from(schema.messages)

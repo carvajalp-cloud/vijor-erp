@@ -610,6 +610,12 @@ export function queueCheckin(visitId: string, geo?: GeoView): Promise<QueueItem 
   return push({ op: "checkin", scope: scopes.visit(visitId), path: `/api/sync/visits/${visitId}/checkin`, body });
 }
 
+/** O12: "Voy en camino" (the customer gets a WhatsApp). */
+export function queueDepart(visitId: string): Promise<QueueItem | null> {
+  const body: Fields<CheckinBody> = {};
+  return push({ op: "depart", scope: scopes.visit(visitId), path: `/api/sync/visits/${visitId}/depart`, body });
+}
+
 /** "Terminar visita" with "¿Qué hiciste en la visita?". */
 export function queueCheckout(
   visitId: string,
