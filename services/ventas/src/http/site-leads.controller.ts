@@ -3,8 +3,9 @@ import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ENV, LOGGER, type Logger, Public, ZodValidationPipe } from "@vijor/service-kit";
 import { v7 as uuidv7 } from "uuid";
 
-import { createLeadBody } from "../application/inputs.js";
+import { type CreateLeadBody, createLeadBody } from "../application/inputs.js";
 import { LeadsService } from "../application/leads.service.js";
+import { ServiceProposalsService } from "../application/service-proposals.service.js";
 import { looksLikeSpam } from "../domain/lead.js";
 import { siteDeliveryId, siteLeadEnvelope, verifySiteSignature } from "../domain/site-lead.js";
 
@@ -32,6 +33,7 @@ export interface SiteLeadsEnv {
 export class SiteLeadsController {
   constructor(
     @Inject(LeadsService) private readonly leads: LeadsService,
+    @Inject(ServiceProposalsService) private readonly proposals: ServiceProposalsService,
     @Inject(ENV) private readonly env: SiteLeadsEnv,
     @Inject(LOGGER) private readonly log: Logger,
   ) {}
@@ -77,7 +79,27 @@ export class SiteLeadsController {
       res.status(200);
       return { id: null, duplicate: true };
     }
+    if (body.selfQuote && body.email) await this.selfQuote(out.id, body.selfQuote);
     return { id: out.id };
+  }
+
+  /**
+   * Plan C: the self-quote becomes a priced service proposal and, when it needs no approval, it is sent by e-mail at
+   * once (the customer accepts and signs online). Any failure leaves the lead for Pablo, never a failed form.
+   */
+  private async selfQuote(leadId: string, q: NonNullable<CreateLeadBody["selfQuote"]>): Promise<void> {
+    if (q.services.includes("respaldo") && !q.hasSecondLink) {
+      this.log.info({ leadId }, "site self-quote: «Siempre en línea» without a second link; the lead waits for Pablo");
+      return;
+    }
+    try {
+      const own = q.services.includes("respaldo") ? { ownSecondLink: { description: "Segundo enlace del cliente" } } : {};
+      const p = await this.proposals.create(leadId, { services: q.services, sites: q.sites, users: q.users, usesOwnInternet: true, ...own }, undefined);
+      if (p.status === "aprobada") await this.proposals.send(p.id, { channel: "email" }, undefined);
+      this.log.info({ leadId, proposal: p.number, status: p.status }, "site self-quote created");
+    } catch (err) {
+      this.log.warn({ leadId, err: err instanceof Error ? err.message : String(err) }, "site self-quote failed; the lead waits for Pablo");
+    }
   }
 }
 

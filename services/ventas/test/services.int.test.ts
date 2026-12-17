@@ -7,6 +7,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { ServiceCatalogRmService } from "../src/application/service-catalog-rm.service.js";
+import { siteSignatureHeader } from "../src/domain/site-lead.js";
 import * as schema from "../src/infrastructure/db/index.js";
 
 /**
@@ -24,6 +25,8 @@ process.env["DATABASE_URL"] ??= "postgresql://ventas:ventas_dev_password@localho
 process.env["NATS_URL"] ??= "nats://localhost:4222";
 process.env["S3_ENDPOINT"] ??= "http://localhost:3900";
 process.env["GOTENBERG_URL"] ??= "http://localhost:3005";
+const SITE_SECRET = "s".repeat(48);
+process.env["SITE_LEADS_HMAC_SECRET"] = SITE_SECRET;
 
 let app: INestApplication;
 let db: Database<typeof schema>;
@@ -186,5 +189,21 @@ describe("A4 · 2027 services proposals", () => {
     expect(JSON.stringify(pub.body)).not.toContain(CARRIER_NAME);
     // the contract keeps it (concession ASEP No. 500)
     expect(JSON.stringify(quote!.priceTerms)).toContain(CARRIER_NAME);
+  });
+
+  it("plan C: the site's self-quote becomes a proposal sent by e-mail at once (no approval, no seller)", async () => {
+    const lead = { kind: "cotizacion", name: `TEST Auto ${stamp}`, email: `auto-${stamp}@example.com`, consent: true, selfQuote: { services: ["vigilado", "respaldo"], sites: 1, users: 5, hasSecondLink: true } };
+    const raw = JSON.stringify({ lead, client: { ip: "203.0.113.7", userAgent: "vitest" }, turnstile: { verified: true } });
+    const res = await http()
+      .post("/api/v1/site/leads")
+      .set("content-type", "application/json")
+      .set("x-vijor-signature", siteSignatureHeader(SITE_SECRET, Math.floor(Date.now() / 1000), raw))
+      .set("x-vijor-delivery", crypto.randomUUID())
+      .send(raw);
+    expect(res.status).toBe(201);
+    const proposal = await db.query.serviceProposals.findFirst({ where: eq(schema.serviceProposals.leadId, res.body.id) });
+    expect(proposal).toMatchObject({ status: "enviada", sentChannel: "email" });
+    const quote = await db.query.quotes.findFirst({ where: eq(schema.quotes.id, proposal!.quoteId!) });
+    expect(quote?.status).toBe("enviada");
   });
 });

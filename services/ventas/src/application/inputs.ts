@@ -50,6 +50,20 @@ export const createLeadBody = z
     zone: z.string().trim().max(200).optional(),
     planCode: z.string().trim().max(40).optional(),
     productSlug: z.string().trim().max(80).optional(),
+    /**
+     * Plan C (2026-12-17): the site's self-quote. Only list-priced services on the customer's own internet; internet,
+     * equipment, Microsoft 365 and «otros» stay a normal lead that Pablo quotes.
+     */
+    selfQuote: z
+      .object({
+        services: z.array(z.enum(["vigilado", "respaldo", "seguridad", "asistente_365", "wifi_resenas"])).min(1).max(5),
+        sites: z.number().int().min(1).max(10),
+        users: z.number().int().min(0).max(500),
+        /** «Siempre en línea» (respaldo) needs a second link: the customer's own one, or Pablo quotes Internet Vijor. */
+        hasSecondLink: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .refine((b) => !!b.email || !!b.phone, { message: "phone or email is required", path: ["phone"] });
