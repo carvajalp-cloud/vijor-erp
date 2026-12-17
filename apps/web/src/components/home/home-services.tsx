@@ -10,6 +10,7 @@ import { RespaldoIllustration } from "@/components/illustrations/service-respald
 import { SeguridadIllustration } from "@/components/illustrations/service-seguridad";
 import { VigiladoIllustration } from "@/components/illustrations/service-vigilado";
 import { WifiIllustration } from "@/components/illustrations/service-wifi";
+import { SLUG_BY_CARD } from "@/lib/fichas";
 import { type HomePrices, fill, usd, waLink } from "@/lib/home";
 import { t } from "@/lib/t";
 
@@ -166,6 +167,11 @@ export function Services({ ctx }: { ctx: HomeCtx }) {
                       {s.cta}
                     </a>
                     <MailQuote plan={i.id} />
+                    {SLUG_BY_CARD[i.id] ? (
+                      <a href={`/servicios/${SLUG_BY_CARD[i.id]}`} className="inline-flex min-h-11 items-center font-bold text-[#2E5BFF] no-underline hover:text-[#30098B]">
+                        {t.fichas.labels.seeSheet}
+                      </a>
+                    ) : null}
                   </div>
                 </div>
               </article>

@@ -202,6 +202,9 @@ await db
     // Phase 11 (2026-12-10): free installation for the first 10 businesses with an annual contract — OFF until the
     // owner switches it on with PUT /flags/instalacion_gratis_fundadores
     { key: "instalacion_gratis_fundadores", module: "ventas", implemented: false, createdBy: "seed", updatedBy: "seed" },
+    // Phase 14 (2026-12-17): server datasheet promises (a person 24/7 in Crítico, the response-time table, the
+    // 48-hour scan report) — OFF until the owner confirms who answers at night
+    { key: "servidores_tiempos", module: "mesa", implemented: false, createdBy: "seed", updatedBy: "seed" },
   ])
   .onConflictDoNothing();
 

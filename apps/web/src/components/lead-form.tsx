@@ -6,6 +6,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { Turnstile } from "@/components/turnstile";
 import { currentAttribution } from "@/lib/attribution";
 import { publicEnv } from "@/lib/env";
+import { serverInventoryText } from "@/lib/fichas";
 import { whatsappLink } from "@/lib/format";
 import { t } from "@/lib/t";
 
@@ -25,6 +26,8 @@ export interface LeadFormProps {
   /** Plan C: package codes the customer can quote alone (list-priced services) → ventas sends the quote by e-mail. */
   selfQuote?: Readonly<Record<string, readonly string[]>> | undefined;
   selfQuoteText?: { sites: string; users: string; secondLink: string; hint: string; success: string } | undefined;
+  /** planCode that asks for the server inventory (count, system, internet-facing), sent inside the message. */
+  serverInventory?: string | undefined;
 }
 
 type Errors = Partial<Record<"name" | "phone" | "email" | "consent" | "captcha" | "form", string>>;
@@ -35,6 +38,20 @@ function attribution() {
 }
 
 /** One form for the four public enquiries; posts to the site's own /api/leads, which talks to ventas server-side. */
+const sf = t.fichas.serverForm;
+const MAX_SERVERS = 30;
+
+/** The server inventory typed in the form, as text for the lead message (ventas stores it structured in part C). */
+function serversText(data: FormData): string {
+  const rows: { os: string; internet: boolean }[] = [];
+  for (let n = 0; n < MAX_SERVERS; n++) {
+    const os = data.get(`srvOs${n}`);
+    if (typeof os !== "string") break;
+    rows.push({ os, internet: data.get(`srvNet${n}`) === "on" });
+  }
+  return rows.length > 0 ? serverInventoryText(rows) : "";
+}
+
 export function LeadForm(props: LeadFormProps) {
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "whatsapp">("idle");
   const [waText, setWaText] = useState("");
@@ -42,6 +59,8 @@ export function LeadForm(props: LeadFormProps) {
   const [token, setToken] = useState<string | null>(null);
   const [planCode, setPlanCode] = useState(props.context?.planCode ?? props.planOptions?.[0]?.code ?? "");
   const [selfSent, setSelfSent] = useState(false);
+  const [serverCount, setServerCount] = useState(1);
+  const askServers = !!props.serverInventory && planCode === props.serverInventory;
   const f = t.forms;
   const selfServices = props.selfQuote?.[planCode];
   const sq = props.selfQuoteText;
@@ -77,7 +96,7 @@ export function LeadForm(props: LeadFormProps) {
       company: field("company") || undefined,
       phone: phone || undefined,
       email: email || undefined,
-      message: field("message") || undefined,
+      message: [askServers ? serversText(data) : "", field("message")].filter(Boolean).join("\n\n").slice(0, 2000) || undefined,
       need: field("need") || undefined,
       users: Number.isInteger(users) && users > 0 ? users : undefined,
       zone: field("zone") || undefined,
@@ -201,6 +220,34 @@ export function LeadForm(props: LeadFormProps) {
               </div>
             ) : null}
             <p className="text-xs text-muted sm:col-span-2">{sq.hint}</p>
+          </>
+        ) : null}
+        {askServers ? (
+          <>
+            <Field label={sf.count} htmlFor="serverCount">
+              <Input id="serverCount" type="number" inputMode="numeric" min={1} max={MAX_SERVERS} value={serverCount}
+                onChange={(e) => setServerCount(Math.min(MAX_SERVERS, Math.max(1, Number(e.target.value) || 1)))} />
+            </Field>
+            {Array.from({ length: serverCount }, (_, n) => (
+              <div key={n} className="grid gap-2 rounded-xl border border-border p-3 sm:col-span-2">
+                <Field label={`${sf.server.replace("{n}", String(n + 1))} · ${sf.os}`} htmlFor={`srvOs${n}`}>
+                  <Select id={`srvOs${n}`} name={`srvOs${n}`} defaultValue={sf.osOptions[0]}>
+                    {sf.osOptions.map((o) => (
+                      <option key={o} value={o}>
+                        {o}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <div className="flex min-h-11 items-center gap-3">
+                  <Checkbox id={`srvNet${n}`} name={`srvNet${n}`} />
+                  <label htmlFor={`srvNet${n}`} className="text-sm">
+                    {sf.internet}
+                  </label>
+                </div>
+              </div>
+            ))}
+            <p className="text-xs text-muted sm:col-span-2">{sf.hint}</p>
           </>
         ) : null}
         {props.showZone ? (

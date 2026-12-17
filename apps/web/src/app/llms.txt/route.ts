@@ -3,6 +3,7 @@ import type { HomeCtx } from "@/components/home/home-ui";
 import { flagOn } from "@/components/promise";
 import { getServices } from "@/lib/catalogo";
 import { publicEnv } from "@/lib/env";
+import { SERVERS_SLUG } from "@/lib/fichas";
 import { CONTRACT_MONTHS, GUARANTEE_DAYS, INSTALLMENTS, NOTICE_DAYS, bonoOpen, homePrices, installment, usd, waLink } from "@/lib/home";
 import { t } from "@/lib/t";
 
@@ -64,7 +65,18 @@ export async function GET(): Promise<Response> {
     const quota = cuotas ? ` o ${INSTALLMENTS} cuotas de ${usd(installment(p.instalacion))} sin recargo` : "";
     lines.push(`- **Instalación** (${usd(p.instalacion)} + ITBMS una sola vez${quota}): visita del técnico y equipo de monitoreo y seguridad, que se presta (comodato) mientras dure el servicio.`);
   }
+  {
+    const sp = t.fichas.servers.plans
+      .map((pl) => services.find((x) => x.code === pl.code && x.active)?.price ?? null)
+      .filter((x): x is string => !!x)
+      .sort((a, b) => Number(a) - Number(b));
+    if (sp[0]) lines.push(`- **${t.fichas.servers.name}** (desde ${usd(sp[0])} por servidor al mes + ITBMS): ${t.fichas.servers.tagline}`);
+  }
   lines.push("");
+
+  lines.push("## Fichas de cada servicio", "");
+  for (const i of t.fichas.items) lines.push(`- [${i.name}](${SITE}/servicios/${i.slug})`);
+  lines.push(`- [${t.fichas.servers.name}](${SITE}/servicios/${SERVERS_SLUG})`, "");
 
   lines.push("## Condiciones", "");
   lines.push(`- Contrato de ${CONTRACT_MONTHS} meses desde la instalación; después sigue mes a mes y se cancela avisando con ${NOTICE_DAYS} días.`);

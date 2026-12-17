@@ -31,6 +31,7 @@ export default async function CotizarPage() {
     { code: "negocio-seguro", name: p.seguro.title },
     { code: "siempre-abierto", name: p.siempre.title },
     ...shownServices(ctx).map((i) => ({ code: i.id, name: i.title })),
+    { code: "servidores", name: t.fichas.servers.name },
     { code: "otro", name: s.other },
   ];
   return (
@@ -45,6 +46,7 @@ export default async function CotizarPage() {
             successText={s.success}
             submitLabel={s.submit}
             selfQuote={SELF_QUOTE}
+            serverInventory="servidores"
             selfQuoteText={{ sites: s.sites, users: s.users, secondLink: s.secondLink, hint: s.selfHint, success: s.selfSuccess }}
           />
         </div>

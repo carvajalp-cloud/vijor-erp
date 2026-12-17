@@ -1555,5 +1555,574 @@
         ]
       }
     }
+  },
+  "fichas": {
+    "labels": {
+      "eyebrow": "Ficha del servicio",
+      "how": "Cómo funciona",
+      "includes": "Qué incluye",
+      "whoTitle": "Quién hace qué",
+      "who": [
+        "La plataforma",
+        "Vijor",
+        "Tú"
+      ],
+      "requirements": "Qué necesitas",
+      "excludes": "Qué no incluye",
+      "note": "Bueno saber",
+      "conditions": "Condiciones",
+      "cta": "Pide tu diagnóstico gratis",
+      "whatsapp": "Escríbenos por WhatsApp",
+      "pdf": "Descargar ficha (PDF)",
+      "perMonth": "al mes",
+      "quoted": "Se cotiza",
+      "plans": "Planes",
+      "recommended": "Recomendado",
+      "times": "Tiempos de atención",
+      "timesNotice": "Te avisamos en",
+      "timesFix": "Lo resolvemos en",
+      "timesKind": "Caso",
+      "systems": "Sistemas compatibles",
+      "offer": "Oferta de entrada",
+      "seeSheet": "Ver ficha",
+      "allTitle": "Fichas de cada servicio",
+      "allText": "Todo lo que incluye cada servicio, quién hace qué y qué necesitas, en una página y en PDF.",
+      "fromServer": "desde {price} por servidor al mes",
+      "catalogPdf": "Catálogo completo (PDF)",
+      "conditionsBase": "Precios más ITBMS. Instalación {install} una vez",
+      "conditionsCuotas": " (o 3 cuotas de {cuota})",
+      "conditionsTerm": ". Contrato de 12 meses",
+      "conditionsGarantia": " con garantía de 30 días: si no te convence, cancela sin multa en el primer mes",
+      "serverConditions": "Precios más ITBMS. Instalación {install} por servidor, una vez. Contrato de {months} meses. {percent} % de descuento en la mensualidad desde {from} servidores.",
+      "metaTitle": "{name}: qué incluye y precio",
+      "waText": "Hola, quiero información de {name}."
+    },
+    "items": [
+      {
+        "slug": "internet-vigilado",
+        "plan": "vigilado",
+        "code": "vigilado",
+        "name": "Internet vigilado",
+        "tagline": "Te enteras al instante cuando se cae tu internet, y nosotros reclamamos al proveedor por ti.",
+        "unit": "al mes por local",
+        "steps": [
+          {
+            "title": "Mide",
+            "text": "Un equipo en tu local mide tu conexión real día y noche.",
+            "who": "Equipo"
+          },
+          {
+            "title": "Detecta",
+            "text": "Si el internet se cae o se pone lento, el sistema lo nota en minutos.",
+            "who": "IA"
+          },
+          {
+            "title": "Avisa",
+            "text": "Te llega un WhatsApp cuando falla y otro cuando vuelve.",
+            "who": "IA"
+          },
+          {
+            "title": "Reclama",
+            "text": "Armamos el reclamo con fecha, hora y duración, y lo enviamos al proveedor con tu autorización.",
+            "who": "IA + Vijor"
+          }
+        ],
+        "includes": [
+          {
+            "icon": "activity",
+            "title": "Medición real",
+            "text": "Velocidad y caídas medidas en tu local, no en un sitio web de prueba."
+          },
+          {
+            "icon": "bell",
+            "title": "Avisos por WhatsApp",
+            "text": "Cuando falla y cuando vuelve, con la hora exacta."
+          },
+          {
+            "icon": "file",
+            "title": "Reclamos por ti",
+            "text": "Con todos los datos que pide el proveedor, para que no pierda tiempo al teléfono."
+          },
+          {
+            "icon": "chart",
+            "title": "Reporte mensual",
+            "text": "Caídas, minutos sin servicio y reclamos del mes."
+          }
+        ],
+        "who": [
+          "Mide, detecta, avisa y arma el reclamo con los datos.",
+          "Revisa y envía el reclamo; da seguimiento hasta que se resuelva.",
+          "Autorizas los reclamos y nos avisas si cambias de proveedor o de local."
+        ],
+        "requirements": [
+          "Funciona con el internet que ya tienes, de cualquier proveedor.",
+          "El equipo se presta (comodato); no se vende.",
+          "Un punto de corriente y un puerto libre en tu router."
+        ],
+        "excludes": [
+          "El costo de tu internet: lo sigues pagando a tu proveedor.",
+          "Arreglar la línea del proveedor: la avería la repara el proveedor.",
+          "Una segunda conexión de respaldo (eso es Siempre en línea)."
+        ],
+        "note": "Si se va la luz en el local, el aviso dirá «no recibimos señal de tu local», porque el equipo también se apaga."
+      },
+      {
+        "slug": "siempre-en-linea",
+        "plan": "respaldo",
+        "code": "respaldo",
+        "name": "Siempre en línea",
+        "tagline": "Si se cae tu internet, tu negocio sigue cobrando con una segunda conexión que entra sola.",
+        "unit": "al mes + la segunda conexión",
+        "steps": [
+          {
+            "title": "Conecta",
+            "text": "Instalamos un equipo con tu internet principal y una segunda conexión de otro proveedor.",
+            "who": "Vijor"
+          },
+          {
+            "title": "Cambia",
+            "text": "Si la principal falla, el equipo pasa solo a la de respaldo en segundos.",
+            "who": "Equipo"
+          },
+          {
+            "title": "Avisa",
+            "text": "Te avisamos por WhatsApp que está en respaldo y abrimos el reclamo.",
+            "who": "IA"
+          },
+          {
+            "title": "Regresa",
+            "text": "Cuando la principal vuelve, el equipo regresa solo.",
+            "who": "Equipo"
+          }
+        ],
+        "includes": [
+          {
+            "icon": "refresh",
+            "title": "Cambio automático",
+            "text": "Sin tocar nada: el POS, la caja y las llamadas siguen funcionando."
+          },
+          {
+            "icon": "bell",
+            "title": "Avisos por WhatsApp",
+            "text": "Cuando pasa a respaldo y cuando vuelve a la principal."
+          },
+          {
+            "icon": "activity",
+            "title": "Vigilancia de las dos conexiones",
+            "text": "Sabemos cuál falla y cuánto tiempo."
+          },
+          {
+            "icon": "chart",
+            "title": "Reporte mensual",
+            "text": "Cuántas veces entró el respaldo y cuántas horas de venta se salvaron."
+          }
+        ],
+        "who": [
+          "Detecta el cambio, avisa y arma el reclamo.",
+          "Instala, configura y atiende cualquier falla del equipo.",
+          "Contratas o nos dejas cotizar la segunda conexión."
+        ],
+        "requirements": [
+          "Una segunda conexión de un proveedor distinto (cable, fibra o datos móviles).",
+          "El equipo se presta (comodato).",
+          "Un punto de corriente; recomendamos una UPS para cortes cortos de luz."
+        ],
+        "excludes": [
+          "El costo de la segunda conexión.",
+          "Respaldo de energía (UPS), que se cotiza aparte.",
+          "Cableado nuevo en el local."
+        ],
+        "note": "Las conversaciones o llamadas abiertas pueden cortarse unos segundos durante el cambio."
+      },
+      {
+        "slug": "seguridad-administrada",
+        "plan": "seguridad",
+        "code": "seguridad",
+        "name": "Seguridad administrada",
+        "tagline": "Te protegemos de virus y estafas, y el wifi de tus clientes nunca toca la caja.",
+        "unit": "al mes por local",
+        "steps": [
+          {
+            "title": "Instala",
+            "text": "Un firewall administrado entre tu internet y tu red.",
+            "who": "Vijor"
+          },
+          {
+            "title": "Filtra",
+            "text": "Bloquea sitios peligrosos y de estafa antes de que abran.",
+            "who": "Equipo"
+          },
+          {
+            "title": "Separa",
+            "text": "El wifi de visitantes va aparte de la red de la caja y la oficina.",
+            "who": "Equipo"
+          },
+          {
+            "title": "Reporta",
+            "text": "Cada mes te decimos qué se bloqueó y si hay algo que corregir.",
+            "who": "IA"
+          }
+        ],
+        "includes": [
+          {
+            "icon": "shield",
+            "title": "Filtro de sitios peligrosos",
+            "text": "Páginas de estafa, virus y descargas peligrosas bloqueadas."
+          },
+          {
+            "icon": "lock",
+            "title": "Bloqueo de intrusiones",
+            "text": "Intentos de entrar a tu red desde internet, detenidos."
+          },
+          {
+            "icon": "wifi",
+            "title": "Red de visitantes aparte",
+            "text": "Tus clientes navegan sin ver tus computadoras ni tu caja."
+          },
+          {
+            "icon": "chart",
+            "title": "Reporte de amenazas",
+            "text": "Lo que se bloqueó en el mes, explicado en simple."
+          }
+        ],
+        "who": [
+          "Revisa las alertas, avisa lo importante y redacta el reporte.",
+          "Instala, actualiza el firewall y atiende cambios de configuración.",
+          "Nos avisas de equipos nuevos y respetas la red de visitantes."
+        ],
+        "requirements": [
+          "Funciona con tu internet actual.",
+          "El firewall se presta (comodato).",
+          "Acceso a tu router para colocar el firewall."
+        ],
+        "excludes": [
+          "Antivirus de cada computadora.",
+          "Limpieza de equipos ya infectados (se cobra por hora).",
+          "Seguridad de servidores (ficha aparte)."
+        ],
+        "note": "Ningún filtro detiene el 100% de las amenazas; reducimos mucho el riesgo y te avisamos a tiempo."
+      },
+      {
+        "slug": "asistente-microsoft-365",
+        "plan": "asistente",
+        "code": "asistente_365",
+        "name": "Asistente 24/7 y Microsoft 365",
+        "tagline": "Tu equipo tiene ayuda por WhatsApp a cualquier hora, y tu Microsoft 365 queda bien administrado.",
+        "unit": "al mes por persona",
+        "steps": [
+          {
+            "title": "Pregunta",
+            "text": "Tu colaborador escribe por WhatsApp: contraseña, correo, Teams.",
+            "who": "Tú"
+          },
+          {
+            "title": "Resuelve",
+            "text": "El asistente responde y guía paso a paso, a cualquier hora.",
+            "who": "IA"
+          },
+          {
+            "title": "Escala",
+            "text": "Si no se puede resolver así, pasa a un técnico de Vijor.",
+            "who": "IA + Vijor"
+          },
+          {
+            "title": "Registra",
+            "text": "Cada caso queda con número de seguimiento.",
+            "who": "IA"
+          }
+        ],
+        "includes": [
+          {
+            "icon": "chat",
+            "title": "Asistente 24/7 por WhatsApp",
+            "text": "Contraseñas, correo, Teams y dudas del día a día."
+          },
+          {
+            "icon": "users",
+            "title": "Altas y bajas de usuarios",
+            "text": "Creamos y desactivamos cuentas de Microsoft 365 cuando entra o sale alguien."
+          },
+          {
+            "icon": "lock",
+            "title": "Verificación en dos pasos",
+            "text": "La activamos para proteger las cuentas."
+          },
+          {
+            "icon": "file",
+            "title": "Respaldo de archivos",
+            "text": "Configuramos el respaldo de correo y archivos."
+          }
+        ],
+        "who": [
+          "Atiende las preguntas, guía y registra cada caso.",
+          "Atiende lo que se escala y aprueba los cambios en Microsoft 365.",
+          "Autorizas las altas y bajas de usuarios."
+        ],
+        "requirements": [
+          "Microsoft 365 empresarial (te lo podemos vender si no lo tienes).",
+          "Un número de WhatsApp por colaborador.",
+          "Acceso de administrador delegado a tu Microsoft 365."
+        ],
+        "excludes": [
+          "Las licencias de Microsoft 365 (se cotizan aparte).",
+          "Reparación de computadoras en sitio.",
+          "Migraciones de correo grandes (se cotizan como proyecto)."
+        ],
+        "note": "El asistente nunca pide contraseñas por chat; los cambios sensibles los aprueba una persona."
+      },
+      {
+        "slug": "wifi-portal-resenas",
+        "plan": "wifi",
+        "code": "wifi_resenas",
+        "name": "Wifi con portal y reseñas",
+        "tagline": "Tus clientes se conectan a un wifi con tu marca, y se les invita a dejar una reseña en Google.",
+        "unit": "al mes por local",
+        "steps": [
+          {
+            "title": "Instala",
+            "text": "Punto de acceso wifi con red de visitantes separada.",
+            "who": "Vijor"
+          },
+          {
+            "title": "Da la bienvenida",
+            "text": "Página de entrada con tu logo y colores.",
+            "who": "Equipo"
+          },
+          {
+            "title": "Invita",
+            "text": "Al conectarse, se le invita (opcional) a dejar reseña en Google.",
+            "who": "Equipo"
+          },
+          {
+            "title": "Reporta",
+            "text": "Visitas del mes y contactos que aceptan promociones.",
+            "who": "IA"
+          }
+        ],
+        "includes": [
+          {
+            "icon": "star",
+            "title": "Invitación a reseñas",
+            "text": "Más reseñas en Google, sin pedirlas de mesa en mesa."
+          },
+          {
+            "icon": "wifi",
+            "title": "Wifi de visitantes aparte",
+            "text": "Tus clientes navegan sin tocar la red del negocio."
+          },
+          {
+            "icon": "brand",
+            "title": "Página con tu marca",
+            "text": "Tu logo, colores y mensaje de bienvenida."
+          },
+          {
+            "icon": "chart",
+            "title": "Reporte de visitas",
+            "text": "Cuántos se conectaron y quiénes aceptaron recibir promociones."
+          }
+        ],
+        "who": [
+          "Arma el reporte y prepara la página de bienvenida.",
+          "Instala el equipo y cambia la página cuando lo pidas.",
+          "Envías tu logo y el enlace de tu ficha de Google."
+        ],
+        "requirements": [
+          "Internet en el local (de cualquier proveedor).",
+          "El punto de acceso se presta (comodato).",
+          "Tu ficha de Google Business activa."
+        ],
+        "excludes": [
+          "Reseñas garantizadas: solo invitamos, el cliente decide.",
+          "Envío de promociones masivas.",
+          "Cobertura de locales muy grandes (se cotiza)."
+        ],
+        "note": "Solo guardamos datos de quien acepta recibir promociones, como pide la ley de protección de datos."
+      },
+      {
+        "slug": "internet-vijor",
+        "plan": "internet",
+        "code": "internet_vijor",
+        "name": "Internet Vijor",
+        "tagline": "Te damos el internet, lo vigilamos desde el primer día y llega todo en una sola factura.",
+        "unit": "según zona y velocidad",
+        "steps": [
+          {
+            "title": "Revisa",
+            "text": "Vemos qué conexiones llegan a tu zona.",
+            "who": "Vijor"
+          },
+          {
+            "title": "Recomienda",
+            "text": "Te proponemos la mejor opción para tu negocio.",
+            "who": "Vijor"
+          },
+          {
+            "title": "Instala",
+            "text": "Instalamos y dejamos la vigilancia activa desde el día uno.",
+            "who": "Vijor"
+          },
+          {
+            "title": "Atiende",
+            "text": "Un solo contacto y una sola factura para todo.",
+            "who": "IA + Vijor"
+          }
+        ],
+        "includes": [
+          {
+            "icon": "globe",
+            "title": "Recomendación por zona",
+            "text": "La conexión que mejor funciona donde está tu local."
+          },
+          {
+            "icon": "activity",
+            "title": "Vigilancia desde el día uno",
+            "text": "Internet vigilado incluido."
+          },
+          {
+            "icon": "users",
+            "title": "Un solo contacto",
+            "text": "Tú nos llamas a nosotros; nosotros tratamos con el proveedor."
+          },
+          {
+            "icon": "file",
+            "title": "Una sola factura",
+            "text": "Internet y servicios en el mismo cobro."
+          }
+        ],
+        "who": [
+          "Vigila, avisa y arma los reclamos.",
+          "Cotiza, instala y gestiona con el proveedor.",
+          "Nos das acceso al local para la instalación."
+        ],
+        "requirements": [
+          "Que haya cobertura en tu dirección (lo verificamos antes).",
+          "Contrato de 12 meses.",
+          "Un punto de corriente donde va el equipo."
+        ],
+        "excludes": [
+          "Obras civiles o canalización larga.",
+          "Cableado interno del local (se cotiza).",
+          "Internet para hogares: solo atendemos negocios."
+        ],
+        "note": "Si prefieres quedarte con tu proveedor actual, los demás servicios funcionan igual con él."
+      }
+    ],
+    "servers": {
+      "slug": "servidores-vigilados",
+      "plan": "servidores",
+      "name": "Servidores vigilados y parchados con IA",
+      "tagline": "Detectamos las vulnerabilidades que van saliendo, aplicamos los parches en una ventana acordada y te avisamos antes de que un problema se vuelva una caída o un ataque.",
+      "plans": [
+        {
+          "code": "servidores_vigilancia",
+          "name": "Vigilancia",
+          "unit": "por servidor al mes",
+          "recommended": false,
+          "includes": [
+            "Salud del servidor",
+            "Vulnerabilidades diarias",
+            "Alertas tempranas",
+            "Informe mensual",
+            "No aplica parches"
+          ]
+        },
+        {
+          "code": "servidores_administrado",
+          "name": "Administrado",
+          "unit": "por servidor al mes",
+          "recommended": true,
+          "includes": [
+            "Todo lo de Vigilancia",
+            "Parches mensuales del sistema y programas",
+            "Parches críticos fuera de ciclo",
+            "Verificación después de parchar"
+          ]
+        },
+        {
+          "code": "servidores_critico",
+          "name": "Crítico",
+          "unit": "por servidor al mes",
+          "recommended": false,
+          "includes": [
+            "Todo lo de Administrado",
+            "Persona disponible 24/7 para incidentes",
+            "Punto de restauración antes de parchar",
+            "Revisión trimestral de configuración segura"
+          ]
+        }
+      ],
+      "installationCode": "instalacion_servidor",
+      "discount": {
+        "from": 10,
+        "percent": 15
+      },
+      "termMonths": 12,
+      "times": [
+        {
+          "kind": "Servidor caído o señal de ataque",
+          "notice": "15 min",
+          "fix": "Atención inmediata"
+        },
+        {
+          "kind": "Vulnerabilidad crítica (explotada o severidad 9–10)",
+          "notice": "1 hora",
+          "fix": "72 h, con tu aprobación"
+        },
+        {
+          "kind": "Vulnerabilidad alta",
+          "notice": "4 h hábiles",
+          "fix": "7 días"
+        },
+        {
+          "kind": "Media y baja",
+          "notice": "Informe mensual",
+          "fix": "Ventana mensual"
+        }
+      ],
+      "systems": {
+        "windows": [
+          "Windows Server 2019",
+          "Windows Server 2022",
+          "Windows Server 2025",
+          "Windows Server 2016 hasta enero 2027"
+        ],
+        "linux": [
+          "Ubuntu 22.04/24.04/26.04 LTS",
+          "Debian 12/13",
+          "RHEL, Rocky y AlmaLinux 8/9/10"
+        ]
+      },
+      "excludes": [
+        "Cambios de versión mayor (proyecto aparte)",
+        "Software a la medida, ERP o bases de datos de terceros",
+        "Recuperación tras un ataque (por hora)",
+        "Respaldos, licencias y equipos"
+      ],
+      "requirements": [
+        "Salida a internet hacia la plataforma (sin puertos de entrada)",
+        "Usuario administrador para el agente y ventana de mantenimiento acordada",
+        "Respaldo vigente antes de la primera ventana"
+      ],
+      "offer": "Escaneo gratis de hasta 3 servidores con informe en 48 horas"
+    },
+    "serverForm": {
+      "count": "¿Cuántos servidores?",
+      "server": "Servidor {n}",
+      "os": "Sistema operativo",
+      "osOptions": [
+        "Windows Server 2025",
+        "Windows Server 2022",
+        "Windows Server 2019",
+        "Windows Server 2016",
+        "Ubuntu",
+        "Debian",
+        "RHEL, Rocky o AlmaLinux",
+        "Otro"
+      ],
+      "internet": "Da a internet (sitio web, correo, acceso remoto)",
+      "hint": "Con esto preparamos el escaneo gratis. Si no sabes el sistema, elige «Otro».",
+      "summary": "Servidores ({count}):",
+      "internetTag": "da a internet"
+    }
   }
 }
