@@ -36,8 +36,10 @@ export class ClientesConsumer implements OnModuleInit {
     this.bus.subscribe(CuentaActualizada, async (e, { tx }) => {
       await this.readModel.applyAccountUpdated(tx as unknown as MesaTx, e.payload, metaOf(e));
     });
-    this.bus.subscribe(ContratoActivado, async (e, { tx }) => {
+    this.bus.subscribe(ContratoActivado, async (e, { tx, log }) => {
       await this.readModel.applyContractActivated(tx as unknown as MesaTx, e.payload, metaOf(e));
+      const r = await this.tickets.fromContractActivated(tx as unknown as MesaTx, e.payload, metaOf(e));
+      if (r.action === "created") log.info({ ticketId: r.ticketId, contractId: e.payload.contractId }, "installation ticket opened");
     });
     this.bus.subscribe(ContratoPorVencer, async (e, { tx }) => {
       await this.readModel.applyContractExpiring(tx as unknown as MesaTx, e.payload, metaOf(e));

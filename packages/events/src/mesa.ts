@@ -494,6 +494,21 @@ export const VisitaEnCamino = defineEvent({
   }),
 });
 
+/** Plan B (2026-12-17): a customer visit was cancelled (the customer gets a WhatsApp; never for pre-sale visits). */
+export const VisitaAnulada = defineEvent({
+  type: "mesa.visita.anulada",
+  version: 1,
+  description: "A support / installation / preventive visit was cancelled.",
+  payload: z.object({
+    visitId: z.string().uuid(),
+    ticketId: z.string().uuid().optional(),
+    accountId: z.string().uuid(),
+    kind: visitKindSchema,
+    scheduledAt: z.string().datetime({ offset: true }),
+    at: z.string().datetime({ offset: true }),
+  }),
+});
+
 export const VisitaFormularioListo = defineEvent({
   type: "mesa.visita.formulario",
   version: 1,
@@ -545,5 +560,5 @@ export const mesaEvents = {
   // A2 customer claims (17 → 18)
   ReclamoAviso,
   // O4 (18 → 19)
-  VisitaFormularioListo, VisitaEnCamino, InstalacionAceptada,
+  VisitaFormularioListo, VisitaEnCamino, InstalacionAceptada, VisitaAnulada,
 } as const;

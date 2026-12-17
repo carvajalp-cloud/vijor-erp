@@ -75,7 +75,7 @@ import {
 /** The historic checks below pin the catalogue up to Phase 8; the A2 claim rows are pinned in their own describe. */
 const A2_CODES: ReadonlySet<string> = new Set(A2_CLAIM_TEMPLATES.map((t) => t.code));
 /** Phase O3 rows (autodiagnostico_enlace) are pinned in their own describe too. */
-const O3_CODES: ReadonlySet<string> = new Set(["autodiagnostico_enlace", "visita_formulario", "visita_en_camino", "whatsapp_retenidos", "recordatorio_cotizacion", "recordatorio_contrato", "respuesta_ventas", "acta_instalacion", "visita_documento"]);
+const O3_CODES: ReadonlySet<string> = new Set(["autodiagnostico_enlace", "visita_formulario", "visita_en_camino", "whatsapp_retenidos", "recordatorio_cotizacion", "recordatorio_contrato", "respuesta_ventas", "acta_instalacion", "visita_documento", "visita_cancelada"]);
 const TEMPLATES = ALL_TEMPLATES.filter((t) => !A2_CODES.has(t.code) && !O3_CODES.has(t.code));
 
 /** ICU may use no-break spaces in time formats; compare single-line texts with plain spaces. */

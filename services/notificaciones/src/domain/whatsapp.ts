@@ -146,6 +146,7 @@ export const VISIT_AUTO_CODES: ReadonlySet<string> = new Set([
   "visita_extra_no_aceptada",
   "visita_en_camino",
   "visita_documento",
+  "visita_cancelada",
 ]);
 
 /**

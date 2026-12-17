@@ -21,6 +21,7 @@ import {
   RecordatorioVentas,
   VisitaCancelada,
   VisitaConfirmada,
+  VisitaAnulada,
   VisitaEnCamino,
   VisitaFormularioListo,
   VisitaExtraAnulada,
@@ -115,6 +116,10 @@ export class Consumers implements OnModuleInit {
 
     this.bus.subscribe(VisitaEnCamino, async (e, { tx }) => {
       await this.helpdesk.onVisitEnRoute(tx as unknown as NotifTx, e.payload, metaOf(e));
+    });
+
+    this.bus.subscribe(VisitaAnulada, async (e, { tx }) => {
+      await this.helpdesk.onVisitCancelled(tx as unknown as NotifTx, e.payload, metaOf(e));
     });
 
     this.bus.subscribe(VisitaCancelada, (e, { log }) => {

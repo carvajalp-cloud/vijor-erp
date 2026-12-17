@@ -167,7 +167,7 @@ const A4_NEW_SUBJECTS: readonly string[] = ["catalogo.servicio.actualizado.v1", 
 const PLAN_A_SUBJECTS: readonly string[] = ["ventas.recordatorio.enviado.v1"];
 
 /** O4 (2026-12-15): the signed service form of a finished visit. */
-const O4_NEW_SUBJECTS: readonly string[] = ["mesa.visita.formulario.v1", "mesa.visita.en_camino.v1", "mesa.instalacion.aceptada.v1"];
+const O4_NEW_SUBJECTS: readonly string[] = ["mesa.visita.formulario.v1", "mesa.visita.en_camino.v1", "mesa.instalacion.aceptada.v1", "mesa.visita.anulada.v1"];
 
 /** Everything added after Phase 8 (the historic count checks exclude it). */
 const AFTER_P8_SUBJECTS: readonly string[] = [...P8_NEW_SUBJECTS, ...A2_NEW_SUBJECTS, ...CORREO_NEW_SUBJECTS, ...A4_NEW_SUBJECTS, ...O4_NEW_SUBJECTS, ...PLAN_A_SUBJECTS];

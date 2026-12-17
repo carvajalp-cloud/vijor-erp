@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import {
+import { ContratoActivado,
   type IntegracionTicketActualizado,
   type IntegracionTicketSolicitado,
   type MicrosoftUsuarioCambiado,
@@ -1551,6 +1551,59 @@ export class TicketsService {
       at,
     );
     return { action: "resolved", ticketId: t.id };
+  }
+
+  /**
+   * Fase B (ITIL: cambio estándar): a contract that needs an installation opens one «Instalación del
+   * servicio» ticket, assigned to the default technician, silent to the customer. Idempotent by
+   * externalRef `instalacion:<contractId>`; contracts activated more than 7 days ago (replays) are skipped.
+   */
+  async fromContractActivated(
+    tx: MesaTx,
+    p: PayloadOf<typeof ContratoActivado>,
+    meta: EventMeta,
+    now = new Date(),
+  ): Promise<{ action: "created" | "exists" | "skipped"; ticketId?: string }> {
+    const terms = p.priceTerms as { installationValue?: string | null; installationWaived?: boolean | null } | undefined;
+    const needs =
+      p.kind === "internet" ||
+      terms?.installationWaived === true ||
+      (terms?.installationValue !== null && terms?.installationValue !== undefined && Number(terms.installationValue) > 0);
+    if (!needs) return { action: "skipped" };
+    const start = new Date(p.startAt);
+    if (now.getTime() - start.getTime() > 7 * 86_400_000) return { action: "skipped" };
+    const ref = `instalacion:${p.contractId}`;
+    const [exists] = await tx.select({ id: schema.tickets.id }).from(schema.tickets).where(eq(schema.tickets.externalRef, ref));
+    if (exists) return { action: "exists", ticketId: exists.id };
+    const account = await this.readModel.account(tx, p.accountId);
+    const at = notAfter(start, now);
+    const what = p.planName ?? p.planCode;
+    const sites = p.sites && p.sites.length > 0 ? ` Sedes: ${p.sites.join(", ")}.` : "";
+    const t = await this.createTicket(
+      tx,
+      {
+        id: uuidv7(),
+        channel: "manual",
+        kind: "solicitud",
+        priority: "media",
+        subject: `Instalación del servicio: ${what}`,
+        description: `Contrato ${p.number ?? p.contractId} activado. Agenda la visita de instalación y, al terminar, firma con el cliente el acta de instalación (con eso empieza la facturación).${sites}`,
+        accountId: p.accountId,
+        contractId: p.contractId,
+        requesterName: account?.company ?? null,
+        externalRef: ref,
+        notifyCustomer: false,
+        classification: { rule: "instalacion:contrato", auto: true },
+        openedAt: at,
+        slaExempt: true,
+        correlationId: meta.correlationId,
+        createdBy: "clientes",
+      },
+      [{ kind: "sistema", body: `Instalación pendiente del contrato ${p.number ?? p.contractId}`, data: { contractId: p.contractId, kind: p.kind }, at }],
+      { meta, actor: { kind: "system" } },
+      at,
+    );
+    return t ? { action: "created", ticketId: t.id } : { action: "exists" };
   }
 
   // ── reads ────────────────────────────────────────────────────────────────

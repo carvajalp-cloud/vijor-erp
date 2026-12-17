@@ -4,6 +4,7 @@ import {
   type CotizacionEnviada,
   type PayloadOf,
   VisitaCheckin,
+  VisitaAnulada,
   VisitaEnCamino,
   VisitaCheckout,
   VisitaExtraRequerida,
@@ -699,6 +700,16 @@ export class VisitsService {
         },
         now,
       );
+    }
+    if (r.visit.accountId) {
+      await this.outbox.enqueue(tx, VisitaAnulada, {
+        visitId,
+        ...(r.visit.ticketId ? { ticketId: r.visit.ticketId } : {}),
+        accountId: r.visit.accountId,
+        kind: r.visit.kind,
+        scheduledAt: r.visit.scheduledAt.toISOString(),
+        at: now.toISOString(),
+      });
     }
     this.cancelWatch(visitId);
     const [view] = await loadVisitViews(tx, [r.visit]);

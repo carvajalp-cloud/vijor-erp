@@ -231,6 +231,12 @@ const PHASE3_TEMPLATES: TemplateDef[] = [
     body: "Hola, {{name}}: {{technician}} de Vijor Networks va en camino a tu visita en {{address}}. Si necesitas algo, respóndenos por aquí.",
   },
   {
+    code: "visita_cancelada",
+    channel: "whatsapp",
+    waTemplateName: "vijor_visita_cancelada",
+    body: "Hola, {{name}}: cancelamos tu visita del {{day}}. Si necesitas una nueva fecha, respóndenos por aquí.",
+  },
+  {
     code: "visita_preventiva_agendada",
     channel: "whatsapp",
     waTemplateName: "vijor_visita_preventiva",

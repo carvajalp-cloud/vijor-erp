@@ -10,6 +10,7 @@ import {
   type TicketCerrado,
   type TicketCreado,
   type TicketResuelto,
+  type VisitaAnulada,
   type VisitaConfirmada,
   type VisitaEnCamino,
   type VisitaSinCheckin,
@@ -253,6 +254,22 @@ export class HelpdeskNotifier {
       variables: { name, technician: p.technicianName, address: p.address },
       correlation: { visitId: p.visitId, ...(p.accountId ? { accountId: p.accountId } : {}), ...(p.leadId ? { leadId: p.leadId } : {}), ...(p.ticketId ? { ticketId: p.ticketId } : {}) },
       dedupeKey: `visita_en_camino:${p.visitId}`,
+    });
+  }
+
+  /** Plan B: a cancelled customer visit (a visit message: it leaves without the first-contact authorization). */
+  async onVisitCancelled(tx: NotifTx, p: PayloadOf<typeof VisitaAnulada>, _meta: EventMeta): Promise<void> {
+    if (new Date(p.scheduledAt).getTime() < Date.now() - 3_600_000) return; // a past visit closed late: nothing to tell
+    const account = await this.notify.account(tx, p.accountId);
+    const to = firstText(account?.whatsapp ?? undefined);
+    if (!to) return;
+    await this.notify.queue(tx, {
+      channel: "whatsapp",
+      to,
+      templateCode: "visita_cancelada",
+      variables: { name: this.customerName(undefined, account, undefined), day: fmtDay(p.scheduledAt) },
+      correlation: { visitId: p.visitId, accountId: p.accountId, ...(p.ticketId ? { ticketId: p.ticketId } : {}) },
+      dedupeKey: `visita_cancelada:${p.visitId}`,
     });
   }
 
