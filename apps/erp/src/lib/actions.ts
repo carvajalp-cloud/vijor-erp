@@ -1145,6 +1145,19 @@ export async function resolveTicketAction(_prev: ActionResult | null, fd: FormDa
   }
 }
 
+/** One number for sales and support: a ticket that was a sales reply is resolved and closed without telling the customer. */
+export async function salesTicketAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const id = str(fd, "id");
+  try {
+    await api("mesa", `/tickets/${id}/resolve`, { method: "POST", body: { resolutionCode: "no_procede", note: "Era una consulta de ventas: la conversación sigue en ventas.", silent: true } });
+    await api("mesa", `/tickets/${id}/close`, { method: "POST", body: { note: "Cerrado: era de ventas" } });
+    revalidateTicket(id);
+    return { ok: true, message: "Listo: era de ventas, ticket cerrado sin avisar al cliente" };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
 export async function closeTicketAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
   const id = str(fd, "id");
   try {

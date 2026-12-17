@@ -126,6 +126,8 @@ export const resolveBody = z
     note: z.string().trim().max(2000).optional(),
     customerSummary: z.string().trim().min(1).max(1000).optional(),
     clientEventId: uuid.optional(),
+    /** One number for sales and support: "Es de ventas" resolves without telling the customer. */
+    silent: z.boolean().optional(),
   })
   .strict();
 export type ResolveBody = z.infer<typeof resolveBody>;

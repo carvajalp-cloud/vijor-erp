@@ -215,6 +215,11 @@ const PHASE3_TEMPLATES: TemplateDef[] = [
     body: "Hola, {{name}}:\n\nTu contrato {{number}} sigue esperando tu firma digital. Puedes revisarlo y firmarlo aquí:\n{{link}}\n\nSi tienes preguntas, responde este correo o escríbenos por WhatsApp.\n\nVijor Networks",
   },
   {
+    code: "respuesta_ventas",
+    channel: "whatsapp",
+    body: "{{name}} de {{company}} respondió sobre ventas (no se abrió ticket): «{{text}}». Conversación: {{link}}",
+  },
+  {
     code: "whatsapp_retenidos",
     channel: "whatsapp",
     body: "Tienes {{count}} WhatsApp esperando tu autorización hace más de 2 horas: {{kinds}}.{{suspension}} Revísalos aquí: {{link}}",

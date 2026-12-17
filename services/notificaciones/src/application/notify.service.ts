@@ -6,6 +6,7 @@ import { v7 as uuidv7 } from "uuid";
 
 import { inboundText } from "../domain/email-inbound.js";
 import { marketingEmailHeaders, optOutKeyword, suppressionAddress, waTemplateOf } from "../domain/optout.js";
+import { type InboundRoute, SALES_CODES, SALES_CONTEXT_DAYS, routeInbound } from "../domain/routing.js";
 import { MARKETING_TEMPLATE_CODE, RETIRED_TEMPLATES, TEMPLATES, invoiceLink, render, ticketLink, waId } from "../domain/templates.js";
 import { type InboundMessage, type StatusUpdate, samePhone } from "../domain/webhook.js";
 import { FIRST_CONTACT_HELD, type TemplateVars, WINDOW_24H_MS, type WhatsappDelivery, adminApproval, autoSendCode, needsFirstContactApproval, whatsappDelivery } from "../domain/whatsapp.js";
@@ -671,7 +672,8 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     if (claimed.length === 0) return { duplicate: true };
     const from = waId(m.from);
     const account = await this.matchAccount(tx, from);
-    const leads = account ? [] : await tx.select().from(schema.leadRm).where(inArray(schema.leadRm.stage, ["nuevo", "visita", "cotizado", "contrato"])).orderBy(desc(schema.leadRm.updatedAt));
+    // one number for sales and support (Pablo 16-12): a customer's open lead is looked up too
+    const leads = await tx.select().from(schema.leadRm).where(inArray(schema.leadRm.stage, ["nuevo", "visita", "cotizado", "contrato"])).orderBy(desc(schema.leadRm.updatedAt));
     const lead = leads.find((l) => samePhone(l.phone, from));
     const correlation: Record<string, string> = { ...(account ? { accountId: account.accountId } : {}), ...(lead ? { leadId: lead.leadId } : {}) };
     const conversationId = await this.ensureConversation(tx, "whatsapp", from, m.profileName, { accountId: account?.accountId, leadId: lead?.leadId }, true);
@@ -717,6 +719,24 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     if (this.env.AGENT_MODE === "on" && !account && !keyword && !this.isStaffNumber(from)) {
       await tx.insert(schema.agentJobs).values({ id: uuidv7(), messageId: m.messageId, waId: from, conversationId, text: m.text ?? null }).onConflictDoNothing();
     }
+    const route = account ? await this.routeOf(tx, from, conversationId, m.text ?? null, !!lead, m.timestamp) : "ventas";
+    if (account && route === "ventas") {
+      // the customer answered a sales message: the lead keeps it (no ticket) and Pablo is told
+      await this.queueInternal(
+        tx,
+        "respuesta_ventas",
+        {
+          company: account.company,
+          name: m.profileName ?? from,
+          text: (m.text ?? `[${m.mediaType ?? "media"}]`).slice(0, 300),
+          link: `${this.env.ERP_URL.replace(/\/$/, "")}/mensajes?n=${from}`,
+        },
+        (ch) => `respuesta_ventas:${conversationId}:${m.timestamp.toISOString().slice(0, 13)}:${ch}`,
+        lead ? { leadId: lead.leadId } : {},
+        ["whatsapp"],
+      );
+      this.log.info({ messageId: m.messageId, accountId: account.accountId, leadId: lead?.leadId }, "customer message routed to sales");
+    }
     await this.outbox.enqueue(tx, WhatsappRecibido, {
       messageId: m.messageId,
       conversationId,
@@ -725,7 +745,8 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       ...(m.text ? { text: m.text } : {}),
       ...(m.mediaType ? { mediaType: m.mediaType } : {}),
       receivedAt: m.timestamp.toISOString(),
-      ...(account ? { matchedAccountId: account.accountId } : {}),
+      // a sales reply of a customer travels without the account: mesa opens no ticket, ventas keeps it on the lead
+      ...(account && route === "soporte" ? { matchedAccountId: account.accountId } : {}),
       ...(lead ? { matchedLeadId: lead.leadId } : {}),
     });
     return { duplicate: false };
@@ -751,6 +772,25 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       .limit(1);
     const accountId = conversation?.accountId;
     return accountId ? accounts.find((a) => a.accountId === accountId) : undefined;
+  }
+
+  /** Sales or support for a customer's inbound message (domain/routing.ts). */
+  private async routeOf(tx: NotifTx, from: string, conversationId: string, text: string | null, openLead: boolean, now: Date): Promise<InboundRoute> {
+    const [sales] = await tx
+      .select({ at: schema.messages.at })
+      .from(schema.messages)
+      .where(
+        and(
+          eq(schema.messages.direction, "out"),
+          eq(schema.messages.channel, "whatsapp"),
+          eq(schema.messages.toAddr, from),
+          inArray(schema.messages.templateCode, [...SALES_CODES]),
+          gte(schema.messages.at, new Date(now.getTime() - SALES_CONTEXT_DAYS * 86_400_000)),
+        ),
+      )
+      .limit(1);
+    const [conversation] = await tx.select({ openTicketId: schema.conversations.openTicketId }).from(schema.conversations).where(eq(schema.conversations.id, conversationId)).limit(1);
+    return routeInbound({ customer: true, salesContext: openLead || !!sales, openTicket: !!conversation?.openTicketId, text });
   }
 
   async applyStatuses(tx: NotifTx, statuses: StatusUpdate[]): Promise<void> {

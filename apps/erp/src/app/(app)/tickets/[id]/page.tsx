@@ -16,6 +16,7 @@ import {
   assignTicketAction,
   classifyTicketAction,
   closeTicketAction,
+  salesTicketAction,
   noteTicketAction,
   replyTicketAction,
   resolveTicketAction,
@@ -377,6 +378,15 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
                 >
                   <Textarea id="resolve-summary" name="customerSummary" maxLength={1000} className="min-h-20" />
                 </Field>
+              </ActionForm>
+            </Panel>
+          ) : null}
+
+          {open && canCoordinate && t.channel === "whatsapp" ? (
+            <Panel title="¿Era de ventas?">
+              <p className="text-xs text-muted">Si el cliente respondía a una cotización o propuesta, ciérralo aquí: no se le avisa y la conversación sigue en ventas.</p>
+              <ActionForm action={salesTicketAction} submitLabel="Es de ventas" variant="secondary" className="mt-3" confirm="¿Cerrar este ticket como consulta de ventas? Al cliente no se le avisa.">
+                <input type="hidden" name="id" value={t.id} />
               </ActionForm>
             </Panel>
           ) : null}

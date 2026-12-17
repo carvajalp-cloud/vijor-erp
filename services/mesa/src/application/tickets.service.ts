@@ -863,6 +863,7 @@ export class TicketsService {
           actor: actorOf(user),
           authorKind: "staff",
           authorId: user?.sub ?? null,
+          ...(body.silent ? { notifyCustomer: false } : {}),
         },
         now,
       );
