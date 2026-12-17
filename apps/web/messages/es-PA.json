@@ -1457,7 +1457,12 @@
         "diagnostico": "Quiero el diagnóstico gratis",
         "other": "Otro / no estoy seguro",
         "submit": "Enviar solicitud",
-        "success": "¡Listo! Recibimos tu solicitud. Te escribimos pronto."
+        "success": "¡Listo! Recibimos tu solicitud. Te escribimos pronto.",
+        "sites": "¿Cuántas sedes o locales?",
+        "users": "¿Cuántas personas usan computadora?",
+        "secondLink": "Ya tengo un segundo internet en cada sede",
+        "selfHint": "Con tu correo te enviamos la cotización al instante y puedes aceptarla en línea.",
+        "selfSuccess": "¡Listo! Te enviamos la cotización a tu correo. Desde ahí puedes aceptarla y firmar en línea."
       },
       "guideCta": {
         "title": "¿Prefieres que lo resolvamos nosotros?",

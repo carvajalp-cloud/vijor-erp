@@ -9,6 +9,13 @@ import { t } from "@/lib/t";
 
 const s = t.home2027.pages.cotizar;
 
+/** Plan C: the three packages are list-priced (ventas PRESET_SERVICES); everything else stays a request Pablo quotes. */
+const SELF_QUOTE: Readonly<Record<string, readonly string[]>> = {
+  vigilado: ["vigilado"],
+  "negocio-seguro": ["vigilado", "seguridad", "asistente_365"],
+  "siempre-abierto": ["vigilado", "respaldo", "seguridad", "asistente_365", "wifi_resenas"],
+};
+
 export const metadata: Metadata = pageMetadata("/cotizar", s.metaTitle, s.metaDescription);
 
 /**
@@ -31,7 +38,15 @@ export default async function CotizarPage() {
       <PageHead title={s.title} text={s.text} />
       <section className="py-14">
         <div className={`${WRAP} max-w-[720px]`}>
-          <LeadForm kind="cotizacion" planOptions={planOptions} showMessage successText={s.success} submitLabel={s.submit} />
+          <LeadForm
+            kind="cotizacion"
+            planOptions={planOptions}
+            showMessage
+            successText={s.success}
+            submitLabel={s.submit}
+            selfQuote={SELF_QUOTE}
+            selfQuoteText={{ sites: s.sites, users: s.users, secondLink: s.secondLink, hint: s.selfHint, success: s.selfSuccess }}
+          />
         </div>
       </section>
     </HomeShell>

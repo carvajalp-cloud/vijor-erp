@@ -22,6 +22,9 @@ export interface LeadFormProps {
   successText: string;
   submitLabel?: string | undefined;
   planOptions?: { code: string; name: string }[] | undefined;
+  /** Plan C: package codes the customer can quote alone (list-priced services) → ventas sends the quote by e-mail. */
+  selfQuote?: Readonly<Record<string, readonly string[]>> | undefined;
+  selfQuoteText?: { sites: string; users: string; secondLink: string; hint: string; success: string } | undefined;
 }
 
 type Errors = Partial<Record<"name" | "phone" | "email" | "consent" | "captcha" | "form", string>>;
@@ -38,7 +41,10 @@ export function LeadForm(props: LeadFormProps) {
   const [errors, setErrors] = useState<Errors>({});
   const [token, setToken] = useState<string | null>(null);
   const [planCode, setPlanCode] = useState(props.context?.planCode ?? props.planOptions?.[0]?.code ?? "");
+  const [selfSent, setSelfSent] = useState(false);
   const f = t.forms;
+  const selfServices = props.selfQuote?.[planCode];
+  const sq = props.selfQuoteText;
 
   // "?plan=negocio" from a plan card preselects the plan without making the page dynamic
   useEffect(() => {
@@ -81,9 +87,20 @@ export function LeadForm(props: LeadFormProps) {
       consent: true,
       website: field("website"),
       turnstileToken: token ?? undefined,
+      selfQuote: undefined as { services: readonly string[]; sites: number; users: number; hasSecondLink: boolean } | undefined,
     };
+    if (selfServices && email) {
+      const sites = Number(field("sites"));
+      body.selfQuote = {
+        services: selfServices,
+        sites: Number.isInteger(sites) && sites >= 1 && sites <= 10 ? sites : 1,
+        users: Number.isInteger(users) && users >= 0 && users <= 500 ? users : 0,
+        hasSecondLink: data.get("secondLink") === "on",
+      };
+    }
     const res = await fetch("/api/leads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     if (res.ok) {
+      setSelfSent(!!body.selfQuote && (!body.selfQuote.services.includes("respaldo") || body.selfQuote.hasSecondLink));
       setStatus("done");
       return;
     }
@@ -119,7 +136,7 @@ export function LeadForm(props: LeadFormProps) {
   if (status === "done") {
     return (
       <p role="status" className="rounded-xl border border-green-200 bg-green-50 p-5 text-green-900" data-testid="lead-success">
-        {props.successText}
+        {selfSent && sq ? sq.success : props.successText}
       </p>
     );
   }
@@ -166,6 +183,25 @@ export function LeadForm(props: LeadFormProps) {
           <Field label={t.support.interest.users} htmlFor="users">
             <Input id="users" name="users" type="number" inputMode="numeric" min={1} max={500} />
           </Field>
+        ) : null}
+        {selfServices && sq ? (
+          <>
+            <Field label={sq.sites} htmlFor="sites">
+              <Input id="sites" name="sites" type="number" inputMode="numeric" min={1} max={10} defaultValue={1} />
+            </Field>
+            <Field label={sq.users} htmlFor="users">
+              <Input id="users" name="users" type="number" inputMode="numeric" min={0} max={500} defaultValue={1} />
+            </Field>
+            {selfServices.includes("respaldo") ? (
+              <div className="flex items-center gap-3 sm:col-span-2">
+                <Checkbox id="secondLink" name="secondLink" />
+                <label htmlFor="secondLink" className="text-sm">
+                  {sq.secondLink}
+                </label>
+              </div>
+            ) : null}
+            <p className="text-xs text-muted sm:col-span-2">{sq.hint}</p>
+          </>
         ) : null}
         {props.showZone ? (
           <Field label={t.internet.coverage.zone} htmlFor="zone">
