@@ -7,6 +7,7 @@ import { QUOTE_KIND, QUOTE_STATUS, dateTime, money } from "@/lib/format";
 import { type SearchParams, one, qs } from "@/lib/params";
 
 interface Quote {
+  request?: Record<string, unknown> | null;
   id: string; number: string; status: string; monthlyTotal: string; total: string; validUntil: string; createdAt: string;
   lead: { id: string; contactName: string; company: string | null };
   /** A1 (§3.12): plan quote or the automatic one-time quote of a billable extra visit. */
@@ -15,14 +16,15 @@ interface Quote {
 
 const FILTERS = [
   { key: "", label: "Todas" },
-  { key: "plan", label: "Servicios y productos" },
+  { key: "plan", label: "Productos y equipos" },
   { key: "visita_extra", label: "Visitas adicionales" },
 ] as const;
 
 export default async function QuotesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const raw = one((await searchParams)["kind"]);
   const kind = raw === "plan" || raw === "visita_extra" ? raw : "";
-  const quotes = await tryApi<Quote[]>("ventas", `/quotes${qs({ kind: kind || undefined })}`, []);
+  // Pablo 17-12 (opción 1): the quote of a services proposal is seen in Propuestas, not here (one document, one place)
+  const quotes = (await tryApi<Quote[]>("ventas", `/quotes${qs({ kind: kind || undefined, limit: 200 })}`, [])).filter((q) => !q.request?.["serviceProposalId"]);
   return (
     <div>
       <PageHeader title="Cotizaciones" subtitle="El cliente las acepta en el sitio y el contrato se genera solo. Las visitas adicionales se cotizan solas." actions={<Link href="/cotizaciones/nueva" className={buttonClasses("primary", "sm")} data-testid="new-quote">Cotizar</Link>} />
