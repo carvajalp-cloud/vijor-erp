@@ -243,7 +243,7 @@ export default async function Dashboard() {
           <ModuleCard m={byKey.get("catalogo")!}>
             <Figures>
               <Figure label="Promesas publicadas" value={flags ? `${flags.filter((f) => f.implemented).length} de ${flags.length}` : "—"} hint="una promesa se publica solo con su control" />
-              <Figure label="Servicios 2027" value={plans ? plans.length : "—"} />
+              <Figure label="Servicios" value={plans ? plans.length : "—"} />
             </Figures>
           </ModuleCard>
         ) : null}

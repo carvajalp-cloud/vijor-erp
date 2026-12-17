@@ -50,7 +50,7 @@ export default async function QuickQuotePage({ searchParams }: { searchParams: P
         subtitle={[lead.company, lead.contactName, lead.phone, lead.email].filter(Boolean).join(" · ")}
         actions={<Link href={`/leads/${lead.id}`} className="text-sm font-semibold text-brand hover:underline">Ver lead</Link>}
       />
-      <p className="text-xs text-muted">Otros productos y trabajos. Los servicios 2027 van en la propuesta: <Link href={`/leads/${lead.id}/servicios`} className="font-semibold text-brand hover:underline">armar propuesta de servicios</Link>.</p>
+      <p className="text-xs text-muted">Otros productos y trabajos. Los servicios van en la propuesta: <Link href={`/leads/${lead.id}/servicios`} className="font-semibold text-brand hover:underline">armar propuesta de servicios</Link>.</p>
       <div className="rounded-xl border border-line bg-white p-5">
         <QuoteForm
           leadId={lead.id}

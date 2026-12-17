@@ -2135,3 +2135,16 @@ export async function agentPermissionAction(fd: FormData): Promise<void> {
   await api("notificaciones", `/agente/permisos/${id}`, { method: "POST", body: { allowed: str(fd, "allowed") === "true" } });
   revalidatePath(`/clientes/${id}`);
 }
+
+/** Pablo 17-12: the extra visit's list price, edited in the catalogue (a new price version from now). */
+export async function setExtraVisitPriceAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const price = str(fd, "price").replace(",", ".");
+  if (!/^\d{1,5}(\.\d{1,2})?$/.test(price)) return { ok: false, message: "Escribe el precio, por ejemplo 40.00." };
+  try {
+    await api("catalogo", "/addons/visita_adicional", { method: "PUT", body: { name: "Visita adicional en sitio", price: Number(price).toFixed(2), billing: "unico", active: true, pricing: "lista" } });
+    revalidatePath("/catalogo");
+    return { ok: true, message: "Precio guardado" };
+  } catch (err) {
+    return fail(err);
+  }
+}

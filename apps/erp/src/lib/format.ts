@@ -37,7 +37,7 @@ export const NEED_LABEL: Record<string, string> = {
 };
 /** Kind of a clientes contract row; A3: "productos" = the "Otros productos y servicios" lines; A4: "servicios" = 2027. Soporte/Conecta only in old contracts. */
 export function contractKindLabel(kind: string): string {
-  if (kind === "servicios") return "Servicios 2027";
+  if (kind === "servicios") return "Servicios";
   if (kind === "productos") return "Otros productos y servicios";
   return kind === "soporte" ? "Soporte (plan anterior)" : "Conecta (plan anterior)";
 }

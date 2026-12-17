@@ -138,7 +138,7 @@ export function NewLeadForm({ presets, services, isAdmin }: { presets: Preset[];
 
       {quoting ? null : (
         <section className="space-y-2 rounded-xl border border-brand/30 bg-white p-5" data-testid="lead-services">
-          <h2 className="text-lg font-bold">Propuesta de servicios 2027</h2>
+          <h2 className="text-lg font-bold">Propuesta de servicios</h2>
           <ServicesWizard getLeadId={getLeadId} options={services} isAdmin={isAdmin} />
         </section>
       )}
@@ -146,7 +146,7 @@ export function NewLeadForm({ presets, services, isAdmin }: { presets: Preset[];
       {quoting ? (
         <section className="space-y-2 rounded-xl border border-brand/30 bg-white p-5" data-testid="lead-quote">
           <h2 className="text-lg font-bold">Otros productos</h2>
-          <p className="text-xs text-muted">Equipos y trabajos aparte. Los servicios 2027 van en la propuesta.</p>
+          <p className="text-xs text-muted">Equipos y trabajos aparte. Los servicios van en la propuesta.</p>
           <QuoteForm getLeadId={getLeadId} plans={[]} promo={null} combo={null} addons={[]} defaultUsers={users > 0 ? users : undefined} presets={presets} openAfterCreate />
         </section>
       ) : null}

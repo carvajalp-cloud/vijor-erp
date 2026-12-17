@@ -26,7 +26,6 @@ export const MODULES: readonly ModuleDef[] = [
     pages: [
       { href: "/pendientes", label: "Mis pendientes" },
       { href: "/leads", label: "Leads y prospectos" },
-      { href: "/servicios", label: "Servicios 2027" },
       { href: "/propuestas", label: "Propuestas" },
       { href: "/cotizaciones", label: "Cotizaciones" },
       { href: "/contratos", label: "Contratos" },
@@ -101,7 +100,7 @@ export const MODULES: readonly ModuleDef[] = [
   {
     key: "catalogo",
     label: "Catálogo",
-    description: "Servicios 2027, precios, equipos y las promesas publicadas en el sitio.",
+    description: "Servicios y precios, visita adicional, operadores y equipos.",
     pages: [{ href: "/catalogo", label: "Catálogo" }],
   },
 ];

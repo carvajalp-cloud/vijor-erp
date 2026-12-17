@@ -1,6 +1,6 @@
 {
   "servicios": {
-    "titulo": "Propuesta de servicios 2027",
+    "titulo": "Propuesta de servicios",
     "subtitulo": "Elige, completa y envía. Los precios y totales los calcula el sistema.",
     "pasos": ["Paquete", "Datos", "Resumen"],
     "paso": "Paso {n} de 3",

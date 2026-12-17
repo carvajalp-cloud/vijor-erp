@@ -140,7 +140,7 @@ export async function saveServicePriceAction(code: string, row: Omit<ServiceRow,
   const body = row;
   try {
     await api("catalogo", `/services/${encodeURIComponent(code)}`, { method: "PUT", body });
-    revalidatePath("/servicios/catalogo");
+    revalidatePath("/catalogo");
     return { ok: true };
   } catch (err) {
     return failOf(err);
@@ -150,7 +150,7 @@ export async function saveServicePriceAction(code: string, row: Omit<ServiceRow,
 export async function saveCarrierAction(code: string, body: { name: string; resaleAgreementInForce: boolean; agreementRef: string | null; expiresOn: string | null; active: boolean }): Promise<{ ok: true } | Fail> {
   try {
     await api("catalogo", `/admin/carriers/${encodeURIComponent(code)}`, { method: "PUT", body });
-    revalidatePath("/servicios/operadores");
+    revalidatePath("/catalogo");
     return { ok: true };
   } catch (err) {
     return failOf(err);
