@@ -30,7 +30,7 @@ const APPS = {
 /** Public build-time values of apps/web (inlined by Next). Required ones have no default and are checked in the build. */
 const WEB_BUILD_ARGS = [
   { name: "NEXT_PUBLIC_SITE_URL", required: true },
-  { name: "NEXT_PUBLIC_WHATSAPP", default: "50761124242" },
+  { name: "NEXT_PUBLIC_WHATSAPP", default: "50765690050" },
   { name: "NEXT_PUBLIC_TURNSTILE_SITE_KEY", required: true },
   { name: "NEXT_PUBLIC_ATTRIBUTION_STORAGE", default: "local" },
 ];

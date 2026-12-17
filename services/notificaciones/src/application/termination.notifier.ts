@@ -66,7 +66,7 @@ ${row("Fecha efectiva de terminación", day.format(v.effectiveAt))}
 ${row("Motivo", v.reason)}
 </table>
 <p>Los cargos o créditos que correspondan a esta terminación se reflejan en el estado de cuenta del portal del cliente.</p>
-<footer>Vijor Networks, S.A. · vijornetworks.com · info@vijornetworks.com · +507 6112-4242</footer>
+<footer>Vijor Networks, S.A. · vijornetworks.com · info@vijornetworks.com · +507 6569-0050</footer>
 </body></html>`;
 }
 

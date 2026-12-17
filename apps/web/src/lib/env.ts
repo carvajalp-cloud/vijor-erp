@@ -6,6 +6,6 @@
  */
 export const publicEnv = {
   siteUrl: process.env["NEXT_PUBLIC_SITE_URL"] ?? "http://localhost:3100",
-  whatsapp: process.env["NEXT_PUBLIC_WHATSAPP"] ?? "50761124242",
+  whatsapp: process.env["NEXT_PUBLIC_WHATSAPP"] ?? "50765690050",
   turnstileSiteKey: process.env["NEXT_PUBLIC_TURNSTILE_SITE_KEY"] ?? "1x00000000000000000000AA",
 };

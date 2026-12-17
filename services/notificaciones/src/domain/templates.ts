@@ -68,8 +68,9 @@ const PHASE2_TEMPLATES: TemplateDef[] = [
   {
     code: "cotizacion_enviada",
     channel: "email",
+    version: 2,
     subject: "Tu cotización {{number}} de Vijor Networks",
-    body: "Hola {{name}},\n\nAquí está tu cotización {{number}}: {{link}}\n\nMensualidad: ${{monthlyTotal}} (ITBMS incluido). Válida hasta el {{validUntil}}.\n\nPara aceptarla, entra al enlace y completa los datos de tu empresa. Si tienes dudas, responde este correo o escríbenos al +507 6112-4242.\n\nVijor Networks",
+    body: "Hola {{name}},\n\nAquí está tu cotización {{number}}: {{link}}\n\nMensualidad: ${{monthlyTotal}} (ITBMS incluido). Válida hasta el {{validUntil}}.\n\nPara aceptarla, entra al enlace y completa los datos de tu empresa. Si tienes dudas, responde este correo o escríbenos al +507 6569-0050.\n\nVijor Networks",
   },
   {
     code: "contrato_para_firma",
@@ -104,15 +105,15 @@ const PHASE2_TEMPLATES: TemplateDef[] = [
     code: "bienvenida_cliente",
     channel: "whatsapp",
     waTemplateName: "vijor_bienvenida_cliente",
-    version: 3,
-    body: "¡Bienvenido a Vijor Networks, {{company}}! Desde hoy somos tu departamento de TI.\n\nEsto es lo que puedes hacer desde ahora:\n• Escribirnos por este WhatsApp para cualquier solicitud o problema: cada mensaje queda registrado con un número de seguimiento.\n• Llamarnos al +507 6112-4242 en horario hábil (lunes a viernes de 8:00 a. m. a 6:00 p. m., sábados de 8:00 a. m. a 12:00 m. solo remoto).\n• Coordinar por aquí la instalación y las visitas en sitio incluidas en tu plan.\n• Recibir tus facturas por correo.\n• Entrar al portal del cliente con tu usuario (te lo enviamos por separado) para ver tus tickets, facturas y equipos a medida que lo vayamos activando.\n\nTe enviamos por separado el enlace para descargar tu contrato firmado. Gracias por confiar en nosotros.",
+    version: 4,
+    body: "¡Bienvenido a Vijor Networks, {{company}}! Desde hoy somos tu departamento de TI.\n\nEsto es lo que puedes hacer desde ahora:\n• Escribirnos por este WhatsApp para cualquier solicitud o problema: cada mensaje queda registrado con un número de seguimiento.\n• Llamarnos al +507 6569-0050 en horario hábil (lunes a viernes de 8:00 a. m. a 6:00 p. m., sábados de 8:00 a. m. a 12:00 m. solo remoto).\n• Coordinar por aquí la instalación y las visitas en sitio incluidas en tu plan.\n• Recibir tus facturas por correo.\n• Entrar al portal del cliente con tu usuario (te lo enviamos por separado) para ver tus tickets, facturas y equipos a medida que lo vayamos activando.\n\nTe enviamos por separado el enlace para descargar tu contrato firmado. Gracias por confiar en nosotros.",
   },
   {
     code: "bienvenida_cliente",
     channel: "email",
-    version: 2,
+    version: 3,
     subject: "Bienvenido a Vijor Networks",
-    body: "¡Bienvenido a Vijor Networks, {{company}}!\n\nDesde hoy somos tu departamento de TI. Esto es lo que puedes hacer desde ahora:\n\n- Escribirnos por WhatsApp al +507 6112-4242 para cualquier solicitud o problema: cada mensaje queda registrado con un número de seguimiento.\n- Llamarnos en horario hábil (lunes a viernes de 8:00 a. m. a 6:00 p. m., sábados de 8:00 a. m. a 12:00 m. solo remoto).\n- Coordinar la instalación y las visitas en sitio incluidas en tu plan.\n- Recibir tus facturas por correo.\n- Entrar al portal del cliente con tu usuario (te lo enviamos por separado).\n\nTe enviamos por separado el enlace para descargar tu contrato firmado.\n\nVijor Networks",
+    body: "¡Bienvenido a Vijor Networks, {{company}}!\n\nDesde hoy somos tu departamento de TI. Esto es lo que puedes hacer desde ahora:\n\n- Escribirnos por WhatsApp al +507 6569-0050 para cualquier solicitud o problema: cada mensaje queda registrado con un número de seguimiento.\n- Llamarnos en horario hábil (lunes a viernes de 8:00 a. m. a 6:00 p. m., sábados de 8:00 a. m. a 12:00 m. solo remoto).\n- Coordinar la instalación y las visitas en sitio incluidas en tu plan.\n- Recibir tus facturas por correo.\n- Entrar al portal del cliente con tu usuario (te lo enviamos por separado).\n\nTe enviamos por separado el enlace para descargar tu contrato firmado.\n\nVijor Networks",
   },
   {
     code: "bienvenida_portal",
@@ -245,8 +246,9 @@ const PHASE3_TEMPLATES: TemplateDef[] = [
   {
     code: "constancia_terminacion",
     channel: "email",
+    version: 2,
     subject: "Constancia de terminación de tu servicio {{number}}",
-    body: "Hola {{name}},\n\nTe enviamos adjunta la constancia de terminación del contrato {{number}} ({{service}}). La terminación es efectiva el {{day}}.\n\nSi tienes alguna duda, escríbenos por WhatsApp al +507 6112-4242.\n\nVijor Networks",
+    body: "Hola {{name}},\n\nTe enviamos adjunta la constancia de terminación del contrato {{number}} ({{service}}). La terminación es efectiva el {{day}}.\n\nSi tienes alguna duda, escríbenos por WhatsApp al +507 6569-0050.\n\nVijor Networks",
   },
   {
     code: "respuesta_ventas",
@@ -305,8 +307,9 @@ const A1_TEMPLATES: TemplateDef[] = [
   {
     code: "visita_extra_no_aceptada",
     channel: "email",
+    version: 2,
     subject: "No haremos la visita adicional de tu ticket {{ticket}}",
-    body: "Hola, {{name}}:\n\nComo no recibimos tu aceptación a tiempo, no haremos la visita adicional de tu ticket {{ticket}} que estaba agendada {{when}}. No tiene ningún costo.\n\nSeguimos atendiendo tu ticket de forma remota. Si todavía necesitas la visita, responde este correo o escríbenos por WhatsApp al +507 6112-4242 y la agendamos de nuevo.\n\nVijor Networks",
+    body: "Hola, {{name}}:\n\nComo no recibimos tu aceptación a tiempo, no haremos la visita adicional de tu ticket {{ticket}} que estaba agendada {{when}}. No tiene ningún costo.\n\nSeguimos atendiendo tu ticket de forma remota. Si todavía necesitas la visita, responde este correo o escríbenos por WhatsApp al +507 6569-0050 y la agendamos de nuevo.\n\nVijor Networks",
   },
   {
     code: "contrato_firmado",
@@ -317,8 +320,9 @@ const A1_TEMPLATES: TemplateDef[] = [
   {
     code: "contrato_firmado",
     channel: "email",
+    version: 2,
     subject: "Tu contrato {{number}} firmado",
-    body: "Hola, {{name}}:\n\nTu contrato {{number}} con Vijor Networks quedó firmado {{when}}.\n\nDescarga tu copia firmada aquí: {{link}}\n\nPara comprobar que el archivo no fue modificado, su huella SHA-256 es:\n{{sha256}}\n\nGuarda este correo junto con el contrato. Si tienes dudas, respóndenos por aquí o escríbenos al +507 6112-4242.\n\nVijor Networks",
+    body: "Hola, {{name}}:\n\nTu contrato {{number}} con Vijor Networks quedó firmado {{when}}.\n\nDescarga tu copia firmada aquí: {{link}}\n\nPara comprobar que el archivo no fue modificado, su huella SHA-256 es:\n{{sha256}}\n\nGuarda este correo junto con el contrato. Si tienes dudas, respóndenos por aquí o escríbenos al +507 6569-0050.\n\nVijor Networks",
   },
   {
     code: "contrato_por_vencer",
@@ -329,8 +333,9 @@ const A1_TEMPLATES: TemplateDef[] = [
   {
     code: "contrato_por_vencer",
     channel: "email",
+    version: 2,
     subject: "Tu contrato {{number}} se renueva el {{endDate}}",
-    body: "Hola, {{name}}:\n\nTu contrato {{number}} con Vijor Networks vence el {{endDate}} y se renueva automáticamente por {{termMonths}} meses más, con las mismas condiciones y precios.\n\nSi no quieres renovarlo, responde este correo o escríbenos por WhatsApp al +507 6112-4242 antes de esa fecha. No renovar no tiene ningún cargo.\n\nGracias por confiar en nosotros.\n\nVijor Networks",
+    body: "Hola, {{name}}:\n\nTu contrato {{number}} con Vijor Networks vence el {{endDate}} y se renueva automáticamente por {{termMonths}} meses más, con las mismas condiciones y precios.\n\nSi no quieres renovarlo, responde este correo o escríbenos por WhatsApp al +507 6569-0050 antes de esa fecha. No renovar no tiene ningún cargo.\n\nGracias por confiar en nosotros.\n\nVijor Networks",
   },
   {
     code: "incidente_seguridad_aviso",
@@ -480,8 +485,9 @@ const PHASE4_TEMPLATES: TemplateDef[] = [
   {
     code: "cuenta_suspendida",
     channel: "email",
+    version: 2,
     subject: "Suspendimos tu servicio de Vijor Networks",
-    body: "Hola, {{company}}:\n\nSuspendimos tu servicio por un saldo vencido de ${{balance}}. Lo reactivamos de inmediato en cuanto se registre el pago:\n{{link}}\n\nSi tienes una emergencia de seguridad, escríbenos igual al +507 6112-4242.\n\nVijor Networks",
+    body: "Hola, {{company}}:\n\nSuspendimos tu servicio por un saldo vencido de ${{balance}}. Lo reactivamos de inmediato en cuanto se registre el pago:\n{{link}}\n\nSi tienes una emergencia de seguridad, escríbenos igual al +507 6569-0050.\n\nVijor Networks",
   },
   {
     code: "cuenta_reactivada",
@@ -492,8 +498,9 @@ const PHASE4_TEMPLATES: TemplateDef[] = [
   {
     code: "cuenta_reactivada",
     channel: "email",
+    version: 2,
     subject: "Tu servicio de Vijor Networks está activo otra vez",
-    body: "Hola, {{company}}:\n\nRegistramos tu pago y tu servicio está activo otra vez. Escríbenos por WhatsApp al +507 6112-4242 para cualquier solicitud.\n\nVijor Networks",
+    body: "Hola, {{company}}:\n\nRegistramos tu pago y tu servicio está activo otra vez. Escríbenos por WhatsApp al +507 6569-0050 para cualquier solicitud.\n\nVijor Networks",
   },
   {
     code: "nota_credito_emitida",

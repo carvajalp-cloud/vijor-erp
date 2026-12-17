@@ -75,7 +75,7 @@ test("every WhatsApp link carries a prewritten message; the general one asks for
     .evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? ""));
   expect(links.length).toBeGreaterThanOrEqual(5);
   for (const href of links) {
-    expect(href).toMatch(/^https:\/\/wa\.me\/50761124242\?text=.+/);
+    expect(href).toMatch(/^https:\/\/wa\.me\/50765690050\?text=.+/);
     expect(href).not.toMatch(/ /);
     expect(decodeURIComponent(href.split("?text=")[1]!)).toBe(WA_DIAGNOSTICO);
   }

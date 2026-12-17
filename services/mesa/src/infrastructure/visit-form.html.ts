@@ -21,7 +21,7 @@ export interface VisitFormView {
   install?: { checks: { label: string; ok: boolean }[]; equipment: { type: string; name: string; serial: string | null }[] } | undefined;
 }
 
-const COMPANY = { name: "Vijor Networks, S.A.", web: "vijornetworks.com", email: "soporte@vijornetworks.com", phone: "+507 6112-4242" };
+const COMPANY = { name: "Vijor Networks, S.A.", web: "vijornetworks.com", email: "soporte@vijornetworks.com", phone: "+507 6569-0050" };
 
 let logo: string | null | undefined;
 function logoUrl(): string | null {

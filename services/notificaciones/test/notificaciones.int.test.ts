@@ -261,7 +261,7 @@ describe("A1 consumers (CONTRACT A1 §5.6)", () => {
       await setRow("contrato_para_firma", "email", { version: 1, updatedBy: "system", body: "TEST v1" });
       await notify.ensureTemplates();
       // 2026-11-10: the WhatsApp rows are at version 3 (Meta template name seeded on an unedited row); the e-mail rows stay at 2
-      expect(await tpl("bienvenida_cliente", "whatsapp")).toMatchObject({ version: 3, body: def("bienvenida_cliente", "whatsapp").body, waTemplateName: "vijor_bienvenida_cliente" });
+      expect(await tpl("bienvenida_cliente", "whatsapp")).toMatchObject({ version: 4, body: def("bienvenida_cliente", "whatsapp").body, waTemplateName: "vijor_bienvenida_cliente" });
       expect(await tpl("bienvenida_cliente", "email")).toMatchObject({ version: 1, updatedBy: "ana", body: "TEST editado por Ana" });
       expect(await tpl("contrato_para_firma", "whatsapp")).toMatchObject({ version: 3, body: def("contrato_para_firma", "whatsapp").body, waTemplateName: "vijor_contrato_para_firma" });
       expect(await tpl("contrato_para_firma", "email")).toMatchObject({ version: 2, body: def("contrato_para_firma", "email").body, waTemplateName: null });

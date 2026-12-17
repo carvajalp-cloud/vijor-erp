@@ -186,6 +186,6 @@ ${q.promoApplied ? `<p class="small">Instalación sin costo por la promoción de
 <ul class="small">
 ${planConditions(q, rate).map(li).join("\n")}
 </ul>
-<p>Para aceptar, usa el enlace que te enviamos o escríbenos al +507 6112-4242.</p>`;
+<p>Para aceptar, usa el enlace que te enviamos o escríbenos al +507 6569-0050.</p>`;
   return page(`Cotización ${q.number}`, body, QUOTE_LEGAL_FOOTER);
 }

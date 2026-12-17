@@ -47,7 +47,7 @@ export async function GET(): Promise<Response> {
     "- Concesión No. 500 de la Autoridad Nacional de los Servicios Públicos para el Servicio de Reventa de Servicios de Telecomunicaciones (Resolución AN No. 20172-Telco del 21 de abril de 2025).",
     "- Para pequeñas y medianas empresas: tiendas, restaurantes, cafés, clínicas, oficinas y comercios con una o varias sedes.",
     "- No es internet nuevo: vigilamos y cuidamos el internet que el negocio ya paga, con cualquier proveedor.",
-    `- Contacto: WhatsApp y teléfono +507 6112-4242, ventas@vijornetworks.com, ${SITE}`,
+    `- Contacto: WhatsApp y teléfono +507 6569-0050, ventas@vijornetworks.com, ${SITE}`,
     "",
   );
 

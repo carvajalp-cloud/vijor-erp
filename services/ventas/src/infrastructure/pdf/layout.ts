@@ -5,7 +5,7 @@ export const COMPANY = {
   name: "Vijor Networks, S.A.",
   ruc: "RUC 155586305-2-2014 DV 26",
   address: "San Francisco, Ciudad de Panamá, República de Panamá",
-  phone: "+507 6112-4242",
+  phone: "+507 6569-0050",
   email: "ventas@vijornetworks.com",
   web: "vijornetworks.com",
 };

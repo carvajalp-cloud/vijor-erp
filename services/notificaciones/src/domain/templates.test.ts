@@ -372,7 +372,9 @@ describe("A1 templates (CONTRACT A1 §5.6)", () => {
   it("version-2 texts: welcome without internet resale or automatic billing, signing code by WhatsApp only", () => {
     for (const code of ["bienvenida_cliente", "contrato_para_firma"]) {
       // the WhatsApp rows reached version 3 on 2026-11-10 (Meta template name seeded); the e-mail rows stay at 2
-      for (const t of TEMPLATES.filter((x) => x.code === code)) expect(t.version, `${code}/${t.channel}`).toBe(t.channel === "whatsapp" ? 3 : 2);
+      // 2026-12-17: bienvenida_cliente +1 on both channels (public number +507 6569-0050)
+      const bump = code === "bienvenida_cliente" ? 1 : 0;
+      for (const t of TEMPLATES.filter((x) => x.code === code)) expect(t.version, `${code}/${t.channel}`).toBe((t.channel === "whatsapp" ? 3 : 2) + bump);
     }
     // 2026-11-10: every Phase-2 WhatsApp got its Meta name (version bump so the seed writes wa_template_name); ticket_respuesta carries its Meta body
     const versioned = Object.fromEntries(TEMPLATES.filter((t) => (t.version ?? 1) > 1).map((t) => [`${t.code}/${t.channel}`, t.version]));
@@ -384,8 +386,15 @@ describe("A1 templates (CONTRACT A1 §5.6)", () => {
       "contrato_para_firma/whatsapp": 3,
       "contrato_para_firma/email": 2,
       "firma_otp/whatsapp": 2,
-      "bienvenida_cliente/whatsapp": 3,
-      "bienvenida_cliente/email": 2,
+      "bienvenida_cliente/whatsapp": 4,
+      "bienvenida_cliente/email": 3,
+      // 2026-12-17: public number +507 6569-0050
+      "cotizacion_enviada/email": 2,
+      "contrato_firmado/email": 2,
+      "contrato_por_vencer/email": 2,
+      "cuenta_suspendida/email": 2,
+      "cuenta_reactivada/email": 2,
+      "visita_extra_no_aceptada/email": 2,
       "bienvenida_portal/whatsapp": 3,
       "ticket_respuesta/whatsapp": 2,
       // Phase 8: the commercial monthly report e-mail (the WhatsApp row stays v1 until Meta approves v2)
@@ -475,7 +484,9 @@ describe("Phase-4 billing templates (CONTRACT §9)", () => {
       expect(channels(code), code).toEqual(code === "ticket_abierto_suspendida" ? ["whatsapp"] : ["email", "whatsapp"]);
     }
     expect(p4).toHaveLength(31);
-    for (const t of p4) expect(t.version ?? 1, `${t.code}/${t.channel}`).toBe(1);
+    // 2026-12-17: the suspension / reactivation e-mails name the new public number (version 2)
+    const renumbered = ["cuenta_suspendida/email", "cuenta_reactivada/email"];
+    for (const t of p4) expect(t.version ?? 1, `${t.code}/${t.channel}`).toBe(renumbered.includes(`${t.code}/${t.channel}`) ? 2 : 1);
     // internal and in-window replies carry no Meta template name
     for (const t of p4.filter((x) => (BILLING_INTERNAL_CODES as readonly string[]).includes(x.code) || x.code === "ticket_abierto_suspendida")) expect(t.waTemplateName).toBeUndefined();
     expect(new Set(TEMPLATES.map((t) => `${t.code}/${t.channel}`)).size).toBe(TEMPLATES.length);
@@ -676,7 +687,8 @@ const P5_SAMPLES: Record<string, Record<string, string | number>> = {
 const PRE_PHASE5_COUNT = 74;
 // 2026-12-13: bienvenida_portal Meta body without the user (Meta rejected it as utility).
 // 2026-12-17: bienvenida_portal on the marketing template vijor_portal_cliente (name only; Pablo).
-const PRE_PHASE5_SHA256 = "275961ae5f0f320814317f5e018717edf68e7bd35dcf7376224ed26ceeece540";
+// 2026-12-17: public number +507 6112-4242 → +507 6569-0050 in 7 customer e-mails / WhatsApp (versions bumped).
+const PRE_PHASE5_SHA256 = "fc3c0d5467c70325e39507ad7e6a4fd28d896adf34bb1cde5008189da4bbde37";
 
 describe("Phase-5 report templates (CONTRACT §11)", () => {
   const p5codes: readonly string[] = [...REPORT_CUSTOMER_CODES, ...REPORT_INTERNAL_CODES];

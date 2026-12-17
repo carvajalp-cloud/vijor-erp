@@ -606,7 +606,7 @@ services:
       # phase 13: public document pages moved from apps/web (quote, contract, invoice, payment method, visit)
       VENTAS_URL: http://ventas:3000
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}            # the public site key; set it before the portal serves quotes
-      WHATSAPP_NUMBER: ${WHATSAPP_NUMBER:-50761124242}
+      WHATSAPP_NUMBER: ${WHATSAPP_NUMBER:-50765690050}
       PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?set PUBLIC_SITE_URL}
       PORTAL_MFA_ENFORCED: ${PORTAL_MFA_ENFORCED:-false}
       # PORTAL_DEV_IDENTITY is never set outside dev

@@ -9,7 +9,7 @@ export const docsEnv = {
   /** Cloudflare Turnstile site key of the quote acceptance (the dev/test key always passes). */
   turnstileSiteKey: process.env["TURNSTILE_SITE_KEY"] || "1x00000000000000000000AA",
   /** Vijor's WhatsApp, digits only (wa.me). */
-  whatsapp: process.env["WHATSAPP_NUMBER"] || "50761124242",
+  whatsapp: process.env["WHATSAPP_NUMBER"] || "50765690050",
   /** The public site, for links back to it (contact, privacy). */
   siteUrl: process.env["PUBLIC_SITE_URL"] || "https://vijornetworks.com",
 };

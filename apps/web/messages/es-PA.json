@@ -4,8 +4,8 @@
     "legalName": "Vijor Networks, S.A.",
     "ruc": "RUC 155586305-2-2014 DV26",
     "address": "San Francisco, Ciudad de Panamá",
-    "phoneDisplay": "+507 6112-4242",
-    "phoneIntl": "+50761124242",
+    "phoneDisplay": "+507 6569-0050",
+    "phoneIntl": "+50765690050",
     "email": "ventas@vijornetworks.com",
     "slogan": "Connecting Latin America",
     "since": "Empresa panameña, desde 2009",
@@ -519,7 +519,7 @@
     "name": "Nombre",
     "company": "Empresa",
     "phone": "WhatsApp o teléfono",
-    "phonePlaceholder": "6112-4242",
+    "phonePlaceholder": "6123-4567",
     "email": "Correo",
     "message": "Mensaje",
     "need": "¿Qué te interesa?",
@@ -531,7 +531,7 @@
     },
     "consent": "Acepto que Vijor Networks use mis datos para responder esta solicitud, según la",
     "contactRequired": "Indica un WhatsApp, teléfono o correo para responderte.",
-    "phoneInvalid": "Revisa el número: por ejemplo 6112-4242 o +507 6112-4242.",
+    "phoneInvalid": "Revisa el número: por ejemplo 6123-4567 o +507 6123-4567.",
     "emailInvalid": "Revisa el correo.",
     "consentRequired": "Necesitamos tu autorización para contactarte.",
     "captcha": "No pudimos verificar que eres una persona. Recarga la página e intenta de nuevo.",
@@ -576,7 +576,7 @@
         },
         {
           "h": "8. Contacto",
-          "p": "Para cualquier consulta sobre estos términos escríbenos a ventas@vijornetworks.com o al +507 6112-4242."
+          "p": "Para cualquier consulta sobre estos términos escríbenos a ventas@vijornetworks.com o al +507 6569-0050."
         }
       ]
     },
@@ -639,7 +639,7 @@
     "metaTitle": "Internet vigilado y red protegida para pymes en Panamá | Vijor Networks",
     "metaDescription": "Vigilamos tu internet, reclamamos a tu proveedor y te avisamos por WhatsApp. Desde US$25/mes, sin cambiar de proveedor. Panamá, Panamá Oeste y Colón.",
     "logoAlt": "Vijor Networks",
-    "phoneDisplay": "+507 6112-4242",
+    "phoneDisplay": "+507 6569-0050",
     "nav": {
       "label": "Principal",
       "links": [
