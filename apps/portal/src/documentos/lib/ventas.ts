@@ -119,6 +119,15 @@ export const quotePublicSchema = z.object({
   promoApplied: z.string().nullable(),
   validUntil: z.string(),
   hasPdf: z.boolean(),
+  /** Pablo 17-12: what the customer may change before accepting (null when not allowed). */
+  editable: z
+    .object({
+      users: z.number().nullable(),
+      addons: z.array(z.object({ code: z.string(), name: z.string(), qty: z.number() })),
+      items: z.array(z.object({ index: z.number(), description: z.string(), qty: z.number() })),
+    })
+    .nullable()
+    .default(null),
   contract: z.object({ id: z.string(), token: z.string(), status: z.string() }).nullable(),
   extraVisit: z
     .object({ ticketNumber: z.string().nullable(), scheduledAt: z.string(), visitsIncluded: z.number(), acceptBy: z.string() })
@@ -171,6 +180,7 @@ export const ventas = {
   cancelVisit: (id: string, token: string, reason?: string, ctx?: ClientCtx) => call<{ status: string }>("DELETE", `/visit-requests/${id}?token=${token}`, reason ? { reason } : {}, ctx),
   // Phase 2 (+ A1)
   quotePublic: async (id: string, token: string) => parsed(await call<unknown>("GET", `/quotes/${id}/public?token=${token}`, undefined), quotePublicSchema, "quotePublic"),
+  quoteQuantities: (id: string, token: string, body: unknown, ctx?: ClientCtx) => call<unknown>("POST", `/quotes/${id}/public/quantities?token=${token}`, body, ctx),
   acceptQuote: (id: string, token: string, body: unknown, ctx?: ClientCtx) => call<{ contractId: string; contractToken: string; alreadyAccepted: boolean }>("POST", `/quotes/${id}/public/accept?token=${token}`, body, ctx),
   acceptExtraVisit: (id: string, token: string, body: unknown, ctx?: ClientCtx) => call<ExtraVisitAnswer>("POST", `/quotes/${id}/public/accept-extra-visit?token=${token}`, body, ctx),
   rejectExtraVisit: (id: string, token: string, body: unknown, ctx?: ClientCtx) => call<ExtraVisitAnswer>("POST", `/quotes/${id}/public/reject-extra-visit?token=${token}`, body, ctx),

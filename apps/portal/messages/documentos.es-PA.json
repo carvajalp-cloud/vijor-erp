@@ -140,7 +140,12 @@
       "expired": "Ya pasó el plazo para aceptar esta visita. Si todavía la necesitas, escríbenos por WhatsApp y la agendamos de nuevo.",
       "ticketFallback": "de soporte"
     },
-    "unitPrice": "Precio unit."
+    "unitPrice": "Precio unit.",
+    "qtyTitle": "¿Quieres cambiar cantidades?",
+    "qtyHint": "Ajusta y pulsa «Actualizar». Pon 0 para quitar un producto.",
+    "qtyUsers": "Usuarios",
+    "qtyUpdate": "Actualizar cotización",
+    "qtyError": "No pudimos actualizarla. Revisa las cantidades e inténtalo otra vez."
   },
   "signing": {
     "metaTitle": "Firma tu contrato",

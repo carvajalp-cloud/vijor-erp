@@ -311,6 +311,19 @@ export async function createAndSendQuoteAction(leadId: string, draft: QuoteDraft
   }
 }
 
+/** Pablo 17-12: «Modificar» a draft or sent quote in place (same number and link); optionally send it again. */
+export async function updateQuoteAction(quoteId: string, draft: QuoteDraft, send: boolean): Promise<ActionResult & { quoteId?: string }> {
+  try {
+    await api("ventas", `/quotes/${quoteId}`, { method: "PUT", body: draft });
+    if (send) await api("ventas", `/quotes/${quoteId}/send`, { method: "POST" });
+    revalidatePath(`/cotizaciones/${quoteId}`);
+    revalidatePath("/cotizaciones");
+    return { ok: true, message: send ? "Cambios guardados y enviados" : "Cambios guardados", quoteId };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
 // ── «Cotizar» (quick quote) and «Mis productos» ─────────────────────────────
 interface LeadLite { id: string; stage: string; contactName: string; company: string | null; phone: string | null; email: string | null; need: string; details?: Record<string, unknown> | null }
 interface AccountLite { id: string; company: string; legalRepresentative: string | null; billingEmail: string; whatsapp: string; contacts?: { name: string; phone: string | null; email: string | null }[] }

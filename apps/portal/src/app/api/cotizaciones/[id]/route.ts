@@ -35,12 +35,17 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const p = params(req, id);
-  if (!p || (p.action !== "aceptar" && p.action !== "aceptar_visita" && p.action !== "rechazar_visita")) {
+  if (!p || (p.action !== "aceptar" && p.action !== "aceptar_visita" && p.action !== "rechazar_visita" && p.action !== "cantidades")) {
     return NextResponse.json({ status: 404, detail: "not found" }, { status: 404 });
   }
   const body: unknown = await req.json().catch(() => null);
   if (!body || typeof body !== "object") return NextResponse.json({ status: 400, detail: "invalid json" }, { status: 400 });
   const c = clientCtx(req);
+  if (p.action === "cantidades") {
+    const result = await ventas.quoteQuantities(p.id, p.token, body, c);
+    if (!result.ok) return NextResponse.json({ status: result.status, detail: result.message, errors: result.errors ?? [] }, { status: result.status });
+    return NextResponse.json({ ok: true }, { status: 200 });
+  }
   if (p.action === "aceptar") {
     const result = await ventas.acceptQuote(p.id, p.token, body, c);
     if (!result.ok) return NextResponse.json({ status: result.status, detail: result.message, errors: result.errors ?? [] }, { status: result.status });

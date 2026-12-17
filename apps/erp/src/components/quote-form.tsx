@@ -4,7 +4,7 @@ import { Button, Checkbox, Field, Input, Select } from "@vijor/ui";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
-import { type QuoteDraft, type QuoteTotals, createAndSendQuoteAction, deletePresetAction, markPresetsUsedAction, previewQuoteAction, savePresetAction } from "@/lib/actions";
+import { type QuoteDraft, type QuoteTotals, createAndSendQuoteAction, deletePresetAction, updateQuoteAction, markPresetsUsedAction, previewQuoteAction, savePresetAction } from "@/lib/actions";
 import { money } from "@/lib/format";
 import { ITEM_DESCRIPTION_MAX, ITEM_KIND_LABEL, ITEM_KINDS, type ItemDraft, MAX_ITEMS, type Preset, type QuoteInitial, DEFAULT_BILLING, guessKind, initialItems, itemLines, itemMissing } from "@/lib/quote-items";
 
@@ -16,6 +16,8 @@ interface Props {
   initial?: QuoteInitial | undefined;
   /** "Mis productos" (ventas item presets), most used first. */
   presets?: Preset[] | undefined;
+  /** Pablo 17-12: the quote page edits this quote in place («Guardar cambios» / «Guardar y enviar»). */
+  editQuoteId?: string | undefined;
   /** The quick quote page opens the new quote; the lead page just refreshes its list. */
   openAfterCreate?: boolean | undefined;
   plans: { code: string; name: string; type: string; price: string; maxUsers: number }[];
@@ -70,7 +72,7 @@ function missingOf(s: SiteDraft): string[] {
  * resells under concession No. 500, with its monthly price, speed and carrier. Totals come from ventas (never computed here).
  * Phone first: big buttons for every choice, no drop-down lists, fields 48 px tall.
  */
-export function QuoteForm({ leadId, getLeadId, plans, promo, combo, addons, defaultUsers, defaultPlan, initial, presets: presetsIn = [], openAfterCreate = false }: Props) {
+export function QuoteForm({ leadId, getLeadId, plans, promo, combo, addons, defaultUsers, defaultPlan, initial, presets: presetsIn = [], openAfterCreate = false, editQuoteId }: Props) {
   const extraUser = addons.find((a) => a.code === EXTRA_USER_ADDON);
   const linkName = addons.find((a) => a.code === LINK_ADDON)?.name ?? "Enlace de internet (reventa)";
   const router = useRouter();
@@ -139,13 +141,13 @@ export function QuoteForm({ leadId, getLeadId, plans, promo, combo, addons, defa
         id = l.leadId;
       }
       if (!id) return;
-      const r = await createAndSendQuoteAction(id, draft, send);
+      const r = editQuoteId ? await updateQuoteAction(editQuoteId, draft, send) : await createAndSendQuoteAction(id, draft, send);
       if (!r.ok) {
         setError(r.message);
         return;
       }
       if (usedPresets.length > 0) void markPresetsUsedAction(usedPresets);
-      if (openAfterCreate && r.quoteId) router.push(`/cotizaciones/${r.quoteId}`);
+      if (openAfterCreate && r.quoteId && !editQuoteId) router.push(`/cotizaciones/${r.quoteId}`);
       else router.refresh();
     });
   }
@@ -382,8 +384,8 @@ export function QuoteForm({ leadId, getLeadId, plans, promo, combo, addons, defa
         )}
         {incomplete ? <p className="mt-3 text-amber-700">Completa los datos que faltan antes de crear la cotización.</p> : null}
         <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-          <Button variant="secondary" disabled={pending || !totals || incomplete} onClick={() => submit(false)}>Guardar borrador</Button>
-          <Button disabled={pending || !totals || incomplete} onClick={() => submit(true)} data-testid="send-quote">{pending ? "…" : "Crear y enviar"}</Button>
+          <Button variant="secondary" disabled={pending || !totals || incomplete} onClick={() => submit(false)}>{editQuoteId ? "Guardar cambios" : "Guardar borrador"}</Button>
+          <Button disabled={pending || !totals || incomplete} onClick={() => submit(true)} data-testid="send-quote">{pending ? "…" : editQuoteId ? "Guardar y enviar" : "Crear y enviar"}</Button>
         </div>
       </div>
     </div>

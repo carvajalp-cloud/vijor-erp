@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { ExtraVisitAnswer } from "@/documentos/components/extra-visit-answer";
 import { PageIntro } from "@/documentos/components/page-intro";
 import { QuoteAccept } from "@/documentos/components/quote-accept";
+import { QuoteQuantities } from "@/documentos/components/quote-quantities";
 import { docsEnv } from "@/documentos/lib/env";
 import { formatDateTime, formatDay, money } from "@/documentos/lib/format";
 import { oneTimeOnly, splitRows } from "@/documentos/lib/quote-split";
@@ -203,6 +204,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         <Container className="max-w-3xl">
           {quote.services ? <ServicesBlocks s={quote.services} /> : null}
           {quote.services ? null : <Lines quote={quote} />}
+          {quote.editable && quote.status === "enviada" ? <QuoteQuantities key={`${quote.total}-${quote.monthlyTotal}`} id={id} token={token} editable={quote.editable} /> : null}
           {quote.services ? null : (
           <dl className="mt-6 ml-auto max-w-sm space-y-1 text-sm">
             <div className="flex justify-between"><dt className="text-muted">{q.subtotal}</dt><dd>{money(quote.subtotal)}</dd></div>
