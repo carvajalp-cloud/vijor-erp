@@ -18,6 +18,7 @@ import {
   TicketCerrado,
   TicketCreado,
   TicketResuelto,
+  RecordatorioVentas,
   VisitaCancelada,
   VisitaConfirmada,
   VisitaEnCamino,
@@ -31,6 +32,7 @@ import { type EventMeta, metaOf } from "../application/event-meta.js";
 import { HelpdeskNotifier } from "../application/helpdesk.notifier.js";
 import { type Correlation, type NotifTx, NotifyService, contactsOf } from "../application/notify.service.js";
 import { deadlineText, firstText, fmtDate, fmtDay, fmtRange, fmtWhen } from "../domain/templates.js";
+import { adminApproval } from "../domain/whatsapp.js";
 import type { NotificacionesEnv } from "../infrastructure/adapters.js";
 import { safely } from "../infrastructure/jobs.js";
 
@@ -131,6 +133,15 @@ export class Consumers implements OnModuleInit {
       const t = tx as unknown as NotifTx;
       if (p.contact.phone) await this.notify.queue(t, { channel: "whatsapp", to: p.contact.phone, templateCode: "contrato_para_firma", variables: vars, correlation });
       if (p.contact.email) await this.notify.queue(t, { channel: "email", to: p.contact.email, templateCode: "contrato_para_firma", variables: vars, correlation });
+    });
+
+    // Plan A (Pablo 16-12): reminders of a quote / contract that waits for the customer, by e-mail only
+    this.bus.subscribe(RecordatorioVentas, async (e, { tx }) => {
+      const p = e.payload;
+      if (!p.contact.email) return;
+      const templateCode = p.kind === "cotizacion" ? "recordatorio_cotizacion" : "recordatorio_contrato";
+      const correlation = p.kind === "cotizacion" ? { leadId: p.leadId, quoteId: p.id } : { leadId: p.leadId, contractId: p.id };
+      await this.notify.queue(tx as unknown as NotifTx, { channel: "email", to: p.contact.email, templateCode, variables: { name: p.contact.name, number: p.number, link: p.link.url }, correlation, dedupeKey: `${templateCode}:${p.id}:${p.day}` });
     });
 
     this.bus.subscribe(FirmaOtpGenerado, async (e, { tx }) => {
@@ -265,6 +276,7 @@ export class Consumers implements OnModuleInit {
       return;
     }
     const correlation = { leadId: p.leadId, quoteId: p.quoteId };
+    const approval = p.approvedBy ? adminApproval(p.approvedBy) : {};
     // A4 (Phase 9): a services proposal gets its own text (two fixed lines) and goes only by the channel the salesperson chose
     if (p.services) {
       const s = p.services;
@@ -272,7 +284,7 @@ export class Consumers implements OnModuleInit {
       const want = new Set(p.channels ?? ["whatsapp", "email"]);
       const sent = { whatsapp: false, email: false };
       if (want.has("whatsapp") && p.contact.phone) {
-        await this.notify.queue(tx, { channel: "whatsapp", to: p.contact.phone, templateCode: "propuesta_servicios", variables: sv, correlation, dedupeKey: `propuesta_servicios:${p.quoteId}:whatsapp` });
+        await this.notify.queue(tx, { channel: "whatsapp", to: p.contact.phone, templateCode: "propuesta_servicios", variables: { ...sv, ...approval }, correlation, dedupeKey: `propuesta_servicios:${p.quoteId}:whatsapp` });
         sent.whatsapp = true;
       }
       if (want.has("email") && p.contact.email) {
@@ -283,7 +295,7 @@ export class Consumers implements OnModuleInit {
       return;
     }
     const vars = { name: p.contact.name, number: p.number, link: p.link.url, monthlyTotal: p.monthlyTotal.amount, validUntil: fmtDate(p.validUntil) };
-    if (p.contact.phone) await this.notify.queue(tx, { channel: "whatsapp", to: p.contact.phone, templateCode: "cotizacion_enviada", variables: vars, correlation });
+    if (p.contact.phone) await this.notify.queue(tx, { channel: "whatsapp", to: p.contact.phone, templateCode: "cotizacion_enviada", variables: { ...vars, ...approval }, correlation });
     if (p.contact.email) await this.notify.queue(tx, { channel: "email", to: p.contact.email, templateCode: "cotizacion_enviada", variables: vars, correlation });
   }
 

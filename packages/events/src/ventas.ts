@@ -336,6 +336,8 @@ export const CotizacionEnviada = defineEvent({
     services: z.object({ proposalNumber: z.string().min(1), mrcTotal: moneySchema, nrcTotal: moneySchema, sellerName: z.string().max(120).optional() }).optional(),
     /** A4, optional: the channels the salesperson chose; absent = every channel the contact has (pre-A4 behaviour). */
     channels: z.array(z.enum(["whatsapp", "email"])).min(1).optional(),
+    /** Plan A, optional: an admin sent it (their click is the WhatsApp authorization). */
+    approvedBy: z.string().min(1).optional(),
   }),
 });
 
@@ -465,7 +467,24 @@ export const VisitaExtraRechazada = defineEvent({
   }),
 });
 
+/** Plan A (Pablo 16-12): a quote or contract waiting for the customer for 3 or 7 days; notificaciones e-mails a reminder. */
+export const RecordatorioVentas = defineEvent({
+  type: "ventas.recordatorio.enviado",
+  version: 1,
+  description: "A sent quote or contract still waits for the customer (day 3 or 7): an e-mail reminder.",
+  payload: z.object({
+    kind: z.enum(["cotizacion", "contrato"]),
+    id: z.string().uuid(),
+    number: z.string().min(1),
+    leadId: z.string().uuid(),
+    day: z.number().int().positive(),
+    contact: z.object({ name: z.string().min(1), email: z.string().email().optional() }),
+    link: z.object({ url: z.string().url() }),
+  }),
+});
+
 export const ventasEvents = {
+  RecordatorioVentas,
   LeadCreado,
   LeadActualizado,
   VisitaSolicitada,

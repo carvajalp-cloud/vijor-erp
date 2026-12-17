@@ -10,10 +10,11 @@ import {
   TicketResuelto,
   type WhatsappRecibido,
 } from "@vijor/events";
-import { type AuthUser, type EnqueueOptions, LOGGER, type Logger, OutboxWriter } from "@vijor/service-kit";
-import { type SQL, and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import { type AuthUser, ENV, type EnqueueOptions, LOGGER, type Logger, OutboxWriter } from "@vijor/service-kit";
+import { type SQL, and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, notInArray, or, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
+import type { MesaEnv } from "../app.module.js";
 import { classify, securityHint, subjectFrom } from "../domain/classify.js";
 import { SUSPENDED_TICKET_NOTE, SUSPENSION_REASON, serviceSuspended, suspensionKeys } from "../domain/contract.js";
 import { netopsRequestBody, netopsResolutionCode, netopsRule, netopsTicketShape, netopsUpdateDecision } from "../domain/netops.js";
@@ -67,6 +68,9 @@ import { type SlaContext, SlaService, type TicketRow } from "./sla.service.js";
 import { type EventMeta, LOCK_TICKET_REF, actorOf, fail, iso, notAfter, staffName, xactLock } from "./support.js";
 import { type NewTicketEvent, type TicketEventRow, hasTicketEvent, insertTicketEvent } from "./ticket-events.js";
 import { loadVisitViews, securityIncidentView, ticketEventView } from "./views.js";
+
+/** Plan A: days a resolved ticket waits for the customer before it closes on its own. */
+export const AUTO_CLOSE_DAYS = 7;
 
 type TicketPatch = Partial<typeof schema.tickets.$inferInsert>;
 type Actor = NonNullable<EnqueueOptions["actor"]>;
@@ -176,7 +180,36 @@ export class TicketsService {
     @Inject(ClientCommandsService) private readonly commands: ClientCommandsService,
     @Inject(OutboxWriter) private readonly outbox: OutboxWriter,
     @Inject(LOGGER) private readonly log: Logger,
+    @Inject(ENV) private readonly env: MesaEnv,
   ) {}
+
+  /**
+   * Plan A (Pablo 16-12, he works alone): a ticket nobody assigned goes to the default technician
+   * (MESA_DEFAULT_TECHNICIAN_EMAIL, else the only active technician); none when that is ambiguous.
+   */
+  async defaultAssignee(tx: MesaTx): Promise<string | null> {
+    const email = this.env.MESA_DEFAULT_TECHNICIAN_EMAIL?.trim().toLowerCase();
+    const active = await tx.select({ id: schema.technicians.id, email: schema.technicians.email }).from(schema.technicians).where(eq(schema.technicians.active, true));
+    const byEmail = email ? active.find((t) => t.email?.toLowerCase() === email) : undefined;
+    if (byEmail) return byEmail.id;
+    return active.length === 1 ? active[0]!.id : null;
+  }
+
+  /** Plan A: a resolved ticket without customer reply for 7 days is closed (never with an open security incident). */
+  async autoCloseResolved(tx: MesaTx, now = new Date()): Promise<number> {
+    const due = await tx
+      .select({ id: schema.tickets.id })
+      .from(schema.tickets)
+      .where(and(eq(schema.tickets.status, "resuelto"), lte(schema.tickets.resolvedAt, new Date(now.getTime() - AUTO_CLOSE_DAYS * 86_400_000))))
+      .limit(50);
+    let closed = 0;
+    for (const t of due) {
+      if (await this.openSecurityIncident(tx, t.id)) continue;
+      await this.close(tx, t.id, `Cerrado automáticamente: ${AUTO_CLOSE_DAYS} días resuelto sin respuesta del cliente.`, undefined, now);
+      closed++;
+    }
+    return closed;
+  }
 
   // ── numbering and creation ───────────────────────────────────────────────
 
@@ -231,7 +264,7 @@ export class TicketsService {
         customerWhatsapp: whatsappDigits(input.customerWhatsapp),
         conversationId: input.conversationId ?? null,
         externalRef: input.externalRef ?? null,
-        assigneeId: input.assigneeId ?? null,
+        assigneeId: input.assigneeId ?? (await this.defaultAssignee(tx)),
         notifyCustomer: input.notifyCustomer,
         classification: input.classification ?? null,
         link: input.link ?? null,
@@ -307,7 +340,7 @@ export class TicketsService {
         requesterEmail: body.requester?.email ?? null,
         contactId: contact?.contactId ?? null,
         customerWhatsapp,
-        assigneeId: body.assigneeId ?? null,
+        assigneeId: body.assigneeId ?? (await this.defaultAssignee(tx)),
         notifyCustomer,
         classification: {
           ...(manual ? { rule: "manual", auto: false } : { rule: contract ? auto.rule : `${auto.rule}+sin_contrato`, auto: true }),

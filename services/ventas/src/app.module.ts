@@ -14,6 +14,7 @@ import { PresetsService } from "./application/presets.service.js";
 import { ProposalsService } from "./application/proposals.service.js";
 import { ProspectingService } from "./application/prospecting.service.js";
 import { QuotesService } from "./application/quotes.service.js";
+import { RemindersService } from "./application/reminders.service.js";
 import { ServiceCatalogRmService } from "./application/service-catalog-rm.service.js";
 import { ServiceContractHooks } from "./application/service-contract-hooks.js";
 import { ServiceProposalsService } from "./application/service-proposals.service.js";
@@ -74,6 +75,6 @@ if (!env.TURNSTILE_SECRET && env.ENV_NAME !== "dev" && env.ENV_NAME !== "test") 
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: env.THROTTLE_LIMIT }] }),
   ],
   controllers: [PublicController, SiteLeadsController, SalesController, PresetsController, ProspectingController, ServiceProposalsController, DiagnosticsController],
-  providers: [LeadsService, ProspectingService, ProposalsService, PipelineService, PresetsService, CatalogRmService, QuotesService, ContractsService, TurnstileService, MesaConsumer, CatalogoConsumer, PipelineConsumer, ServiceCatalogRmService, ServiceContractHooks, ServiceProposalsService, ServiciosConsumer, DiagnosticsService],
+  providers: [LeadsService, ProspectingService, ProposalsService, PipelineService, PresetsService, CatalogRmService, QuotesService, ContractsService, TurnstileService, MesaConsumer, CatalogoConsumer, PipelineConsumer, ServiceCatalogRmService, ServiceContractHooks, ServiceProposalsService, ServiciosConsumer, DiagnosticsService, RemindersService],
 })
 export class AppModule {}

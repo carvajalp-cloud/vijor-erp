@@ -59,6 +59,9 @@ export default async function Dashboard() {
   // «Hoy»: what needs Pablo today, most urgent first (he runs the company alone)
   const now = Date.now();
   const todo: Todo[] = [];
+  // Plan A: WhatsApp waiting for his authorization (admin only; 403 for the rest → none)
+  const held = await tryApi<{ id: string }[]>("notificaciones", "/whatsapp/retenidos", []);
+  if (held.length > 0) todo.push({ href: "/mensajes", title: `${held.length} WhatsApp por autorizar`, detail: "Mensajes → WhatsApp", tone: "red" });
   if (overdue && overdue.length > 0) todo.push({ href: "/facturacion", title: `${overdue.length}${overdue.length >= OVERDUE_LIMIT ? "+" : ""} facturas vencidas`, detail: "Cobrar", tone: "red" });
   if (helpdesk.ok && helpdesk.data.atRisk > 0) todo.push({ href: "/tickets", title: `${helpdesk.data.atRisk} tickets con el SLA en riesgo`, detail: "Atender primero", tone: "red" });
   for (const q of quotes.filter((x) => x.status === "enviada" && new Date(x.validUntil).getTime() - now < 3 * DAY && new Date(x.validUntil).getTime() > now)) {

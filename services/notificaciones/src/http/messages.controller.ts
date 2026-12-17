@@ -127,7 +127,7 @@ export class MessagesController {
   @HttpCode(201)
   @ApiOperation({ summary: "Send an allow-listed template to a customer through Vijor's WhatsApp (first contacts wait for an admin)" })
   async erpSend(@Body(new ZodValidationPipe(erpSendBody)) body: z.infer<typeof erpSendBody>, @CurrentUser() user: AuthUser | undefined) {
-    return this.notify.sendFromErp({ ...body, by: user?.name ?? user?.sub ?? "erp" });
+    return this.notify.sendFromErp({ ...body, by: user?.name ?? user?.sub ?? "erp", admin: !!user?.roles?.includes("admin") });
   }
 
   @Roles("admin")

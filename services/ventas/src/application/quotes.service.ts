@@ -378,6 +378,7 @@ export class QuotesService {
         ...(x ? { extraVisit: this.extraRef(x, q.priceTerms) } : {}),
         ...(opts.services ? { services: opts.services } : {}),
         ...(opts.channels ? { channels: opts.channels } : {}),
+        ...(actor?.roles?.includes("admin") ? { approvedBy: actor.name ?? actor.sub } : {}),
       },
       {
         actor: actor ? { kind: "user", id: actor.sub } : { kind: "system" },

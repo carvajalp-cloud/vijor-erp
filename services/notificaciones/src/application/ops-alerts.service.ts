@@ -107,6 +107,8 @@ export class OpsAlertsService implements OnModuleInit {
         const variables = opsAlertVariables(a, this.env.ENV_NAME, i === accepted.length - 1 ? over : 0);
         let fresh = false;
         for (const r of recipients) {
+          // plan A (Pablo 16-12): only critical alerts reach his WhatsApp; the rest go by e-mail
+          if (r.channel === "whatsapp" && a.severity !== "critical") continue;
           const dedupeKey = `${key}:${SUFFIX[r.channel]}`;
           if (await this.notify.findByDedupe(tx, dedupeKey)) continue;
           await this.notify.queue(tx, { channel: r.channel, to: r.to, templateCode, variables, correlation: {}, dedupeKey });

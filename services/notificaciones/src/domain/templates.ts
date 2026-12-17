@@ -203,6 +203,23 @@ const PHASE3_TEMPLATES: TemplateDef[] = [
     body: "Listo, {{name}}: agendamos la visita de soporte de tu ticket {{number}} para el {{day}}, de {{range}}, en {{address}}. Te visitará {{technician}}. Si necesitas cambiarla, respóndenos por aquí.",
   },
   {
+    code: "recordatorio_cotizacion",
+    channel: "email",
+    subject: "Tu cotización {{number}} de Vijor Networks sigue disponible",
+    body: "Hola, {{name}}:\n\nTe recordamos que tu cotización {{number}} sigue disponible. Puedes verla y aceptarla aquí:\n{{link}}\n\nSi tienes preguntas, responde este correo o escríbenos por WhatsApp.\n\nVijor Networks",
+  },
+  {
+    code: "recordatorio_contrato",
+    channel: "email",
+    subject: "Tu contrato {{number}} con Vijor Networks está listo para firmar",
+    body: "Hola, {{name}}:\n\nTu contrato {{number}} sigue esperando tu firma digital. Puedes revisarlo y firmarlo aquí:\n{{link}}\n\nSi tienes preguntas, responde este correo o escríbenos por WhatsApp.\n\nVijor Networks",
+  },
+  {
+    code: "whatsapp_retenidos",
+    channel: "whatsapp",
+    body: "Tienes {{count}} WhatsApp esperando tu autorización hace más de 2 horas: {{kinds}}.{{suspension}} Revísalos aquí: {{link}}",
+  },
+  {
     code: "visita_en_camino",
     channel: "whatsapp",
     waTemplateName: "vijor_visita_en_camino",

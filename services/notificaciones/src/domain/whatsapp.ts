@@ -147,6 +147,22 @@ export const VISIT_AUTO_CODES: ReadonlySet<string> = new Set([
   "visita_en_camino",
 ]);
 
+/**
+ * Pablo (2026-12-16, plan A): the signing flow the customer started leaves on its own: the signing code, the signing
+ * link after the customer accepted the quote and the payment-method link right after the signature.
+ */
+export const CUSTOMER_FLOW_CODES: ReadonlySet<string> = new Set(["firma_otp", "contrato_para_firma", "medio_pago_solicitud"]);
+
+/** True when a WhatsApp code never waits for the first-contact authorization. */
+export function autoSendCode(code: string | null | undefined): boolean {
+  return !!code && (VISIT_AUTO_CODES.has(code) || CUSTOMER_FLOW_CODES.has(code));
+}
+
+/** Variables that mark a WhatsApp as authorized by an admin (the admin's own click in the ERP is the authorization). */
+export function adminApproval(by: string, now = new Date()): { waApprovedAt: string; waApprovedBy: string } {
+  return { waApprovedAt: now.toISOString(), waApprovedBy: by };
+}
+
 export function needsFirstContactApproval(input: { real: boolean; channel: string; lastInboundAt: Date | undefined; approvedAt: unknown; now: Date }): boolean {
   if (!input.real || input.channel !== "whatsapp") return false;
   if (typeof input.approvedAt === "string" && input.approvedAt.length > 0) return false;

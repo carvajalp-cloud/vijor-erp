@@ -60,6 +60,7 @@ const EXPECTED_SUBJECTS = [
   "mesa.visita.confirmada.v1",
   "ventas.visita.cancelada.v1",
   "ventas.cotizacion.enviada.v1",
+  "ventas.recordatorio.enviado.v1",
   "ventas.contrato.enviado.v1",
   "ventas.firma.otp_generado.v1",
   "clientes.cuenta.creada.v1",

@@ -16,6 +16,7 @@ import { PreventiveService } from "./preventive.service.js";
 import { SecurityService } from "./security.service.js";
 import { SlaService } from "./sla.service.js";
 import type { MesaDb } from "./support.js";
+import { TicketsService } from "./tickets.service.js";
 import { VisitsService } from "./visits.service.js";
 
 const MINUTE_MS = 60_000;
@@ -48,6 +49,7 @@ export class MaintenanceService {
     @Inject(ClaimsService) private readonly claims: ClaimsService,
     @Inject(JobsService) private readonly jobs: JobsService,
     @Inject(ENV) private readonly env: MesaEnv,
+    @Inject(TicketsService) private readonly tickets: TicketsService,
     @Inject(LOGGER) private readonly log: Logger,
   ) {}
 
@@ -186,6 +188,13 @@ export class MaintenanceService {
   /** Hourly: on Panamá days 1–7 the previous period's KPI snapshot (A1) and the preventive catch-up; scheduler re-registration. */
   async hourly(now = new Date()): Promise<void> {
     this.registerSchedulers();
+    // Plan A: resolved tickets without customer reply close on their own after 7 days
+    try {
+      const closed = await this.db.transaction((tx) => this.tickets.autoCloseResolved(tx, now));
+      if (closed > 0) this.log.info({ closed }, "resolved tickets closed automatically");
+    } catch (err) {
+      this.log.error({ err }, "automatic close of resolved tickets failed");
+    }
     if (toPanama(now).day > PREVENTIVE_CATCH_UP_DAYS) return;
     // A1 (D31): freeze the previous period's KPIs once, before the preventive catch-up.
     try {

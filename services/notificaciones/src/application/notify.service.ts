@@ -8,7 +8,7 @@ import { inboundText } from "../domain/email-inbound.js";
 import { marketingEmailHeaders, optOutKeyword, suppressionAddress, waTemplateOf } from "../domain/optout.js";
 import { MARKETING_TEMPLATE_CODE, RETIRED_TEMPLATES, TEMPLATES, invoiceLink, render, ticketLink, waId } from "../domain/templates.js";
 import { type InboundMessage, type StatusUpdate, samePhone } from "../domain/webhook.js";
-import { FIRST_CONTACT_HELD, type TemplateVars, WINDOW_24H_MS, type WhatsappDelivery, VISIT_AUTO_CODES, needsFirstContactApproval, whatsappDelivery } from "../domain/whatsapp.js";
+import { FIRST_CONTACT_HELD, type TemplateVars, WINDOW_24H_MS, type WhatsappDelivery, adminApproval, autoSendCode, needsFirstContactApproval, whatsappDelivery } from "../domain/whatsapp.js";
 import { EmailAdapter, type NotificacionesEnv, type SendResult, WhatsappAdapter } from "../infrastructure/adapters.js";
 import * as schema from "../infrastructure/db/index.js";
 import type { InboxMessage } from "../infrastructure/graph-mail.js";
@@ -99,6 +99,7 @@ export function contactsOf(value: unknown): RmContact[] {
 @Injectable()
 export class NotifyService implements OnModuleInit, OnModuleDestroy {
   private timer: NodeJS.Timeout | undefined;
+  private heldTimer?: ReturnType<typeof setInterval>;
   private running = false;
 
   constructor(
@@ -117,10 +118,45 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
     if (this.env.ENV_NAME === "test") return;
     this.timer = setInterval(() => void this.tick(), 1000);
     this.timer.unref();
+    this.heldTimer = setInterval(() => void this.remindHeld().catch((err: unknown) => this.log.warn({ err }, "held reminder failed")), 10 * 60_000);
+    this.heldTimer.unref();
   }
 
   onModuleDestroy() {
     if (this.timer) clearInterval(this.timer);
+    if (this.heldTimer) clearInterval(this.heldTimer);
+  }
+
+  /**
+   * Plan A (Pablo 16-12): WhatsApp waiting for his authorization for more than 2 h → one reminder to his number (at most
+   * one per 6-hour block), naming the kinds; a held suspension notice is called out (the suspension waits for it).
+   */
+  async remindHeld(now = new Date()): Promise<boolean> {
+    const rows = await this.db
+      .select({ templateCode: schema.messages.templateCode })
+      .from(schema.messages)
+      .where(and(eq(schema.messages.direction, "out"), eq(schema.messages.status, "held"), lt(schema.messages.at, new Date(now.getTime() - 2 * 3600_000))));
+    if (rows.length === 0) return false;
+    const kinds = new Map<string, number>();
+    for (const r of rows) kinds.set(r.templateCode ?? "manual", (kinds.get(r.templateCode ?? "manual") ?? 0) + 1);
+    const list = [...kinds.entries()].map(([k, n]) => `${k} (${n})`).join(", ");
+    const block = `${now.toISOString().slice(0, 10)}:${Math.floor(now.getUTCHours() / 6)}`;
+    await this.db.transaction((tx) =>
+      this.queueInternal(
+        tx,
+        "whatsapp_retenidos",
+        {
+          count: rows.length,
+          kinds: list,
+          suspension: kinds.has("aviso_suspension") ? " Ojo: hay avisos de suspensión retenidos; la suspensión por mora espera ese aviso." : "",
+          link: `${this.env.ERP_URL.replace(/\/$/, "")}/mensajes`,
+        },
+        (ch) => `whatsapp_retenidos:${block}:${ch}`,
+        {},
+        ["whatsapp"],
+      ),
+    );
+    return true;
   }
 
   /** For code that runs outside an event handler (jobs, controllers). */
@@ -394,7 +430,7 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       for (const m of rows) {
         try {
           // Pablo's rule (2026-12-13): Vijor never writes first on WhatsApp without an admin's authorization in the ERP
-          if (m.channel === "whatsapp" && !this.whatsapp.simulated && !this.isStaffNumber(m.toAddr) && !VISIT_AUTO_CODES.has(m.templateCode ?? "")) {
+          if (m.channel === "whatsapp" && !this.whatsapp.simulated && !this.isStaffNumber(m.toAddr) && !autoSendCode(m.templateCode)) {
             const approvedAt = ((m.variables ?? {}) as Record<string, unknown>)["waApprovedAt"];
             if (needsFirstContactApproval({ real: true, channel: m.channel, lastInboundAt: await this.lastInboundAt(m.toAddr), approvedAt, now: new Date() })) {
               await this.db.update(schema.messages).set({ status: "held", error: FIRST_CONTACT_HELD }).where(and(eq(schema.messages.id, m.id), eq(schema.messages.status, "queued")));
@@ -797,13 +833,15 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
    * Phase O3: a staff send from the ERP through Vijor's WhatsApp (allow-listed codes only). Queued like any message:
    * inside the customer's 24-hour window it leaves; otherwise it waits for an admin's authorization (Pablo's rule).
    */
-  async sendFromErp(input: { to: string; templateCode: string; variables: Record<string, string>; leadId?: string | undefined; by: string }): Promise<{ messageId: string; needsApproval: boolean }> {
+  async sendFromErp(input: { to: string; templateCode: string; variables: Record<string, string>; leadId?: string | undefined; by: string; admin?: boolean }): Promise<{ messageId: string; needsApproval: boolean }> {
     const to = waId(input.to);
     const minute = new Date().toISOString().slice(0, 16);
+    // plan A (Pablo 16-12): an admin's own send from the ERP is already the authorization
+    const variables = input.admin ? { ...input.variables, ...adminApproval(input.by) } : input.variables;
     const messageId = await this.db.transaction((tx) =>
-      this.queue(tx, { channel: "whatsapp", to, templateCode: input.templateCode, variables: input.variables, correlation: input.leadId ? { leadId: input.leadId } : {}, dedupeKey: `erp:${input.templateCode}:${input.leadId ?? to}:${minute}` }),
+      this.queue(tx, { channel: "whatsapp", to, templateCode: input.templateCode, variables, correlation: input.leadId ? { leadId: input.leadId } : {}, dedupeKey: `erp:${input.templateCode}:${input.leadId ?? to}:${minute}` }),
     );
-    const needsApproval = !this.whatsapp.simulated && !this.isStaffNumber(to) && needsFirstContactApproval({ real: true, channel: "whatsapp", lastInboundAt: await this.lastInboundAt(to), approvedAt: undefined, now: new Date() });
+    const needsApproval = !input.admin && !this.whatsapp.simulated && !this.isStaffNumber(to) && needsFirstContactApproval({ real: true, channel: "whatsapp", lastInboundAt: await this.lastInboundAt(to), approvedAt: undefined, now: new Date() });
     this.log.info({ messageId, template: input.templateCode, by: input.by, needsApproval }, "erp whatsapp send queued");
     return { messageId, needsApproval };
   }
