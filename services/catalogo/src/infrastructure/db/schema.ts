@@ -162,7 +162,7 @@ export const services = pgTable(
     code: text("code").notNull(),
     name: text("name").notNull(),
     summary: text("summary").notNull(),
-    unit: text("unit", { enum: ["sede", "usuario", "local", "enlace", "unidad"] }).notNull(),
+    unit: text("unit", { enum: ["sede", "usuario", "local", "enlace", "unidad", "servidor"] }).notNull(),
     chargeType: text("charge_type", { enum: ["nrc", "mrc"] }).notNull(),
     pricing: text("pricing", { enum: ["lista", "costo_mas_margen"] }).notNull().default("lista"),
     minQty: integer("min_qty").notNull().default(1),

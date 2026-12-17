@@ -12,7 +12,7 @@ import type { ServiceRow } from "@/lib/service-actions";
 interface Product { slug: string; category: string; name: string; summary: string; active: boolean }
 interface Addon { code: string; name: string; price: { amount: string } | string; billing?: string }
 
-const UNIT: Record<string, string> = { sede: "sede", usuario: "usuario", local: "local", enlace: "enlace", unidad: "unidad" };
+const UNIT: Record<string, string> = { sede: "sede", usuario: "usuario", local: "local", enlace: "enlace", unidad: "unidad", servidor: "servidor" };
 const amount = (p: Addon["price"]) => (typeof p === "string" ? p : p.amount);
 
 /** Pablo 17-12: everything Vijor sells, in one place (services, extra visit, carriers, equipment). Admin edits here. */

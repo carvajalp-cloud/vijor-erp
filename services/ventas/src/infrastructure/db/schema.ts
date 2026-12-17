@@ -435,7 +435,7 @@ export const serviceRm = pgTable("service_rm", {
   code: text("code").primaryKey(),
   name: text("name").notNull(),
   summary: text("summary").notNull(),
-  unit: text("unit", { enum: ["sede", "usuario", "local", "enlace", "unidad"] }).notNull(),
+  unit: text("unit", { enum: ["sede", "usuario", "local", "enlace", "unidad", "servidor"] }).notNull(),
   chargeType: text("charge_type", { enum: ["nrc", "mrc"] }).notNull(),
   pricing: text("pricing", { enum: ["lista", "costo_mas_margen"] }).notNull(),
   price: numeric("price", { precision: 12, scale: 2 }).notNull(),

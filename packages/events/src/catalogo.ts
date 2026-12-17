@@ -121,7 +121,7 @@ export const ServicioActualizado = defineEvent({
     name: z.string().min(1),
     /** one line the customer reads: what the service gives */
     summary: z.string().min(1).max(300),
-    unit: z.enum(["sede", "usuario", "local", "enlace", "unidad"]),
+    unit: z.enum(["sede", "usuario", "local", "enlace", "unidad", "servidor"]),
     chargeType: z.enum(["nrc", "mrc"]),
     pricing: servicePricingSchema,
     price: moneySchema,

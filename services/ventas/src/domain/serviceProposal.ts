@@ -212,6 +212,7 @@ function plural(n: number, unit: ServiceUnit): string {
     local: ["local", "locales"],
     enlace: ["enlace", "enlaces"],
     unidad: ["unidad", "unidades"],
+    servidor: ["servidor", "servidores"],
   };
   const [one, many] = words[unit];
   return `${n} ${n === 1 ? one : many}`;

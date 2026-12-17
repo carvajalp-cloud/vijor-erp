@@ -180,7 +180,7 @@ export const RESOLD_INTERNET_CODES = ["internet_vijor", "internet_empresarial"] 
 export const isResoldInternet = (code: string): boolean => (RESOLD_INTERNET_CODES as readonly string[]).includes(code);
 export const chargeTypeSchema = z.enum(["nrc", "mrc"]);
 export type ChargeType = z.infer<typeof chargeTypeSchema>;
-export const serviceUnitSchema = z.enum(["sede", "usuario", "local", "enlace", "unidad"]);
+export const serviceUnitSchema = z.enum(["sede", "usuario", "local", "enlace", "unidad", "servidor"]);
 export type ServiceUnit = z.infer<typeof serviceUnitSchema>;
 export const linkRoleSchema = z.enum(["principal", "segundo"]);
 export type LinkRole = z.infer<typeof linkRoleSchema>;

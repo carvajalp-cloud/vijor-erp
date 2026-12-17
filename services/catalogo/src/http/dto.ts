@@ -59,7 +59,7 @@ export const upsertServiceBody = z
   .object({
     name: z.string().trim().min(1).max(80),
     summary: z.string().trim().min(1).max(300),
-    unit: z.enum(["sede", "usuario", "local", "enlace", "unidad"]),
+    unit: z.enum(["sede", "usuario", "local", "enlace", "unidad", "servidor"]),
     chargeType: z.enum(["nrc", "mrc"]),
     pricing: z.enum(["lista", "costo_mas_margen"]).default("lista"),
     price: money2,

@@ -4,7 +4,7 @@
  */
 import { Decimal } from "decimal.js";
 
-export type ServiceUnit = "sede" | "usuario" | "local" | "enlace" | "unidad";
+export type ServiceUnit = "sede" | "usuario" | "local" | "enlace" | "unidad" | "servidor";
 export type ChargeType = "nrc" | "mrc";
 export type ServicePricing = "lista" | "costo_mas_margen";
 
@@ -116,6 +116,59 @@ export const SERVICES_2027: readonly ServiceSeed[] = [
     params: { INSTALLATION_FLOOR: "111.00", GATEWAY_COST: "121.93", INSTALLER_COST: "50.00", EARLY_CANCELLATION_FEE: "150.00" },
     sortOrder: 70,
   },
+  // Phase 14 (owner 2026-12-17, docs/chat/fichas): «Servidores vigilados», per server; internal cost to confirm
+  {
+    code: "servidores_vigilancia",
+    name: "Servidores vigilados: Vigilancia",
+    summary: "Vigilamos la salud y las vulnerabilidades de tu servidor y te avisamos a tiempo. No incluye parches.",
+    unit: "servidor",
+    chargeType: "mrc",
+    pricing: "lista",
+    price: "35.00",
+    internalCost: "0.00",
+    minQty: 1,
+    params: { VOLUME_MIN_QTY: "10", VOLUME_DISCOUNT: "0.15" },
+    sortOrder: 55,
+  },
+  {
+    code: "servidores_administrado",
+    name: "Servidores vigilados: Administrado",
+    summary: "Todo lo de Vigilancia, más los parches del sistema y de los programas en una ventana acordada contigo.",
+    unit: "servidor",
+    chargeType: "mrc",
+    pricing: "lista",
+    price: "65.00",
+    internalCost: "0.00",
+    minQty: 1,
+    params: { VOLUME_MIN_QTY: "10", VOLUME_DISCOUNT: "0.15" },
+    sortOrder: 56,
+  },
+  {
+    code: "servidores_critico",
+    name: "Servidores vigilados: Crítico",
+    summary: "Todo lo de Administrado, más un punto de restauración antes de parchar y una revisión trimestral de configuración segura.",
+    unit: "servidor",
+    chargeType: "mrc",
+    pricing: "lista",
+    price: "95.00",
+    internalCost: "0.00",
+    minQty: 1,
+    params: { VOLUME_MIN_QTY: "10", VOLUME_DISCOUNT: "0.15" },
+    sortOrder: 57,
+  },
+  {
+    code: "instalacion_servidor",
+    name: "Instalación por servidor",
+    summary: "Instalamos el agente en tu servidor y hacemos el primer escaneo completo.",
+    unit: "servidor",
+    chargeType: "nrc",
+    pricing: "lista",
+    price: "150.00",
+    internalCost: "0.00",
+    minQty: 1,
+    params: {},
+    sortOrder: 72,
+  },
   // O2 (spec 2026-12-12): the three quoted services, so the web and the ERP show the same 9
   {
     code: "internet_empresarial",
@@ -191,5 +244,27 @@ export function checkServiceParams(code: string, params: Record<string, string>)
   }
   if ((code === "internet_vijor" || code === "internet_empresarial") && params["INTERNET_MIN_MARKUP"] === undefined) return "el internet revendido necesita INTERNET_MIN_MARKUP";
   if (code === "instalacion" && params["INSTALLATION_FLOOR"] === undefined) return "la instalación necesita INSTALLATION_FLOOR";
+  if (SERVER_PLAN_CODES.includes(code) && (params["VOLUME_MIN_QTY"] === undefined || params["VOLUME_DISCOUNT"] === undefined)) return "los planes de servidores necesitan VOLUME_MIN_QTY y VOLUME_DISCOUNT";
+  if (params["VOLUME_DISCOUNT"] !== undefined && new Decimal(params["VOLUME_DISCOUNT"]).gte(1)) return "VOLUME_DISCOUNT debe ser menor que 1";
   return null;
+}
+
+/** Phase 14: the three monthly server plans (priced per server). */
+export const SERVER_PLAN_CODES: readonly string[] = ["servidores_vigilancia", "servidores_administrado", "servidores_critico"];
+
+/**
+ * Phase 14 volume rule (datasheet: −15 % on the monthly price from 10 servers): the discount rate for `qty` units under
+ * a service's parameters; 0 when the service has no volume rule or the quantity is below the threshold.
+ */
+export function volumeDiscountRate(params: Record<string, string>, qty: number): Decimal {
+  const min = params["VOLUME_MIN_QTY"];
+  const rate = params["VOLUME_DISCOUNT"];
+  if (min === undefined || rate === undefined) return new Decimal(0);
+  return qty >= Number(min) ? new Decimal(rate) : new Decimal(0);
+}
+
+/** Monthly total for `qty` units at `price` with the volume rule applied, rounded to cents. */
+export function monthlyWithVolume(price: string, params: Record<string, string>, qty: number): string {
+  const gross = new Decimal(price).times(qty);
+  return gross.minus(gross.times(volumeDiscountRate(params, qty))).toFixed(2);
 }
