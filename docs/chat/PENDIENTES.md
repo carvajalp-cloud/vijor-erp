@@ -5,7 +5,7 @@ Hazlos en orden cuando termines lo que estás haciendo. El modo de trabajo está
 
 | # | Fecha | Tarea | Estado |
 |---|---|---|---|
-| 1 | 2026-12-15 | [Número público nuevo +507 6569-0050](tareas/2026-12-15-numero-6569-0050.md): web, portal, plantillas, PDF de cotización, formulario de visita y variables | ☐ pendiente |
+| 1 | 2026-12-15 | [Número público nuevo +507 6569-0050](tareas/2026-12-15-numero-6569-0050.md): web, portal, plantillas, PDF de cotización, formulario de visita y variables | ☑ hecho en 4debb76 (rama fix/contact-number-6569-0050, falta aprobado y despliegue) |
 | 2 | 2026-12-17 | [Fichas de servicio en la web y servicio «Servidores vigilados» en el ERP](tareas/2026-12-17-fichas-y-servidores.md): catálogo, ventas, contrato, mesa, notificaciones, reportes, integraciones | ☐ pendiente |
 
 ## Ya hecho fuera del repositorio (no tocar, solo para contexto)
