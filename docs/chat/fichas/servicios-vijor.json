@@ -1,0 +1,524 @@
+{
+ "actualizado": "2026-12-17",
+ "tratamiento": "tú",
+ "condiciones_comunes": "Precios más ITBMS. Instalación US$125 una vez (o 3 cuotas de US$41.67). Contrato de 12 meses con garantía de 30 días: si no te convence, cancela sin multa en el primer mes.",
+ "whatsapp": "+507 6569-0050",
+ "servicios": [
+  {
+   "slug": "internet-vigilado",
+   "plan": "vigilado",
+   "nombre": "Internet vigilado",
+   "lema": "Te enteras al instante cuando se cae tu internet, y nosotros reclamamos al proveedor por ti.",
+   "precio": "US$25",
+   "unidad": "al mes por local",
+   "pasos": [
+    [
+     "Mide",
+     "Un equipo en tu local mide tu conexión real día y noche.",
+     "Equipo"
+    ],
+    [
+     "Detecta",
+     "Si el internet se cae o se pone lento, el sistema lo nota en minutos.",
+     "IA"
+    ],
+    [
+     "Avisa",
+     "Te llega un WhatsApp cuando falla y otro cuando vuelve.",
+     "IA"
+    ],
+    [
+     "Reclama",
+     "Armamos el reclamo con fecha, hora y duración, y lo enviamos al proveedor con tu autorización.",
+     "IA + Vijor"
+    ]
+   ],
+   "incluye": [
+    [
+     "activity",
+     "Medición real",
+     "Velocidad y caídas medidas en tu local, no en un sitio web de prueba."
+    ],
+    [
+     "bell",
+     "Avisos por WhatsApp",
+     "Cuando falla y cuando vuelve, con la hora exacta."
+    ],
+    [
+     "file",
+     "Reclamos por ti",
+     "Con todos los datos que pide el proveedor, para que no pierda tiempo al teléfono."
+    ],
+    [
+     "chart",
+     "Reporte mensual",
+     "Caídas, minutos sin servicio y reclamos del mes."
+    ]
+   ],
+   "quien": [
+    "Mide, detecta, avisa y arma el reclamo con los datos.",
+    "Revisa y envía el reclamo; da seguimiento hasta que se resuelva.",
+    "Autorizas los reclamos y nos avisas si cambias de proveedor o de local."
+   ],
+   "requisitos": [
+    "Funciona con el internet que ya tienes, de cualquier proveedor.",
+    "El equipo se presta (comodato); no se vende.",
+    "Un punto de corriente y un puerto libre en tu router."
+   ],
+   "noincluye": [
+    "El costo de tu internet: lo sigues pagando a tu proveedor.",
+    "Arreglar la línea del proveedor: la avería la repara el proveedor.",
+    "Una segunda conexión de respaldo (eso es Siempre en línea)."
+   ],
+   "nota": "Si se va la luz en el local, el aviso dirá «no recibimos señal de tu local», porque el equipo también se apaga.",
+   "catalogo_code": "vigilado"
+  },
+  {
+   "slug": "siempre-en-linea",
+   "plan": "respaldo",
+   "nombre": "Siempre en línea",
+   "lema": "Si se cae tu internet, tu negocio sigue cobrando con una segunda conexión que entra sola.",
+   "precio": "US$20",
+   "unidad": "al mes + la segunda conexión",
+   "pasos": [
+    [
+     "Conecta",
+     "Instalamos un equipo con tu internet principal y una segunda conexión de otro proveedor.",
+     "Vijor"
+    ],
+    [
+     "Cambia",
+     "Si la principal falla, el equipo pasa solo a la de respaldo en segundos.",
+     "Equipo"
+    ],
+    [
+     "Avisa",
+     "Te avisamos por WhatsApp que está en respaldo y abrimos el reclamo.",
+     "IA"
+    ],
+    [
+     "Regresa",
+     "Cuando la principal vuelve, el equipo regresa solo.",
+     "Equipo"
+    ]
+   ],
+   "incluye": [
+    [
+     "refresh",
+     "Cambio automático",
+     "Sin tocar nada: el POS, la caja y las llamadas siguen funcionando."
+    ],
+    [
+     "bell",
+     "Avisos por WhatsApp",
+     "Cuando pasa a respaldo y cuando vuelve a la principal."
+    ],
+    [
+     "activity",
+     "Vigilancia de las dos conexiones",
+     "Sabemos cuál falla y cuánto tiempo."
+    ],
+    [
+     "chart",
+     "Reporte mensual",
+     "Cuántas veces entró el respaldo y cuántas horas de venta se salvaron."
+    ]
+   ],
+   "quien": [
+    "Detecta el cambio, avisa y arma el reclamo.",
+    "Instala, configura y atiende cualquier falla del equipo.",
+    "Contratas o nos dejas cotizar la segunda conexión."
+   ],
+   "requisitos": [
+    "Una segunda conexión de un proveedor distinto (cable, fibra o datos móviles).",
+    "El equipo se presta (comodato).",
+    "Un punto de corriente; recomendamos una UPS para cortes cortos de luz."
+   ],
+   "noincluye": [
+    "El costo de la segunda conexión.",
+    "Respaldo de energía (UPS), que se cotiza aparte.",
+    "Cableado nuevo en el local."
+   ],
+   "nota": "Las conversaciones o llamadas abiertas pueden cortarse unos segundos durante el cambio.",
+   "catalogo_code": "respaldo"
+  },
+  {
+   "slug": "seguridad-administrada",
+   "plan": "seguridad",
+   "nombre": "Seguridad administrada",
+   "lema": "Te protegemos de virus y estafas, y el wifi de tus clientes nunca toca la caja.",
+   "precio": "US$35",
+   "unidad": "al mes por local",
+   "pasos": [
+    [
+     "Instala",
+     "Un firewall administrado entre tu internet y tu red.",
+     "Vijor"
+    ],
+    [
+     "Filtra",
+     "Bloquea sitios peligrosos y de estafa antes de que abran.",
+     "Equipo"
+    ],
+    [
+     "Separa",
+     "El wifi de visitantes va aparte de la red de la caja y la oficina.",
+     "Equipo"
+    ],
+    [
+     "Reporta",
+     "Cada mes te decimos qué se bloqueó y si hay algo que corregir.",
+     "IA"
+    ]
+   ],
+   "incluye": [
+    [
+     "shield",
+     "Filtro de sitios peligrosos",
+     "Páginas de estafa, virus y descargas peligrosas bloqueadas."
+    ],
+    [
+     "lock",
+     "Bloqueo de intrusiones",
+     "Intentos de entrar a tu red desde internet, detenidos."
+    ],
+    [
+     "wifi",
+     "Red de visitantes aparte",
+     "Tus clientes navegan sin ver tus computadoras ni tu caja."
+    ],
+    [
+     "chart",
+     "Reporte de amenazas",
+     "Lo que se bloqueó en el mes, explicado en simple."
+    ]
+   ],
+   "quien": [
+    "Revisa las alertas, avisa lo importante y redacta el reporte.",
+    "Instala, actualiza el firewall y atiende cambios de configuración.",
+    "Nos avisas de equipos nuevos y respetas la red de visitantes."
+   ],
+   "requisitos": [
+    "Funciona con tu internet actual.",
+    "El firewall se presta (comodato).",
+    "Acceso a tu router para colocar el firewall."
+   ],
+   "noincluye": [
+    "Antivirus de cada computadora.",
+    "Limpieza de equipos ya infectados (se cobra por hora).",
+    "Seguridad de servidores (ficha aparte)."
+   ],
+   "nota": "Ningún filtro detiene el 100% de las amenazas; reducimos mucho el riesgo y te avisamos a tiempo.",
+   "catalogo_code": "seguridad"
+  },
+  {
+   "slug": "asistente-microsoft-365",
+   "plan": "asistente",
+   "nombre": "Asistente 24/7 y Microsoft 365",
+   "lema": "Tu equipo tiene ayuda por WhatsApp a cualquier hora, y tu Microsoft 365 queda bien administrado.",
+   "precio": "US$7",
+   "unidad": "al mes por persona",
+   "pasos": [
+    [
+     "Pregunta",
+     "Tu colaborador escribe por WhatsApp: contraseña, correo, Teams.",
+     "Tú"
+    ],
+    [
+     "Resuelve",
+     "El asistente responde y guía paso a paso, a cualquier hora.",
+     "IA"
+    ],
+    [
+     "Escala",
+     "Si no se puede resolver así, pasa a un técnico de Vijor.",
+     "IA + Vijor"
+    ],
+    [
+     "Registra",
+     "Cada caso queda con número de seguimiento.",
+     "IA"
+    ]
+   ],
+   "incluye": [
+    [
+     "chat",
+     "Asistente 24/7 por WhatsApp",
+     "Contraseñas, correo, Teams y dudas del día a día."
+    ],
+    [
+     "users",
+     "Altas y bajas de usuarios",
+     "Creamos y desactivamos cuentas de Microsoft 365 cuando entra o sale alguien."
+    ],
+    [
+     "lock",
+     "Verificación en dos pasos",
+     "La activamos para proteger las cuentas."
+    ],
+    [
+     "file",
+     "Respaldo de archivos",
+     "Configuramos el respaldo de correo y archivos."
+    ]
+   ],
+   "quien": [
+    "Atiende las preguntas, guía y registra cada caso.",
+    "Atiende lo que se escala y aprueba los cambios en Microsoft 365.",
+    "Autorizas las altas y bajas de usuarios."
+   ],
+   "requisitos": [
+    "Microsoft 365 empresarial (te lo podemos vender si no lo tienes).",
+    "Un número de WhatsApp por colaborador.",
+    "Acceso de administrador delegado a tu Microsoft 365."
+   ],
+   "noincluye": [
+    "Las licencias de Microsoft 365 (se cotizan aparte).",
+    "Reparación de computadoras en sitio.",
+    "Migraciones de correo grandes (se cotizan como proyecto)."
+   ],
+   "nota": "El asistente nunca pide contraseñas por chat; los cambios sensibles los aprueba una persona.",
+   "catalogo_code": "asistente_365"
+  },
+  {
+   "slug": "wifi-portal-resenas",
+   "plan": "wifi",
+   "nombre": "Wifi con portal y reseñas",
+   "lema": "Tus clientes se conectan a un wifi con tu marca, y se les invita a dejar una reseña en Google.",
+   "precio": "US$39",
+   "unidad": "al mes por local",
+   "pasos": [
+    [
+     "Instala",
+     "Punto de acceso wifi con red de visitantes separada.",
+     "Vijor"
+    ],
+    [
+     "Da la bienvenida",
+     "Página de entrada con tu logo y colores.",
+     "Equipo"
+    ],
+    [
+     "Invita",
+     "Al conectarse, se le invita (opcional) a dejar reseña en Google.",
+     "Equipo"
+    ],
+    [
+     "Reporta",
+     "Visitas del mes y contactos que aceptan promociones.",
+     "IA"
+    ]
+   ],
+   "incluye": [
+    [
+     "star",
+     "Invitación a reseñas",
+     "Más reseñas en Google, sin pedirlas de mesa en mesa."
+    ],
+    [
+     "wifi",
+     "Wifi de visitantes aparte",
+     "Tus clientes navegan sin tocar la red del negocio."
+    ],
+    [
+     "brand",
+     "Página con tu marca",
+     "Tu logo, colores y mensaje de bienvenida."
+    ],
+    [
+     "chart",
+     "Reporte de visitas",
+     "Cuántos se conectaron y quiénes aceptaron recibir promociones."
+    ]
+   ],
+   "quien": [
+    "Arma el reporte y prepara la página de bienvenida.",
+    "Instala el equipo y cambia la página cuando lo pidas.",
+    "Envías tu logo y el enlace de tu ficha de Google."
+   ],
+   "requisitos": [
+    "Internet en el local (de cualquier proveedor).",
+    "El punto de acceso se presta (comodato).",
+    "Tu ficha de Google Business activa."
+   ],
+   "noincluye": [
+    "Reseñas garantizadas: solo invitamos, el cliente decide.",
+    "Envío de promociones masivas.",
+    "Cobertura de locales muy grandes (se cotiza)."
+   ],
+   "nota": "Solo guardamos datos de quien acepta recibir promociones, como pide la ley de protección de datos.",
+   "catalogo_code": "wifi_resenas"
+  },
+  {
+   "slug": "internet-vijor",
+   "plan": "internet",
+   "nombre": "Internet Vijor",
+   "lema": "Te damos el internet, lo vigilamos desde el primer día y llega todo en una sola factura.",
+   "precio": "Se cotiza",
+   "unidad": "según zona y velocidad",
+   "pasos": [
+    [
+     "Revisa",
+     "Vemos qué conexiones llegan a tu zona.",
+     "Vijor"
+    ],
+    [
+     "Recomienda",
+     "Te proponemos la mejor opción para tu negocio.",
+     "Vijor"
+    ],
+    [
+     "Instala",
+     "Instalamos y dejamos la vigilancia activa desde el día uno.",
+     "Vijor"
+    ],
+    [
+     "Atiende",
+     "Un solo contacto y una sola factura para todo.",
+     "IA + Vijor"
+    ]
+   ],
+   "incluye": [
+    [
+     "globe",
+     "Recomendación por zona",
+     "La conexión que mejor funciona donde está tu local."
+    ],
+    [
+     "activity",
+     "Vigilancia desde el día uno",
+     "Internet vigilado incluido."
+    ],
+    [
+     "users",
+     "Un solo contacto",
+     "Tú nos llamas a nosotros; nosotros tratamos con el proveedor."
+    ],
+    [
+     "file",
+     "Una sola factura",
+     "Internet y servicios en el mismo cobro."
+    ]
+   ],
+   "quien": [
+    "Vigila, avisa y arma los reclamos.",
+    "Cotiza, instala y gestiona con el proveedor.",
+    "Nos das acceso al local para la instalación."
+   ],
+   "requisitos": [
+    "Que haya cobertura en tu dirección (lo verificamos antes).",
+    "Contrato de 12 meses.",
+    "Un punto de corriente donde va el equipo."
+   ],
+   "noincluye": [
+    "Obras civiles o canalización larga.",
+    "Cableado interno del local (se cotiza).",
+    "Internet para hogares: solo atendemos negocios."
+   ],
+   "nota": "Si prefieres quedarte con tu proveedor actual, los demás servicios funcionan igual con él.",
+   "catalogo_code": "internet_vijor"
+  }
+ ],
+ "servidores": {
+  "slug": "servidores-vigilados",
+  "plan": "servidores",
+  "nombre": "Servidores vigilados y parchados con IA",
+  "lema": "Detectamos las vulnerabilidades que van saliendo, aplicamos los parches en una ventana acordada y te avisamos antes de que un problema se vuelva una caída o un ataque.",
+  "planes": [
+   {
+    "code": "servidores_vigilancia",
+    "nombre": "Vigilancia",
+    "precio": 35,
+    "unidad": "por servidor al mes",
+    "incluye": [
+     "Salud del servidor",
+     "Vulnerabilidades diarias",
+     "Alertas tempranas",
+     "Informe mensual",
+     "No aplica parches"
+    ]
+   },
+   {
+    "code": "servidores_administrado",
+    "nombre": "Administrado",
+    "precio": 65,
+    "unidad": "por servidor al mes",
+    "recomendado": true,
+    "incluye": [
+     "Todo lo de Vigilancia",
+     "Parches mensuales del sistema y programas",
+     "Parches críticos fuera de ciclo",
+     "Verificación después de parchar"
+    ]
+   },
+   {
+    "code": "servidores_critico",
+    "nombre": "Crítico",
+    "precio": 95,
+    "unidad": "por servidor al mes",
+    "incluye": [
+     "Todo lo de Administrado",
+     "Persona disponible 24/7 para incidentes",
+     "Punto de restauración antes de parchar",
+     "Revisión trimestral de configuración segura"
+    ]
+   }
+  ],
+  "instalacion": {
+   "precio": 150,
+   "unidad": "por servidor, una vez"
+  },
+  "descuento": {
+   "desde_servidores": 10,
+   "porcentaje": 15
+  },
+  "contrato_meses": 12,
+  "tiempos": [
+   [
+    "Servidor caído o señal de ataque",
+    "15 min",
+    "Atención inmediata"
+   ],
+   [
+    "Vulnerabilidad crítica (explotada o severidad 9–10)",
+    "1 hora",
+    "72 h, con tu aprobación"
+   ],
+   [
+    "Vulnerabilidad alta",
+    "4 h hábiles",
+    "7 días"
+   ],
+   [
+    "Media y baja",
+    "Informe mensual",
+    "Ventana mensual"
+   ]
+  ],
+  "sistemas": {
+   "windows": [
+    "Windows Server 2019",
+    "Windows Server 2022",
+    "Windows Server 2025",
+    "Windows Server 2016 hasta enero 2027"
+   ],
+   "linux": [
+    "Ubuntu 22.04/24.04/26.04 LTS",
+    "Debian 12/13",
+    "RHEL, Rocky y AlmaLinux 8/9/10"
+   ]
+  },
+  "noincluye": [
+   "Cambios de versión mayor (proyecto aparte)",
+   "Software a la medida, ERP o bases de datos de terceros",
+   "Recuperación tras un ataque (por hora)",
+   "Respaldos, licencias y equipos"
+  ],
+  "requisitos": [
+   "Salida a internet hacia la plataforma (sin puertos de entrada)",
+   "Usuario administrador para el agente y ventana de mantenimiento acordada",
+   "Respaldo vigente antes de la primera ventana"
+  ],
+  "oferta_entrada": "Escaneo gratis de hasta 3 servidores con informe en 48 horas"
+ }
+}
