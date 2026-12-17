@@ -298,6 +298,40 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
    * Internal alert on both staff channels (`NOTIF_INTERNAL_*`, decision 10): an unset one skips that channel with a warn
    * and writes no row. Internal messages never carry an accountId.
    */
+  /** Plan B (CSAT): stores a 1–5 answer to the last satisfaction question (≤ 72 h) of this number; a score ≤ 3 alerts Pablo. */
+  private async csatAnswer(tx: NotifTx, from: string, text: string | null, at: Date, accountId: string | undefined, company: string | undefined): Promise<boolean> {
+    const score = /^\s*([1-5])\s*[.!]?\s*$/.exec(text ?? "")?.[1];
+    if (!score) return false;
+    const since = new Date(at.getTime() - 72 * 3_600_000);
+    const asked = await tx
+      .select({ toAddr: schema.messages.toAddr, correlation: schema.messages.correlation })
+      .from(schema.messages)
+      .where(and(eq(schema.messages.templateCode, "encuesta_satisfaccion"), eq(schema.messages.channel, "whatsapp"), gte(schema.messages.at, since), inArray(schema.messages.status, ["sent", "delivered", "read"])))
+      .orderBy(desc(schema.messages.at))
+      .limit(50);
+    const ticketId = asked.find((r) => samePhone(r.toAddr, from))?.correlation.ticketId;
+    if (!ticketId) return false;
+    const saved = await tx
+      .insert(schema.csatResponses)
+      .values({ ticketId, accountId: accountId ?? null, waId: from, score: Number(score), at })
+      .onConflictDoNothing()
+      .returning({ ticketId: schema.csatResponses.ticketId });
+    if (saved.length === 0) return false; // already answered: a later "5" is an ordinary message
+    await this.queue(tx, { channel: "whatsapp", to: from, templateCode: "encuesta_gracias", variables: {}, correlation: { ticketId, ...(accountId ? { accountId } : {}) }, dedupeKey: `encuesta_gracias:${ticketId}` });
+    if (Number(score) <= 3) {
+      await this.queueInternal(
+        tx,
+        "csat_bajo",
+        { company: company ?? from, score: Number(score), link: ticketLink(this.env.ERP_URL, ticketId) },
+        (ch) => `csat_bajo:${ticketId}:${ch}`,
+        { ticketId },
+        ["whatsapp"],
+      );
+    }
+    this.log.info({ ticketId, score: Number(score) }, "satisfaction answer stored");
+    return true;
+  }
+
   async queueInternal(
     tx: NotifTx,
     templateCode: string,
@@ -691,6 +725,8 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       at: m.timestamp,
     });
     await tx.update(schema.webhookInbox).set({ processedAt: new Date() }).where(and(eq(schema.webhookInbox.source, "whatsapp"), eq(schema.webhookInbox.externalId, m.messageId)));
+    // Plan B: "1".."5" alone right after the satisfaction question is the answer (no ticket, no lead)
+    if (await this.csatAnswer(tx, from, m.text ?? null, m.timestamp, account?.accountId, account?.company)) return { duplicate: false };
     // Phase 6 (D24, B1): "BAJA" / "STOP" alone → suppressed for mercadeo messages, in this same transaction
     const keyword = optOutKeyword(m.text);
     if (keyword) {

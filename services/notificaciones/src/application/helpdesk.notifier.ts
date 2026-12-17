@@ -150,6 +150,15 @@ export class HelpdeskNotifier {
       correlation: customerCorrelation(p.ticketId, p.accountId),
       dedupeKey: `ticket_resuelto:${p.ticketId}:${p.resolvedAt}`,
     });
+    // Plan B (CSAT, ITIL): one satisfaction question per ticket; the 1–5 answer is caught by NotifyService.inbound
+    await this.notify.queue(tx, {
+      channel: "whatsapp",
+      to: p.customerWhatsapp,
+      templateCode: "encuesta_satisfaccion",
+      variables: { number: p.number },
+      correlation: customerCorrelation(p.ticketId, p.accountId),
+      dedupeKey: `encuesta_satisfaccion:${p.ticketId}`,
+    });
   }
 
   /** F1.9: idempotent; no message. */

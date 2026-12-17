@@ -176,3 +176,12 @@ export const agentHandoffs = pgTable("agent_handoffs", {
   reason: text("reason").notNull(),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Plan B (2026-12-17): the customer's 1–5 answer to the satisfaction question sent after a resolved ticket (one per ticket). */
+export const csatResponses = pgTable("csat_responses", {
+  ticketId: uuid("ticket_id").primaryKey(),
+  accountId: uuid("account_id"),
+  waId: text("wa_id").notNull(),
+  score: integer("score").notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+});

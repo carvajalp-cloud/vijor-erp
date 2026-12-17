@@ -344,7 +344,12 @@ describe("helpdesk notifications (CONTRACT §8, §12.3)", () => {
     const closed = TicketCerrado.payload.parse({ ticketId: h.ticketId, number: "TK-2026-9001", accountId: h.accountId, conversationId: h.conversationId, closedAt: new Date().toISOString(), closedBy: "Carla Soporte" });
     await inTx((t) => helpdesk.onTicketClosed(t, closed, meta()));
     expect((await conversation(h.wa))?.openTicketId).toBeNull();
-    expect(await rowsFor(h.ticketId)).toHaveLength(4);
+    expect(await rowsFor(h.ticketId)).toHaveLength(5); // + encuesta_satisfaccion (plan B)
+
+    // plan B (CSAT): "4" right after the question is stored once; a ticket is not touched
+    for (let pass = 0; pass < 5; pass++) await notify.tick(); // the question leaves (simulated adapter)
+    await inTx((t) => notify.inbound(t, { messageId: `TEST-wamid-${uuidv7()}`, from: h.wa, text: "4", timestamp: new Date() }));
+    expect(await db.select().from(schema.csatResponses).where(eq(schema.csatResponses.ticketId, h.ticketId))).toMatchObject([{ score: 4 }]);
   });
 
   it("H4 escalation 60 → internal WhatsApp only, 90 → WhatsApp + email, breach and missing check-in → both; {ticketId} without accountId; unset recipients skip", async () => {
@@ -515,7 +520,7 @@ describe("helpdesk notifications (CONTRACT §8, §12.3)", () => {
   it("H8 GET /messages filters (ticket, account, template, direction; ?limit=8 still works), GET /status, and inbound matching: account WhatsApp first, newest row, a 7-digit contact landline (N24), then the conversation's account (trap #39, N41); a cancelled account stops matching and matches again once re-activated (trap #45)", async () => {
     const http = request(app.getHttpServer());
     const res = await http.get(`/api/v1/messages?ticketId=${h.ticketId}&limit=50`).expect(200);
-    expect(res.body).toHaveLength(4);
+    expect(res.body).toHaveLength(6); // + the question and its thanks (plan B)
     expect(res.body.every((m: { correlation: { ticketId?: string } }) => m.correlation.ticketId === h.ticketId)).toBe(true);
     expect(res.body.map((m: { dedupeKey: string | null }) => m.dedupeKey)).toContain(`ticket_abierto:${h.ticketId}`);
     expect((await http.get(`/api/v1/messages?ticketId=${h.ticketId}&templateCode=ticket_resuelto&direction=out`).expect(200)).body).toHaveLength(1);

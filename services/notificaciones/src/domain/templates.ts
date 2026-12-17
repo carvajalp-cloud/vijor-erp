@@ -215,6 +215,22 @@ const PHASE3_TEMPLATES: TemplateDef[] = [
     body: "Hola, {{name}}:\n\nTu contrato {{number}} sigue esperando tu firma digital. Puedes revisarlo y firmarlo aquí:\n{{link}}\n\nSi tienes preguntas, responde este correo o escríbenos por WhatsApp.\n\nVijor Networks",
   },
   {
+    code: "encuesta_satisfaccion",
+    channel: "whatsapp",
+    waTemplateName: "vijor_encuesta_satisfaccion",
+    body: "¿Cómo te atendimos en el ticket {{number}}? Responde solo con un número del 1 (mal) al 5 (excelente).",
+  },
+  {
+    code: "encuesta_gracias",
+    channel: "whatsapp",
+    body: "¡Gracias por tu respuesta! Nos ayuda a mejorar.",
+  },
+  {
+    code: "csat_bajo",
+    channel: "whatsapp",
+    body: "{{company}} calificó con {{score}}/5 la atención del ticket. Revísalo: {{link}}",
+  },
+  {
     code: "respuesta_ventas",
     channel: "whatsapp",
     body: "{{name}} de {{company}} respondió sobre ventas (no se abrió ticket): «{{text}}». Conversación: {{link}}",

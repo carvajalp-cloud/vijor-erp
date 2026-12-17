@@ -196,7 +196,7 @@ describe("every Meta template of the catalogue", () => {
     // + 1 of A4 (vijor_propuesta_servicios)
     // + 1 of O3 (vijor_autodiagnostico)
     // + 1 of O12 (vijor_visita_en_camino) + 2 of plan B (vijor_visita_documento, vijor_visita_cancelada)
-    expect(withName.length).toBe(37);
+    expect(withName.length).toBe(38); // + vijor_encuesta_satisfaccion
     for (const retired of ["vijor_enlace_caido", "vijor_enlace_recuperado", "vijor_enlace_recuperado_credito"]) expect(withName.map((t) => t.waTemplateName)).not.toContain(retired);
     const names = withName.map((t) => t.waTemplateName ?? "");
     expect(new Set(names).size).toBe(names.length);
