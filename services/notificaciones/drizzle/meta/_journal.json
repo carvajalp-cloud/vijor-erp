@@ -36,6 +36,13 @@
       "when": 1797517608738,
       "tag": "0004_csat",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797519265610,
+      "tag": "0005_agent_permissions",
+      "breakpoints": true
     }
   ]
 }

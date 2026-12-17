@@ -12,7 +12,7 @@ import { type AccountTab, AccountTabs, AccountTicketsTable, AccountVisitsTable, 
 import { AccountBillingTab } from "@/components/billing-account";
 import { ContractCancelForm } from "@/components/contract-cancel-form";
 import { PageHeader, Panel, Pill, ServiceProblem } from "@/components/ui";
-import { updateFiscalAction } from "@/lib/actions";
+import { agentPermissionAction, updateFiscalAction } from "@/lib/actions";
 import { quoteForAccountAction } from "@/lib/actions";
 import { ApiError, type ApiResult, api, apiResult, isNextControlFlow } from "@/lib/api";
 import { PENDING_EMAIL, PENDING_WHATSAPP, fiscalPending } from "@/lib/format";
@@ -55,6 +55,26 @@ function UserCount({ counts, contractId }: { counts: ApiResult<UserCountView[]> 
   );
 }
 
+/** Plan C: one line and one button; the AI never answers a failure (that is always a ticket). */
+async function AgentToggle({ accountId }: { accountId: string }) {
+  const r = await apiResult<{ allowed: boolean; agentOn: boolean }>("notificaciones", `/agente/permisos/${accountId}`);
+  if (!r.ok) return null;
+  const { allowed, agentOn } = r.data;
+  return (
+    <form action={agentPermissionAction} className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-line p-3" data-testid="agent-toggle">
+      <input type="hidden" name="id" value={accountId} />
+      <input type="hidden" name="allowed" value={allowed ? "false" : "true"} />
+      <span>
+        IA contesta sus consultas por WhatsApp: <b>{allowed ? "sí" : "no"}</b>
+        {agentOn ? null : <span className="block text-xs text-muted">La IA está apagada para todos.</span>}
+      </span>
+      <button type="submit" className={buttonClasses(allowed ? "ghost" : "secondary", "sm")}>
+        {allowed ? "Quitar" : "Permitir"}
+      </button>
+    </form>
+  );
+}
+
 function Summary({ a, isAdmin, counts }: { a: Account; isAdmin: boolean; counts: ApiResult<UserCountView[]> | null }) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
@@ -64,6 +84,7 @@ function Summary({ a, isAdmin, counts }: { a: Account; isAdmin: boolean; counts:
         <h2 className="mt-4 font-bold">Sedes</h2>
         <ul className="mt-2 space-y-1">{a.sites.map((s) => (<li key={s.id}>{s.name}: {s.address}{s.onsiteCoverage ? "" : " (sin cobertura en sitio)"}</li>))}</ul>
         <p className="mt-4 text-muted">Facturación: {a.billingEmail} · WhatsApp {a.whatsapp} · cliente desde {dateTime(a.createdAt)}</p>
+        {isAdmin ? <AgentToggle accountId={a.id} /> : null}
       </div>
       <div className="space-y-4">
         {a.contracts.map((c) => (

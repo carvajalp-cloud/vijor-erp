@@ -1,5 +1,6 @@
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import { DB, type Database, ENV, LOGGER, type Logger } from "@vijor/service-kit";
+import { WhatsappRecibido } from "@vijor/events";
+import { OutboxWriter, DB, type Database, ENV, LOGGER, type Logger } from "@vijor/service-kit";
 import { and, asc, count, desc, eq, gte, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
@@ -25,6 +26,7 @@ export class AgentService implements OnModuleInit, OnModuleDestroy {
     @Inject(ENV) private readonly env: NotificacionesEnv,
     @Inject(LOGGER) private readonly log: Logger,
     @Inject(AgentModel) private readonly model: AgentModel,
+    @Inject(OutboxWriter) private readonly outbox: OutboxWriter,
   ) {}
 
   onModuleInit() {
@@ -171,7 +173,26 @@ export class AgentService implements OnModuleInit, OnModuleDestroy {
     const until = new Date(Date.now() + AGENT_LIMITS.handoffHours * 3_600_000);
     await this.db.insert(schema.agentHandoffs).values({ waId: job.waId, until, reason }).onConflictDoUpdate({ target: schema.agentHandoffs.waId, set: { until, reason, at: new Date() } });
     await this.reply(job, text);
+    await this.ticketForCustomer(job);
     this.log.info({ waId: job.waId, reason }, "agent handed the conversation to a person");
+  }
+
+  /** Plan C: an authorized customer's message skipped mesa; handing it to a person opens the ticket as usual. */
+  private async ticketForCustomer(job: Job): Promise<void> {
+    const conv = await this.db.query.conversations.findFirst({ where: eq(schema.conversations.id, job.conversationId) });
+    if (!conv?.accountId) return;
+    const accountId = conv.accountId;
+    await this.db.transaction(async (tx) => {
+      await this.outbox.enqueue(tx, WhatsappRecibido, {
+        messageId: job.messageId,
+        conversationId: job.conversationId,
+        from: job.waId,
+        ...(conv.profileName ? { profileName: conv.profileName } : {}),
+        ...(job.text ? { text: job.text } : {}),
+        receivedAt: new Date().toISOString(),
+        matchedAccountId: accountId,
+      });
+    });
   }
 
   private async record(job: Job, action: string, usage: Parameters<typeof costMicros>[0]): Promise<void> {

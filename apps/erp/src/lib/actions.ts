@@ -2114,3 +2114,11 @@ export async function renewalAction(_prev: ActionResult | null, fd: FormData): P
     return fail(err);
   }
 }
+
+/** Plan C: Pablo allows (or stops) the AI agent answering this customer's WhatsApp questions. */
+export async function agentPermissionAction(fd: FormData): Promise<void> {
+  const id = str(fd, "id");
+  if (!isUuid(id)) return;
+  await api("notificaciones", `/agente/permisos/${id}`, { method: "POST", body: { allowed: str(fd, "allowed") === "true" } });
+  revalidatePath(`/clientes/${id}`);
+}

@@ -6,7 +6,7 @@ import { v7 as uuidv7 } from "uuid";
 
 import { inboundText } from "../domain/email-inbound.js";
 import { marketingEmailHeaders, optOutKeyword, suppressionAddress, waTemplateOf } from "../domain/optout.js";
-import { type InboundRoute, SALES_CODES, SALES_CONTEXT_DAYS, routeInbound } from "../domain/routing.js";
+import { type InboundRoute, SALES_CODES, SALES_CONTEXT_DAYS, looksLikeSupport, routeInbound } from "../domain/routing.js";
 import { MARKETING_TEMPLATE_CODE, RETIRED_TEMPLATES, TEMPLATES, invoiceLink, render, ticketLink, waId } from "../domain/templates.js";
 import { type InboundMessage, type StatusUpdate, samePhone } from "../domain/webhook.js";
 import { FIRST_CONTACT_HELD, type TemplateVars, WINDOW_24H_MS, type WhatsappDelivery, adminApproval, autoSendCode, needsFirstContactApproval, whatsappDelivery } from "../domain/whatsapp.js";
@@ -751,11 +751,18 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       // a customer: "Baja" may mean "cancel my service"; mesa opens or updates the ticket as for any message
       this.log.info({ messageId: m.messageId, keyword, accountId: account.accountId }, "whatsapp opt-out keyword from a customer; forwarded to support");
     }
-    // Phase O3.5: the AI agent answers prospects and unknown numbers (customers keep the mesa ticket flow and its reply)
-    if (this.env.AGENT_MODE === "on" && !account && !keyword && !this.isStaffNumber(from)) {
+    const route = account ? await this.routeOf(tx, from, conversationId, m.text ?? null, !!lead, m.timestamp) : "ventas";
+    // Phase O3.5: the AI agent answers prospects and unknown numbers; plan C: also the questions of a customer Pablo
+    // authorized (never a failure or an open ticket: those keep the mesa ticket flow and its reply)
+    const agentOn = this.env.AGENT_MODE === "on" && !keyword && !this.isStaffNumber(from);
+    const aiCustomer = agentOn && !!account && route === "soporte" && (await this.aiAnswersCustomer(tx, account.accountId, conversationId, m.text ?? null));
+    if (agentOn && (!account || aiCustomer)) {
       await tx.insert(schema.agentJobs).values({ id: uuidv7(), messageId: m.messageId, waId: from, conversationId, text: m.text ?? null }).onConflictDoNothing();
     }
-    const route = account ? await this.routeOf(tx, from, conversationId, m.text ?? null, !!lead, m.timestamp) : "ventas";
+    if (aiCustomer) {
+      this.log.info({ messageId: m.messageId, accountId: account?.accountId }, "customer question left to the AI agent (a hand-off opens the ticket)");
+      return { duplicate: false };
+    }
     if (account && route === "ventas") {
       // the customer answered a sales message: the lead keeps it (no ticket) and Pablo is told
       await this.queueInternal(
@@ -808,6 +815,15 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       .limit(1);
     const accountId = conversation?.accountId;
     return accountId ? accounts.find((a) => a.accountId === accountId) : undefined;
+  }
+
+  /** Plan C: the agent answers a customer only with Pablo's permission, for a question (not a failure) without an open ticket. */
+  private async aiAnswersCustomer(tx: NotifTx, accountId: string, conversationId: string, text: string | null): Promise<boolean> {
+    if (!text?.trim() || looksLikeSupport(text)) return false;
+    const [perm] = await tx.select({ allowed: schema.agentPermissions.allowed }).from(schema.agentPermissions).where(eq(schema.agentPermissions.accountId, accountId));
+    if (!perm?.allowed) return false;
+    const [conversation] = await tx.select({ openTicketId: schema.conversations.openTicketId }).from(schema.conversations).where(eq(schema.conversations.id, conversationId)).limit(1);
+    return !conversation?.openTicketId;
   }
 
   /** Sales or support for a customer's inbound message (domain/routing.ts). */

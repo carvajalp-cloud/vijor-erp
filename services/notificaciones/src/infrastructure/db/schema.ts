@@ -185,3 +185,11 @@ export const csatResponses = pgTable("csat_responses", {
   score: integer("score").notNull(),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Plan C (2026-12-17): Pablo lets the AI agent answer this customer's questions (a failure still opens a ticket). */
+export const agentPermissions = pgTable("agent_permissions", {
+  accountId: uuid("account_id").primaryKey(),
+  allowed: boolean("allowed").notNull(),
+  byName: text("by_name"),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -92,6 +92,27 @@ export class MessagesController {
     return this.agent.summary();
   }
 
+  @Roles("admin")
+  @Get("agente/permisos/:accountId")
+  @ApiOperation({ summary: "Plan C: may the AI agent answer this customer's questions on WhatsApp?" })
+  async agentPermission(@Param("accountId", ParseUUIDPipe) accountId: string) {
+    const [r] = await this.db.select().from(schema.agentPermissions).where(eq(schema.agentPermissions.accountId, accountId));
+    return { accountId, allowed: r?.allowed ?? false, agentOn: this.agent.enabled, byName: r?.byName ?? null, at: r?.at ?? null };
+  }
+
+  @Roles("admin")
+  @Post("agente/permisos/:accountId")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Plan C: Pablo allows or stops the AI agent for one customer" })
+  async setAgentPermission(@Param("accountId", ParseUUIDPipe) accountId: string, @Body(new ZodValidationPipe(z.object({ allowed: z.boolean() }).strict())) body: { allowed: boolean }, @CurrentUser() user: AuthUser | undefined) {
+    const byName = user?.name ?? user?.sub ?? "admin";
+    await this.db
+      .insert(schema.agentPermissions)
+      .values({ accountId, allowed: body.allowed, byName })
+      .onConflictDoUpdate({ target: schema.agentPermissions.accountId, set: { allowed: body.allowed, byName, at: new Date() } });
+    return this.agentPermission(accountId);
+  }
+
   @Roles("admin", "ventas", "coordinador", "tecnico")
   @CustomerData({ resource: "mensajes", account: "query:accountId" })
   @Get("messages")
