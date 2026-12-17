@@ -318,6 +318,16 @@ export const quoteRequestBody = z
   });
 export type QuoteRequestBody = z.infer<typeof quoteRequestBody>;
 
+/** Pablo 17-12: on the public page the customer changes quantities only (0 removes an add-on or an item). */
+export const publicQuantitiesBody = z
+  .object({
+    users: z.number().int().min(1).max(500).optional(),
+    addons: z.array(z.object({ code: z.string().trim().min(1).max(40), qty: z.number().int().min(0).max(500) }).strict()).max(20).optional(),
+    items: z.array(z.object({ index: z.number().int().min(0).max(100), qty: z.number().int().min(0).max(10_000) }).strict()).max(100).optional(),
+  })
+  .strict();
+export type PublicQuantitiesBody = z.infer<typeof publicQuantitiesBody>;
+
 export const acceptQuoteBody = z
   .object({
     company: z.string().trim().min(2).max(160),

@@ -1,4 +1,4 @@
-import { HttpCode, Body, Controller, Get, Inject, Param, Patch, Post, Query } from "@nestjs/common";
+import { HttpCode, Body, Controller, Get, Inject, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { type AuthUser, CurrentUser, Roles, ZodValidationPipe } from "@vijor/service-kit";
 
@@ -109,6 +109,13 @@ export class SalesController {
   @Get("quotes/:id")
   getQuote(@Param("id", new ZodValidationPipe(uuidParam)) id: string) {
     return this.quotes.get(id);
+  }
+
+  @Roles("admin", "ventas")
+  @Put("quotes/:id")
+  @ApiOperation({ summary: "Modify a draft or sent plan quote in place (same number and link; a sent one gets a new PDF)" })
+  updateQuote(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @Body(new ZodValidationPipe(quoteRequestBody)) body: QuoteRequestBody, @CurrentUser() user: AuthUser | undefined) {
+    return this.quotes.update(id, body, user);
   }
 
   @Roles("admin", "ventas")

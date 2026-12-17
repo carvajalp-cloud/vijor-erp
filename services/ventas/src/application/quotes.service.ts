@@ -28,7 +28,7 @@ import { type QuoteView, quoteHtml } from "../infrastructure/pdf/quote.html.js";
 
 import { CatalogRmService, type VentasTx } from "./catalog-rm.service.js";
 import { type AccountDraft, ContractsService } from "./contracts.service.js";
-import type { AcceptQuoteBody, ListQuotesQuery, QuoteRequestBody, RejectExtraVisitBody } from "./inputs.js";
+import type { AcceptQuoteBody, ListQuotesQuery, PublicQuantitiesBody, QuoteRequestBody, RejectExtraVisitBody } from "./inputs.js";
 import { nextNumber } from "./numbering.js";
 import { PipelineService } from "./pipeline.service.js";
 
@@ -322,6 +322,71 @@ export class QuotesService {
     return this.db.transaction((tx) => this.sendWithin(tx, q, q.lead, key, actor, x ? { correlationId: x.correlationId } : undefined));
   }
 
+  /** Pablo 17-12: ERP «Modificar» a draft or sent plan quote in place (same number and link; a sent one gets its new PDF). */
+  async update(id: string, body: QuoteRequestBody, actor: AuthUser | undefined) {
+    const q = await this.db.query.quotes.findFirst({ where: eq(schema.quotes.id, id), with: { lead: true } });
+    if (!q) throw new NotFoundException(`quote ${id} not found`);
+    if ((q.kind ?? "plan") !== "plan") throw new ConflictException({ message: "Esta cotización no se modifica aquí." });
+    if (q.status !== "borrador" && q.status !== "enviada") throw new ConflictException({ message: `La cotización está ${q.status}: ya no se puede modificar.` });
+    return this.reprice(q, body, actor?.sub ?? "system", "cotizacion_modificada", body.validDays);
+  }
+
+  /** The customer changes quantities on the public page before accepting (users, add-ons, items; 0 removes). */
+  async updateQuantities(id: string, token: string, body: PublicQuantitiesBody, now = new Date()) {
+    const q = await this.db.query.quotes.findFirst({ where: and(eq(schema.quotes.id, id), eq(schema.quotes.token, token)), with: { lead: true, contract: { columns: { id: true } } } });
+    if (!q || q.status === "borrador") throw new NotFoundException("quote not found");
+    if ((q.kind ?? "plan") !== "plan" || q.status !== "enviada" || q.contract || q.validUntil < now) throw conflict("Esta cotización ya no se puede cambiar.");
+    const req = structuredClone(q.request ?? {}) as QuoteRequestBody;
+    if (body.users !== undefined && req.supportPlanCode) req.users = body.users;
+    for (const a of body.addons ?? []) {
+      const at = (req.addons ?? []).findIndex((x) => x.code === a.code);
+      if (at >= 0) req.addons![at]!.qty = a.qty;
+    }
+    if (req.addons) req.addons = req.addons.filter((a) => a.qty > 0);
+    for (const it of body.items ?? []) {
+      const line = req.items?.[it.index];
+      if (line) line.qty = it.qty;
+    }
+    if (req.items) req.items = req.items.filter((i) => i.qty > 0);
+    const left = (req.addons?.length ?? 0) + (req.items?.length ?? 0) + (req.supportPlanCode ? 1 : 0) + (req.internetSites?.length ?? 0) + (req.internetLinks?.length ?? 0);
+    if (left === 0) throw new BadRequestException({ message: "validation failed", errors: [{ path: "items", message: "Deja al menos un producto." }] });
+    await this.reprice(q, req, "cliente", "cotizacion_modificada_cliente", undefined, now);
+    return this.getPublic(id, token, now);
+  }
+
+  /** Re-prices a quote from a new request; a sent one gets its PDF again (the public link always shows the row). */
+  private async reprice(q: QuoteRow & { lead: LeadRow }, body: QuoteRequestBody, by: string, eventKind: string, validDays: number | undefined, now = new Date()) {
+    const { totals, terms } = await this.price(body, now);
+    const row = await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(schema.quotes)
+        .set({
+          request: body,
+          lines: totals.lines,
+          subtotal: totals.subtotal,
+          discount: totals.discount,
+          itbms: totals.itbms,
+          total: totals.total,
+          monthlyTotal: totals.monthlyTotal,
+          promoApplied: totals.promoApplied ?? null,
+          priceTerms: terms,
+          ...(validDays ? { validUntil: new Date(now.getTime() + validDays * 86_400_000) } : {}),
+          updatedAt: now,
+          updatedBy: by,
+        })
+        .where(and(eq(schema.quotes.id, q.id), eq(schema.quotes.status, q.status)))
+        .returning();
+      if (!row) throw new ConflictException({ message: "La cotización cambió mientras tanto; recarga la página." });
+      await tx.insert(schema.leadEvents).values({ id: uuidv7(), leadId: q.leadId, kind: eventKind, data: { quoteId: q.id, number: q.number, monthlyTotal: totals.monthlyTotal, total: totals.total, by } });
+      return row;
+    });
+    if (row.status === "enviada") {
+      const key = await this.renderAndStore(row, q.lead);
+      await this.db.update(schema.quotes).set({ pdfKey: key }).where(eq(schema.quotes.id, q.id));
+    }
+    return { ...row, totals };
+  }
+
   /** ERP «Anular»: a draft or sent quote made by mistake is voided (its number stays, its link stops accepting). */
   async voidQuote(id: string, actor: AuthUser | undefined) {
     const q = await this.db.query.quotes.findFirst({ where: eq(schema.quotes.id, id) });
@@ -613,6 +678,7 @@ export class QuotesService {
       promoApplied: q.promoApplied,
       validUntil: q.validUntil.toISOString(),
       hasPdf: !!q.pdfKey,
+      editable: (q.kind ?? "plan") === "plan" && !expired && q.status === "enviada" && !q.contract ? editableOf(q.request as QuoteRequestBody | null, lines) : null,
       contract: q.contract ? { id: q.contract.id, token: q.contract.token, status: q.contract.status } : null,
       extraVisit: x ? { ticketNumber: x.ticketNumber ?? null, scheduledAt: x.scheduledAt, visitsIncluded: x.visitsIncluded, acceptBy: q.validUntil.toISOString() } : null,
     };
@@ -666,4 +732,15 @@ export class QuotesService {
       return { contractId: contract.id, contractToken: contract.token, alreadyAccepted: false };
     });
   }
+}
+
+/** Pablo 17-12: the quantities the customer may change on the public page (names from the priced lines). */
+function editableOf(req: QuoteRequestBody | null, lines: QuoteLine[]) {
+  if (!req) return null;
+  const nameOf = (code: string) => lines.find((l) => (l as { code?: string }).code === code)?.description ?? code;
+  return {
+    users: req.supportPlanCode ? (req.users ?? null) : null,
+    addons: (req.addons ?? []).map((a) => ({ code: a.code, name: nameOf(a.code), qty: a.qty })),
+    items: (req.items ?? []).map((i, index) => ({ index, description: i.description, qty: i.qty })),
+  };
 }

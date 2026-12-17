@@ -15,6 +15,8 @@ import {
   acceptExtraVisitBody,
   type AcceptQuoteBody,
   acceptQuoteBody,
+  type PublicQuantitiesBody,
+  publicQuantitiesBody,
   cancelBody,
   type CreateLeadBody,
   createLeadBody,
@@ -120,6 +122,18 @@ export class PublicController {
   @Get("quotes/:id/public/pdf")
   async quotePdf(@Param("id", new ZodValidationPipe(uuidParam)) id: string, @Query("token", new ZodValidationPipe(tokenQuery)) token: string) {
     return this.pdf(await this.quotes.publicPdf(id, token));
+  }
+
+  @Public()
+  @Post("quotes/:id/public/quantities")
+  @HttpCode(200)
+  @ApiOperation({ summary: "The customer changes quantities before accepting; answers the re-priced public quote" })
+  quoteQuantities(
+    @Param("id", new ZodValidationPipe(uuidParam)) id: string,
+    @Query("token", new ZodValidationPipe(tokenQuery)) token: string,
+    @Body(new ZodValidationPipe(publicQuantitiesBody)) body: PublicQuantitiesBody,
+  ) {
+    return this.quotes.updateQuantities(id, token, body);
   }
 
   @Public()

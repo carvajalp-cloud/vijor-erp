@@ -372,6 +372,27 @@ describe("A3: other products and services (written, run by the owner)", () => {
     await http().post("/api/v1/quotes/preview").send({ items: [{ ...LAPTOP, description: " " }] }).expect(400);
   });
 
+  it("Pablo 17-12: the ERP modifies a quote in place and the customer changes quantities on the public page", async () => {
+    const lead = await http().post("/api/v1/leads/manual").send({ name: `${NAME} editable`, company: "Edita, S.A.", phone: "6112-4243", email: "edita@test.vijor", need: "otros" }).expect(201);
+    const q = await http().post(`/api/v1/leads/${lead.body.id}/quotes`).send({ items: [LAPTOP] }).expect(201);
+    const edited = await http().put(`/api/v1/quotes/${q.body.id}`).send({ items: [{ ...LAPTOP, qty: 3 }, M365] }).expect(200);
+    expect(edited.body).toMatchObject({ number: q.body.number, status: "borrador", monthlyTotal: "133.75" });
+    // sent: the customer lowers the laptops to 1 and removes Microsoft 365 (storage stubbed: the PDF is re-rendered)
+    const put = storage.put.bind(storage);
+    storage.put = () => Promise.resolve(undefined as never);
+    try {
+      await db.update(schema.quotes).set({ status: "enviada" }).where(eq(schema.quotes.id, q.body.id));
+      const token = edited.body.token as string;
+      const pub = await http().get(`/api/v1/quotes/${q.body.id}/public?token=${token}`).expect(200);
+      expect(pub.body.editable.items).toEqual([{ index: 0, description: LAPTOP.description, qty: 3 }, { index: 1, description: M365.description, qty: 10 }]);
+      const changed = await http().post(`/api/v1/quotes/${q.body.id}/public/quantities?token=${token}`).send({ items: [{ index: 0, qty: 1 }, { index: 1, qty: 0 }] }).expect(200);
+      expect(changed.body).toMatchObject({ monthlyTotal: "0.00", total: "481.49" });
+      await http().post(`/api/v1/quotes/${q.body.id}/public/quantities?token=${token}`).send({ items: [{ index: 0, qty: 0 }] }).expect(400);
+    } finally {
+      storage.put = put;
+    }
+  });
+
   it("the combo stays on the support plan when there are product lines", async () => {
     const preview = await http().post("/api/v1/quotes/preview").send({ supportPlanCode: "negocio", users: 18, internetSites: ["Sede principal"], items: [M365] }).expect(201);
     expect(preview.body.discount).toBe("43.50"); // 10 % of 375 + 60, as without the line
