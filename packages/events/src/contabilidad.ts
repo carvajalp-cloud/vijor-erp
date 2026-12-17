@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 
-import { defineEvent, moneySchema, periodSchema } from "./envelope.js";
+import { avisoOperacionSchema, defineEvent, moneySchema, periodSchema } from "./envelope.js";
 
 const uuid = z.string().uuid();
 const dt = z.string().datetime({ offset: true });
@@ -61,7 +61,14 @@ export const PeriodoReabierto = defineEvent({
   }),
 });
 
-export const contabilidadEvents = { AsientoPendiente, PeriodoCerrado, PeriodoReabierto } as const;
+export const ContabilidadAvisoOperacion = defineEvent({
+  type: "contabilidad.aviso.operacion",
+  version: 1,
+  description: "Plan B: staff notice from contabilidad (last month still open).",
+  payload: avisoOperacionSchema,
+});
+
+export const contabilidadEvents = { AsientoPendiente, PeriodoCerrado, PeriodoReabierto, ContabilidadAvisoOperacion } as const;
 
 export type AccountingSourceKind = z.infer<typeof accountingSourceKindSchema>;
 export type PendingEntryCode = z.infer<typeof pendingEntryCodeSchema>;

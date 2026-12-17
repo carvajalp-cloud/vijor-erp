@@ -12,6 +12,7 @@ import { MarketingNotifier } from "./application/marketing.notifier.js";
 import { NotifyService } from "./application/notify.service.js";
 import { OpsAlertsService } from "./application/ops-alerts.service.js";
 import { ReportNotifier } from "./application/report.notifier.js";
+import { TerminationNotifier } from "./application/termination.notifier.js";
 import { Consumers } from "./events/consumers.js";
 import { ContabilidadConsumer } from "./events/contabilidad.consumer.js";
 import { FacturacionConsumer } from "./events/facturacion.consumer.js";
@@ -32,9 +33,10 @@ if ((env.WHATSAPP_MODE === "simulated" || env.EMAIL_MODE === "simulated") && env
 }
 
 @Module({
-  imports: [ServiceKitModule.forRoot({ env, schema, migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) }), ServiceExtrasModule.with({ jobs: true, storage: true })],
+  imports: [ServiceKitModule.forRoot({ env, schema, migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) }), ServiceExtrasModule.with({ jobs: true, storage: true, pdf: true })],
   controllers: [WebhooksController, MessagesController, OpsAlertsController],
   providers: [
+    TerminationNotifier,
     WhatsappAdapter,
     GraphMail,
     EmailAdapter,

@@ -17,6 +17,7 @@ const NAV: { href: string; key: MessageKey; m365?: boolean }[] = [
   { href: "/tickets", key: "nav.tickets" },
   { href: "/facturas", key: "nav.invoices" },
   { href: "/equipos", key: "nav.equipment" },
+  { href: "/visitas", key: "nav.visits" },
   { href: "/microsoft-365", key: "nav.m365", m365: true },
   { href: "/bitacora", key: "nav.bitacora" },
   { href: "/reportes", key: "nav.reports" },

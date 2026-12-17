@@ -5,7 +5,7 @@
 import { z } from "zod";
 
 import { customerDataAccessSchema } from "./common.js";
-import { defineEvent, moneySchema, periodSchema } from "./envelope.js";
+import { avisoOperacionSchema, defineEvent, moneySchema, periodSchema } from "./envelope.js";
 import { publicLinkSchema } from "./ventas.js";
 
 const uuid = z.string().uuid();
@@ -303,7 +303,15 @@ export const CostoOperadorAbsorbido = defineEvent({
   }),
 });
 
+export const FacturacionAvisoOperacion = defineEvent({
+  type: "facturacion.aviso.operacion",
+  version: 1,
+  description: "Plan B: staff notice from facturacion (subscriptions waiting for their installation).",
+  payload: avisoOperacionSchema,
+});
+
 export const facturacionEvents = {
+  FacturacionAvisoOperacion,
   FacturaEmitida,
   FacturaPagada,
   CobroFallido,

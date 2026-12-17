@@ -405,6 +405,7 @@ services:
       MAIL_INBOX_ENABLED: ${MAIL_INBOX_ENABLED:-false}
       MAIL_INBOX_POLL_MS: ${MAIL_INBOX_POLL_MS:-60000}
       MAIL_INBOX_IGNORE_DOMAINS: ${MAIL_INBOX_IGNORE_DOMAINS:-vijornetworks.com}
+      GOTENBERG_URL: http://gotenberg:3000     # Plan B: termination notice (PDF)
       EMAIL_FROM: ${EMAIL_FROM:?set EMAIL_FROM}
       PORTAL_URL: https://portal.${APEX}
       ERP_URL: https://erp.${APEX}

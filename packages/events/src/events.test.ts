@@ -166,11 +166,14 @@ const A4_NEW_SUBJECTS: readonly string[] = ["catalogo.servicio.actualizado.v1", 
 // Plan A (16-12): quote / contract reminders
 const PLAN_A_SUBJECTS: readonly string[] = ["ventas.recordatorio.enviado.v1"];
 
+/** Plan B (17-12): staff operations notices. */
+const AVISO_SUBJECTS: readonly string[] = ["clientes.aviso.operacion.v1", "facturacion.aviso.operacion.v1", "contabilidad.aviso.operacion.v1"];
+
 /** O4 (2026-12-15): the signed service form of a finished visit. */
 const O4_NEW_SUBJECTS: readonly string[] = ["mesa.visita.formulario.v1", "mesa.visita.en_camino.v1", "mesa.instalacion.aceptada.v1", "mesa.visita.anulada.v1"];
 
 /** Everything added after Phase 8 (the historic count checks exclude it). */
-const AFTER_P8_SUBJECTS: readonly string[] = [...P8_NEW_SUBJECTS, ...A2_NEW_SUBJECTS, ...CORREO_NEW_SUBJECTS, ...A4_NEW_SUBJECTS, ...O4_NEW_SUBJECTS, ...PLAN_A_SUBJECTS];
+const AFTER_P8_SUBJECTS: readonly string[] = [...P8_NEW_SUBJECTS, ...A2_NEW_SUBJECTS, ...CORREO_NEW_SUBJECTS, ...A4_NEW_SUBJECTS, ...O4_NEW_SUBJECTS, ...PLAN_A_SUBJECTS, ...AVISO_SUBJECTS];
 
 /** Everything added after Phase 4 (the Phase-3 and Phase-4 count checks exclude it). */
 const AFTER_P4_SUBJECTS: readonly string[] = [...P5_NEW_SUBJECTS, ...P6_NEW_SUBJECTS, ...AFTER_P8_SUBJECTS];
@@ -768,7 +771,7 @@ describe("Phase 4 catalogue", () => {
     expect(EVENTS_BY_SUBJECT.get("facturacion.factura.emitida.v1")).toBeDefined();
     expect(EVENTS_BY_SUBJECT.get(FacturaEmitida.subject)).toBe(FacturaEmitida);
     for (const ev of Object.values(facturacionEvents)) expect(EVENTS_BY_SUBJECT.get(ev.subject)).toBe(ev);
-    expect(Object.values(facturacionEvents).map((e) => e.subject).filter((x) => !P5_NEW_SUBJECTS.includes(x) && !A2_NEW_SUBJECTS.includes(x)).sort()).toEqual([...P4_SUBJECTS].sort());
+    expect(Object.values(facturacionEvents).map((e) => e.subject).filter((x) => !P5_NEW_SUBJECTS.includes(x) && !A2_NEW_SUBJECTS.includes(x) && !AVISO_SUBJECTS.includes(x)).sort()).toEqual([...P4_SUBJECTS].sort());
     expect(streamNameFor("facturacion")).toBe("VIJOR_FACTURACION");
   });
 
@@ -993,10 +996,10 @@ describe("Phase 5 catalogue", () => {
     expect(new Set(upToP5.map((e) => e.subject)).size).toBe(74 - RETIRED_MONITOREO_P5);
     const count = (m: string) => upToP5.filter((e) => e.producer === m).length;
     expect([count("catalogo"), count("ventas"), count("clientes"), count("mesa"), count("monitoreo"), count("notificaciones"), count("facturacion"), count("reportes")]).toEqual([7, 11, 9, 17, 0, 4, 12, 2]);
-    expect(Object.keys(clientesEvents)).toHaveLength(9);
+    expect(Object.keys(clientesEvents)).toHaveLength(9 + 1); // Plan B: clientes.aviso.operacion
     // A2 added mesa.reclamo.aviso and facturacion.costo_operador.absorbido after Phase 8
     expect(Object.keys(mesaEvents)).toHaveLength(18 + O4_NEW_SUBJECTS.length); // O4: mesa.visita.formulario
-    expect(Object.keys(facturacionEvents)).toHaveLength(13);
+    expect(Object.keys(facturacionEvents)).toHaveLength(13 + 1); // Plan B: facturacion.aviso.operacion
     expect(Object.values(notificacionesEvents).filter((e) => !P6_NEW_SUBJECTS.includes(e.subject) && !AFTER_P8_SUBJECTS.includes(e.subject))).toHaveLength(4);
     expect(Object.keys(reportesEvents)).toHaveLength(2);
     expect(streamNameFor("reportes")).toBe("VIJOR_REPORTES");
@@ -1193,7 +1196,7 @@ describe("Phase 6 catalogue", () => {
       [count("catalogo"), count("ventas"), count("clientes"), count("mesa"), count("monitoreo"), count("notificaciones"), count("facturacion"), count("reportes"), count("contabilidad"), count("mercadeo")],
     ).toEqual([7, 11, 9, 17, 0, 5, 12, 2, 3, 2]);
     expect(Object.values(notificacionesEvents).filter((e) => !AFTER_P8_SUBJECTS.includes(e.subject))).toHaveLength(5);
-    expect(Object.keys(contabilidadEvents)).toEqual(["AsientoPendiente", "PeriodoCerrado", "PeriodoReabierto"]);
+    expect(Object.keys(contabilidadEvents)).toEqual(["AsientoPendiente", "PeriodoCerrado", "PeriodoReabierto", "ContabilidadAvisoOperacion"]);
     expect(Object.keys(mercadeoEvents)).toEqual(["MensajeSolicitado", "ConsentimientoCambiado"]);
     expect(streamNameFor("contabilidad")).toBe("VIJOR_CONTABILIDAD");
     expect(streamNameFor("mercadeo")).toBe("VIJOR_MERCADEO");
@@ -1460,7 +1463,7 @@ function p8(subject: string): Record<string, unknown> {
 
 describe("inbound e-mail (info@)", () => {
   it("adds notificaciones.correo.recibido: 77 events, 6 of notificaciones", () => {
-    expect(ALL_EVENTS.filter((e) => !A4_NEW_SUBJECTS.includes(e.subject) && !O4_NEW_SUBJECTS.includes(e.subject) && !PLAN_A_SUBJECTS.includes(e.subject))).toHaveLength(77);
+    expect(ALL_EVENTS.filter((e) => !A4_NEW_SUBJECTS.includes(e.subject) && !O4_NEW_SUBJECTS.includes(e.subject) && !PLAN_A_SUBJECTS.includes(e.subject) && !AVISO_SUBJECTS.includes(e.subject))).toHaveLength(77);
     expect(Object.keys(notificacionesEvents)).toHaveLength(6);
     expect(EVENTS_BY_SUBJECT.has("notificaciones.correo.recibido.v1")).toBe(true);
   });
@@ -1468,9 +1471,9 @@ describe("inbound e-mail (info@)", () => {
 
 describe("Phase 8 catalogue", () => {
   it("knows 76 events: 80 − 12 monitoreo + 6 integraciones + 2 of A2 (costo_operador.absorbido, reclamo.aviso), with the per-module table", () => {
-    const upToA2 = ALL_EVENTS.filter((e) => !CORREO_NEW_SUBJECTS.includes(e.subject) && !A4_NEW_SUBJECTS.includes(e.subject) && !O4_NEW_SUBJECTS.includes(e.subject) && !PLAN_A_SUBJECTS.includes(e.subject));
+    const upToA2 = ALL_EVENTS.filter((e) => !CORREO_NEW_SUBJECTS.includes(e.subject) && !A4_NEW_SUBJECTS.includes(e.subject) && !O4_NEW_SUBJECTS.includes(e.subject) && !PLAN_A_SUBJECTS.includes(e.subject) && !AVISO_SUBJECTS.includes(e.subject));
     expect(upToA2).toHaveLength(76);
-    expect(EVENTS_BY_SUBJECT.size).toBe(76 + CORREO_NEW_SUBJECTS.length + A4_NEW_SUBJECTS.length + O4_NEW_SUBJECTS.length + PLAN_A_SUBJECTS.length);
+    expect(EVENTS_BY_SUBJECT.size).toBe(76 + CORREO_NEW_SUBJECTS.length + A4_NEW_SUBJECTS.length + O4_NEW_SUBJECTS.length + PLAN_A_SUBJECTS.length + AVISO_SUBJECTS.length);
     const count = (m: string) => upToA2.filter((e) => e.producer === m).length;
     const table = {
       catalogo: count("catalogo"),

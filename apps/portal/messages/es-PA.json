@@ -9,6 +9,7 @@
     "tickets": "Tickets",
     "invoices": "Facturas",
     "equipment": "Equipos",
+    "visits": "Visitas",
     "m365": "Microsoft 365",
     "bitacora": "Bitácora",
     "reports": "Reportes",
@@ -240,5 +241,21 @@
     "home": "Ir al inicio",
     "dash": "—",
     "invalidData": "Revisa los datos del formulario."
+  },
+  "visits": {
+    "title": "Visitas",
+    "intro": "Las visitas terminadas con su formulario de atención o acta de instalación.",
+    "empty": "Aún no hay visitas terminadas.",
+    "kind": {
+      "instalacion": "Instalación",
+      "soporte": "Soporte en sitio",
+      "preventiva": "Mantenimiento preventivo",
+      "preventa": "Visita técnica"
+    },
+    "document": {
+      "acta": "Acta de instalación",
+      "formulario": "Formulario de atención"
+    },
+    "download": "PDF"
   }
 }

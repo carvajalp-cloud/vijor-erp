@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { Inject, Injectable } from "@nestjs/common";
-import { type BaseEnv, ENV, LOGGER, type Logger, type StorageEnv, optionalString, storageEnvSchema } from "@vijor/service-kit";
+import { type BaseEnv, ENV, LOGGER, type Logger, type StorageEnv, optionalString, pdfEnvSchema, storageEnvSchema } from "@vijor/service-kit";
 import nodemailer, { type Transporter } from "nodemailer";
 import { z } from "zod";
 
@@ -12,6 +12,8 @@ import { GraphMail } from "./graph-mail.js";
 export const notificacionesEnvSchema = {
   /** O4: the service-form PDFs are read from bucket `reportes` to attach them. */
   ...storageEnvSchema,
+  /** Plan B: the termination notice (PDF). */
+  ...pdfEnvSchema,
   WHATSAPP_MODE: z.enum(["real", "simulated"]).default("simulated"),
   WHATSAPP_TOKEN: optionalString(),
   WHATSAPP_PHONE_NUMBER_ID: optionalString(),
@@ -66,6 +68,7 @@ export const notificacionesEnvSchema = {
 };
 export type NotificacionesEnv = BaseEnv &
   Omit<StorageEnv, keyof BaseEnv> & {
+  GOTENBERG_URL: string;
   WHATSAPP_MODE: "real" | "simulated";
   WHATSAPP_TOKEN?: string | undefined;
   WHATSAPP_PHONE_NUMBER_ID?: string | undefined;

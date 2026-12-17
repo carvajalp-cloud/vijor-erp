@@ -1,6 +1,6 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { type AuthUser, type BaseEnv, ENV } from "@vijor/service-kit";
-import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 
 import { portalStatusFilter } from "../domain/portal.js";
 import type { PortalMessageBody, PortalTicketBody, PortalTicketsQuery } from "../http/dto.js";
@@ -110,6 +110,38 @@ export class PortalService {
   }
 
   /** `GET /portal/equipment`: the account's inventory except retired items (D8), by hostname. */
+  /** Plan B: the account's finished visits that have their form / installation acta (newest first, at most 50). */
+  async visits(tx: MesaTx, scope: PortalScope): Promise<{ id: string; kind: string; at: string; number: string; document: string }[]> {
+    const rows = await tx
+      .select({ id: schema.visits.id, kind: schema.visits.kind, checkoutAt: schema.visits.checkoutAt, reportKey: schema.visits.reportKey })
+      .from(schema.visits)
+      .where(and(eq(schema.visits.accountId, scope.accountId), eq(schema.visits.status, "hecha"), isNotNull(schema.visits.reportKey)))
+      .orderBy(desc(schema.visits.checkoutAt))
+      .limit(50);
+    return rows.map((r) => {
+      const install = r.kind === "instalacion";
+      const at = r.checkoutAt ?? new Date(0);
+      return {
+        id: r.id,
+        kind: r.kind,
+        at: at.toISOString(),
+        number: `${install ? "AI" : "FA"}-${at.toISOString().slice(0, 10).replaceAll("-", "")}-${r.id.slice(0, 6).toUpperCase()}`,
+        document: install ? "acta" : "formulario",
+      };
+    });
+  }
+
+  /** Plan B: the stored PDF of one of the account's visits; a foreign or unfinished visit → 404. */
+  async visitDocument(tx: MesaTx, scope: PortalScope, id: string): Promise<{ key: string; filename: string }> {
+    const [r] = await tx
+      .select({ reportKey: schema.visits.reportKey })
+      .from(schema.visits)
+      .where(and(eq(schema.visits.id, id), eq(schema.visits.accountId, scope.accountId), eq(schema.visits.status, "hecha")))
+      .limit(1);
+    if (!r?.reportKey) throw new NotFoundException({ message: "Visita no encontrada", errors: [{ path: "", code: "no_encontrado", message: "Visita no encontrada" }] });
+    return { key: r.reportKey, filename: r.reportKey.split("/").pop() ?? "visita.pdf" };
+  }
+
   async equipment(tx: MesaTx, scope: PortalScope): Promise<PortalEquipmentItem[]> {
     const rows = await tx
       .select()

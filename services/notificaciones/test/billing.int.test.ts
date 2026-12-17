@@ -63,6 +63,7 @@ const FACTURACION_SUBJECTS = [
   "facturacion.medio_pago.solicitado.v1",
   "facturacion.documento_fiscal.rechazado.v1",
   "facturacion.reembolso.procesado.v1",
+  "facturacion.aviso.operacion.v1",
 ];
 
 const testStart = new Date();

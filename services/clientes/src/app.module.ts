@@ -9,6 +9,7 @@ import { FixturesService } from "./application/fixtures.service.js";
 import { GRAPH_DIRECTORY, M365Service } from "./application/m365.service.js";
 import { M365Sweep } from "./application/m365.sweep.js";
 import { PortalService } from "./application/portal.service.js";
+import { RenewalNoticesService } from "./application/renewal-notices.service.js";
 import { RenewalsService } from "./application/renewals.service.js";
 import { FacturacionConsumer } from "./events/facturacion.consumer.js";
 import { IntegracionesConsumer } from "./events/integraciones.consumer.js";
@@ -45,6 +46,7 @@ validateGraphEnv(env);
   ],
   controllers: [AccountsController, PortalController, M365Controller, StatusController, RenewalsController],
   providers: [
+    RenewalNoticesService,
     RenewalsService,
     AccountsService,
     VentasConsumer,

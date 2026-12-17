@@ -1,6 +1,10 @@
 import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import {
+  ClientesAvisoOperacion,
+  ContabilidadAvisoOperacion,
+  ContratoCancelado,
   ContratoEnviado,
+  FacturacionAvisoOperacion,
   ContratoFirmado,
   ContratoPorVencer,
   CotizacionEnviada,
@@ -32,6 +36,7 @@ import { ENV, EventBus, JobsService, LOGGER, type Logger } from "@vijor/service-
 import { type EventMeta, metaOf } from "../application/event-meta.js";
 import { HelpdeskNotifier } from "../application/helpdesk.notifier.js";
 import { type Correlation, type NotifTx, NotifyService, contactsOf } from "../application/notify.service.js";
+import { TerminationNotifier } from "../application/termination.notifier.js";
 import { deadlineText, firstText, fmtDate, fmtDay, fmtRange, fmtWhen } from "../domain/templates.js";
 import { adminApproval } from "../domain/whatsapp.js";
 import type { NotificacionesEnv } from "../infrastructure/adapters.js";
@@ -65,6 +70,7 @@ export class Consumers implements OnModuleInit {
     @Inject(EventBus) private readonly bus: EventBus,
     @Inject(NotifyService) private readonly notify: NotifyService,
     @Inject(HelpdeskNotifier) private readonly helpdesk: HelpdeskNotifier,
+    @Inject(TerminationNotifier) private readonly termination: TerminationNotifier,
     @Inject(JobsService) private readonly jobs: JobsService,
     @Inject(ENV) private readonly env: NotificacionesEnv,
     @Inject(LOGGER) private readonly log: Logger,
@@ -178,6 +184,20 @@ export class Consumers implements OnModuleInit {
         await this.notify.queue(t, { channel: "email", to: c.email, templateCode: "bienvenida_portal", variables: vars, correlation, dedupeKey: once("bienvenida_portal", "email", c.email), hold });
         if (c.phone) await this.notify.queue(t, { channel: "whatsapp", to: c.phone, templateCode: "bienvenida_portal", variables: vars, correlation, dedupeKey: once("bienvenida_portal", "whatsapp", c.phone), hold });
       }
+    });
+
+    // Plan B (Pablo 17-12): operations notices of clientes / facturacion / contabilidad → Pablo (WhatsApp + e-mail)
+    for (const def of [ClientesAvisoOperacion, FacturacionAvisoOperacion, ContabilidadAvisoOperacion]) {
+      this.bus.subscribe(def, async (e, { tx }) => {
+        const p = e.payload;
+        const link = p.path ? `${this.env.ERP_URL.replace(/\/$/, "")}${p.path}` : "";
+        await this.notify.queueInternal(tx as unknown as NotifTx, "aviso_operacion", { text: p.text, link: link ? ` ${link}` : "" }, (ch) => `aviso:${p.key}:${ch}`, {});
+      });
+    }
+
+    // Plan B: a contract ended → termination notice (PDF) by e-mail
+    this.bus.subscribe(ContratoCancelado, async (e, { tx }) => {
+      await this.termination.onCancelled(tx as unknown as NotifTx, e.payload);
     });
 
     // ── Phase 3 ─────────────────────────────────────────────────────────────────

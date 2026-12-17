@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Inject, Param, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, Get, Inject, Param, Post, Query, Res, StreamableFile } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { type AuthUser, CurrentUser, CustomerData, DB, PortalAccount, ZodValidationPipe } from "@vijor/service-kit";
+import { type AuthUser, CurrentUser, CustomerData, DB, PortalAccount, StorageService, ZodValidationPipe } from "@vijor/service-kit";
 
 import { PortalService } from "../application/portal.service.js";
 import type { MesaDb } from "../application/support.js";
@@ -29,7 +29,24 @@ export class PortalController {
   constructor(
     @Inject(DB) private readonly db: MesaDb,
     @Inject(PortalService) private readonly portal: PortalService,
+    @Inject(StorageService) private readonly storage: StorageService,
   ) {}
+
+  @Get("visits")
+  @CustomerData({ resource: "visitas", account: "portal" })
+  @ApiOperation({ summary: "Plan B: the account's finished visits with their service form or installation acta" })
+  visits(@PortalAccount() accountId: string): Promise<unknown> {
+    return this.db.transaction((tx) => this.portal.visits(tx, this.portal.scope(accountId)));
+  }
+
+  @Get("visits/:id/pdf")
+  @CustomerData({ resource: "visita", account: "portal", id: "param:id" })
+  @ApiOperation({ summary: "Plan B: PDF of one of the account's visits (form or acta)" })
+  async visitPdf(@PortalAccount() accountId: string, @Param("id", new ZodValidationPipe(uuidParam)) id: string): Promise<StreamableFile> {
+    const doc = await this.db.transaction((tx) => this.portal.visitDocument(tx, this.portal.scope(accountId), id));
+    const pdf = await this.storage.get("reportes", doc.key);
+    return new StreamableFile(pdf, { type: "application/pdf", disposition: `attachment; filename="${doc.filename}"`, length: pdf.length });
+  }
 
   @Get("tickets")
   @CustomerData({ resource: "tickets", account: "portal" })

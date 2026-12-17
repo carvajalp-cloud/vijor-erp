@@ -6,6 +6,7 @@ import { ServiceExtrasModule, ServiceKitModule, loadEnv } from "@vijor/service-k
 import { CarrierCreditsService } from "./application/carrier-credits.service.js";
 import { DunningService } from "./application/dunning.service.js";
 import { FixturesService } from "./application/fixtures.service.js";
+import { InstallWaitService } from "./application/install-wait.service.js";
 import { InvoicingService } from "./application/invoicing.service.js";
 import { MethodsService } from "./application/methods.service.js";
 import { PacService } from "./application/pac.service.js";
@@ -51,6 +52,7 @@ export const FACTURACION_TRUST_PROXY = "loopback, linklocal, uniquelocal";
   ],
   controllers: [BillingController, PortalController, PublicController, WebhooksController, DevController, JobsController],
   providers: [
+    InstallWaitService,
     { provide: PAYMENT_GATEWAYS, useFactory: () => buildGateways(env) },
     { provide: ELECTRONIC_INVOICE_PROVIDER, useFactory: () => buildPac(env) },
     SettingsService,

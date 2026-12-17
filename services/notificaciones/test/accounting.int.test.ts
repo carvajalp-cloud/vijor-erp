@@ -91,7 +91,7 @@ afterAll(async () => {
 describe("contabilidad messages (CONTRACT §12.2)", () => {
   it("A0 subscribes the three contabilidad subjects (durable notificaciones-on-contabilidad) and writes the cutover", async () => {
     const subjects = [...app.get(EventBus).subjects].filter((s) => s.startsWith("contabilidad."));
-    expect(subjects.sort()).toEqual(["contabilidad.asiento.pendiente.v1", "contabilidad.periodo.cerrado.v1", "contabilidad.periodo.reabierto.v1"]);
+    expect(subjects.sort()).toEqual(["contabilidad.asiento.pendiente.v1", "contabilidad.aviso.operacion.v1", "contabilidad.periodo.cerrado.v1", "contabilidad.periodo.reabierto.v1"]);
     const [row] = await db.select().from(schema.settings).where(eq(schema.settings.key, CONTABILIDAD_EVENTS_SINCE));
     expect(typeof row?.value).toBe("string");
   });

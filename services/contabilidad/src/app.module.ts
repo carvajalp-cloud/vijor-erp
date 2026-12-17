@@ -5,6 +5,7 @@ import { ServiceKitModule, loadEnv } from "@vijor/service-kit";
 
 import { ChartSeed } from "./application/chart.seed.js";
 import { ChartService } from "./application/chart.service.js";
+import { CloseReminderService } from "./application/close-reminder.service.js";
 import { CustomersService } from "./application/customers.service.js";
 import { EntriesService } from "./application/entries.service.js";
 import { ExpensesService } from "./application/expenses.service.js";
@@ -36,6 +37,7 @@ export const env: ContabilidadEnv = loadEnv({ ...contabilidadEnvShape });
   imports: [ServiceKitModule.forRoot({ env, schema, migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) })],
   controllers: [StatusController, AccountsController, EntriesController, PeriodsController, ReportsController, ExportsController, ExpensesController, DevController, PingController],
   providers: [
+    CloseReminderService,
     ExpensesService,
     ChartSeed,
     ChartService,

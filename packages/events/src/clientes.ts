@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { customerDataAccessSchema } from "./common.js";
-import { defineEvent, moneySchema, periodSchema } from "./envelope.js";
+import { avisoOperacionSchema, defineEvent, moneySchema, periodSchema } from "./envelope.js";
 import { priceTermsSchema } from "./ventas.js"; // Phase 4; ventas.ts never imports clientes.ts
 
 const dt = z.string().datetime({ offset: true });
@@ -248,7 +248,15 @@ export const MicrosoftUsuarioCambiado = defineEvent({
 export type M365Action = z.infer<typeof m365ActionSchema>;
 export type M365ChangeStatus = z.infer<typeof m365ChangeStatusSchema>;
 
+export const ClientesAvisoOperacion = defineEvent({
+  type: "clientes.aviso.operacion",
+  version: 1,
+  description: "Plan B: staff notice from clientes (third-party renewals coming due).",
+  payload: avisoOperacionSchema,
+});
+
 export const clientesEvents = {
+  ClientesAvisoOperacion,
   CuentaCreada,
   ContratoActivado,
   ContratoPorVencer,

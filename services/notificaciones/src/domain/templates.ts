@@ -231,6 +231,24 @@ const PHASE3_TEMPLATES: TemplateDef[] = [
     body: "{{company}} calificó con {{score}}/5 la atención del ticket. Revísalo: {{link}}",
   },
   {
+    // Plan B: contract ended → the termination notice attached (TerminationConsumer)
+    code: "aviso_operacion",
+    channel: "whatsapp",
+    body: "{{text}}{{link}}",
+  },
+  {
+    code: "aviso_operacion",
+    channel: "email",
+    subject: "Aviso de operación de Vijor",
+    body: "{{text}}{{link}}\n\nVijor ERP",
+  },
+  {
+    code: "constancia_terminacion",
+    channel: "email",
+    subject: "Constancia de terminación de tu servicio {{number}}",
+    body: "Hola {{name}},\n\nTe enviamos adjunta la constancia de terminación del contrato {{number}} ({{service}}). La terminación es efectiva el {{day}}.\n\nSi tienes alguna duda, escríbenos por WhatsApp al +507 6112-4242.\n\nVijor Networks",
+  },
+  {
     code: "respuesta_ventas",
     channel: "whatsapp",
     body: "{{name}} de {{company}} respondió sobre ventas (no se abrió ticket): «{{text}}». Conversación: {{link}}",

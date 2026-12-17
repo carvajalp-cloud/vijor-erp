@@ -85,3 +85,15 @@ export function defineEvent<TType extends `${Module}.${string}.${string}`, TPayl
 export type EventDefinition = ReturnType<typeof defineEvent>;
 export type EventOf<D extends { schema: z.ZodTypeAny }> = z.infer<D["schema"]>;
 export type PayloadOf<D extends { payload: z.ZodTypeAny }> = z.infer<D["payload"]>;
+
+/**
+ * Plan B (Pablo 17-12): an operations notice for Vijor's own staff (WhatsApp + e-mail of NOTIF_INTERNAL_*), never for a
+ * customer. `key` is the business dedupe key (one message per key, ever).
+ */
+export const avisoOperacionSchema = z.object({
+  kind: z.string().min(1).max(40),
+  text: z.string().min(1).max(1000),
+  /** ERP path the notice points to ("/vencimientos"); notificaciones prefixes ERP_URL. */
+  path: z.string().regex(/^\/[\w\-/?=&.%]*$/).max(200).optional(),
+  key: z.string().min(1).max(200),
+});

@@ -130,6 +130,9 @@ export const equipmentItemSchema = z.object({
 export type EquipmentItem = z.infer<typeof equipmentItemSchema>;
 export const equipmentListSchema = z.array(equipmentItemSchema);
 
+/** Plan B: mesa `GET /portal/visits` (finished visits with their form or installation acta). */
+export const visitListSchema = z.array(z.object({ id: z.string().uuid(), kind: z.string(), at: z.string(), number: z.string(), document: z.enum(["acta", "formulario"]) }));
+
 // ── facturacion ──────────────────────────────────────────────────────────────
 export const invoicesSchema = z.object({
   invoices: z.array(

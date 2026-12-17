@@ -1,13 +1,14 @@
 import "reflect-metadata";
 import type { INestApplication } from "@nestjs/common";
 import { ContratoFirmado, ContratoPorVencer, CotizacionEnviada, VisitaExtraAnulada } from "@vijor/events";
-import { DB, type Database, EventBus, bootstrapService, loadEnv, outbox } from "@vijor/service-kit";
+import { DB, type Database, EventBus, StorageService, bootstrapService, loadEnv, outbox } from "@vijor/service-kit";
 import { and, desc, eq, gte, inArray, isNull, like, or, sql } from "drizzle-orm";
 import request from "supertest";
 import { v7 as uuidv7 } from "uuid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { NotifyService } from "../src/application/notify.service.js";
+import { TerminationNotifier, terminationHtml } from "../src/application/termination.notifier.js";
 import { RETIRED_TEMPLATES, TEMPLATES } from "../src/domain/templates.js";
 import { Consumers } from "../src/events/consumers.js";
 import * as schema from "../src/infrastructure/db/index.js";
@@ -377,5 +378,32 @@ describe("A1 consumers (CONTRACT A1 §5.6)", () => {
     expect([...app.get(EventBus).subjects]).toEqual(
       expect.arrayContaining(["ventas.contrato.firmado.v1", "clientes.contrato.por_vencer.v1", "mesa.incidente_seguridad.aviso.v1", "mesa.visita_extra.anulada.v1"]),
     );
+  });
+});
+
+describe("Plan B: termination notice", () => {
+  it("renders the notice and e-mails it once per contract; product contracts get none", async () => {
+    const html = terminationHtml({ number: "CT-1", company: "Acme <SA>", service: "Soporte de TI", cancelledAt: new Date(), effectiveAt: new Date(), reason: "Fin del plazo sin renovación", issuedAt: new Date() });
+    expect(html).toContain("Constancia de terminación de servicio");
+    expect(html).toContain("Acme &lt;SA&gt;");
+    const storage = app.get(StorageService);
+    const puts: string[] = [];
+    (storage as unknown as { put: (b: string, k: string) => Promise<void> }).put = (_b: string, k: string) => {
+      puts.push(k);
+      return Promise.resolve();
+    };
+    const term = app.get(TerminationNotifier);
+    const accountId = uuidv7();
+    const contractId = uuidv7();
+    await notify.inTransaction((tx) => notify.upsertAccountRm(tx, { accountId, company: "Terminada SA", whatsapp: "+50760000001", billingEmail: "fin@terminada.test", contacts: [{ name: "Luz", role: "admin", phone: null, email: "luz@terminada.test" }] }));
+    const base = { accountId, contractId, cancelledAt: new Date().toISOString(), effectiveAt: new Date().toISOString(), withinGuarantee: false, number: "CS-2026-0099", exit: "no_renovacion" as const };
+    const id = await notify.inTransaction((tx) => term.onCancelled(tx, { ...base, kind: "soporte" }));
+    expect(id).toBeTruthy();
+    const [m] = await db.select().from(schema.messages).where(eq(schema.messages.id, id!));
+    expect(m).toMatchObject({ toAddr: "fin@terminada.test", templateCode: "constancia_terminacion" });
+    expect(m!.subject).toContain("CS-2026-0099");
+    expect(puts).toEqual([`constancias/${contractId}/constancia-terminacion-CS-2026-0099.pdf`]);
+    expect(await notify.inTransaction((tx) => term.onCancelled(tx, { ...base, kind: "soporte" }))).toBeUndefined();
+    expect(await notify.inTransaction((tx) => term.onCancelled(tx, { ...base, contractId: uuidv7(), kind: "productos" }))).toBeUndefined();
   });
 });
