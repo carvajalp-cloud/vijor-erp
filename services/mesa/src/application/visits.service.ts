@@ -401,6 +401,7 @@ export class VisitsService {
           checkoutReceivedAt: receivedAt,
           checkoutGeo: body.geo ?? null,
           ...(body.summary ? { summary: body.summary } : {}),
+          ...(body.checklist ? { checklist: body.checklist } : {}),
           ...(await this.signatureColumns(visitId, body)),
           updatedAt: receivedAt,
           updatedBy: user?.sub ?? "system",

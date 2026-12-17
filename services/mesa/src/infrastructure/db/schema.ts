@@ -294,6 +294,8 @@ export const visits = pgTable(
     signatureKey: text("signature_key"),
     customerAbsent: boolean("customer_absent").notNull().default(false),
     reportAttempts: integer("report_attempts").notNull().default(0),
+    /** Plan B: the installation checklist (codes of INSTALL_CHECKS that the technician confirmed). */
+    checklist: jsonb("checklist").$type<string[]>(),
     billableExtra: boolean("billable_extra").notNull().default(false),
     sinCheckinAlertedAt: tstz("sin_checkin_alerted_at"),
     cancelReason: text("cancel_reason"),

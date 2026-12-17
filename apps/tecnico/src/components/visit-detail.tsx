@@ -28,6 +28,16 @@ import type { MeVisit } from "@/lib/types";
 
 type Message = { tone: NoticeTone; text: string } | null;
 
+/** Plan B: the installation checklist (same codes as mesa's INSTALL_CHECKS). */
+const INSTALL_CHECKS = [
+  { code: "internet", label: "Conexión a internet verificada en el sitio" },
+  { code: "wifi", label: "Wi-Fi verificado en las áreas acordadas" },
+  { code: "equipos", label: "Equipos instalados, encendidos y etiquetados" },
+  { code: "servicios", label: "Servicios contratados configurados y probados" },
+  { code: "accesos", label: "Accesos y credenciales entregados al cliente" },
+  { code: "soporte", label: "Se explicó cómo pedir soporte (WhatsApp, portal y horario)" },
+] as const;
+
 const CLOSED: ReadonlySet<string> = new Set(["hecha", "no_show", "cancelada"]);
 
 function Contacts({ visit }: { visit: MeVisit }) {
@@ -89,6 +99,8 @@ export function VisitDetail() {
   const [signerId, setSignerId] = useState("");
   const [signature, setSignature] = useState<string | null>(null);
   const [absent, setAbsent] = useState(false);
+  // Plan B: installation checklist of the acta
+  const [checks, setChecks] = useState<ReadonlySet<string>>(new Set());
   const [padKey, setPadKey] = useState(0);
   const [note, setNote] = useState("");
   const [noShowNote, setNoShowNote] = useState("");
@@ -149,6 +161,7 @@ export function VisitDetail() {
       await queueCheckout(v.id, {
         summary,
         ...(absent ? { customerAbsent: true } : { signature: { name: signerName.trim(), idNumber: signerId.trim() || undefined, image: signature! } }),
+        ...(v.kind === "instalacion" ? { checklist: [...checks] } : {}),
       });
       setSummary("");
       setSignerName("");
@@ -249,6 +262,30 @@ export function VisitDetail() {
           <Field label={t.visit.summary} htmlFor="visit-summary">
             <Textarea id="visit-summary" value={summary} maxLength={2000} disabled={!canCheckout} onChange={(e) => setSummary(e.target.value)} />
           </Field>
+          {canCheckout && v.kind === "instalacion" ? (
+            <div className="space-y-2 rounded-lg border border-line p-3" data-testid="install-checklist">
+              <p className="text-sm font-semibold text-ink">{t.visit.checklistTitle}</p>
+              <p className="text-xs text-muted">{t.visit.checklistHint}</p>
+              {INSTALL_CHECKS.map((c) => (
+                <label key={c.code} className="flex min-h-12 items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5"
+                    checked={checks.has(c.code)}
+                    onChange={(e) =>
+                      setChecks((prev) => {
+                        const next = new Set(prev);
+                        if (e.target.checked) next.add(c.code);
+                        else next.delete(c.code);
+                        return next;
+                      })
+                    }
+                  />
+                  {c.label}
+                </label>
+              ))}
+            </div>
+          ) : null}
           {canCheckout ? (
             <div className="space-y-3 rounded-lg border border-line p-3">
               <p className="text-sm font-semibold text-ink">{t.visit.signTitle}</p>

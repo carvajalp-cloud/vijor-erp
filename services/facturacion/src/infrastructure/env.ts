@@ -43,6 +43,10 @@ export const facturacionEnvShape = {
   BILLING_ENABLED: z
     .preprocess((v) => blank(v) ?? String(defaultBillingEnabled(process.env.ENV_NAME)), z.enum(["true", "false"]))
     .transform((v) => v === "true"),
+  /** Plan B (Pablo 16-12): a contract with an installation is billed from the signed acta (por_instalar until then). */
+  BILLING_FROM_ACTA: z
+    .preprocess((v) => blank(v) ?? "false", z.enum(["true", "false"]))
+    .transform((v) => v === "true"),
   PAYMENTS_MODE: mode,
   PAC_MODE: mode,
 

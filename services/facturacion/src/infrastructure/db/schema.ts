@@ -93,7 +93,7 @@ export const subscriptions = pgTable(
     initialEndAt: ts("initial_end_at").notNull(),
     endAt: ts("end_at").notNull(),
     renewedCount: integer("renewed_count").notNull().default(0),
-    status: text("status", { enum: ["activa", "sin_terminos", "terminada"] }).notNull(),
+    status: text("status", { enum: ["activa", "sin_terminos", "terminada", "por_instalar"] }).notNull(),
     endedAt: ts("ended_at"),
     /** { exit, effectiveAt, charge, monthsLeft, reason, warning?, slaCreditUnapplied? } */
     termination: jsonb("termination"),

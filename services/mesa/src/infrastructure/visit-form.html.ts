@@ -17,6 +17,8 @@ export interface VisitFormView {
   omittedPhotos: number;
   signature: { name: string; idNumber: string | null; image: string } | null;
   customerAbsent: boolean;
+  /** Plan B: an installation renders the "Acta de instalación y recepción de servicio". */
+  install?: { checks: { label: string; ok: boolean }[]; equipment: { type: string; name: string; serial: string | null }[] } | undefined;
 }
 
 const COMPANY = { name: "Vijor Networks, S.A.", web: "vijornetworks.com", email: "soporte@vijornetworks.com", phone: "+507 6112-4242" };
@@ -41,6 +43,18 @@ const when = (d: Date | null) => (d ? fmt.format(d) : "—");
 
 export function visitFormHtml(v: VisitFormView): string {
   const brand = logoUrl();
+  const docTitle = v.install ? "Acta de instalación y recepción de servicio" : "Formulario de atención";
+  const install = v.install
+    ? `<h2>Lista de chequeo</h2><table>${v.install.checks.map((c) => `<tr><td class="k">${c.ok ? "✔ Sí" : "✘ No"}</td><td>${esc(c.label)}</td></tr>`).join("")}</table>
+<h2>Equipos instalados</h2>${
+        v.install.equipment.length
+          ? `<table><tr><td class="k"><strong>Tipo</strong></td><td><strong>Equipo</strong></td><td><strong>Serie</strong></td></tr>${v.install.equipment.map((e) => `<tr><td class="k">${esc(e.type)}</td><td>${esc(e.name)}</td><td>${esc(e.serial ?? "—")}</td></tr>`).join("")}</table>`
+          : `<p class="muted">No se registraron equipos en esta visita.</p>`
+      }`
+    : "";
+  const acceptance = v.install
+    ? `<p class="box">${v.signature ? "El cliente declara que recibió el servicio instalado y funcionando a su conformidad. Desde esta fecha inicia el servicio y su facturación según el contrato." : "El cliente no firmó el acta: el servicio queda instalado y la recepción conforme se confirmará con el cliente."}</p>`
+    : "";
   const rows: [string, string][] = [
     ["Cliente", v.company],
     ["Sede", v.siteName ? `${v.siteName} · ${v.address}` : v.address],
@@ -59,7 +73,7 @@ export function visitFormHtml(v: VisitFormView): string {
     ? `<div class="sig"><img src="${v.signature.image}" alt="Firma del cliente"><div>${esc(v.signature.name)}${v.signature.idNumber ? ` · Cédula ${esc(v.signature.idNumber)}` : ""}</div><div class="muted">Firma de conformidad del cliente · ${esc(when(v.checkoutAt))}</div></div>`
     : `<p class="box">${v.customerAbsent ? "El cliente no estaba presente al cierre de la visita; el formulario se emite sin firma." : "Sin firma del cliente."}</p>`;
   return `<!doctype html>
-<html lang="es-PA"><head><meta charset="utf-8"><title>Formulario de atención ${esc(v.number)}</title>
+<html lang="es-PA"><head><meta charset="utf-8"><title>${esc(docTitle)} ${esc(v.number)}</title>
 <style>
   @page { size: letter; margin: 14mm; }
   body { font-family: "Segoe UI", Arial, Helvetica, sans-serif; color: #0f172a; font-size: 11pt; line-height: 1.45; margin: 0; }
@@ -79,14 +93,16 @@ export function visitFormHtml(v: VisitFormView): string {
 </style></head><body>
 <header>
   <div>${brand ? `<img src="${brand}" alt="Vijor Networks">` : `<div class="brand"><span class="a">Vijor</span> <span class="b">Networks</span></div>`}</div>
-  <div class="meta">Formulario de atención<br><strong>${esc(v.number)}</strong></div>
+  <div class="meta">${esc(docTitle)}<br><strong>${esc(v.number)}</strong></div>
 </header>
-<h1>Formulario de atención · ${esc(v.kindLabel)}</h1>
+<h1>${esc(docTitle)}${v.install ? "" : ` · ${esc(v.kindLabel)}`}</h1>
 <table>${rows.map(([k, val]) => `<tr><td class="k">${esc(k)}</td><td>${esc(val)}</td></tr>`).join("")}</table>
 <h2>Trabajo realizado</h2>
 <div class="box">${esc(v.summary ?? "Sin detalle registrado por el técnico.")}</div>
+${install}
 ${photos}
-<h2>Conformidad</h2>
+<h2>${v.install ? "Recepción conforme" : "Conformidad"}</h2>
+${acceptance}
 ${sign}
 <footer>${esc(COMPANY.name)} · ${esc(COMPANY.web)} · ${esc(COMPANY.email)}</footer>
 </body></html>`;

@@ -27,6 +27,17 @@ export type ClientCommandOp = (typeof CLIENT_COMMAND_OPS)[number];
 export type VisitOp = "checkin" | "checkout" | "no_show" | "cancel" | "depart";
 export type VisitTransition = { ok: true; to: VisitStatus } | { ok: false; code: "already_done" | "checkin_required" | "visit_closed" };
 
+/** Plan B (Pablo 16-12): the installation checklist of the "Acta de instalación y recepción de servicio". */
+export const INSTALL_CHECKS = [
+  { code: "internet", label: "Conexión a internet verificada en el sitio" },
+  { code: "wifi", label: "Wi-Fi verificado en las áreas acordadas" },
+  { code: "equipos", label: "Equipos instalados, encendidos y etiquetados" },
+  { code: "servicios", label: "Servicios contratados configurados y probados" },
+  { code: "accesos", label: "Accesos y credenciales entregados al cliente" },
+  { code: "soporte", label: "Se explicó cómo pedir soporte (WhatsApp, portal y horario)" },
+] as const;
+export const INSTALL_CHECK_CODES = INSTALL_CHECKS.map((c) => c.code) as [string, ...string[]];
+
 /** A check-in more than this before the scheduled start is flagged `early` (N34: still accepted). */
 export const EARLY_CHECKIN_HOURS = 12;
 

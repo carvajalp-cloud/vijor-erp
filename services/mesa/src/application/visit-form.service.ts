@@ -1,8 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { VisitaFormularioListo } from "@vijor/events";
+import { InstalacionAceptada, VisitaFormularioListo } from "@vijor/events";
 import { DB, LOGGER, type Logger, OutboxWriter, PdfService, StorageService } from "@vijor/service-kit";
-import { and, asc, eq, gt, isNull, lt } from "drizzle-orm";
+import { and, asc, eq, gt, gte, isNull, lt, lte } from "drizzle-orm";
 
+import { INSTALL_CHECKS } from "../domain/visit.js";
 import * as schema from "../infrastructure/db/index.js";
 import { visitFormHtml } from "../infrastructure/visit-form.html.js";
 
@@ -87,7 +88,18 @@ export class VisitFormService {
     const signature = v.signatureKey && v.signerName
       ? { name: v.signerName, idNumber: v.signerIdNumber, image: `data:image/png;base64,${(await this.storage.get("firmas", v.signatureKey)).toString("base64")}` }
       : null;
-    const number = `FA-${v.checkoutAt.toISOString().slice(0, 10).replaceAll("-", "")}-${v.id.slice(0, 6).toUpperCase()}`;
+    const isInstall = v.kind === "instalacion";
+    const number = `${isInstall ? "AI" : "FA"}-${v.checkoutAt.toISOString().slice(0, 10).replaceAll("-", "")}-${v.id.slice(0, 6).toUpperCase()}`;
+    // Plan B: the equipment registered during the visit (an hour of margin each side) goes into the acta
+    const from = new Date((v.checkinAt ?? v.scheduledAt).getTime() - 3600_000);
+    const until = new Date(v.checkoutAt.getTime() + 3600_000);
+    const equipment = isInstall && v.accountId
+      ? await this.db.select().from(schema.equipment).where(and(eq(schema.equipment.accountId, v.accountId), gte(schema.equipment.createdAt, from), lte(schema.equipment.createdAt, until)))
+      : [];
+    const done = new Set(v.checklist ?? []);
+    const install = isInstall
+      ? { checks: INSTALL_CHECKS.map((c) => ({ label: c.label, ok: done.has(c.code) })), equipment: equipment.map((e) => ({ type: e.type, name: e.hostname, serial: e.serial })) }
+      : undefined;
     const company = account?.company ?? "Cliente";
     const kindLabel = VISIT_KIND_LABEL[v.kind] ?? v.kind;
     const render = (shown: string[]) =>
@@ -108,6 +120,7 @@ export class VisitFormService {
           omittedPhotos: photoRows.length - shown.length,
           signature,
           customerAbsent: v.customerAbsent,
+          install,
         }),
       );
     let shown = photos;
@@ -116,7 +129,7 @@ export class VisitFormService {
       shown = shown.slice(0, Math.floor(shown.length / 2));
       pdf = await render(shown);
     }
-    const filename = `formulario-atencion-${number}.pdf`;
+    const filename = `${isInstall ? "acta-instalacion" : "formulario-atencion"}-${number}.pdf`;
     const key = `visitas/${v.id}/${filename}`;
     await this.storage.put("reportes", key, pdf, "application/pdf");
     const customerEmail = emailOf(ticket?.requesterEmail, ...(account?.contacts ?? []).map((c) => (c as { email?: string | null }).email), account?.billingEmail);
@@ -144,6 +157,15 @@ export class VisitFormService {
         },
         ticket?.correlationId ? { correlationId: ticket.correlationId } : {},
       );
+      // Plan B (Pablo 16-12): a signed installation acta starts the service and its billing
+      if (isInstall && v.accountId && v.signerName && !v.customerAbsent) {
+        await this.outbox.enqueue(
+          tx,
+          InstalacionAceptada,
+          { accountId: v.accountId, visitId: v.id, actaNumber: number, signerName: v.signerName, at: v.checkoutAt!.toISOString() },
+          ticket?.correlationId ? { correlationId: ticket.correlationId } : {},
+        );
+      }
     });
     this.log.info({ visitId, bytes: pdf.length, photos: shown.length }, "service form stored");
     return true;

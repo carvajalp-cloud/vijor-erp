@@ -10,9 +10,11 @@ import {
 } from "@vijor/events";
 import { z } from "zod";
 
+
 import { calendarConfigSchema } from "../domain/agenda.js";
 import { PORTAL_TICKET_FILTERS } from "../domain/portal.js";
 import { STAFF_RESOLUTION_CODES } from "../domain/ticket.js";
+import { INSTALL_CHECK_CODES } from "../domain/visit.js";
 
 export const rangeQuery = z
   .object({
@@ -175,7 +177,15 @@ export const signatureBody = z
   })
   .strict();
 export const checkoutBody = z
-  .object({ ...deviceOp, geo: geoBody.optional(), summary: z.string().trim().max(2000).optional(), signature: signatureBody.optional(), customerAbsent: z.boolean().optional() })
+  .object({
+    ...deviceOp,
+    geo: geoBody.optional(),
+    summary: z.string().trim().max(2000).optional(),
+    signature: signatureBody.optional(),
+    customerAbsent: z.boolean().optional(),
+    // Plan B: installation checklist (codes of INSTALL_CHECKS)
+    checklist: z.array(z.enum(INSTALL_CHECK_CODES)).max(12).optional(),
+  })
   .strict();
 export type CheckoutBody = z.infer<typeof checkoutBody>;
 export const noShowBody = z.object({ ...deviceOp, note: z.string().trim().max(500).optional() }).strict();

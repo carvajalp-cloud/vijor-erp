@@ -72,7 +72,7 @@ export class TerminationService {
       })
       .where(eq(schema.subscriptionComponents.id, c.id));
     const ended: ComponentRow = { ...c, effectiveEndAt: effectiveAt, exit, cancelledAt };
-    if (s.status === "sin_terminos") return { exit, creditNotes: 0 };
+    if (s.status === "sin_terminos" || s.status === "por_instalar") return { exit, creditNotes: 0 };
     // A2: the link breakdown with the recorded exit and end (billed when the service ends; guarantee → absorbed cost)
     if (c.kind === "internet") await this.computeLinks(tx, s, ended, cancelledAt);
     let notes = 0;
@@ -169,7 +169,7 @@ export class TerminationService {
     const subs = await this.db
       .select()
       .from(schema.subscriptions)
-      .where(and(inArray(schema.subscriptions.status, ["activa", "sin_terminos"]), inScope(schema.subscriptions.accountId, scope)));
+      .where(and(inArray(schema.subscriptions.status, ["activa", "sin_terminos", "por_instalar"]), inScope(schema.subscriptions.accountId, scope)));
     let n = 0;
     for (const s of subs) {
       try {
@@ -198,8 +198,8 @@ export class TerminationService {
     const last = [...comps].sort((a, b) => (b.effectiveEndAt?.getTime() ?? 0) - (a.effectiveEndAt?.getTime() ?? 0))[0];
     if (!last?.effectiveEndAt) return false;
     const exit: ContractExit = last.exit ?? "no_renovacion";
-    if (s.status === "sin_terminos") {
-      await tx.update(schema.subscriptions).set({ status: "terminada", endedAt: now, termination: { exit, effectiveAt: last.effectiveEndAt.toISOString(), charge: "0.00", monthsLeft: 0, reason: "sin_terminos" }, updatedAt: new Date() }).where(eq(schema.subscriptions.id, s.id));
+    if (s.status === "sin_terminos" || s.status === "por_instalar") {
+      await tx.update(schema.subscriptions).set({ status: "terminada", endedAt: now, termination: { exit, effectiveAt: last.effectiveEndAt.toISOString(), charge: "0.00", monthsLeft: 0, reason: s.status }, updatedAt: new Date() }).where(eq(schema.subscriptions.id, s.id));
       return true;
     }
     const slaExit = exit === "salida_sla" ? await this.sla.exitWindow(tx, s.accountId, last.cancelledAt ?? now) : null;

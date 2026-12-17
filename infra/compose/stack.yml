@@ -436,6 +436,7 @@ services:
       ERP_URL: https://erp.${APEX}
       GOTENBERG_URL: http://gotenberg:3000
       BILLING_ENABLED: ${BILLING_ENABLED:-false}
+      BILLING_FROM_ACTA: ${BILLING_FROM_ACTA:-false}
       PAYMENTS_MODE: ${PAYMENTS_MODE:-simulated}
       PAC_MODE: ${PAC_MODE:-simulated}
       PAC_PROVIDER: ${PAC_PROVIDER:-}

@@ -619,7 +619,7 @@ export function queueDepart(visitId: string): Promise<QueueItem | null> {
 /** "Terminar visita" with "¿Qué hiciste en la visita?". */
 export function queueCheckout(
   visitId: string,
-  input: { summary?: string | undefined; geo?: GeoView | undefined; signature?: { name: string; idNumber?: string | undefined; image: string } | undefined; customerAbsent?: boolean | undefined } = {},
+  input: { summary?: string | undefined; geo?: GeoView | undefined; signature?: { name: string; idNumber?: string | undefined; image: string } | undefined; customerAbsent?: boolean | undefined; checklist?: string[] | undefined } = {},
 ): Promise<QueueItem | null> {
   const summary = clean(input.summary);
   const signature = input.signature ? { name: input.signature.name, ...(input.signature.idNumber ? { idNumber: input.signature.idNumber } : {}), image: input.signature.image } : undefined;
@@ -628,6 +628,7 @@ export function queueCheckout(
     ...(input.geo ? { geo: input.geo } : {}),
     ...(signature ? { signature } : {}),
     ...(input.customerAbsent ? { customerAbsent: true } : {}),
+    ...(input.checklist ? { checklist: input.checklist } : {}),
   };
   return push({ op: "checkout", scope: scopes.visit(visitId), path: `/api/sync/visits/${visitId}/checkout`, body });
 }

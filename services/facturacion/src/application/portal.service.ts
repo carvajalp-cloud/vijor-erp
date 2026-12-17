@@ -173,7 +173,7 @@ export class PortalService {
           and(
             eq(schema.subscriptions.tenantId, this.env.TENANT_ID),
             eq(schema.subscriptions.accountId, accountId),
-            inArray(schema.subscriptions.status, ["activa", "sin_terminos"]),
+            inArray(schema.subscriptions.status, ["activa", "sin_terminos", "por_instalar"]),
           ),
         )
         .limit(1);

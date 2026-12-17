@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { ContratoActivado, ContratoRenovado, PayloadOf, PriceTerms } from "@vijor/events";
-import { LOGGER, type Logger } from "@vijor/service-kit";
+import type { ContratoActivado, ContratoRenovado, InstalacionAceptada, PayloadOf, PriceTerms } from "@vijor/events";
+import { ENV, LOGGER, type Logger } from "@vijor/service-kit";
 import { and, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 
@@ -48,12 +48,23 @@ export function inForce(components: readonly Pick<ComponentRow, "status" | "effe
  * F1: one subscription per signed (ventas) contract, keyed by `sales_contract_id`, with one component per clientes
  * contract row (P1). Terms come only from the `priceTerms` snapshot carried by `clientes.contrato.activado` (P2).
  */
+/**
+ * Plan B: a contract that needs an installation (an installation line, waived or charged, or an internet component)
+ * waits for the signed acta before billing.
+ */
+export function needsInstallation(terms: { installationValue?: string | null | undefined; installationWaived?: boolean | null | undefined } | null, kind: string): boolean {
+  if (kind === "internet") return true;
+  if (!terms) return false;
+  return terms.installationWaived === true || (terms.installationValue !== null && terms.installationValue !== undefined && Number(terms.installationValue) > 0);
+}
+
 @Injectable()
 export class SubscriptionsService {
   constructor(
     @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(MethodsService) private readonly methods: MethodsService,
     @Inject(LOGGER) private readonly log: Logger,
+    @Inject(ENV) private readonly env: { BILLING_FROM_ACTA?: boolean },
   ) {}
 
   async onContractActivated(tx: FactTx, p: PayloadOf<typeof ContratoActivado>, meta: EventMeta): Promise<{ subscriptionId: string; created: boolean } | null> {
@@ -85,7 +96,8 @@ export class SubscriptionsService {
           startAt,
           initialEndAt: addMonths(startAt, termMonths),
           endAt: new Date(p.endAt),
-          status: terms ? "activa" : "sin_terminos",
+          // Plan B (Pablo 16-12): a contract with an installation is billed from the signed acta, not from the signature
+          status: terms ? (this.env.BILLING_FROM_ACTA === true && needsInstallation(terms, p.kind) ? "por_instalar" : "activa") : "sin_terminos",
           correlationId: meta.correlationId,
           createdBy: "system",
           updatedBy: "system",
@@ -113,8 +125,24 @@ export class SubscriptionsService {
         updatedBy: "system",
       })
       .onConflictDoNothing();
-    if (created && sub.status === "activa") await this.methods.ensureSetup(tx, p.accountId, "alta", new Date(), meta.correlationId);
+    if (created && (sub.status === "activa" || sub.status === "por_instalar")) await this.methods.ensureSetup(tx, p.accountId, "alta", new Date(), meta.correlationId);
     return { subscriptionId: sub.id, created };
+  }
+
+  /**
+   * Plan B: `mesa.instalacion.aceptada` → every `por_instalar` subscription of the account starts at the acta's date
+   * (term, initial end and components move with it) and becomes `activa`.
+   */
+  async onInstallationAccepted(tx: FactTx, p: PayloadOf<typeof InstalacionAceptada>): Promise<number> {
+    const at = new Date(p.at);
+    const subs = await tx.select().from(schema.subscriptions).where(and(eq(schema.subscriptions.accountId, p.accountId), eq(schema.subscriptions.status, "por_instalar")));
+    for (const s of subs) {
+      const end = addMonths(at, s.termMonths);
+      await tx.update(schema.subscriptions).set({ status: "activa", startAt: at, initialEndAt: end, endAt: end, updatedAt: new Date(), updatedBy: "mesa" }).where(eq(schema.subscriptions.id, s.id));
+      await tx.update(schema.subscriptionComponents).set({ startAt: at, updatedAt: new Date(), updatedBy: "mesa" }).where(eq(schema.subscriptionComponents.subscriptionId, s.id));
+    }
+    if (subs.length > 0) this.log.info({ accountId: p.accountId, acta: p.actaNumber, subscriptions: subs.length }, "installation accepted: billing starts");
+    return subs.length;
   }
 
   /** `clientes.contrato.renovado` → `end_at = newEndAt`, `renewed_count + 1` (once per new end, both rows carry it). */
@@ -153,7 +181,7 @@ export class SubscriptionsService {
       .where(
         and(
           eq(schema.subscriptionComponents.accountId, accountId),
-          inArray(schema.subscriptions.status, ["activa", "sin_terminos"]),
+          inArray(schema.subscriptions.status, ["activa", "sin_terminos", "por_instalar"]),
           eq(schema.subscriptionComponents.status, "activo"),
           or(isNull(schema.subscriptionComponents.effectiveEndAt), gt(schema.subscriptionComponents.effectiveEndAt, now)),
         ),

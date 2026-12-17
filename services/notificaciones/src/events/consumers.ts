@@ -211,11 +211,25 @@ export class Consumers implements OnModuleInit {
         return;
       }
       const name = firstText(contacts[0]?.name, p.customerName, lead?.name) ?? "cliente";
+      const acta = p.kind === "instalacion";
+      const number = p.ticketNumber ?? p.filename.replace(/^(formulario-atencion|acta-instalacion)-|\.pdf$/g, "");
+      // Plan B: a WhatsApp that the document is in the mailbox (visit message: leaves without authorization)
+      const wa = firstText(account?.whatsapp ?? undefined, lead?.phone ?? undefined);
+      if (wa) {
+        await this.notify.queue(t, {
+          channel: "whatsapp",
+          to: wa,
+          templateCode: "visita_documento",
+          variables: { name, doc: acta ? "acta de instalación y recepción del servicio" : "formulario de atención", day: fmtDay(p.at), number },
+          correlation: { visitId: p.visitId, ...(p.accountId ? { accountId: p.accountId } : {}), ...(p.leadId ? { leadId: p.leadId } : {}) },
+          dedupeKey: `visita_documento:${p.visitId}`,
+        });
+      }
       await this.notify.queue(t, {
         channel: "email",
         to,
-        templateCode: "visita_formulario",
-        variables: { name, day: fmtDay(p.at), service: SERVICE_LABEL[p.kind] ?? "servicio", technician: p.technicianName, number: p.ticketNumber ?? p.filename.replace(/^formulario-atencion-|\.pdf$/g, "") },
+        templateCode: acta ? "acta_instalacion" : "visita_formulario",
+        variables: { name, day: fmtDay(p.at), service: SERVICE_LABEL[p.kind] ?? "servicio", technician: p.technicianName, number },
         extra: { attachment: { bucket: "reportes", key: p.pdfKey, filename: p.filename, contentType: "application/pdf" } },
         correlation: { visitId: p.visitId, ...(p.accountId ? { accountId: p.accountId } : {}), ...(p.ticketId ? { ticketId: p.ticketId } : {}), ...(p.leadId ? { leadId: p.leadId } : {}) },
         dedupeKey: `visita_formulario:${p.visitId}`,

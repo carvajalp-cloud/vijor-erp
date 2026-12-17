@@ -50,6 +50,13 @@
       "when": 1797356029132,
       "tag": "0006_visit_form",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797516085967,
+      "tag": "0007_install_checklist",
+      "breakpoints": true
     }
   ]
 }

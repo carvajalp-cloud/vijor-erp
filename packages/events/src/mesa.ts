@@ -461,6 +461,20 @@ export const ReclamoAviso = defineEvent({
 });
 
 /** O4: the signed service form (PDF) of a finished visit is stored; notificaciones e-mails it to the customer. */
+/** Plan B (Pablo 16-12): the customer signed the installation acta → the service and its billing start. */
+export const InstalacionAceptada = defineEvent({
+  type: "mesa.instalacion.aceptada",
+  version: 1,
+  description: "The customer signed the installation acta (recepción conforme): service and billing start at `at`.",
+  payload: z.object({
+    accountId: z.string().uuid(),
+    visitId: z.string().uuid(),
+    actaNumber: z.string().min(1),
+    signerName: z.string().min(1),
+    at: z.string().datetime({ offset: true }),
+  }),
+});
+
 /** O12: the technician tapped "Voy en camino" (the customer gets a WhatsApp; the visit goes to en_camino). */
 export const VisitaEnCamino = defineEvent({
   type: "mesa.visita.en_camino",
@@ -531,5 +545,5 @@ export const mesaEvents = {
   // A2 customer claims (17 → 18)
   ReclamoAviso,
   // O4 (18 → 19)
-  VisitaFormularioListo, VisitaEnCamino,
+  VisitaFormularioListo, VisitaEnCamino, InstalacionAceptada,
 } as const;

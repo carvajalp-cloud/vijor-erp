@@ -31,7 +31,13 @@ export const signatureBody = z.object({
   idNumber: z.string().trim().max(30).optional(),
   image: z.string().max(400_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/),
 });
-export const checkoutBody = checkinBody.extend({ summary: z.string().trim().max(2000).optional(), signature: signatureBody.optional(), customerAbsent: z.boolean().optional() });
+export const checkoutBody = checkinBody.extend({
+  summary: z.string().trim().max(2000).optional(),
+  signature: signatureBody.optional(),
+  customerAbsent: z.boolean().optional(),
+  // Plan B: installation checklist codes
+  checklist: z.array(z.string().min(1).max(20)).max(12).optional(),
+});
 export const noShowBody = z.object({ clientEventId: uuid, at: iso, sentAt: iso.optional(), note: z.string().trim().max(500).optional() });
 export const visitNoteBody = z.object({ clientEventId: uuid, body: z.string().trim().min(1).max(2000) });
 

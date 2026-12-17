@@ -84,6 +84,8 @@
     "pendingNoShow": "Cliente ausente guardado, pendiente de envío",
     "pendingChanges": "Cambios guardados, pendientes de envío",
     "noGeo": "No pudimos obtener tu ubicación; marcamos la llegada sin ella.",
+    "checklistTitle": "Lista de chequeo de la instalación",
+    "checklistHint": "Marca lo que quedó listo. Sale en el acta que firma el cliente; con su firma inicia el servicio y el cobro.",
     "signTitle": "Firma del cliente",
     "signHint": "El cliente firma con el dedo dentro del recuadro. Le llega el formulario por correo.",
     "signerName": "Nombre de quien firma",

@@ -731,6 +731,18 @@ const O3_TEMPLATES: TemplateDef[] = [
     body: "Hola {{name}}, te compartimos el autodiagnóstico gratis de Vijor Networks: revisa la conexión de tu negocio en 3 minutos desde tu celular. {{link}}",
   },
   {
+    code: "acta_instalacion",
+    channel: "email",
+    subject: "Acta de instalación y recepción de tu servicio · Vijor Networks",
+    body: "Hola {{name}},\n\nTe enviamos adjunta el acta de instalación y recepción del servicio del {{day}}, atendida por {{technician}}. Incluye la lista de chequeo, los equipos instalados, la evidencia y tu firma de conformidad.\n\nReferencia: {{number}}\n\nGuárdala: con ella inicia tu servicio. Si tienes alguna duda, responde a este correo.\n\nVijor Networks",
+  },
+  {
+    code: "visita_documento",
+    channel: "whatsapp",
+    waTemplateName: "vijor_visita_documento",
+    body: "Hola, {{name}}: te enviamos a tu correo el {{doc}} de la visita del {{day}} (referencia {{number}}). Si no lo encuentras, revisa la carpeta de spam o respóndenos por aquí.",
+  },
+  {
     // O4: the signed service form of a finished visit goes attached (PDF); the row's variables.attachment names the file
     code: "visita_formulario",
     channel: "email",
