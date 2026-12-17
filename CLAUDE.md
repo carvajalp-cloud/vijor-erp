@@ -2,6 +2,13 @@
 
 Read `docs/phase-0-proposal.md` and the ADRs in `docs/adr/` first; they are the contract. This file is the short operating manual and is kept current at every phase.
 
+## Requests from the Claude chat (`docs/chat/`)
+- The owner also asks Claude in the claude.ai chat. It pushes `chat/<date>-<topic>` branches with documents and task files, never code and never to `main`.
+- At the start of every session, and whenever the work in progress is committed:
+  - run `git fetch origin` and merge any new `origin/chat/*` branch;
+  - then work the open items of `docs/chat/PENDIENTES.md` in order, under the rules below.
+- Read `docs/chat/README.md` for the whole procedure. No deploy without the owner's confirmation still holds.
+
 ## Language
 - Code, identifiers, commits, technical docs: **English**.
 - Anything a person reads in the product (UI copy, emails, WhatsApp, PDFs): **Spanish of Panamá, "tú"**, no technical acronyms on public pages. Copy lives in `apps/*/messages/es-PA.json`, never hard-coded in components.
