@@ -84,6 +84,21 @@ describe("outbound", () => {
     expect(m!.body).toContain("Temp1234abcd");
   });
 
+  it("Pablo 17-12: a held message waits; welcomes are counted per other account", async () => {
+    const acc = uuidv7();
+    const id = await notify.inTransaction((tx) =>
+      notify.queue(tx, { channel: "email", to: "freno@test.local", templateCode: "bienvenida_cliente", variables: { company: "Freno SA" }, correlation: { accountId: acc }, dedupeKey: "bienvenida_cliente:email:freno@test.local", hold: "tope_bienvenidas_24h" }),
+    );
+    const [m] = await db.select().from(schema.messages).where(eq(schema.messages.id, id));
+    expect(m).toMatchObject({ status: "held", error: "tope_bienvenidas_24h" });
+    const again = await notify.inTransaction((tx) => notify.queue(tx, { channel: "email", to: "freno@test.local", templateCode: "bienvenida_cliente", variables: { company: "Freno SA" }, correlation: { accountId: uuidv7() }, dedupeKey: "bienvenida_cliente:email:freno@test.local" }));
+    expect(again).toBe(id);
+    const since = new Date(Date.now() - 60_000);
+    const other = await notify.inTransaction((tx) => notify.welcomedAccountsSince(tx, since, uuidv7()));
+    const self = await notify.inTransaction((tx) => notify.welcomedAccountsSince(tx, since, acc));
+    expect(other - self).toBe(1);
+  });
+
   it("the ERP can read the log", async () => {
     const res = await request(app.getHttpServer()).get("/api/v1/messages?limit=5").expect(200);
     expect(res.body.length).toBeGreaterThan(0);

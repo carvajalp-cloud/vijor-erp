@@ -30,7 +30,7 @@ export const TICKET_REPLY_WA_BODY =
 
 /** Meta body of bienvenida_portal (2026-12-13): no access data in a template parameter (Meta rejects it as utility); user and password go by e-mail. */
 export const PORTAL_WELCOME_WA_BODY =
-  "Hola {{name}}, ya está listo tu acceso al portal del cliente de Vijor Networks en este enlace: {{portalUrl}}\n\nTu usuario y la contraseña temporal te llegan por correo.";
+  "Hola {{name}}, te damos la bienvenida a Vijor Networks. Ya puedes entrar al portal del cliente en portal.vijornetworks.com para ver tus servicios, facturas y casos de soporte. Los datos de acceso te llegaron a tu correo.";
 
 /**
  * Phase 2. Every business-initiated WhatsApp carries its Meta template name since 2026-11-10 (version bumped so the seed
@@ -124,9 +124,9 @@ const PHASE2_TEMPLATES: TemplateDef[] = [
     // Free text (inside the window) keeps the temporary password; the Meta template sends the access link instead.
     code: "bienvenida_portal",
     channel: "whatsapp",
-    waTemplateName: "vijor_bienvenida_portal",
+    waTemplateName: "vijor_portal_cliente",
     waTemplateBody: PORTAL_WELCOME_WA_BODY,
-    version: 2,
+    version: 3,
     body: "Hola {{name}}, tu acceso al portal del cliente de Vijor Networks:\nPortal: {{portalUrl}}\nUsuario: {{email}}\nContraseña temporal: {{password}}\nAl entrar por primera vez te pediremos cambiarla. No compartas este mensaje.",
   },
 ];

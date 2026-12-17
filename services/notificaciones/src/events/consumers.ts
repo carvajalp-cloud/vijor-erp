@@ -37,6 +37,9 @@ import { adminApproval } from "../domain/whatsapp.js";
 import type { NotificacionesEnv } from "../infrastructure/adapters.js";
 import { safely } from "../infrastructure/jobs.js";
 
+/** Pablo 17-12: accounts welcomed in 24 h before the next ones wait for him. */
+const WELCOME_DAILY_CAP = 5;
+
 const SERVICE_LABEL: Record<string, string> = { instalacion: "instalación nueva", soporte: "soporte en sitio", preventiva: "mantenimiento preventivo", preventa: "visita técnica" };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function firstEmail(...values: (string | null | undefined)[]): string | undefined {
@@ -159,16 +162,21 @@ export class Consumers implements OnModuleInit {
       const t = tx as unknown as NotifTx;
       await this.notify.upsertAccountRm(t, { accountId: p.accountId, company: p.company, whatsapp: p.whatsapp, billingEmail: p.billingEmail, contacts: p.contacts.map((c) => ({ name: c.name, role: c.role, phone: c.phone, email: c.email })) });
       const correlation = { accountId: p.accountId, ...(p.leadId ? { leadId: p.leadId } : {}) };
+      // Pablo 17-12 (brake): one welcome per number / e-mail ever, and past WELCOME_DAILY_CAP accounts in 24 h the rest wait
+      // in Mensajes for his OK (a self-quote → accept → sign loop cannot flood anyone).
+      const busy = (await this.notify.welcomedAccountsSince(t, new Date(Date.now() - 24 * 3600_000), p.accountId)) >= WELCOME_DAILY_CAP;
+      const hold = busy ? "tope_bienvenidas_24h" : undefined;
+      const once = (code: string, channel: string, to: string) => `${code}:${channel}:${channel === "whatsapp" ? to.replace(/\D/g, "") : to.trim().toLowerCase()}`;
       // a customer registered by hand may already be one for years: the ERP user chooses whether to welcome them
       if (p.welcome !== false) {
-        await this.notify.queue(t, { channel: "whatsapp", to: p.whatsapp, templateCode: "bienvenida_cliente", variables: { company: p.company }, correlation });
-        await this.notify.queue(t, { channel: "email", to: p.billingEmail, templateCode: "bienvenida_cliente", variables: { company: p.company }, correlation });
+        await this.notify.queue(t, { channel: "whatsapp", to: p.whatsapp, templateCode: "bienvenida_cliente", variables: { company: p.company }, correlation, dedupeKey: once("bienvenida_cliente", "whatsapp", p.whatsapp), hold });
+        await this.notify.queue(t, { channel: "email", to: p.billingEmail, templateCode: "bienvenida_cliente", variables: { company: p.company }, correlation, dedupeKey: once("bienvenida_cliente", "email", p.billingEmail), hold });
       }
       for (const c of p.contacts) {
         if (!c.temporaryPassword || !c.email) continue;
         const vars = { name: c.name, email: c.email, password: c.temporaryPassword, portalUrl: this.env.PORTAL_URL };
-        await this.notify.queue(t, { channel: "email", to: c.email, templateCode: "bienvenida_portal", variables: vars, correlation });
-        if (c.phone) await this.notify.queue(t, { channel: "whatsapp", to: c.phone, templateCode: "bienvenida_portal", variables: vars, correlation });
+        await this.notify.queue(t, { channel: "email", to: c.email, templateCode: "bienvenida_portal", variables: vars, correlation, dedupeKey: once("bienvenida_portal", "email", c.email), hold });
+        if (c.phone) await this.notify.queue(t, { channel: "whatsapp", to: c.phone, templateCode: "bienvenida_portal", variables: vars, correlation, dedupeKey: once("bienvenida_portal", "whatsapp", c.phone), hold });
       }
     });
 

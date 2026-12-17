@@ -21,8 +21,8 @@ export function HeldWhatsapp({ messages }: { messages: HeldMessage[] }) {
     });
   return (
     <section className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4" data-testid="held-whatsapp">
-      <p className="font-semibold">WhatsApp por autorizar ({left.length})</p>
-      <p className="mb-3 text-xs text-muted">El cliente no ha escrito en 24 h: no sale sin tu permiso.</p>
+      <p className="font-semibold">Mensajes por autorizar ({left.length})</p>
+      <p className="mb-3 text-xs text-muted">No salen sin tu permiso (primer contacto o tope de bienvenidas).</p>
       {error ? <p className="mb-2 text-xs text-red-600">{error}</p> : null}
       <div className="space-y-3">
         {left.map((m) => (

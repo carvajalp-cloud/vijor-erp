@@ -129,7 +129,7 @@ describe("Phase-3 templates (CONTRACT §8.1)", () => {
       contrato_para_firma: "vijor_contrato_para_firma",
       firma_otp: "vijor_firma_otp",
       bienvenida_cliente: "vijor_bienvenida_cliente",
-      bienvenida_portal: "vijor_bienvenida_portal",
+      bienvenida_portal: "vijor_portal_cliente",
       ticket_abierto: "vijor_ticket_abierto",
       ticket_mensaje_agregado: "vijor_ticket_mensaje_agregado",
       ticket_respuesta: "vijor_ticket_respuesta",
@@ -386,7 +386,7 @@ describe("A1 templates (CONTRACT A1 §5.6)", () => {
       "firma_otp/whatsapp": 2,
       "bienvenida_cliente/whatsapp": 3,
       "bienvenida_cliente/email": 2,
-      "bienvenida_portal/whatsapp": 2,
+      "bienvenida_portal/whatsapp": 3,
       "ticket_respuesta/whatsapp": 2,
       // Phase 8: the commercial monthly report e-mail (the WhatsApp row stays v1 until Meta approves v2)
       "reporte_mensual/email": 2,
@@ -675,7 +675,8 @@ const P5_SAMPLES: Record<string, Record<string, string | number>> = {
  */
 const PRE_PHASE5_COUNT = 74;
 // 2026-12-13: bienvenida_portal Meta body without the user (Meta rejected it as utility).
-const PRE_PHASE5_SHA256 = "08967d9404308b11a0d55eaeb54a60401cf89f8483a93757719d9146cfd63675";
+// 2026-12-17: bienvenida_portal on the marketing template vijor_portal_cliente (name only; Pablo).
+const PRE_PHASE5_SHA256 = "275961ae5f0f320814317f5e018717edf68e7bd35dcf7376224ed26ceeece540";
 
 describe("Phase-5 report templates (CONTRACT §11)", () => {
   const p5codes: readonly string[] = [...REPORT_CUSTOMER_CODES, ...REPORT_INTERNAL_CODES];

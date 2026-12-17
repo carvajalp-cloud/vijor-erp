@@ -57,6 +57,8 @@ export interface QueueInput {
    * transaction (a mercadeo message to a suppressed address: `baja`). Only when the row is new (a dedupe hit publishes nothing).
    */
   failWith?: string | undefined;
+  /** Written as `held` with this reason: it waits in Mensajes for an admin (any channel), like a WhatsApp first contact. */
+  hold?: string | undefined;
 }
 
 export type SuppressionSource = "whatsapp_palabra" | "enlace_correo" | "staff";
@@ -275,8 +277,8 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
         variables: input.extra ? { ...input.variables, ...input.extra } : input.variables,
         subject: subject ? render(subject, input.variables) : null,
         body: render(body, input.variables),
-        status: input.failWith ? "failed" : "queued",
-        ...(input.failWith ? { error: input.failWith } : {}),
+        status: input.failWith ? "failed" : input.hold ? "held" : "queued",
+        ...(input.failWith ? { error: input.failWith } : input.hold ? { error: input.hold } : {}),
         correlation,
         dedupeKey: input.dedupeKey ?? null,
       })
@@ -348,6 +350,25 @@ export class NotifyService implements OnModuleInit, OnModuleDestroy {
       }
       await this.queue(tx, { channel, to, templateCode, variables, correlation, dedupeKey: dedupeKey(channel) });
     }
+  }
+
+  /**
+   * Pablo 17-12 (brake on welcomes): how many other accounts got a welcome (bienvenida_cliente / bienvenida_portal)
+   * since `since`, held ones included.
+   */
+  async welcomedAccountsSince(tx: NotifTx, since: Date, exceptAccountId: string): Promise<number> {
+    const [r] = await tx
+      .select({ n: sql<number>`count(distinct ${schema.messages.correlation}->>'accountId')::int` })
+      .from(schema.messages)
+      .where(
+        and(
+          eq(schema.messages.direction, "out"),
+          inArray(schema.messages.templateCode, ["bienvenida_cliente", "bienvenida_portal"]),
+          gte(schema.messages.at, since),
+          sql`coalesce(${schema.messages.correlation}->>'accountId', '') <> ${exceptAccountId}`,
+        ),
+      );
+    return r?.n ?? 0;
   }
 
   private async messageByDedupe(tx: NotifTx, dedupeKey: string): Promise<string | undefined> {

@@ -114,10 +114,10 @@ describe("whatsappDelivery", () => {
   it("bienvenida_portal: the template sends the access link and never the temporary password", () => {
     const v = { name: "Ana", email: "ana@cliente.test", password: "Tmp-7Qk2xZ9p", portalUrl: "https://portal.vijor.test" };
     const out = whatsappDelivery(def("bienvenida_portal"), v, undefined, NOW);
-    expect(out).toEqual({ kind: "template", name: "vijor_bienvenida_portal", language: "es", params: ["Ana", "https://portal.vijor.test"], buttons: [] });
+    expect(out).toEqual({ kind: "template", name: "vijor_portal_cliente", language: "es", params: ["Ana"], buttons: [] });
     expect(JSON.stringify(out)).not.toContain("Tmp-7Qk2xZ9p");
     expect(PORTAL_WELCOME_WA_BODY).not.toContain("password");
-    expect(templateParamNames(PORTAL_WELCOME_WA_BODY)).toEqual(["name", "portalUrl"]);
+    expect(templateParamNames(PORTAL_WELCOME_WA_BODY)).toEqual(["name"]);
     // inside the window the free text (with the password) still goes, as the e-mail does
     expect(whatsappDelivery(def("bienvenida_portal"), v, ago(H), NOW)).toEqual({ kind: "text" });
     expect(def("bienvenida_portal").body).toContain("{{password}}");
