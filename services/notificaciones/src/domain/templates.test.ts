@@ -128,7 +128,7 @@ describe("Phase-3 templates (CONTRACT §8.1)", () => {
       propuesta_servicios: "vijor_propuesta_servicios",
       contrato_para_firma: "vijor_contrato_para_firma",
       firma_otp: "vijor_firma_otp",
-      bienvenida_cliente: "vijor_bienvenida_cliente",
+      bienvenida_cliente: "vijor_bienvenida_cliente_2",
       bienvenida_portal: "vijor_portal_cliente",
       ticket_abierto: "vijor_ticket_abierto",
       ticket_mensaje_agregado: "vijor_ticket_mensaje_agregado",
@@ -373,8 +373,9 @@ describe("A1 templates (CONTRACT A1 §5.6)", () => {
     for (const code of ["bienvenida_cliente", "contrato_para_firma"]) {
       // the WhatsApp rows reached version 3 on 2026-11-10 (Meta template name seeded); the e-mail rows stay at 2
       // 2026-12-17: bienvenida_cliente +1 on both channels (public number +507 6569-0050)
+      // 2026-12-17 (later): bienvenida_cliente/whatsapp +1 more, Meta template vijor_bienvenida_cliente_2 with the new number
       const bump = code === "bienvenida_cliente" ? 1 : 0;
-      for (const t of TEMPLATES.filter((x) => x.code === code)) expect(t.version, `${code}/${t.channel}`).toBe((t.channel === "whatsapp" ? 3 : 2) + bump);
+      for (const t of TEMPLATES.filter((x) => x.code === code)) expect(t.version, `${code}/${t.channel}`).toBe((t.channel === "whatsapp" ? 3 : 2) + bump + (code === "bienvenida_cliente" && t.channel === "whatsapp" ? 1 : 0));
     }
     // 2026-11-10: every Phase-2 WhatsApp got its Meta name (version bump so the seed writes wa_template_name); ticket_respuesta carries its Meta body
     const versioned = Object.fromEntries(TEMPLATES.filter((t) => (t.version ?? 1) > 1).map((t) => [`${t.code}/${t.channel}`, t.version]));
@@ -386,7 +387,7 @@ describe("A1 templates (CONTRACT A1 §5.6)", () => {
       "contrato_para_firma/whatsapp": 3,
       "contrato_para_firma/email": 2,
       "firma_otp/whatsapp": 2,
-      "bienvenida_cliente/whatsapp": 4,
+      "bienvenida_cliente/whatsapp": 5,
       "bienvenida_cliente/email": 3,
       // 2026-12-17: public number +507 6569-0050
       "cotizacion_enviada/email": 2,
@@ -688,7 +689,7 @@ const PRE_PHASE5_COUNT = 74;
 // 2026-12-13: bienvenida_portal Meta body without the user (Meta rejected it as utility).
 // 2026-12-17: bienvenida_portal on the marketing template vijor_portal_cliente (name only; Pablo).
 // 2026-12-17: public number +507 6112-4242 → +507 6569-0050 in 7 customer e-mails / WhatsApp (versions bumped).
-const PRE_PHASE5_SHA256 = "fc3c0d5467c70325e39507ad7e6a4fd28d896adf34bb1cde5008189da4bbde37";
+const PRE_PHASE5_SHA256 = "99cdcec73d91d620a73b0e9bd66ab7a94ca929ccb0f648809701289272c41bc1";
 
 describe("Phase-5 report templates (CONTRACT §11)", () => {
   const p5codes: readonly string[] = [...REPORT_CUSTOMER_CODES, ...REPORT_INTERNAL_CODES];

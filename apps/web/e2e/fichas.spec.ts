@@ -42,6 +42,8 @@ test("cotizar asks for the server inventory when servers are chosen", async ({ p
   await page.getByRole("radio", { name: "Servidores vigilados y parchados con IA" }).check({ force: true });
   await page.locator("#serverCount").fill("2");
   await expect(page.locator("#srvOs1")).toBeVisible();
+  await expect(page.locator("#srvName1")).toBeVisible();
+  await expect(page.locator("#srvRole1")).toBeVisible();
   await page.locator("#planCode label").last().click();
   await expect(page.locator("#serverCount")).toHaveCount(0);
 });

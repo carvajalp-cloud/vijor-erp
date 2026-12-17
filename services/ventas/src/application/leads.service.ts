@@ -87,6 +87,7 @@ export class LeadsService {
     if ("zone" in body && body.zone) details["zone"] = body.zone;
     if ("planCode" in body && body.planCode) details["planCode"] = body.planCode;
     if ("productSlug" in body && body.productSlug) details["productSlug"] = body.productSlug;
+    if ("servers" in body && body.servers) details["servers"] = body.servers;
     await tx.insert(schema.leads).values({
       id,
       source: "web",

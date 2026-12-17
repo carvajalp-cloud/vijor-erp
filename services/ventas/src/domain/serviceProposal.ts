@@ -22,6 +22,7 @@ import {
 import { Decimal } from "decimal.js";
 
 import { type ProposalStatus, nextStatus } from "./proposal.js";
+import { MAX_PROPOSAL_SERVERS, SERVER_PLAN_CODES, type ServerPlanCode, volumeRate } from "./servers.js";
 
 export const SERVICE_PRESETS = ["vigilado", "negocio_seguro", "siempre_abierto"] as const;
 export type ServicePreset = (typeof SERVICE_PRESETS)[number];
@@ -129,6 +130,8 @@ export interface ServiceProposalInput {
   /** A5: the one-time block paid once (1) or in A5_INSTALLMENTS monthly instalments (default) */
   nrcInstallments?: 1 | 3 | undefined;
   discounts?: readonly BlockDiscountInput[] | undefined;
+  /** Phase 14: servers per plan; with no package and no service picked = a «solo servidores» proposal */
+  servers?: readonly { plan: ServerPlanCode; qty: number }[] | undefined;
   isAdmin: boolean;
 }
 
@@ -152,7 +155,8 @@ export type ServiceProposalErrorCode =
   | "licencia_invalida"
   | "descuento_invalido"
   | "descuento_excede"
-  | "descuento_bajo_piso";
+  | "descuento_bajo_piso"
+  | "servidores_invalidos";
 
 export class ServiceProposalError extends Error {
   constructor(
@@ -268,7 +272,11 @@ export function computeServiceProposal(input: ServiceProposalInput, cat: Service
   const { sites, users } = input;
   if (!Number.isInteger(sites) || sites < 1 || sites > MAX_SITES) fail("sedes_invalidas", `Las sedes van de 1 a ${MAX_SITES}.`);
   if (!Number.isInteger(users) || users < 0 || users > 10_000) fail("usuarios_requeridos", "Los usuarios deben ser un número entero.");
-  const services = servicesOf(input);
+  const servers = input.servers ?? [];
+  // Phase 14: servers with nothing else picked = servers only (no Vigilado, no site installation, no internet)
+  const serversOnly = servers.length > 0 && !input.preset && (input.services ?? []).length === 0;
+  if (serversOnly && (!input.usesOwnInternet || (input.internetLinks ?? []).length > 0)) fail("servidores_invalidos", "Una propuesta solo de servidores no lleva internet: elige un paquete para agregarlo.");
+  const services = serversOnly ? [] : servicesOf(input);
   const rate = d(cat.itbmsRate);
   const lines: ServiceProposalLine[] = [];
   const push = (l: ServiceProposalLine) => {
@@ -291,6 +299,33 @@ export function computeServiceProposal(input: ServiceProposalInput, cat: Service
       unitPrice: unit.toFixed(2),
       lineTotal: fix(unit.mul(qty)),
       lineCost: fix(d(e.internalCost).mul(qty)),
+    });
+  }
+
+  // Phase 14: server plans (MRC, per server; the volume rule counts every server of the proposal)
+  const seenPlans = new Set<string>();
+  let serverCount = 0;
+  for (const s of servers) {
+    if (!(SERVER_PLAN_CODES as readonly string[]).includes(s.plan) || seenPlans.has(s.plan)) fail("servidores_invalidos", "Cada plan de servidores va una sola vez.");
+    if (!Number.isInteger(s.qty) || s.qty < 1) fail("servidores_invalidos", "La cantidad de servidores es un número entero mayor que 0.");
+    seenPlans.add(s.plan);
+    serverCount += s.qty;
+  }
+  if (serverCount > MAX_PROPOSAL_SERVERS) fail("servidores_invalidos", `Hasta ${MAX_PROPOSAL_SERVERS} servidores por propuesta.`);
+  for (const s of servers) {
+    const e = entryOf(cat, s.plan);
+    const vr = d(volumeRate(e.params, serverCount));
+    const unit = money(d(e.price).mul(d(1).sub(vr)));
+    const pct = vr.gt(0) ? `, −${vr.mul(100).toFixed()} % por volumen` : "";
+    push({
+      code: s.plan,
+      description: `${e.name} (${plural(s.qty, "servidor")}${pct})`,
+      chargeType: e.chargeType as ChargeType,
+      unit: "servidor",
+      qty: s.qty,
+      unitPrice: unit.toFixed(2),
+      lineTotal: fix(unit.mul(s.qty)),
+      lineCost: fix(d(e.internalCost).mul(s.qty)),
     });
   }
 
@@ -330,7 +365,7 @@ export function computeServiceProposal(input: ServiceProposalInput, cat: Service
       });
     }
   }
-  for (let s = 1; s <= sites; s++) {
+  for (let s = 1; s <= (serversOnly ? 0 : sites); s++) {
     const hasMain = seen.has(`${s}:principal`);
     if (!input.usesOwnInternet && !hasMain) fail("enlace_principal_requerido", `La sede ${s} necesita su enlace de Internet Vijor (o enciende «Usa su internet actual»).`);
     if (input.usesOwnInternet && hasMain) fail("enlace_principal_no_aplica", `La sede ${s} usa su internet actual: quita el enlace principal.`);
@@ -349,16 +384,32 @@ export function computeServiceProposal(input: ServiceProposalInput, cat: Service
     if (instPrice.lt(floor)) fail("instalacion_bajo_piso", `La instalación nunca baja de US$${fix(floor)}.`);
     if (instPrice.lt(listPrice) && !input.isAdmin) fail("instalacion_solo_admin", "Solo el administrador puede bajar la instalación.");
   }
-  push({
-    code: "instalacion",
-    description: `${inst.name} (${plural(sites, "sede")})`,
-    chargeType: inst.chargeType as ChargeType,
-    unit: "sede",
-    qty: sites,
-    unitPrice: instPrice.toFixed(2),
-    lineTotal: fix(instPrice.mul(sites)),
-    lineCost: fix(d(inst.internalCost).mul(sites)),
-  });
+  if (!serversOnly)
+    push({
+      code: "instalacion",
+      description: `${inst.name} (${plural(sites, "sede")})`,
+      chargeType: inst.chargeType as ChargeType,
+      unit: "sede",
+      qty: sites,
+      unitPrice: instPrice.toFixed(2),
+      lineTotal: fix(instPrice.mul(sites)),
+      lineCost: fix(d(inst.internalCost).mul(sites)),
+    });
+  // Phase 14: installation per server (NRC: agent + first full scan)
+  if (serverCount > 0) {
+    const si = entryOf(cat, "instalacion_servidor");
+    const unit = money(d(si.price));
+    push({
+      code: "instalacion_servidor",
+      description: `${si.name} (${plural(serverCount, "servidor")})`,
+      chargeType: si.chargeType as ChargeType,
+      unit: "servidor",
+      qty: serverCount,
+      unitPrice: unit.toFixed(2),
+      lineTotal: fix(unit.mul(serverCount)),
+      lineCost: fix(d(si.internalCost).mul(serverCount)),
+    });
+  }
 
   // equipment (NRC)
   const equipment = input.equipment ?? [];
@@ -419,7 +470,7 @@ export function computeServiceProposal(input: ServiceProposalInput, cat: Service
   }
   const mrcNonInternet = lines.filter((l) => l.chargeType === "mrc" && !isResoldInternet(l.code)).reduce((a, l) => a.add(l.lineTotal), d(0));
   if (disc.mrc.gt(mrcNonInternet)) fail("descuento_excede", "El descuento mensual no puede tocar el precio mínimo del internet.");
-  const installationRoom = instPrice.sub(floor).mul(sites);
+  const installationRoom = serversOnly ? d(0) : instPrice.sub(floor).mul(sites);
   if (disc.nrc.gt(installationRoom)) fail("descuento_bajo_piso", `Con ese descuento la instalación queda por debajo de US$${fix(floor)} por sede.`);
 
   const nrc = blockOf(lines, "nrc", disc.nrc, rate);
@@ -431,7 +482,7 @@ export function computeServiceProposal(input: ServiceProposalInput, cat: Service
   const approvalReasons: ServiceProposalResult["approvalReasons"] = [];
   if (disc.nrc.gt(0) || disc.mrc.gt(0)) approvalReasons.push("descuento");
   if (equipment.length > 0) approvalReasons.push("equipos");
-  if (instPrice.lt(listPrice)) approvalReasons.push("instalacion_rebajada");
+  if (!serversOnly && instPrice.lt(listPrice)) approvalReasons.push("instalacion_rebajada");
 
   return {
     lines,

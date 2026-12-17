@@ -169,8 +169,18 @@ export const SERVICE_CODES = [
   "internet_empresarial",
   "microsoft_365",
   "equipo",
+  // Phase 14 (2026-12-17): Servidores vigilados — three monthly plans per server and the one-time installation per server
+  "servidores_vigilancia",
+  "servidores_administrado",
+  "servidores_critico",
+  "instalacion_servidor",
 ] as const;
 export type ServiceCode = (typeof SERVICE_CODES)[number];
+/** Phase 14: the monthly server plans (priced per server, volume rule from the catalogue parameters). */
+export const SERVER_PLAN_CODES = ["servidores_vigilancia", "servidores_administrado", "servidores_critico"] as const;
+export type ServerPlanCode = (typeof SERVER_PLAN_CODES)[number];
+/** Phase 14: the one-time installation per server (agent + first full scan). */
+export const SERVER_INSTALLATION_CODE = "instalacion_servidor";
 /** Line code of an equipment line of a service proposal (always `nrc`). */
 export const SERVICE_EQUIPMENT_CODE = "equipo";
 /** Line code of a Microsoft 365 licence line of a service proposal (always `mrc`). */

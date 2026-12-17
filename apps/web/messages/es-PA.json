@@ -2122,7 +2122,7 @@
       "internet": "Da a internet (sitio web, correo, acceso remoto)",
       "hint": "Con esto preparamos el escaneo gratis. Si no sabes el sistema, elige «Otro».",
       "summary": "Servidores ({count}):",
-      "internetTag": "da a internet"
+      "internetTag": "da a internet", "name": "Nombre (opcional)", "namePlaceholder": "Ej.: servidor de facturas", "role": "Para qué se usa", "roleOptions": [{"value": "archivos", "label": "Archivos compartidos"}, {"value": "dominio", "label": "Dominio y usuarios"}, {"value": "correo", "label": "Correo"}, {"value": "base_datos", "label": "Base de datos"}, {"value": "web", "label": "Sitio web"}, {"value": "aplicaciones", "label": "Programas del negocio"}, {"value": "respaldo", "label": "Respaldos"}, {"value": "otro", "label": "Otro o no sé"}]
     }
   }
 }

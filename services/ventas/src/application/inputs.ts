@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { LINE_KINDS } from "../domain/proposal.js";
 import { ACTIVITY_KINDS, ACTIVITY_OUTCOMES, FUNNEL_STEPS, LOST_REASONS, PROSPECT_SOURCES } from "../domain/prospecting.js";
+import { MAX_INVENTORY_SERVERS, MAX_PROPOSAL_SERVERS, SERVER_PLAN_CODES, SERVER_ROLES } from "../domain/servers.js";
 
 /** Phase 6 (D28, §5.3): click ids arrive as their kind only, never their value. */
 const clickIdKind = z.enum(["gclid", "fbclid", "msclkid"]);
@@ -63,6 +64,21 @@ export const createLeadBody = z
         hasSecondLink: z.boolean().optional(),
       })
       .strict()
+      .optional(),
+    /** Phase 14: the server inventory of a «servidores» request (name, system and version, role, internet-facing). */
+    servers: z
+      .array(
+        z
+          .object({
+            name: z.string().trim().max(80).optional(),
+            os: z.string().trim().min(1).max(80),
+            role: z.enum(SERVER_ROLES).optional(),
+            internet: z.boolean(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_INVENTORY_SERVERS)
       .optional(),
   })
   .strict()
@@ -413,6 +429,8 @@ export const serviceProposalBody = z
     /** A5: the one-time block paid once (1) or in 3 monthly instalments (default) */
     nrcInstallments: z.union([z.literal(1), z.literal(3)]).optional(),
     discounts: z.array(z.object({ block: z.enum(["nrc", "mrc"]), amount: money2, reason: z.string().trim().min(3).max(300) }).strict()).max(2).optional(),
+    /** Phase 14: servers per plan; with no package or service picked, a «solo servidores» proposal */
+    servers: z.array(z.object({ plan: z.enum(SERVER_PLAN_CODES), qty: z.number().int().min(1).max(MAX_PROPOSAL_SERVERS) }).strict()).max(3).optional(),
   })
   .strict();
 export type ServiceProposalBody = z.infer<typeof serviceProposalBody>;

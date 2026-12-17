@@ -104,8 +104,9 @@ const PHASE2_TEMPLATES: TemplateDef[] = [
   {
     code: "bienvenida_cliente",
     channel: "whatsapp",
-    waTemplateName: "vijor_bienvenida_cliente",
-    version: 4,
+    // 2026-12-17: Meta template with the new number +507 6569-0050 (the old one keeps 6112-4242)
+    waTemplateName: "vijor_bienvenida_cliente_2",
+    version: 5,
     body: "¡Bienvenido a Vijor Networks, {{company}}! Desde hoy somos tu departamento de TI.\n\nEsto es lo que puedes hacer desde ahora:\n• Escribirnos por este WhatsApp para cualquier solicitud o problema: cada mensaje queda registrado con un número de seguimiento.\n• Llamarnos al +507 6569-0050 en horario hábil (lunes a viernes de 8:00 a. m. a 6:00 p. m., sábados de 8:00 a. m. a 12:00 m. solo remoto).\n• Coordinar por aquí la instalación y las visitas en sitio incluidas en tu plan.\n• Recibir tus facturas por correo.\n• Entrar al portal del cliente con tu usuario (te lo enviamos por separado) para ver tus tickets, facturas y equipos a medida que lo vayamos activando.\n\nTe enviamos por separado el enlace para descargar tu contrato firmado. Gracias por confiar en nosotros.",
   },
   {

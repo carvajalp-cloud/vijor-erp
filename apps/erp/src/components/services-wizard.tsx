@@ -13,6 +13,8 @@ export interface ServicesOptions {
   services: { code: string; name: string; summary: string; unit: string; price: string }[];
   carriers: { code: string; name: string; inForce: boolean }[];
   presets: { preset: PresetCode; services: string[]; mrcPerSite: string | null }[];
+  /** Phase 14: server plans (per server) */
+  servers?: { code: string; name: string; summary: string; price: string; volumeMinQty: number | null; volumeDiscount: string | null }[] | undefined;
 }
 
 const fill = (s: string, vars: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
@@ -48,19 +50,27 @@ export function ServicesWizard({ leadId, getLeadId, options, isAdmin }: {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, start] = useTransition();
+  const [srv, setSrv] = useState<Record<string, string>>({});
 
   const chosen = preset ? PRESET_SERVICES[preset] : picked;
   const needsUsers = chosen.includes("asistente_365");
   const needsSecond = chosen.includes("respaldo");
   const carriers = options.carriers.filter((c) => c.inForce);
   const nSites = Math.max(1, Math.min(50, Number(sites) || 1));
+  const serverPlans = options.servers ?? [];
+  const serverLines = serverPlans.map((s) => ({ plan: s.code, qty: Math.max(0, Math.min(500, Math.trunc(Number(srv[s.code]) || 0))) })).filter((x) => x.qty > 0);
+  const serverTotal = serverLines.reduce((a, x) => a + x.qty, 0);
+  const volume = serverPlans.find((s) => s.volumeMinQty && s.volumeDiscount);
+  // Phase 14: servers with no package and no service = «solo servidores» (no sites, no internet)
+  const serversOnly = serverLines.length > 0 && chosen.length === 0;
 
   const draft = (): ServicesDraft => ({
+    ...(serverLines.length > 0 ? { servers: serverLines } : {}),
     ...(preset ? { preset } : { services: picked }),
     sites: nSites,
     users: needsUsers ? Number(users) || 0 : 0,
-    usesOwnInternet: ownInternet,
-    ...(ownInternet
+    usesOwnInternet: serversOnly || ownInternet,
+    ...(serversOnly || ownInternet
       ? {}
       : {
           internetLinks: Array.from({ length: nSites }, (_, i) => i + 1).flatMap((site) => {
@@ -164,21 +174,41 @@ export function ServicesWizard({ leadId, getLeadId, options, isAdmin }: {
               <span><strong>Internet Vijor</strong> · según el operador<span className="block text-xs text-muted">Le vendemos el enlace; va con Vigilado.</span></span>
             </label>
           </fieldset>
-          <Button className={big} disabled={chosen.length === 0} onClick={() => setStep(2)}>{T.botones.siguiente}</Button>
+          {serverPlans.length > 0 ? (
+            <fieldset className="space-y-2 rounded-xl border border-line bg-white p-4" data-testid="services-servers">
+              <legend className="px-1 font-bold">Servidores vigilados</legend>
+              <p className="text-xs text-muted">
+                Cuántos servidores en cada plan.{volume ? ` Desde ${volume.volumeMinQty} servidores, −${Math.round(Number(volume.volumeDiscount) * 100)} % en la mensualidad.` : ""}
+              </p>
+              {serverPlans.map((s) => (
+                <label key={s.code} className="grid min-h-12 grid-cols-[5rem_1fr] items-center gap-3">
+                  <Input type="number" inputMode="numeric" min={0} max={500} value={srv[s.code] ?? ""} placeholder="0" aria-label={s.name} onChange={(e) => setSrv((x) => ({ ...x, [s.code]: e.target.value }))} data-testid={`server-${s.code}`} />
+                  <span><strong>{s.name}</strong> · {usd(s.price)} por servidor<span className="block text-xs text-muted">{s.summary}</span></span>
+                </label>
+              ))}
+              {serverTotal > 0 && chosen.length > 0 ? (
+                <Button variant="ghost" className="min-h-12" onClick={() => { setPreset(null); setPicked([]); setOwnInternet(true); }} data-testid="servers-only">
+                  Solo servidores (sin paquete)
+                </Button>
+              ) : null}
+            </fieldset>
+          ) : null}
+          <Button className={big} disabled={chosen.length === 0 && serverLines.length === 0} onClick={() => setStep(2)}>{T.botones.siguiente}</Button>
         </section>
       ) : null}
 
       {step === 2 ? (
         <section className="space-y-4" aria-labelledby="paso2">
           <h2 id="paso2" className="text-lg font-bold">{T.datos.titulo}</h2>
-          <div className="grid gap-4 rounded-xl border border-line bg-white p-4 sm:grid-cols-2">
+          {serversOnly ? <p className="rounded-xl border border-line bg-white p-4 text-sm" data-testid="servers-only-note">Solo servidores: {serverTotal} {serverTotal === 1 ? "servidor" : "servidores"}, sin sedes ni internet.</p> : null}
+          <div className={`grid gap-4 rounded-xl border border-line bg-white p-4 sm:grid-cols-2 ${serversOnly ? "hidden" : ""}`}>
             <Field label={T.datos.sedes} htmlFor="sites"><Input id="sites" type="number" inputMode="numeric" min={1} max={50} value={sites} onChange={(e) => setSites(e.target.value)} /></Field>
             {needsUsers ? (
               <Field label={T.datos.usuarios} htmlFor="users" hint={T.datos.usuariosAyuda}><Input id="users" type="number" inputMode="numeric" min={1} value={users} onChange={(e) => setUsers(e.target.value)} /></Field>
             ) : null}
           </div>
 
-          <fieldset className="space-y-2 rounded-xl border border-line bg-white p-4">
+          <fieldset className={`space-y-2 rounded-xl border border-line bg-white p-4 ${serversOnly ? "hidden" : ""}`}>
             <legend className="font-semibold">{T.datos.internetActual}</legend>
             <button type="button" className={choice(ownInternet)} aria-pressed={ownInternet} onClick={() => setOwnInternet(true)}>{T.datos.si}</button>
             <button type="button" className={choice(!ownInternet)} aria-pressed={!ownInternet} onClick={() => setOwnInternet(false)}>{T.datos.no}</button>

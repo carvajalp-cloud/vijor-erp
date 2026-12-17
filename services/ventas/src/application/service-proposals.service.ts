@@ -5,7 +5,9 @@ import { v7 as uuidv7 } from "uuid";
 
 import { commissionAction, CommissionError } from "../domain/commission.js";
 import { nextStatus, type ProposalAction, ProposalError, type ProposalStatus, validUntil } from "../domain/proposal.js";
+import { SERVER_PLAN_CODES } from "../domain/servers.js";
 import {
+  PICKABLE_SERVICES,
   computeServiceProposal,
   SERVICE_PRESETS,
   type ServiceCatalogue,
@@ -91,7 +93,11 @@ export class ServiceProposalsService {
   async presets(now = new Date()) {
     const cat = await this.catalog.catalogue(now);
     return {
-      services: cat.services.filter((s) => s.active && s.pricing === "lista" && s.code !== "instalacion").map((s) => ({ code: s.code, name: s.name, summary: s.summary, unit: s.unit, price: s.price })),
+      services: cat.services.filter((s) => s.active && s.pricing === "lista" && PICKABLE_SERVICES.includes(s.code)).map((s) => ({ code: s.code, name: s.name, summary: s.summary, unit: s.unit, price: s.price })),
+      // Phase 14: the server plans (per server) and their installation, priced apart in the wizard
+      servers: cat.services
+        .filter((s) => s.active && (SERVER_PLAN_CODES as readonly string[]).includes(s.code))
+        .map((s) => ({ code: s.code, name: s.name, summary: s.summary, price: s.price, volumeMinQty: Number(s.params["VOLUME_MIN_QTY"] ?? 0) || null, volumeDiscount: s.params["VOLUME_DISCOUNT"] ?? null })),
       carriers: cat.carriers.filter((c) => c.active).map((c) => ({ code: c.code, name: c.name, inForce: c.resaleAgreementInForce })),
       presets: SERVICE_PRESETS.map((preset) => {
         try {

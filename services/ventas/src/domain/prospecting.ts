@@ -5,7 +5,7 @@
 import { isValidEmail, normalizePhone } from "./lead.js";
 
 /** Manual "Etapas del negocio" 1–7. `ganado`/`perdido` stay the lead `stage` (event contract unchanged). */
-export const FUNNEL_STEPS = ["por_contactar", "en_secuencia", "conversacion", "diagnostico_agendado", "diagnostico_hecho", "propuesta_enviada", "negociacion"] as const;
+export const FUNNEL_STEPS = ["por_contactar", "en_secuencia", "conversacion", "diagnostico_agendado", "diagnostico_hecho", "escaneo_gratis", "propuesta_enviada", "negociacion"] as const;
 export type FunnelStep = (typeof FUNNEL_STEPS)[number];
 
 export const PRIORITIES = [1, 2, 3] as const;
@@ -401,4 +401,10 @@ export function progress(scores: Scores, targets: Partial<Scores> | undefined): 
     if (t && t > 0) out[m] = Math.round((scores[m] / t) * 100);
   }
   return out;
+}
+
+/** Phase 14: a scan report moves an open lead to «escaneo_gratis», never backwards. */
+export function stepAfterScan(current: FunnelStep | null | undefined): FunnelStep {
+  if (!current) return "escaneo_gratis";
+  return FUNNEL_STEPS.indexOf(current) < FUNNEL_STEPS.indexOf("escaneo_gratis") ? "escaneo_gratis" : current;
 }

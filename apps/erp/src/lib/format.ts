@@ -313,8 +313,9 @@ export const FUNNEL: Record<string, string> = {
   conversacion: "3. Conversación",
   diagnostico_agendado: "4. Diagnóstico agendado",
   diagnostico_hecho: "5. Diagnóstico hecho",
-  propuesta_enviada: "6. Propuesta enviada",
-  negociacion: "7. Negociación",
+  escaneo_gratis: "6. Escaneo gratis",
+  propuesta_enviada: "7. Propuesta enviada",
+  negociacion: "8. Negociación",
 };
 export const PRIORITY_LABEL: Record<string, string> = { "1": "1 · Alta", "2": "2 · Media", "3": "3 · Baja" };
 export const PROSPECT_SOURCE: Record<string, string> = {

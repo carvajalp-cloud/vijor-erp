@@ -15,6 +15,7 @@ import { ProposalsService } from "./application/proposals.service.js";
 import { ProspectingService } from "./application/prospecting.service.js";
 import { QuotesService } from "./application/quotes.service.js";
 import { RemindersService } from "./application/reminders.service.js";
+import { ServerScansService } from "./application/server-scans.service.js";
 import { ServiceCatalogRmService } from "./application/service-catalog-rm.service.js";
 import { ServiceContractHooks } from "./application/service-contract-hooks.js";
 import { ServiceProposalsService } from "./application/service-proposals.service.js";
@@ -27,6 +28,7 @@ import { PresetsController } from "./http/presets.controller.js";
 import { ProspectingController } from "./http/prospecting.controller.js";
 import { PublicController } from "./http/public.controller.js";
 import { SalesController } from "./http/sales.controller.js";
+import { ServerScansController } from "./http/server-scans.controller.js";
 import { ServiceProposalsController } from "./http/service-proposals.controller.js";
 import { SiteLeadsController } from "./http/site-leads.controller.js";
 import * as schema from "./infrastructure/db/index.js";
@@ -74,7 +76,7 @@ if (!env.TURNSTILE_SECRET && env.ENV_NAME !== "dev" && env.ENV_NAME !== "test") 
     ServiceExtrasModule.with({ storage: true, pdf: true }),
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: env.THROTTLE_LIMIT }] }),
   ],
-  controllers: [PublicController, SiteLeadsController, SalesController, PresetsController, ProspectingController, ServiceProposalsController, DiagnosticsController],
-  providers: [LeadsService, ProspectingService, ProposalsService, PipelineService, PresetsService, CatalogRmService, QuotesService, ContractsService, TurnstileService, MesaConsumer, CatalogoConsumer, PipelineConsumer, ServiceCatalogRmService, ServiceContractHooks, ServiceProposalsService, ServiciosConsumer, DiagnosticsService, RemindersService],
+  controllers: [PublicController, SiteLeadsController, SalesController, PresetsController, ProspectingController, ServiceProposalsController, DiagnosticsController, ServerScansController],
+  providers: [LeadsService, ProspectingService, ProposalsService, PipelineService, PresetsService, CatalogRmService, QuotesService, ContractsService, TurnstileService, MesaConsumer, CatalogoConsumer, PipelineConsumer, ServiceCatalogRmService, ServiceContractHooks, ServiceProposalsService, ServiciosConsumer, DiagnosticsService, RemindersService, ServerScansService],
 })
 export class AppModule {}

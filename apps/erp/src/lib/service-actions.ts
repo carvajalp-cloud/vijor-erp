@@ -10,6 +10,8 @@ import { isUuid } from "@/lib/params";
  * prices, decides whether Pablo must approve, renders the PDF and sends the link.
  */
 export interface ServicesDraft {
+  /** Phase 14: servers per plan (alone = «solo servidores») */
+  servers?: { plan: string; qty: number }[] | undefined;
   preset?: "vigilado" | "negocio_seguro" | "siempre_abierto" | undefined;
   services?: string[] | undefined;
   sites: number;

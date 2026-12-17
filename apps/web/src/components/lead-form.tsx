@@ -6,7 +6,6 @@ import { type FormEvent, useEffect, useState } from "react";
 import { Turnstile } from "@/components/turnstile";
 import { currentAttribution } from "@/lib/attribution";
 import { publicEnv } from "@/lib/env";
-import { serverInventoryText } from "@/lib/fichas";
 import { whatsappLink } from "@/lib/format";
 import { t } from "@/lib/t";
 
@@ -41,15 +40,19 @@ function attribution() {
 const sf = t.fichas.serverForm;
 const MAX_SERVERS = 30;
 
-/** The server inventory typed in the form, as text for the lead message (ventas stores it structured in part C). */
-function serversText(data: FormData): string {
-  const rows: { os: string; internet: boolean }[] = [];
+/** Phase 14: the server inventory typed in the form; ventas stores it on the lead (details.servers). */
+const str = (v: FormDataEntryValue | null): string => (typeof v === "string" ? v : "");
+
+function serversOf(data: FormData): { name?: string; os: string; role?: string; internet: boolean }[] | undefined {
+  const rows: { name?: string; os: string; role?: string; internet: boolean }[] = [];
   for (let n = 0; n < MAX_SERVERS; n++) {
     const os = data.get(`srvOs${n}`);
     if (typeof os !== "string") break;
-    rows.push({ os, internet: data.get(`srvNet${n}`) === "on" });
+    const name = str(data.get(`srvName${n}`)).trim().slice(0, 80);
+    const role = str(data.get(`srvRole${n}`));
+    rows.push({ ...(name ? { name } : {}), os, ...(role ? { role } : {}), internet: data.get(`srvNet${n}`) === "on" });
   }
-  return rows.length > 0 ? serverInventoryText(rows) : "";
+  return rows.length > 0 ? rows : undefined;
 }
 
 export function LeadForm(props: LeadFormProps) {
@@ -96,7 +99,8 @@ export function LeadForm(props: LeadFormProps) {
       company: field("company") || undefined,
       phone: phone || undefined,
       email: email || undefined,
-      message: [askServers ? serversText(data) : "", field("message")].filter(Boolean).join("\n\n").slice(0, 2000) || undefined,
+      message: field("message") || undefined,
+      servers: askServers ? serversOf(data) : undefined,
       need: field("need") || undefined,
       users: Number.isInteger(users) && users > 0 ? users : undefined,
       zone: field("zone") || undefined,
@@ -230,11 +234,24 @@ export function LeadForm(props: LeadFormProps) {
             </Field>
             {Array.from({ length: serverCount }, (_, n) => (
               <div key={n} className="grid gap-2 rounded-xl border border-border p-3 sm:col-span-2">
-                <Field label={`${sf.server.replace("{n}", String(n + 1))} · ${sf.os}`} htmlFor={`srvOs${n}`}>
+                <p className="m-0 text-sm font-semibold">{sf.server.replace("{n}", String(n + 1))}</p>
+                <Field label={sf.name} htmlFor={`srvName${n}`}>
+                  <Input id={`srvName${n}`} name={`srvName${n}`} maxLength={80} placeholder={sf.namePlaceholder} />
+                </Field>
+                <Field label={sf.os} htmlFor={`srvOs${n}`}>
                   <Select id={`srvOs${n}`} name={`srvOs${n}`} defaultValue={sf.osOptions[0]}>
                     {sf.osOptions.map((o) => (
                       <option key={o} value={o}>
                         {o}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label={sf.role} htmlFor={`srvRole${n}`}>
+                  <Select id={`srvRole${n}`} name={`srvRole${n}`} defaultValue="otro">
+                    {sf.roleOptions.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
                       </option>
                     ))}
                   </Select>
