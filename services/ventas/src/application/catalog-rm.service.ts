@@ -73,12 +73,16 @@ export class CatalogRmService {
 
   /**
    * A3 (ADR-0017): the ITBMS rate of a quote with neither a support plan nor Conecta (only product lines) — the rate the
-   * catalogue publishes with its active plans (support plans first); undefined when the catalogue has no active plan.
+   * catalogue publishes with its active plans (support plans first); with no active plan, the rate of the inactive ones; undefined when the catalogue has no plan at all.
    */
   async itbmsRate(tx: VentasTx | Db = this.db): Promise<string | undefined> {
     const plans = await this.plans(tx);
     const p = plans.find((x) => x.type === "soporte") ?? plans[0];
-    return p?.itbmsRate;
+    if (p) return p.itbmsRate;
+    // 2027 catalogue: the old plans are all inactive; their published rate still holds for product-only quotes
+    const all = await tx.select().from(schema.planRm);
+    const q = all.find((x) => x.type === "soporte") ?? all[0];
+    return q ? Number(q.itbmsRate).toFixed(2) : undefined;
   }
 
   async addon(code: string, tx: VentasTx | Db = this.db): Promise<AddonSnapshot | undefined> {
