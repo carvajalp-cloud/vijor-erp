@@ -6,12 +6,15 @@ paths:
   - "packages/events/**"
   - "apps/erp/src/**/quote*"
   - "apps/erp/src/**/service*"
-  - "apps/erp/src/app/(app)/cotizaciones/**"
-  - "apps/erp/src/app/(app)/leads/**"
+  - "apps/erp/src/app/**/cotizaciones/**"
+  - "apps/erp/src/app/**/leads/**"
+  - "services/facturacion/**"
+  - "services/contabilidad/**"
+  - "services/mesa/**"
 ---
 # Precios, cotizaciones, propuestas, contratos y plantillas legales (enmiendas A1–A3, fases 8 y 9).
 
-Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés.
+Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés. **Histórico**: menciona el servidor de Azure, el WSL y «staging/prod no desplegados»; si algo choca con `CLAUDE.md` o con `/desplegar`, mandan esos.
 
 ## Amendment A1 specifics (market study, approved 2026-11-07; ADR-0011, `docs/amendment-a1-plan.md`)
 - **Prices only from catalogo** `GET /plans` and `GET /addons` (public). Prices are versions (`plan_prices`, `addon_prices` — add-ons have a price history too); `PUT /plans/:code` / `PUT /addons/:code` open a version only when the price changes. Add-ons carry `billing` (`mensual` | `unico`): `usuario_adicional` monthly, `visita_adicional` one-time. No hand-written price in copy, PDFs, demos or tests that assert live data (the site shows "+ ITBMS" from the catalogue rate). Pricing v2: Básico 150, Negocio 375, Empresa 550, Conecta 79/site, extra user 20, extra visit 40.

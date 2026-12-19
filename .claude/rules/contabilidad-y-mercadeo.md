@@ -2,12 +2,12 @@
 paths:
   - "services/contabilidad/**"
   - "services/mercadeo/**"
-  - "apps/erp/src/app/(app)/contabilidad/**"
-  - "apps/erp/src/app/(app)/mercadeo/**"
+  - "apps/erp/src/app/**/contabilidad/**"
+  - "apps/erp/src/app/**/mercadeo/**"
 ---
 # Contabilidad y mercadeo (fase 6).
 
-Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés.
+Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés. **Histórico**: menciona el servidor de Azure, el WSL y «staging/prod no desplegados»; si algo choca con `CLAUDE.md` o con `/desplegar`, mandan esos.
 
 ## Phase 6 specifics (contabilidad + mercadeo; ADR-0014, `docs/phase-6-plan.md`, runbook §5h)
 - services/contabilidad (3017) posts only from facturacion events (`factura.emitida`, `pago.registrado`, `nota_credito.emitida`, `reembolso.procesado`) through `source_documents` (business key per document); rules in `src/domain/rules.ts` speak **roles**, never account numbers; role → account mapping is data (`account_roles`, ERP "Plan de cuentas"); an unmapped role leaves the document `pendiente` and alerts once; a document that can never post is dismissed with a reason (`POST /source-documents/:id/dismiss`). Manual and rejected refunds post to `reembolsos_por_pagar`. Entries are immutable: corrections only by `POST /entries/:id/reverse {reason, repost}` (into the original period while it is open). Periods are Panamá months; close needs the month ended, no pending documents and lag 0; late documents go to the next open month (`late`); reopen is admin-only with a reason. Exports are CSV generated on demand and streamed (BOM, CRLF, Spanish headers, RUC and DV apart), built from line/document snapshots so closed months are reproducible (sha256 in `export_log`, `changedSinceLast`). The ITBMS summary is informative ("pendiente revisión del contador") and grouped by posting period with late documents apart; `itbms-detalle` lists each document with CUFE; `GET /reports/receivables` gives CxC per customer. Integration tests use only `2001-xx` periods.

@@ -6,7 +6,7 @@ paths:
 ---
 # Sitio público vijornetworks.com (apps/web).
 
-Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés.
+Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés. **Histórico**: menciona el servidor de Azure, el WSL y «staging/prod no desplegados»; si algo choca con `CLAUDE.md` o con `/desplegar`, mandan esos.
 
 ## Phase 1 specifics (apps/web)
 - Public copy only in `apps/web/messages/es-PA.json`; promise blocks only through `components/promise.tsx` (`IfFlag` / `flagOn`) — never hard-code a promise.

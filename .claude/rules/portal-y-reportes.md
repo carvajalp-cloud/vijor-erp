@@ -6,7 +6,7 @@ paths:
 ---
 # Portal del cliente, reportes y Microsoft 365 (fase 5).
 
-Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés.
+Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés. **Histórico**: menciona el servidor de Azure, el WSL y «staging/prod no desplegados»; si algo choca con `CLAUDE.md` o con `/desplegar`, mandan esos.
 
 ## Phase 5 specifics (portal + reportes; ADR-0013, `docs/phase-5-plan.md`, runbook §5g)
 - apps/portal (3102, Keycloak client `portal`, cookies `portal.*`) is a BFF: server components and route handlers call clientes, mesa, facturacion and reportes with the session token (Phase 8: no monitoring call; `/equipos` = mesa's register); the browser never holds a token or a service URL. In dev (services with `AUTH_DISABLED=true`) it also sends `x-vijor-dev-user` (`PORTAL_DEV_IDENTITY=true`); the kit honours that header only under `AUTH_DISABLED`.

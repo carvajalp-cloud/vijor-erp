@@ -3,10 +3,11 @@ paths:
   - "services/**"
   - "apps/erp/**"
   - "packages/**"
+  - "tools/ops/**"
 ---
 # Reglas comunes de los servicios y del ERP (fase 2) y pruebas.
 
-Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés.
+Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés. **Histórico**: menciona el servidor de Azure, el WSL y «staging/prod no desplegados»; si algo choca con `CLAUDE.md` o con `/desplegar`, mandan esos.
 
 ## Phase 2 specifics (ventas, clientes, notificaciones, apps/erp)
 - Read models are fed by events only (`ventas` ← `catalogo.*`, `notificaciones` ← `ventas.lead.*` / `clientes.cuenta.creada`); `POST /api/v1/admin/republish` in catalogo (or its seed) rebuilds them. Never call another service's API to "fetch" data.

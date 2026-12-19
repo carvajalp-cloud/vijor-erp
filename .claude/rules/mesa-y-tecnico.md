@@ -3,11 +3,11 @@ paths:
   - "services/mesa/**"
   - "services/notificaciones/**"
   - "apps/tecnico/**"
-  - "apps/erp/src/app/(app)/tickets/**"
+  - "apps/erp/src/app/**/tickets/**"
 ---
 # Mesa de ayuda, notificaciones y app del técnico (fase 3).
 
-Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés.
+Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés. **Histórico**: menciona el servidor de Azure, el WSL y «staging/prod no desplegados»; si algo choca con `CLAUDE.md` o con `/desplegar`, mandan esos.
 
 ## Phase 3 specifics (mesa help desk, notificaciones, apps/erp, apps/tecnico; the monitoring part was retired in Phase 8)
 - Help-desk rules live only in `services/mesa/src/domain` (`sla.ts` business-hours clock, escalations 60/90 and breaches; `classify.ts`; `ticket.ts` transitions, first response, thanks-only, acknowledgement throttle; `visit.ts`, `quota.ts`, `equipment.ts`, `phone.ts`, `contract.ts`, `netops.ts` since Phase 8). Panamá time only through `src/domain/time.ts` (UTC-5 all year), never `Date` local-time methods. Coverage gate: `vitest run src/domain --coverage` ≥ 90 % lines / 85 % branches.

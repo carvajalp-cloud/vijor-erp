@@ -6,7 +6,7 @@ paths:
 ---
 # Infraestructura, imágenes, respaldos y métricas (fase 7).
 
-Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés.
+Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés. **Histórico**: menciona el servidor de Azure, el WSL y «staging/prod no desplegados»; si algo choca con `CLAUDE.md` o con `/desplegar`, mandan esos.
 
 ## Phase 7 specifics (production prepared, not deployed; ADR-0015, `docs/phase-7-plan.md`, runbook §5i)
 - Production is **prepared, not deployed**: `infra/compose/{stack,staging,production,rehearsal}.yml` + `.env.<env>.example`, `infra/compose/vijor.sh`, `infra/deploy/{deploy,rollback}.sh` + `order.txt` (consumer-first, D38 merged), images built by `pnpm images:build` (generated Dockerfiles: edit `tools/docker/templates/*`, then `node tools/docker/gen-dockerfiles.mjs`; never hand-edit a service Dockerfile). Never start staging/prod, the `obs` or `edge` profiles, or install anything on the dev server; `vijor.sh` refuses without `/etc/vijor-host`.

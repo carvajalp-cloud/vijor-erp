@@ -21,7 +21,7 @@ Monorepo pnpm con el ERP de Vijor Networks y su sitio público. El contrato de a
 La VM de Azure 20.1.179.127 y el WSL del PC ya no existen (historia en `docs/historico/entorno-dev-fases-1-8.md`).
 
 ## Comandos
-- Pruebas por carpeta (lint, typecheck, test; levanta Postgres, NATS, Redis y Gotenberg desechables): `DIRS="services/ventas apps/erp" bash tools/dev/test-dirs.sh`. Fallas conocidas del entorno: ventas 11 (S3), facturacion 20.
+- Pruebas por carpeta (lint, typecheck, test; levanta Postgres, NATS, Redis y Gotenberg desechables): `DIRS="services/ventas apps/erp" bash tools/dev/test-dirs.sh`. Las fallas conocidas del entorno están en la cabecera del script.
 - Web como la corre Cloudflare: `bash tools/e2e/run-web-cf.sh [--no-build] [spec]` (`home.spec` falla en este runner, no es regresión).
 - Node en la VM: `export PATH="$HOME/.nvm/versions/node/v22.23.1/bin:$PATH"`; `corepack pnpm …`.
 - Migraciones: `pnpm --filter <svc> db:generate` (ver `.claude/rules/migraciones.md`).
@@ -31,15 +31,15 @@ La VM de Azure 20.1.179.127 y el WSL del PC ya no existen (historia en `docs/his
 ## Reglas que no se negocian
 - **GitHub primero**: rama `feat/` `fix/` `chore/` `docs/` → pruebas en verde → push de la rama → PR → Pablo fusiona → recién ahí se despliega. Nunca push a `main`, nunca `--force`. En el servidor no se edita nada: solo baja `main`.
 - **Sin deploy sin el OK de Pablo**, ni siquiera de un arreglo pequeño.
-- **Secretos** solo en `infra/compose/.env.staging` del servidor y en la bóveda; nunca en git, logs, fixtures ni mensajes.
+- **Secretos** solo en `infra/compose/.env.staging` del servidor y en la bóveda; nunca en git, logs, fixtures ni mensajes. Archivos `.env` con modo 600; cada servicio documenta sus variables en `.env.example`. `AUTH_DEBUG` nunca se define en el servidor. Finales de línea LF.
 - **Solo lo gratis** en Oracle y Cloudflare: nada de respaldos ni versiones viejas allá; los respaldos van al PC de Pablo. Tras desplegar, borrar las imágenes que no estén en uso.
-- **Regla de oro**: ningún texto al cliente promete velocidad, SLA, 24/7 ni tiempos si la bandera de contenido correspondiente no está ON.
+- **Regla de oro**: ningún texto al cliente promete velocidad, SLA, 24/7 ni tiempos si la bandera de contenido correspondiente no está ON. Las banderas se cambian solo con `PUT /api/v1/flags/:key` y solo cuando lo que prometen ya está probado; las que dependen de NetOps siguen OFF. Ningún texto menciona créditos de SLA ni del operador.
 - **El operador (carrier) nunca se nombra al cliente** fuera del contrato.
 - **WhatsApp**: si el cliente escribe primero, se contesta; escribir primero necesita el OK de Pablo. Solo ayuda sobre Vijor Networks, con límites contra abuso. Número público y de la API: +507 6569-0050. `NOTIF_INTERNAL_WHATSAPP` (6112-4242, avisos internos) no se toca.
 - **Catálogo en producción**: nunca el seed completo (reescribe precios); solo scripts puntuales + republish.
 - No usar a Inchcape para pruebas.
 - Textos legales marcados «pendiente revisión de abogado»; una versión nueva de plantilla de contrato va a las listas de ventas y de facturacion.
-- Pedidos del chat (`docs/chat/`): al empezar, `git fetch origin`, fusionar las ramas `origin/chat/*` nuevas y trabajar `docs/chat/PENDIENTES.md` en orden (procedimiento en `docs/chat/README.md`). Si una tarea choca con el código o con este archivo, parar y preguntar.
+- Pedidos del chat (`docs/chat/`): al empezar, `git fetch origin`, fusionar las ramas `origin/chat/*` nuevas **en la rama de trabajo** (llegan a `main` por PR) y trabajar `docs/chat/PENDIENTES.md` en orden (procedimiento en `docs/chat/README.md`). Si una tarea choca con el código o con este archivo, parar y preguntar.
 - Cada fase termina con pruebas en verde, README de cada módulo tocado y demo guiada, y **espera el «aprobado» de Pablo** antes de seguir.
 
 ## Estilo

@@ -6,7 +6,7 @@ paths:
 ---
 # Integración con Vijor NetOps y candados de banderas (fase 8).
 
-Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés.
+Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés. **Histórico**: menciona el servidor de Azure, el WSL y «staging/prod no desplegados»; si algo choca con `CLAUDE.md` o con `/desplegar`, mandan esos.
 
 ## Phase 8 specifics (ERP puro; ADR-0016, `docs/phase-8-plan.md`, runbook §5j)
 - **The technical monitoring is Vijor NetOps's, not the ERP's.** The monitoring service (Tactical RMM adapter, link probes, backups, technical inventory, carrier claims, technical customer notices) was deleted; its 12 events are gone (`ALL_EVENTS` 74; the envelope producer value `monitoreo` stays for stored dead letters). Never add a technical-monitoring feature to the ERP: it belongs in NetOps and arrives through integraciones.

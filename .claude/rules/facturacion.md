@@ -1,11 +1,11 @@
 ---
 paths:
   - "services/facturacion/**"
-  - "apps/erp/src/app/(app)/facturacion/**"
+  - "apps/erp/src/app/**/facturacion/**"
 ---
 # Facturación (fase 4).
 
-Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés.
+Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés. **Histórico**: menciona el servidor de Azure, el WSL y «staging/prod no desplegados»; si algo choca con `CLAUDE.md` o con `/desplegar`, mandan esos.
 
 ## Phase 4 specifics (facturacion; ADR-0012, `docs/phase-4-plan.md`, runbook §5f)
 - Billing rules live only in `services/facturacion/src/domain` (money, time, proration, terms, recurring, usage, totals, sla, termination, guarantee, dunning, fees, numbering); coverage gate like mesa. Panamá time only through its `time.ts`.
