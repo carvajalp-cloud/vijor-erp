@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ActionForm } from "@/components/action-form";
-import { QuoteForm } from "@/components/quote-form";
+import { QuoteDocEditor } from "@/components/quote-doc-editor";
 import { QuoteShare } from "@/components/quote-share";
 import { PageHeader, Pill } from "@/components/ui";
 import { sendQuoteAction, voidQuoteAction } from "@/lib/actions";
@@ -42,9 +42,8 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
       <PageHeader title={`Cotización ${q.number}`} subtitle={`${q.lead.company ?? q.lead.contactName} · ${q.lead.phone ?? ""} ${q.lead.email ?? ""}`} actions={<Pill value={q.status} label={QUOTE_STATUS[q.status]} />} />
       <div className="grid gap-6 lg:grid-cols-3">
         {editable ? (
-          <div className="rounded-xl border border-line bg-white p-5 lg:col-span-2" data-testid="quote-edit">
-            <p className="mb-3 text-xs text-muted">Cambia lo que necesites: el número y el enlace del cliente no cambian.</p>
-            <QuoteForm leadId={q.lead.id} plans={[]} promo={null} combo={null} addons={[]} initial={toQuoteInitial(q.request)} presets={presets} editQuoteId={q.id} />
+          <div className="lg:col-span-2" data-testid="quote-edit">
+            <QuoteDocEditor quoteId={q.id} number={q.number} validUntil={q.validUntil} customer={q.lead.company ?? q.lead.contactName} contact={[q.lead.company ? q.lead.contactName : null, q.lead.phone, q.lead.email].filter(Boolean).join(" · ")} initial={toQuoteInitial(q.request)} presets={presets} />
           </div>
         ) : (
         <div className="rounded-xl border border-line bg-white p-5 lg:col-span-2">
