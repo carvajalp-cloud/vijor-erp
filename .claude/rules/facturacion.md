@@ -1,0 +1,20 @@
+---
+paths:
+  - "services/facturacion/**"
+  - "apps/erp/src/app/(app)/facturacion/**"
+---
+# Facturación (fase 4).
+
+Movido tal cual desde el CLAUDE.md anterior (19-12-2026). Texto técnico en inglés.
+
+## Phase 4 specifics (facturacion; ADR-0012, `docs/phase-4-plan.md`, runbook §5f)
+- Billing rules live only in `services/facturacion/src/domain` (money, time, proration, terms, recurring, usage, totals, sla, termination, guarantee, dunning, fees, numbering); coverage gate like mesa. Panamá time only through its `time.ts`.
+- **Bill only from the contract snapshot**: `clientes.contrato.activado.priceTerms` (pass-through of ventas); facturacion has no plan/add-on price read model and never calls catalogo for prices. The combo percent comes only from the snapshot (`comboPercent`, present when support was signed with Conecta); `/status.comboRule` is informational. Extra visits are billed at the price the customer accepted (`extraVisit.unitPrice`). Event money is `{ amount, currency }` (wrap with `usd()`).
+- Credit notes credit **net** amounts (the combo share is reversed with them) and never exceed what is left of the invoice; Yappy is a pay-now option only, never "cobro automático".
+- One subscription per signed contract (components per clientes row), one invoice per account and month (`FAC-YYYY-NNNNNN`), advance billing with proration by Panamá days, usage and SLA credits on the next monthly invoice; corrections only by credit note (`NC-…`); every line has a unique business `ref`.
+- An invoice reaches the customer and is charged only after PAC authorization + stored PDF. `PAYMENTS_MODE` / `PAC_MODE` `simulated` outside prod only; simulated documents say "DOCUMENTO DE PRUEBA SIN VALIDEZ FISCAL" and have `FE-SIM-` CUFEs.
+- Suspension = clientes account status set from `facturacion.cuenta.suspendida/reactivada`; only after a day-15 notice sent on WhatsApp **and** e-mail (or staff evidence) ≥ 48 h earlier, and only while a service is in force; mesa exempts the SLA and refuses visits, integraciones discards NetOps notices (`cuenta_no_activa`), notificaciones answers with `ticket_abierto_suspendida`.
+- Sweep in-process (`BILLING_SWEEP_MS`); `BILLING_ENABLED=false` (staging/prod default until credentials) issues, charges and dunns nothing; `POST /dev/billing/run {at, accountId}` for simulated months, `POST /dev/billing/hold` keeps the interval sweep off demo accounts, `POST /dev/fixtures/billing` for e2e; `POST /dev/sla-breaches` is the only non-simulated breach in dev; mesa's dev breaches are `simulated` and never credited.
+- Extra users are billed from counts only with `BILLING_COUNTED_USERS=true` (dev/test); `usuario_adicional_automatico` stays OFF until Vijor NetOps reports `usage.monthly_count` for real (Phase 8).
+- Port facturacion 3016; deploy order events → clientes → notificaciones → mesa → facturacion → catalogo republish → apps; `pnpm demo:phase4` (15 steps).
+- Tooling notes: demo:phase4 switches `cobro_automatico`, `combo_10` and `garantia_primer_mes` ON only when their proving steps passed in the same run and never switches a flag OFF; `pnpm demo:phase1` restores `combo_10` to its previous state; `run-e2e.sh` (web, erp) also stops unless facturacion `/status` reports `paymentsMode` and `pacMode` `simulated` and passes `FACTURACION_URL` into the Playwright container (the specs call `/dev/fixtures/billing`); the ERP billing lock table lives in `apps/erp/src/lib/flags.ts` (`billingLock`, `LOCK_COBRO`, `LOCK_GARANTIA`, `LOCK_PAC`, `BILLING_UNAVAILABLE`), is asserted in `apps/erp/e2e/facturacion.spec.ts` ("billingLock (§10.1 table)", 5 tests; the erp suite ran 20 by default in Phase 5: 8 + `portal-admin.spec.ts` with 12, and runs 26 since Phase 6: + `contabilidad.spec.ts` 3 + `mercadeo.spec.ts` 3) and is copied in demo:phase4 step 13 — change the three together; mesa restarts a reactivated ticket's SLA at `meta.occurredAt` of `clientes.cuenta.actualizada {status activo}`, not at facturacion's `reactivatedAt`; the facturacion integration tests need `S3_*` and `GOTENBERG_URL` exported for the command and the service stopped; `tecnico` (3103) stays stopped during the demos on the shared server.

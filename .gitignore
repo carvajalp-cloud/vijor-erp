@@ -48,3 +48,6 @@ apps/web/src/generated/
 apps/web/.open-next/
 apps/web/.wrangler/
 apps/web/.dev.vars
+
+# Claude Code personal notes
+CLAUDE.local.md
