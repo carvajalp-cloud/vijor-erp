@@ -63,6 +63,7 @@ export const env = loadEnv({
   /** A4: time promises stay OFF until the owner turns them on ("true"). */
   FEATURE_ASISTENTE_WHATSAPP_24_7: z.enum(["true", "false"]).default("false"),
   FEATURE_REPORTE_MENSUAL_AUTOMATICO: z.enum(["true", "false"]).default("false"),
+  FEATURE_SERVIDORES_TIEMPOS: z.enum(["true", "false"]).default("false"),
   ...storageEnvSchema,
   ...pdfEnvSchema,
 });

@@ -17,6 +17,12 @@ export const SERVICES_EARLY_CANCELLATION_CODE = "cancelacion_anticipada";
 export const SERVICES_TEMPLATE = "2027-01-A4";
 /** A5 (Phase 10): the template that follows the 2027 page (snapshot with `services.conditions`). */
 export const SERVICES_TEMPLATE_A5 = "2027-01-A5";
+/** A6 (Phase 14): A5 + Anexo C (servers); billed exactly like A5. */
+export const SERVICES_TEMPLATE_A6 = "2027-01-A6";
+/** Templates billed with the 2027 page's conditions (instalments, bonus, A5 cancellation). */
+export function isA5Family(templateVersion: string | null | undefined): boolean {
+  return templateVersion === SERVICES_TEMPLATE_A5 || templateVersion === SERVICES_TEMPLATE_A6;
+}
 export const SERVICES_INSTALLMENT_CODE = "instalacion_cuota";
 export const SERVICES_BONO_CODE = "bono_primer_mes";
 
@@ -126,7 +132,7 @@ export function servicesEarlyCancellationLine(s: ServicesTerms, subscriptionId: 
  * in a renewed period.
  */
 export function servicesCancellationApplies(x: { templateVersion: string | null; exit: string; renewedCount: number; effectiveAt: Date; initialEndAt: Date; slaExitEligible: boolean }): boolean {
-  if ((x.templateVersion !== SERVICES_TEMPLATE && x.templateVersion !== SERVICES_TEMPLATE_A5) || x.renewedCount > 0) return false;
+  if ((x.templateVersion !== SERVICES_TEMPLATE && !isA5Family(x.templateVersion)) || x.renewedCount > 0) return false;
   if (x.effectiveAt.getTime() >= x.initialEndAt.getTime()) return false;
   return x.exit === "anticipada" || (x.exit === "salida_sla" && !x.slaExitEligible);
 }

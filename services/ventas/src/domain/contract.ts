@@ -74,10 +74,19 @@ export const CONTRACT_TEMPLATE_VERSION = "2026-11-A3";
 export const SERVICES_TEMPLATE_VERSION = "2027-01-A4";
 /** A5 (Phase 10): the services template that follows the 2027 page (snapshot with `services.conditions`). */
 export const SERVICES_TEMPLATE_VERSION_A5 = "2027-01-A5";
-export const A1_DECLARATION_TEMPLATES: readonly string[] = ["2026-11-A1", "2026-11-A2", "2026-11-A3", SERVICES_TEMPLATE_VERSION, SERVICES_TEMPLATE_VERSION_A5];
+/** A6 (Phase 14): A5 + Anexo C (Servidores), only for contracts with `servidores_*` lines. */
+export const SERVICES_TEMPLATE_VERSION_A6 = "2027-01-A6";
+export const A1_DECLARATION_TEMPLATES: readonly string[] = ["2026-11-A1", "2026-11-A2", "2026-11-A3", SERVICES_TEMPLATE_VERSION, SERVICES_TEMPLATE_VERSION_A5, SERVICES_TEMPLATE_VERSION_A6];
+/** Phase 14: the snapshot has a server plan line (Anexo C applies). */
+export function hasServerPlans(lines: readonly { code: string }[] | undefined): boolean {
+  return (lines ?? []).some((l) => l.code.startsWith("servidores_"));
+}
 /** The template a new contract is issued with. */
-export function templateFor(terms: { services?: { conditions?: unknown } | undefined } | null | undefined): string {
-  if (terms?.services) return terms.services.conditions ? SERVICES_TEMPLATE_VERSION_A5 : SERVICES_TEMPLATE_VERSION;
+export function templateFor(terms: { services?: { conditions?: unknown; lines?: readonly { code: string }[] } | undefined } | null | undefined): string {
+  if (terms?.services) {
+    if (!terms.services.conditions) return SERVICES_TEMPLATE_VERSION;
+    return hasServerPlans(terms.services.lines) ? SERVICES_TEMPLATE_VERSION_A6 : SERVICES_TEMPLATE_VERSION_A5;
+  }
   return CONTRACT_TEMPLATE_VERSION;
 }
 export const LEGACY_DECLARATIONS_VERSION = "2026-11-A1-anterior";

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { advanceLines } from "./recurring.js";
 import {
   SERVICES_TEMPLATE_A5,
+  SERVICES_TEMPLATE_A6,
   servicesA5CancellationLines,
   servicesCancellationApplies,
   servicesInstallmentLines,
@@ -78,6 +79,7 @@ describe("A5 services billing (the 2027 page)", () => {
   it("early cancellation = missing months + pending instalments + the bonus month (no fixed fee)", () => {
     const base = { templateVersion: SERVICES_TEMPLATE_A5, exit: "anticipada", renewedCount: 0, effectiveAt: new Date("2027-07-01T05:00:00Z"), initialEndAt: new Date("2028-01-01T05:00:00Z"), slaExitEligible: false };
     expect(servicesCancellationApplies(base)).toBe(true);
+    expect(servicesCancellationApplies({ ...base, templateVersion: SERVICES_TEMPLATE_A6 })).toBe(true);
     expect(servicesCancellationApplies({ ...base, exit: "garantia" })).toBe(false);
     expect(servicesCancellationApplies({ ...base, renewedCount: 1 })).toBe(false);
     const lines = servicesA5CancellationLines(negocio, {

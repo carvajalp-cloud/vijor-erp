@@ -1,6 +1,6 @@
 import { ITEM_KIND_LABEL, type PriceTerms, type ServicesTerms, isResoldInternet } from "@vijor/events";
 
-import { CONTRACT_TEMPLATE_VERSION } from "../../domain/contract.js";
+import { CONTRACT_TEMPLATE_VERSION, hasServerPlans } from "../../domain/contract.js";
 import { SUBPROCESSORS, SUBPROCESSORS_VERSION, SUBPROCESSOR_COUNTRY_PENDING, SUBPROCESSOR_PROVIDER_PENDING } from "../../domain/legal.js";
 import { type QuoteLine, itemsOf } from "../../domain/quote.js";
 import { installmentAmount } from "../../domain/serviceProposal.js";
@@ -289,6 +289,9 @@ function servicesClauses(c: ContractView, s: ServicesTerms): Clause[] {
       `Ante mora superior a 15 días, EL PROVEEDOR podrá suspender el servicio previo aviso por WhatsApp y correo con al menos 48 horas de anticipación, y reactivarlo al regularizarse el pago${links.length > 0 ? " (el internet, sujeto a los tiempos del operador)" : ""}. La suspensión no libera a EL CLIENTE de las sumas vencidas.`,
     ),
   );
+  if (hasServerPlans(s.lines)) {
+    out.push(clause("servidores", "Servidores", "La vigilancia y la administración de los servidores contratados se rigen por el Anexo C (Servidores), que forma parte integral de este contrato."));
+  }
   out.push(...tailClauses(true, false));
   return out;
 }
@@ -645,6 +648,70 @@ function subprocessorTable(): string {
   return `<table class="small"><thead><tr><th>Servicio</th><th>Proveedor</th><th>Para qué</th><th>País donde se tratan los datos</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
+/**
+ * Anexo C — Servidores (Phase 14, template 2027-01-A6; text approved by the owner 2026-12-19, pending lawyer review).
+ * Item 7 (response times) only when the snapshot says the flag `servidores_tiempos` was ON when priced.
+ */
+export function annexC(times: boolean): { key: string; heading: string; html: string; review: Review }[] {
+  const items: { key: string; heading: string; html: string }[] = [
+    {
+      key: "alcance",
+      heading: "Alcance",
+      html: "EL PROVEEDOR vigila los servidores listados en la propuesta aceptada, en el plan contratado para cada uno:<ul><li><strong>Vigilancia:</strong> salud del servidor, búsqueda diaria de vulnerabilidades, alertas e informe mensual. No incluye aplicar parches.</li><li><strong>Administrado:</strong> lo anterior, más los parches mensuales del sistema operativo y de los programas compatibles, los parches críticos fuera de ciclo y la verificación del servidor después de parchar.</li><li><strong>Crítico:</strong> lo anterior, más un punto de restauración antes de cada ventana y una revisión trimestral de la configuración segura.</li></ul>Solo se atienden los sistemas con soporte del fabricante que lista la ficha vigente.",
+    },
+    {
+      key: "exclusiones",
+      heading: "Exclusiones",
+      html: "No forman parte del servicio y se cotizan aparte: los cambios de versión mayor; el software a la medida, los ERP y las bases de datos de terceros; la recuperación después de un ataque (por hora); y los respaldos, las licencias y los equipos.",
+    },
+    { key: "ventana", heading: "Ventana de mantenimiento", html: "Las partes acuerdan por escrito una ventana mensual. EL PROVEEDOR avisa a EL CLIENTE 24 horas antes de cada ventana y le informa el resultado al terminarla." },
+    {
+      key: "aprobaciones",
+      heading: "Aprobaciones",
+      html: "EL PROVEEDOR no reinicia un servidor que EL CLIENTE haya marcado como crítico, ni aplica un parche crítico fuera de la ventana, sin la aprobación de EL CLIENTE. Esa aprobación se registra en el sistema de EL PROVEEDOR por WhatsApp, por correo o en el portal.",
+    },
+    { key: "respaldo", heading: "Respaldo", html: "EL CLIENTE mantiene un respaldo vigente y restaurable de cada servidor antes de la primera ventana y durante todo el contrato. Sin ese respaldo, EL PROVEEDOR puede posponer la ventana sin incumplir." },
+    {
+      key: "terceros",
+      heading: "Software de terceros",
+      html: "EL PROVEEDOR no responde por fallas causadas por un parche publicado por el fabricante del sistema o del programa. Cuando sea técnicamente posible, revierte ese parche y deja constancia en el ticket.",
+    },
+    ...(times
+      ? [
+          {
+            key: "tiempos",
+            heading: "Tiempos de atención",
+            html: `<table class="small"><thead><tr><th>Caso</th><th>Aviso</th><th>Atención</th></tr></thead><tbody><tr><td>Servidor caído o señal de ataque</td><td>15 minutos</td><td>Inmediata</td></tr><tr><td>Vulnerabilidad crítica</td><td>1 hora</td><td>72 horas, con aprobación</td></tr><tr><td>Vulnerabilidad alta</td><td>4 horas hábiles</td><td>7 días</td></tr><tr><td>Vulnerabilidad media o baja</td><td>En el informe mensual</td><td>En la ventana mensual</td></tr></tbody></table>Estos tiempos se rigen por la cláusula «Niveles de servicio».`,
+          },
+        ]
+      : []),
+    {
+      key: "accesos",
+      heading: "Accesos administrativos",
+      html: "Las credenciales de administrador que EL CLIENTE entregue se guardan solo en la bóveda cifrada de EL PROVEEDOR, nunca en texto plano en el ERP, en correos ni en tickets. EL CLIENTE puede cambiarlas en cualquier momento y debe avisar el cambio.",
+    },
+    {
+      key: "confidencialidad",
+      heading: "Confidencialidad",
+      html: "La información de los servidores (vulnerabilidades, configuraciones e informes) es información confidencial en los términos del Anexo A y no se comparte con terceros, salvo con las plataformas de vigilancia y parcheo que lista el Anexo B como subprocesadores.",
+    },
+    {
+      key: "sin_soporte",
+      heading: "Sistemas sin soporte del fabricante",
+      html: "Si un servidor queda sin soporte del fabricante (por ejemplo, Windows Server 2016 desde enero de 2027), EL PROVEEDOR lo avisa con 60 días de anticipación. Desde esa fecha, ese servidor pasa al plan Vigilancia, sin parches, hasta que EL CLIENTE lo actualice.",
+    },
+  ];
+  return items.map((x) => ({ ...x, review: PENDING }));
+}
+
+/** The Anexo C page (empty list = no annex). */
+export function annexCHtml(items: readonly { heading: string; html: string }[]): string {
+  if (items.length === 0) return "";
+  return `<div class="page-break"></div>
+<h1>Anexo C — Servidores</h1>
+<ol>${items.map((x) => `<li><strong>${esc(x.heading)}.</strong> ${x.html}</li>`).join("")}</ol>`;
+}
+
 /** True while any clause or annex item is still pending the lawyer's review (D12). */
 export function anyPending(list: readonly { review: Review }[]): boolean {
   return list.some((x) => x.review === PENDING);
@@ -654,8 +721,9 @@ export function anyPending(list: readonly { review: Review }[]): boolean {
 export function contractHtml(c: ContractView): string {
   const a = c.account;
   const list = clauses(c);
-  const pending = anyPending([...list, ...ANNEX_A, ...ANNEX_B]);
   const s = c.priceTerms?.services;
+  const annexServers = s && hasServerPlans(s.lines) ? annexC(s.conditions?.serverTimes === true) : [];
+  const pending = anyPending([...list, ...ANNEX_A, ...ANNEX_B, ...annexServers]);
   const version = c.templateVersion ?? CONTRACT_TEMPLATE_VERSION;
   const lines = c.lines.map((l) => `<tr><td>${esc(l.description)}</td><td class="num">${l.qty}</td><td class="num">${money(l.lineTotal)}</td><td>${l.recurring ? "mensual" : "único"}</td></tr>`).join("");
   const sites = a.sites.map((s) => `<li>${esc(s.name)}: ${esc(s.address)}</li>`).join("");
@@ -680,7 +748,8 @@ ${Number(c.monthlyTotal) > 0 ? `<p><strong>Mensualidad: ${money(c.monthlyTotal)}
 <ol>${ANNEX_A.map((x) => `<li><strong>${esc(x.heading)}.</strong> ${esc(x.text)}</li>`).join("")}</ol>
 <div class="page-break"></div>
 <h1>Anexo B — Tratamiento de datos personales (Ley 81 de 2019 y Decreto Ejecutivo 285 de 2021)</h1>
-${ANNEX_B.map((x) => `<p><strong>${esc(x.heading)}.</strong> ${esc(x.text)}</p>${x.key === "d" ? subprocessorTable() : ""}`).join("\n")}`;
+${ANNEX_B.map((x) => `<p><strong>${esc(x.heading)}.</strong> ${esc(x.text)}</p>${x.key === "d" ? subprocessorTable() : ""}`).join("\n")}
+${annexCHtml(annexServers)}`;
   return page(`Contrato ${c.number}`, body, pending ? `Texto pendiente de revisión de abogado (plantilla ${version})` : "");
 }
 

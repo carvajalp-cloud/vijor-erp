@@ -36,7 +36,7 @@ import { ServiceCatalogRmService } from "./service-catalog-rm.service.js";
 
 type Db = Database<typeof schema>;
 type Row = typeof schema.serviceProposals.$inferSelect;
-type Env = BaseEnv & { FEATURE_ASISTENTE_WHATSAPP_24_7?: string | undefined; FEATURE_REPORTE_MENSUAL_AUTOMATICO?: string | undefined };
+type Env = BaseEnv & { FEATURE_ASISTENTE_WHATSAPP_24_7?: string | undefined; FEATURE_REPORTE_MENSUAL_AUTOMATICO?: string | undefined; FEATURE_SERVIDORES_TIEMPOS?: string | undefined };
 
 /** A4: a service proposal is valid 15 days (owner's brief). */
 export const SERVICE_PROPOSAL_VALID_DAYS = 15;
@@ -72,7 +72,7 @@ export class ServiceProposalsService {
   ) {}
 
   private inputOf(body: ServiceProposalBody, actor: AuthUser | undefined): ServiceProposalInput {
-    return { ...body, isAdmin: isAdmin(actor) };
+    return { ...body, isAdmin: isAdmin(actor), serverTimes: this.env.FEATURE_SERVIDORES_TIEMPOS === "true" };
   }
 
   private price(input: ServiceProposalInput, cat: ServiceCatalogue): ServiceProposalResult {

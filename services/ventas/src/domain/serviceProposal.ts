@@ -132,6 +132,8 @@ export interface ServiceProposalInput {
   discounts?: readonly BlockDiscountInput[] | undefined;
   /** Phase 14: servers per plan; with no package and no service picked = a «solo servidores» proposal */
   servers?: readonly { plan: ServerPlanCode; qty: number }[] | undefined;
+  /** Phase 14: flag `servidores_tiempos` (FEATURE_SERVIDORES_TIEMPOS); prints the response times in Anexo C */
+  serverTimes?: boolean | undefined;
   isAdmin: boolean;
 }
 
@@ -515,7 +517,7 @@ export function submittedStatus(needsApproval: boolean): ProposalStatus {
 }
 
 /** The snapshot the quote, the contract and billing keep (no internal cost, carrier only inside `link`). */
-export function servicePriceTerms(input: Pick<ServiceProposalInput, "sites" | "users" | "usesOwnInternet" | "nrcInstallments">, r: ServiceProposalResult, pricedAt: Date, itbmsRate: string): PriceTerms {
+export function servicePriceTerms(input: Pick<ServiceProposalInput, "sites" | "users" | "usesOwnInternet" | "nrcInstallments" | "servers" | "serverTimes">, r: ServiceProposalResult, pricedAt: Date, itbmsRate: string): PriceTerms {
   const install = r.lines.find((l) => l.code === "instalacion");
   const services: ServicesTerms = {
     sites: input.sites,
@@ -535,6 +537,7 @@ export function servicePriceTerms(input: Pick<ServiceProposalInput, "sites" | "u
       noticeDays: A5_NOTICE_DAYS,
       relocationFee: install ? install.unitPrice : "0.00",
       equipmentReplacementFee: A5_EQUIPMENT_REPLACEMENT_FEE,
+      ...(input.serverTimes === true && (input.servers?.length ?? 0) > 0 ? { serverTimes: true } : {}),
     },
   };
   return { pricedAt: pricedAt.toISOString(), currency: "USD", itbmsRate, services };

@@ -7,7 +7,7 @@ import { v7 as uuidv7 } from "uuid";
 import { type LinkTerminationInput, type TerminationCalc, terminationCalc } from "../domain/early-termination.js";
 import { type CreditableLine, creditNoteAllocation, guaranteeCredit, withinGuarantee } from "../domain/guarantee.js";
 import { advanceLines } from "../domain/recurring.js";
-import { SERVICES_TEMPLATE_A5, servicesA5CancellationLines, servicesCancellationApplies, servicesEarlyCancellationLine, servicesInstallmentLines } from "../domain/services-billing.js";
+import { isA5Family, servicesA5CancellationLines, servicesCancellationApplies, servicesEarlyCancellationLine, servicesInstallmentLines } from "../domain/services-billing.js";
 import { type ContractExit, terminationCharge, terminationLine, unservedCredit } from "../domain/termination.js";
 import { addDaysPa, dayStartPa, periodStart } from "../domain/time.js";
 import * as schema from "../infrastructure/db/index.js";
@@ -222,7 +222,7 @@ export class TerminationService {
     const svcTerms = termsOfRow(s)?.services;
     const svcComp = comps.find((x) => x.kind === "servicios");
     if (svcTerms && svcComp && servicesCancellationApplies({ templateVersion: s.templateVersion, exit, renewedCount: s.renewedCount, effectiveAt: last.effectiveEndAt, initialEndAt: s.initialEndAt, slaExitEligible: slaExit?.eligible ?? false })) {
-      if (s.templateVersion === SERVICES_TEMPLATE_A5) {
+      if (isA5Family(s.templateVersion)) {
         // A5 (the 2027 page): missing months + pending instalments + the bonus month
         const billedRefs = await this.billedRefs(tx, servicesInstallmentLines(svcTerms, s.id, svcComp.id).map((l) => l.ref));
         extra.push(...servicesA5CancellationLines(svcTerms, { subscriptionId: s.id, componentId: svcComp.id, effectiveAt: last.effectiveEndAt, initialEndAt: s.initialEndAt, billedRefs }));

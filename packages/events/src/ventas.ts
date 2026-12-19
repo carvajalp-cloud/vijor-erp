@@ -233,6 +233,8 @@ export const servicesConditionsSchema = z.object({
   relocationFee: decimal2,
   /** charge per gateway not returned at the end */
   equipmentReplacementFee: decimal2,
+  /** Phase 14 (Anexo C): the servers' response times are part of the contract (flag `servidores_tiempos` ON when priced) */
+  serverTimes: z.boolean().optional(),
 });
 export type ServicesConditions = z.infer<typeof servicesConditionsSchema>;
 
