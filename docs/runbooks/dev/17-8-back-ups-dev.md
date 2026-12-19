@@ -1,0 +1,2 @@
+## 8. Back-ups (dev)
+Dev data is disposable. `/data/backups` holds the VilmIA respaldo and must not be touched. Production backups (Postgres per database, Garage buckets, Keycloak realm; age-encrypted; local or Azure Blob) are built in Phase 7 (`tools/ops`, image `vijor/ops`): the owner procedure is `docs/runbooks/backup-restore.md`, the dev proof is §5i above and `docs/reports/backup-verification-2026-11.md`.

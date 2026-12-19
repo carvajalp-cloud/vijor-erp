@@ -1,0 +1,13 @@
+## reportes *(Phase 5)*
+
+`summary` (`reportSummarySchema`): ticketsOpened, ticketsResolved, ticketsOpenAtEnd, slaMetPercent (nullable), visitsDone, onsiteOnTimePercent (nullable), criticalAlerts, linkOutages, backupOkPercent (nullable), devicesManaged, invoicesIssued, balanceDue (money), overdueBalance (money; dueDate before the generation day, so the day-1 invoice is never overdue), m365LicensedUsers (nullable = no tenant linked), vijorAccesses.
+
+| Subject | Payload (key fields) | Consumers | When |
+|---|---|---|---|
+| `reportes.reporte_mensual.generado` | reportId, accountId, company, period (YYYY-MM), periodLabel ("octubre de 2026"), dueAt, generatedAt, late, pdfKey, sha256, link {url (`PORTAL_URL/r/<id>?token=<48 hex>`), expiresAt (`REPORT_LINK_DAYS` 45)}, portalUrl, summary, testData | notificaciones (`notificaciones-on-reportes`: `reporte_mensual` to the account's WhatsApp and billing e-mail, dedupe `reporte_mensual:<reportId>:<channel>`, `correlation {accountId, reportId}`; *(P8)* the e-mail v2 adds the line of the NetOps technical report from the optional `technicalReport {url, period}`, the WhatsApp row stays v1) | the report of the previous Panamá month was generated and stored (due day 1 at 08:00 Panamá; a later catch-up is `late`); once per account and period |
+| `reportes.reporte_mensual.fallido` | reportId, accountId, company, period, attempts, error, at | notificaciones (internal `reporte_mensual_fallido`, `correlation {reportId}`, no accountId) | generation failed `REPORT_MAX_ATTEMPTS` (5) times (backoff 5/15/30/60 min) |
+
+*(P8)* `summary` keeps its shape with Phase-8 meanings: `criticalAlerts` = tickets requested by Vijor NetOps in the period that are not link outages (kind `alerta_rmm`, channel `monitor`); `linkOutages` = tickets of kind `enlace` opened in the period; `backupOkPercent` = always null (backups are in the NetOps technical report); `devicesManaged` = active manual equipment of mesa's register.
+
+Read-model subscriptions of reportes (no new subject): clientes `cuenta.creada` (contacts ignored), `cuenta.actualizada`, `contrato.activado`, `contrato.renovado`, `contrato.cancelado`; the mesa and facturacion subjects listed under their tables; *(P8)* `integraciones.acceso.registrado` (access log, source `sesion_remota`, `details.hostname` = device), `integraciones.informe_tecnico.publicado` (`technical_report_rm`); the `consulta.registrada` subjects (clientes, mesa, facturacion, reportes, integraciones) and `clientes.microsoft.usuario_cambiado` for the access log. Until Phase 7 reportes also read the retired monitoring subjects (alerts, backups, links, device counts, remote sessions). The Phase-0 placeholder `reportes.mensual.generado` was replaced by `reportes.reporte_mensual.generado`.
+
