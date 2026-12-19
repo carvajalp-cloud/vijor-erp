@@ -9,7 +9,7 @@ Servicios a desplegar: $ARGUMENTS (ej. `ventas erp`). Producción = ambiente `st
 1. El cambio está en un **PR fusionado en `main`** y Pablo dio el OK a este despliegue (servicios y alcance). Si no, parar.
 2. En la VM: `cd ~/vijor-erp && git status --short` vacío y `git pull --ff-only origin main`. Nunca editar archivos versionados aquí (`infra/compose/state/*` está ignorado por git).
 3. Etiqueta nueva `oNN`: la siguiente a la más alta que exista en `docker images 'vijor/*'` **y** en `infra/compose/state/staging.tags` (nunca reutilizar una).
-4. Si el PR trae una migración que borra o cambia datos: respaldo de esa base bajado al PC de Pablo antes de seguir (`.claude/rules/migraciones.md`).
+4. Si el PR trae una migración que borra o cambia datos: respaldo de esa base en OneDrive (`Proyectos\vijor-erp\respaldos`) antes de seguir (`.claude/rules/migraciones.md`).
 
 ## Construir
 5. `nohup bash tools/docker/build-images.sh --tag oNN <servicios> > /tmp/bNN.log 2>&1 &`
