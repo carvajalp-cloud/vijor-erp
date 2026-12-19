@@ -440,6 +440,9 @@ describe("A4 services revenue", () => {
   it("posts services to ingreso_servicios and Internet Vijor to ingreso_conecta", () => {
     expect(revenueRoleOf({ source: "servicios", code: "vigilado" })).toBe("ingreso_servicios");
     expect(revenueRoleOf({ source: "servicios", code: "instalacion" })).toBe("ingreso_servicios");
+    // Phase 14: servers (plans and their installation) are services revenue too (4107)
+    expect(revenueRoleOf({ source: "servicios", code: "servidores_critico" })).toBe("ingreso_servicios");
+    expect(revenueRoleOf({ source: "servicios", code: "instalacion_servidor" })).toBe("ingreso_servicios");
     expect(revenueRoleOf({ source: "servicios", code: "internet_vijor" })).toBe("ingreso_conecta");
     expect(revenueRoleOf({ source: "servicios", code: "internet_empresarial" })).toBe("ingreso_conecta");
     expect(revenueRoleOf({ source: "servicios", code: "microsoft_365" })).toBe("ingreso_servicios");
